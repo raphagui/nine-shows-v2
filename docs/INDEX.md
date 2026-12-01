@@ -1,0 +1,15 @@
+# Índice de autoridade
+
+Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto necessário.
+
+| Documento | Autoridade / uso |
+|---|---|
+| [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
+| [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
+| [PRODUCT_MASTER](PRODUCT_MASTER.md) | Fundamentos e modelo de produto em descoberta; não aprovado automaticamente |
+| [DECISIONS](DECISIONS.md) | Diretrizes, decisões, motivos, alternativas e questões abertas |
+| [SCENARIOS](SCENARIOS.md) | Casos, provas, critérios e status de validação |
+| [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
+| [RESUME](RESUME.md) | Comando estável de entrada para novas conversas |
+
+GitHub remoto/código/migrations/diff/CI determinam estado técnico. DECISIONS determina decisões de produto aceitas; master detalha requisitos e hipóteses. Evidências futuras em discovery/ e reviews/ com referências no documento responsável; não criar pastas vazias ou duplicar dossiês. Referência histórica: [caderno original](https://github.com/raphagui/nine-music-shows/blob/7adb7796a6542d6b953ae1e59a073c4249676df7/docs/NINE_SHOWS_2_0_CADERNO_MESTRE.md), [issue #826](https://github.com/raphagui/nine-music-shows/issues/826). Não importar histórico integral de 1.x nem tratar regras antigas como especificação.
