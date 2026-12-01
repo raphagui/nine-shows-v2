@@ -1,17 +1,17 @@
 # CURRENT STATE | Nine Shows 2.0
 
-Atualizado: 01/12/2026. **DESCOBERTA / pré-produção.**
+Atualizado: 01/12/2026. **DESCOBERTA / pré-produção — etapa 3, modelo macro e matriz de conflitos.**
 
 ## Checkpoint
-- Repositório raphagui/nine-shows-v2, independente da 1.x. PR #1 aberta, não integrada; main inicial 9b99f04eb30b12ae07ab43750d5ba652643a6a49 na conferência inicial. Fundação em docs/preproduction-foundation; conferir HEAD remoto a cada retomada.
-- Primeira retomada oficial concluída: nove documentos lidos integralmente; GitHub leitura/escrita disponíveis. Caderno Mestre v0.1, D01–D09 abertas, S01–S13 conceituais; nenhuma política econômica definitiva, stack, schema, implementação ou protótipo aprovado.
-- Referências históricas recuperadas parcialmente: índice A–L e delta #826, issues temáticas, snapshot legado e PRs #871/#872/#874; detalhes e limites em [LEGACY_REFERENCES](LEGACY_REFERENCES.md). Não houve alteração da 1.x nem acesso à produção nesta retomada.
-- [Missão Antigravity](../discovery/ANTIGRAVITY_MISSION.md) preparada nesta branch; estado PLANEJADA, não executada. Delta e inventário orientados à 2.0, produção somente leitura autorizada; laboratório sintético com isolamento comprovado, sem integrações reais. Não repetir auditoria inteira por padrão.
+- Repositório raphagui/nine-shows-v2. PR #1 aberta, não integrada; main 9b99f04eb30b12ae07ab43750d5ba652643a6a49 na conferência. Branch docs/preproduction-foundation; conferir HEAD e PR a cada retomada.
+- Missão Antigravity entregue e revisão independente recebida. Aproveitável com ressalvas, suficiente para avançar descoberta conforme operador. [Registro PR #1](https://github.com/raphagui/nine-shows-v2/pull/1#issuecomment-7325707921) e [revisão retificada](../discovery/DISCOVERY_REVIEW.md) guardam hash, E/R/INV, crosswalk S/D, limites e correções. ZIP original restrito, não publicado.
+- Caderno Mestre v0.2, [CONFLICT_MATRIX](CONFLICT_MATRIX.md) e [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) são **propostas** de modelo, jornadas, conflitos e migração gradual, não especificação aprovada. D01–D09 abertas, S01–S13 preservados e S14–S18 adicionados como candidatos; nenhum cenário 2.0 executado.
+- [LEGACY_REFERENCES](LEGACY_REFERENCES.md) separa triagem 1.x de necessidades 2.0. Legado main 186837f1, #872 integrada, #874/835/838 abertas na conferência. Nenhuma alteração na 1.x.
+- Sem programação, stack/schema, protótipo, migração real, deploy ou homologação. Nenhuma reexecução de laboratório/Hostinger por ChatGPT nesta retomada.
 
 ## Próxima ação concreta
-Operador entrega ao Antigravity a missão integral (link acima) e solicita os artefatos saneados. Antigravity deve confirmar HEADs, recuperar originais se disponíveis, identificar delta, realizar observação/execução segura e reportar evidências e lacunas. ChatGPT verificará as evidências e atualizará PRODUCT_MASTER, DECISIONS, SCENARIOS e checkpoint conforme achados; só depois revisão independente, protótipo e decisões técnicas conforme ROADMAP.
+Discutir D01 primeiro: aceite, sinal declarado vs conferido, contrato obrigatório por caso, reserva de agenda, exceção sinal não localizado e alçadas para gastos antes da conferência. Em seguida D02/D03 (identidade e responsabilidade), D04/D05 (dinheiro, autonomia/correção/fechamento), D06/D07/D09. D08 requisitos de transição desde já, decisão técnica no portão posterior. A cada resposta do operador registrar aceite/ressalvas e cenários no GitHub. Depois modelo reconciliado → parecer adversarial → protótipo e aceite humano → viabilidade/arquitetura. Não solicitar nova auditoria completa.
 
 ## Pendências / autorização
-- PR inaugural continua aguardando autorização expressa de merge; preparar missão não implica aceitar fundação como especificação definitiva.
-- Dossiês/14 PNGs originais, JSON de cenários e planilha anonimizada não recuperados; solicitar material específico apenas se necessário. Instalação 1.x reportada, não verificada por nós. Auditoria nova e homologação ainda não realizadas.
-- Nenhuma autorização de programar 2.0, alterar 1.x, dados reais, integrar, liberar ou implantar. Não avançar portões sem evidências e aceite aplicável.
+- Revisão original e pacote disponíveis na conversa/arquivo do operador; 12 PNGs distintos históricos, JSON A–L recuperado; sem scripts/log brutos atuais, Excel real, Chromium interativo atual, comprovação direta de versão hospedada. 2248 pass / 8 fail relatados; causa CRLF não provada em todos. Pedir evidências focais somente se decisão depender.
+- PR inaugural aguarda autorização expressa de merge; não alterar main. Sem autorização de implementar, migrar, alterar dados/produção ou 1.x, liberar ou implantar.

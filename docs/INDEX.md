@@ -12,6 +12,9 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
 | [RESUME](RESUME.md) | Comando estável de entrada para novas conversas |
 | [Missão Antigravity](../discovery/ANTIGRAVITY_MISSION.md) | Escopo, segurança, critérios e entregáveis da investigação estrutural |
-| [LEGACY_REFERENCES](LEGACY_REFERENCES.md) | Mapa de evidências e fontes históricas 1.x, não requisitos 2.0 |
+| [Revisão retificada da descoberta](../discovery/DISCOVERY_REVIEW.md) | Evidências E/R/INV, proveniência, calibração, retificações e limites |
+| [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Matriz C de ações, dependências, conflitos e correção, proposta para discussão |
+| [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) | Estratégia conceitual de migração gradual, D08 e critérios de transição |
+| [LEGACY_REFERENCES](LEGACY_REFERENCES.md) | Referências históricas e triagem de manutenção 1.x, não backlog 2.0 |
 
 GitHub remoto/código/migrations/diff/CI determinam estado técnico. DECISIONS determina decisões de produto aceitas; master detalha requisitos e hipóteses. Evidências futuras em discovery/ e reviews/ com referências no documento responsável; não criar pastas vazias ou duplicar dossiês. Referência histórica: [caderno original](https://github.com/raphagui/nine-music-shows/blob/7adb7796a6542d6b953ae1e59a073c4249676df7/docs/NINE_SHOWS_2_0_CADERNO_MESTRE.md), [issue #826](https://github.com/raphagui/nine-music-shows/issues/826). Não importar histórico integral de 1.x nem tratar regras antigas como especificação.

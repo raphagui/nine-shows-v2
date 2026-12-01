@@ -16,5 +16,22 @@ O repositório 1.x é [raphagui/nine-music-shows](https://github.com/raphagui/ni
 - Fontes temáticas localizadas no snapshot: docs/ALL_NINE_INDEPENDENT_CLOSEOUT_DESIGN_2026-11-12.md, docs/POST_CONFIRMATION_OPERATION_REGULARIZATION_834.md, docs/FINANCE_FEE_RESERVE_REGULARIZATION_837.md, docs/END_TO_END_SHOW_USABILITY_AUDIT_2026-11-12.md. Leitura preliminar de trechos do primeiro e segundo: panorama por Show não garante caixa conciliado individual; #872 registra provas sintéticas de comissão por devedor/caixa externo. Revalidar no código e UI atual. A descoberta histórica em [#871](https://github.com/raphagui/nine-music-shows/pull/871) compara incremental, reconstrução seletiva e maior reescrita; nenhuma arquitetura aprovada.
 - Missão de investigação em [discovery/ANTIGRAVITY_MISSION.md](../discovery/ANTIGRAVITY_MISSION.md). Reusar achados; verificar delta e retestar seletivamente onde risco, mudança, contradição ou ausência de evidência exigirem. Não importar problemas antigos como bugs atuais.
 
-## Próxima investigação
-O Antigravity dispõe, conforme relato, de Chrome externo configurado pelo operador. Preparar missão de inventário, jornadas, dados, arquitetura e UX; observar Shows reais apenas em leitura autorizada, testar cenários completos apenas em ambiente isolado, sem integração real nem credenciais/PII em relatório. Classificar evidências atuais versus antigas; apontar o que preservar/simplificar/substituir/descartar/migrar e lacunas. Recuperar a planilha anonimizada de fechamento e dossiês anteriores se disponíveis. Revisão por Gemini ou equivalente após refinamento, com dados saneados e parecer crítico, não validação automática.
+## Absorção após entrega Antigravity
+O ZIP e revisão de origem foram recebidos; substitui pendência anterior de recuperação: quatro dossiês, JSON A–L e 12 imagens distintas históricas recuperadas em cópias saneadas. Duas imagens reais originais não incluídas; diferenças versus originais relatadas pelo revisor. Planilha Excel e scripts/logs novos ausentes. [Revisão retificada](../discovery/DISCOVERY_REVIEW.md) guarda hash, evidências E-001–035, R/INV e limites. Não duplicar dados privados no repo. Não repetir auditoria completa; complemento somente se decisão depender.
+
+## Triagem independente para a manutenção 1.x (referência de encaminhamento, não backlog executável)
+Fonte: snapshot main 186837f1, #872 integrada, #874 aberta, #835/#838 abertas; estado mutável no repo legado. A equipe da 1.x avalia prioridade por ocorrência real, risco, autorização e ciclo próprio; não abrir PR/issue nem alterar legado a partir da 2.0.
+| Pendência legada | Tratamento sugerido na 1.x | Necessidade estrutural 2.0 |
+|---|---|---|
+| #837 pagamento comum e custo manual | Priorizar quando erro real/trava; investigar fluxo exato e espécie; não reabrir Fee já regularizado sem nova prova | D05/S04/S14 correção contextual, autor/motivo, fato real preservado |
+| #770/#825 contrato pendente e sinal | Quando venda bloqueada, correção mínima segura com fluxo atual, sem mudar política por inércia | D01/S05/S17 independência documento/aceite/sinal/caixa |
+| #822/#835 Produção ausente | Censo e causa, não confundir não iniciada; rever branch antiga antes de integrar | D06 identidade e responsabilidade, criação idempotente |
+| #829 vendedor-produtor | Permissão contextual comprovadamente incompatível; não abrir acesso global | D03/D06/S10 |
+| #820/#830 indicadores e fila ativa | Cancelados/adiados fora de compromisso ativo, data operacional; preservar histórico comercial; Analytics vazamento não demonstrado | D07/C22 |
+| #834/#819/#872/#874 | Homologação humana pendente; não declarar aprovada pelo layout ou teste | D03/S02 visibilidade e revisão da responsabilidade |
+| #839/#823/#830 | Se cálculo/fechamento impede operação atual, solução mínima autorizada; redesenho amplo na 2.0 | D04/D05, S01–S03/S07/S12/S13 |
+| #824 | Avaliar benefício imediato de demonstrativo, não presumir implementação ausente de todo PDF | D05/D09 |
+| #840 | Preservar ferramenta ADMIN e proteção contra dados reais/órfãos; não impor bloqueio geral nem contornar Google | D08/S11 isolamento sintético, procedência/auditoria |
+| Outbox/Google/UX geral/testes | Diagnóstico focal se afeta operação; 8 falhas não comprovadas como CRLF universal, não confundir Central V1 | D08/D09, S09/S11 |
+
+Não há ordem aprovada de ciclos 1.x. Nenhuma alteração realizada nessa frente. Preparações de exportação, identidade ou controle de autoridade para migração só em tarefa separada, depois de D08 e autorização específica.
