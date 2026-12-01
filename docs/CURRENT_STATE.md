@@ -3,15 +3,15 @@
 Atualizado: 01/12/2026. **DESCOBERTA / pré-produção.**
 
 ## Checkpoint
-- Repositório: raphagui/nine-shows-v2, independente da 1.x. Fundação documental na branch docs/preproduction-foundation, não integrada. Main inicial continha apenas README; conferir remoto/PR antes de assumir mudança.
-- Produto: [Caderno Mestre v0.1](PRODUCT_MASTER.md) transferido da branch de descoberta 1.x; [13 cenários](SCENARIOS.md) conceituais e [D01–D09](DECISIONS.md) em aberto. Nenhum deles foi executado em código ou aprovado como política econômica definitiva.
-- Stack, arquitetura definitiva, schema, código, testes executáveis e deploy: não iniciados/autorizados.
-- Fonte histórica da descoberta: [snapshot 1.x](https://github.com/raphagui/nine-music-shows/blob/7adb7796a6542d6b953ae1e59a073c4249676df7/docs/NINE_SHOWS_2_0_CADERNO_MESTRE.md) e [issue #826](https://github.com/raphagui/nine-music-shows/issues/826). Não usar checkpoint 1.x como estado da 2.0.
+- Repositório raphagui/nine-shows-v2, independente da 1.x. PR #1 aberta, não integrada; main inicial 9b99f04eb30b12ae07ab43750d5ba652643a6a49 na conferência inicial. Fundação em docs/preproduction-foundation; conferir HEAD remoto a cada retomada.
+- Primeira retomada oficial concluída: nove documentos lidos integralmente; GitHub leitura/escrita disponíveis. Caderno Mestre v0.1, D01–D09 abertas, S01–S13 conceituais; nenhuma política econômica definitiva, stack, schema, implementação ou protótipo aprovado.
+- Referências históricas recuperadas parcialmente: índice A–L e delta #826, issues temáticas, snapshot legado e PRs #871/#872/#874; detalhes e limites em [LEGACY_REFERENCES](LEGACY_REFERENCES.md). Não houve alteração da 1.x nem acesso à produção nesta retomada.
+- [Missão Antigravity](../discovery/ANTIGRAVITY_MISSION.md) preparada nesta branch; estado PLANEJADA, não executada. Delta e inventário orientados à 2.0, produção somente leitura autorizada; laboratório sintético com isolamento comprovado, sem integrações reais. Não repetir auditoria inteira por padrão.
 
 ## Próxima ação concreta
-No novo projeto ChatGPT (independente de memória anterior), preparar a missão de investigação Antigravity (Chrome externo configurado pelo operador). Inventário de telas, jornadas, regras e dependências da 1.x; leitura autorizada de produção, testes sintéticos isolados, nenhuma mutação/integração real. Recuperar evidências anteriores e planilha anonimizada se disponível. Depois incorporar evidências ao caderno e cenários, sem escolher stack ou iniciar implementação. Revisão independente e protótipo após refinamento. Ver [ROADMAP](ROADMAP.md).
+Operador entrega ao Antigravity a missão integral (link acima) e solicita os artefatos saneados. Antigravity deve confirmar HEADs, recuperar originais se disponíveis, identificar delta, realizar observação/execução segura e reportar evidências e lacunas. ChatGPT verificará as evidências e atualizará PRODUCT_MASTER, DECISIONS, SCENARIOS e checkpoint conforme achados; só depois revisão independente, protótipo e decisões técnicas conforme ROADMAP.
 
 ## Pendências / autorização
-- Fundação documental preparada para PR inicial; conferir status real no remoto e obter autorização expressa antes do merge. Até integração, usar branch indicada no [RESUME](RESUME.md).
-- Nova auditoria ainda não realizada; referências antigas indexadas em [LEGACY_REFERENCES](LEGACY_REFERENCES.md), dossiês originais completos e planilha não recuperados nesta sessão. Não presumir ausência de funcionalidades.
-- Aceite de Produto e decisões em [DECISIONS](DECISIONS.md); nenhuma autorização de implementar 2.0 ou interferir na 1.x.
+- PR inaugural continua aguardando autorização expressa de merge; preparar missão não implica aceitar fundação como especificação definitiva.
+- Dossiês/14 PNGs originais, JSON de cenários e planilha anonimizada não recuperados; solicitar material específico apenas se necessário. Instalação 1.x reportada, não verificada por nós. Auditoria nova e homologação ainda não realizadas.
+- Nenhuma autorização de programar 2.0, alterar 1.x, dados reais, integrar, liberar ou implantar. Não avançar portões sem evidências e aceite aplicável.
