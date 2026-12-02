@@ -84,6 +84,8 @@
 
 | C55 | Consultar Agenda e abrir detalhes de Show | Escopo D03; ficha comercial completa vendedor responsável/ADMIN; privacidade de cliente e valores alheios na Agenda esclarecida D09.3 | Campos mínimos de Agenda autorizada; artista preserva próprio valor/Produção, outros papéis dados necessários no setor | ACEITO resumo comum inclusive para ADMIN/vendedor responsável; abertura da ficha autorizada, artista consulta próprio valor; proposta de informações/ações adicionais por autorização; não enviar dados sensíveis a colega vendedor, impedir vazamento por API/export/busca/links/integração; validar campos indiretos, valor próprio, navegação e Gestor; expansão visual não concede acesso | D03/D07/D09; S70 |
 
+| C56 | Editar informação contextual e cadastro reutilizável | Papel, vínculo, campo, escopo do Show/catálogo e impacto real; D09.4 proposta | Edição por seção ou em linha, endereço/contatos, correção local sem formulário inteiro | Distinguir correção do Show, troca de vínculo e atualização cadastral autorizada; não propagar silenciosamente a outros Shows/documentos nem duplicar cadastros; validar dependências D01–D06, histórico, privacidade e alçadas | D03/D05/D09; S71 |
+
 ## Ordem de discussão (proposta, não obrigação de aprovar tudo de uma vez)
 1. D01: autonomia Comercial, aceite, sinal não localizado, agenda; D02: unidade de venda/evento/apresentação e correções.
 2. D03: quem vende, produz, recebe, paga, deve, beneficia e vê; D04: economia por apresentação, bases Fee/comissão, logística e alocações.
