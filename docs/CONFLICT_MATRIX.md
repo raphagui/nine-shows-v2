@@ -88,6 +88,8 @@
 
 | C57 | Concluir tarefa autorizada no celular ou computador | Uso exclusivamente mobile relatado entre vendedores/artistas/produtores; mesmas permissões/regras D03 e D09.4 | Cadastro/edição/confirmação, Agenda, equipe/despesas/anexo opcional/prestação, consulta própria artista e demais atos autorizados | Proposta responsiva, sem dependência de desktop nesses papéis, testar toque/teclado, legibilidade, erro/reenvio, preservação de dados, anexos, centavos e privacidade; prioridade Financeiro desktop não bloqueia mobile, uso a validar; sem escolher stack/app/offline | D03/D05/D06/D08/D09; S72 |
 
+| C58 | Consultar e operar setores com identidade visual consistente | D09.6 nova identidade aceita; mesmos padrões de interação e autorização, D09.1–D09.5 | Componentes comuns adaptados à tarefa, hierarquia, estados legíveis, desktop/mobile | Proposta: validar reconhecimento de ações, contraste, foco/teclado/toque, estados não só por cor, densidade e consistência; não copiar estética antiga, não sacrificar autonomia ou privacidade; layout e marca aplicada ainda abertos | D09; S73 |
+
 ## Ordem de discussão (proposta, não obrigação de aprovar tudo de uma vez)
 1. D01: autonomia Comercial, aceite, sinal não localizado, agenda; D02: unidade de venda/evento/apresentação e correções.
 2. D03: quem vende, produz, recebe, paga, deve, beneficia e vê; D04: economia por apresentação, bases Fee/comissão, logística e alocações.
