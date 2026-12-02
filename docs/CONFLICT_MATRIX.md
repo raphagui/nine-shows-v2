@@ -74,6 +74,8 @@
 
 | C49 | Completar cachê/logística ou atribuir preço global depois da venda | Termos reais, Gestão/Financeiro autorizados, composição e total conciliado para ato dependente; preservar valor já negociado (D04 aceito) | Comercial discrimina quando conhecido, pode confirmar sem divisão; Agenda, Produção, recebimentos e pagamentos independentes seguem | Distinguir atribuição interna de renegociação, valor desconhecido de zero, preservar evidência/versão, sem fórmula universal, sinal duplicado ou nova confirmação; Fee/comissão e carreira conforme bases válidas, acesso por escopo; detalhes de alçada e centavos a validar | D01/D02/D03/D04/D05; S12/S19/S29/S40/S47/S49 |
 
+| C50 | Conciliar centavos de cálculo/rateio/divisão e revisão | Total de origem, moeda, destinos legítimos, regra/versão e precisão monetária; soma exata para distribuição integral (requisito técnico delegado D04) | Prévia e atos independentes; cálculo automático e reproduzível, sem correção manual de resíduo matemático | Método de arredondamento/desempate estável e auditável a validar; diferença real não é arredondamento, não inventar destino nem alterar pagamento real; conciliar ficha/obrigações/relatórios por dimensão, proteger versão e concorrência | D04/D05/D08; S01/S08/S12/S13/S18/S44/S49/S50 |
+
 ## Ordem de discussão (proposta, não obrigação de aprovar tudo de uma vez)
 1. D01: autonomia Comercial, aceite, sinal não localizado, agenda; D02: unidade de venda/evento/apresentação e correções.
 2. D03: quem vende, produz, recebe, paga, deve, beneficia e vê; D04: economia por apresentação, bases Fee/comissão, logística e alocações.
