@@ -86,6 +86,8 @@
 
 | C56 | Editar informação contextual e cadastro reutilizável | Papel, vínculo, campo, escopo do Show/catálogo e impacto real; D09.4 direção aceita com autonomia | Edição por seção ou em linha, endereço/contatos, correção local sem formulário inteiro | Distinguir correção do Show, troca de vínculo e atualização cadastral autorizada; não propagar silenciosamente a outros Shows/documentos nem duplicar cadastros; validar somente dependências reais D01–D06, histórico, privacidade e alçadas; sensibilidade não implica imutabilidade, não bloquear atos independentes, não exigir aprovação universal/reabertura artificial; explicar impedimento e caminho legítimo quando houver, preservar preenchimento | D03/D05/D09; S71 |
 
+| C57 | Concluir tarefa autorizada no celular ou computador | Uso exclusivamente mobile relatado entre vendedores/artistas/produtores; mesmas permissões/regras D03 e D09.4 | Cadastro/edição/confirmação, Agenda, equipe/despesas/anexo opcional/prestação, consulta própria artista e demais atos autorizados | Proposta responsiva, sem dependência de desktop nesses papéis, testar toque/teclado, legibilidade, erro/reenvio, preservação de dados, anexos, centavos e privacidade; prioridade Financeiro desktop não bloqueia mobile, uso a validar; sem escolher stack/app/offline | D03/D05/D06/D08/D09; S72 |
+
 ## Ordem de discussão (proposta, não obrigação de aprovar tudo de uma vez)
 1. D01: autonomia Comercial, aceite, sinal não localizado, agenda; D02: unidade de venda/evento/apresentação e correções.
 2. D03: quem vende, produz, recebe, paga, deve, beneficia e vê; D04: economia por apresentação, bases Fee/comissão, logística e alocações.
