@@ -90,6 +90,8 @@
 
 | C58 | Consultar e operar setores com identidade visual consistente | D09.6 nova identidade aceita; mesmos padrões de interação e autorização, D09.1–D09.5 | Componentes comuns adaptados à tarefa, hierarquia, estados legíveis, desktop/mobile | Proposta: validar reconhecimento de ações, contraste, foco/teclado/toque, estados não só por cor, densidade e consistência; não copiar estética antiga, não sacrificar autonomia ou privacidade; layout e marca aplicada ainda abertos | D09; S73 |
 
+| C59 | Validar experiência e operação por tarefas reais | D09.7 modelo de homologação aceito, participação humana por setor, dados sintéticos e ambiente isolado | Protótipo para UX; teste técnico e homologação operacional separados; tarefas normais, correções, exceções e tentativas indevidas | Proposta: registrar conclusão, tempo/cliques, intervenções, erros/recuperação, desktop/mobile, privacidade, centavos e histórico; comparar tarefas equivalentes Excel/Agenda, corrigir/revalidar problemas; não tratar simulação/CI como prova de aceite humano ou declarar métricas sem execução | D01–D09; S74/S53/S71–S73 |
+
 ## Ordem de discussão (proposta, não obrigação de aprovar tudo de uma vez)
 1. D01: autonomia Comercial, aceite, sinal não localizado, agenda; D02: unidade de venda/evento/apresentação e correções.
 2. D03: quem vende, produz, recebe, paga, deve, beneficia e vê; D04: economia por apresentação, bases Fee/comissão, logística e alocações.
