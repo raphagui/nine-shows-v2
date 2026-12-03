@@ -22,7 +22,7 @@ export const canSee = (role, show) => !ROLES[role]?.artist || show.artist === RO
 export const clientsFor = (state, owner) => state.clients.filter(client => client.owner === owner);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export function money(value) {
-  if (value == null) return 'Valor desconhecido';
+  if (value == null) return 'Total a definir';
   const exact = BigInt(value);
   const fraction = String(exact % 100n).padStart(2, '0');
   return brl.formatToParts(exact / 100n).map(part => part.type === 'fraction' ? fraction : part.value).join('');
@@ -61,6 +61,20 @@ export function componentTotal(composition = defaultComposition) {
 }
 
 export const commercialValue = show => show.price ?? componentTotal(show.composition);
+export const installmentBase = (deal, show) => deal.shows.length > 1 ? deal.total : commercialValue(show);
+
+export function incompleteQuote({ price, composition = defaultComposition }) {
+  if (price != null || componentTotal(composition) != null) return '';
+  const { mode, fee, logistics } = composition;
+  if (mode === 'breakdown') {
+    if (fee != null) return 'Cachê informado ' + money(fee) + '. Falta informar a logística para calcular o total.';
+    if (logistics != null) return 'Logística informada ' + money(logistics) + '. Falta informar o cachê para calcular o total.';
+    return 'Informe o cachê e a logística para calcular o total.';
+  }
+  if (['fee', 'client'].includes(mode)) return 'Informe o cachê para calcular o total.';
+  const known = [fee != null && 'Cachê informado ' + money(fee), logistics != null && 'Logística informada ' + money(logistics)].filter(Boolean);
+  return [...known, 'Informe o valor global combinado quando estiver definido'].join('. ') + '.';
+}
 
 function readComposition(input, previous = defaultComposition) {
   if (!input.pricingMode) return previous;
@@ -76,7 +90,7 @@ function readComposition(input, previous = defaultComposition) {
 export function readQuote(input, previous = {}) {
   const stored = previous.composition ?? defaultComposition;
   if (!input.adaptivePricing) return {
-    price: cents(input.price, 'Valor comercial'),
+    price: Object.hasOwn(input, 'price') ? cents(input.price, 'Valor comercial') : previous.price ?? null,
     composition: readComposition(input, stored),
   };
   const mode = input.pricingMode;
@@ -119,10 +133,14 @@ export function percentText(units) {
 export const shareOfTotal = (amount, total) => amount == null || !total ? null :
   divideRounded(BigInt(amount) * PERCENT_SCALE, BigInt(total));
 
-export function paymentText(item) {
+export function paymentText(item, total = null) {
   const value = item.amount != null ? money(item.amount) :
-    item.percent != null ? percentText(item.percent) + '% · valor a definir' : 'Valor a definir';
-  return value + ' · ' + (item.date ? formatDate(item.date) : 'Data a definir');
+    item.percent != null ? percentText(item.percent) + '% informado · valor a definir' : 'Valor a definir';
+  const share = shareOfTotal(item.amount, total);
+  const original = item.amount != null && item.percent != null && share !== BigInt(item.percent)
+    ? 'Percentual pactuado ' + percentText(item.percent) + '%' : '';
+  return [value, share != null ? percentText(share) + '% do total' : '', original,
+    item.date ? formatDate(item.date) : 'Data a definir'].filter(Boolean).join(' · ');
 }
 
 export function calculateInstallments(rows, total, previous = []) {
@@ -153,14 +171,41 @@ export function calculateInstallments(rows, total, previous = []) {
       sum += adjustment;
     }
   }
-  return { items, sum, adjustment };
+  return { items, sum, adjustment, ...installmentLimits(items, total, sum) };
 }
 
-function readInstallments(rows = [], total, previous = []) {
-  return calculateInstallments(rows, total, previous).items.filter((item, index) => {
+export function installmentLimits(items, total, sum = items.reduce((acc, item) => acc + BigInt(item.amount ?? 0), 0n)) {
+  const percentSum = items.reduce((acc, item) => acc + BigInt(item.percent ?? 0), 0n);
+  const excess = total != null && sum > BigInt(total) ? sum - BigInt(total) : 0n;
+  const percentExcess = percentSum > PERCENT_SCALE ? percentSum - PERCENT_SCALE : 0n;
+  return { sum, excess, percentSum, percentExcess, overLimit: excess > 0n || percentExcess > 0n };
+}
+
+export function inheritedInstallmentIssue(next, total, items, previous, priorTotal) {
+  const prior = installmentLimits(previous, priorTotal);
+  if (!next.overLimit || !prior.overLimit || next.excess > prior.excess || next.percentExcess > prior.percentExcess) return false;
+  if (next.excess < prior.excess || next.percentExcess < prior.percentExcess) return true;
+  return total === priorTotal && items.length === previous.length &&
+    items.every((item, i) => item.amount === previous[i].amount && item.percent === previous[i].percent);
+}
+
+function readInstallments(rows = [], total, previous = [], priorTotal = null) {
+  const plan = rows == null
+    ? { items: previous, ...installmentLimits(previous, total) }
+    : calculateInstallments(rows, total, previous);
+  const items = plan.items.filter((item, index) => {
     if (item.date && !isDate(item.date)) throw new Error('Informe a data da parcela ' + (index + 1) + ' em DD/MM/AAAA.');
     return item.amount != null || item.percent != null || item.date;
   });
+  if (plan.overLimit && !inheritedInstallmentIssue(plan, total, items, previous, priorTotal)) {
+    const discrepancies = [
+      plan.excess ? 'As parcelas ultrapassam o total negociado em ' + money(plan.excess) + '.' : '',
+      plan.percentExcess ? 'Os percentuais informados somam ' + percentText(plan.percentSum) + '% e ultrapassam 100%.' : '',
+    ];
+    throw Object.assign(new Error(discrepancies.filter(Boolean).join(' ') +
+      ' Revise as parcelas ou informe o total realmente renegociado.'), { field: 'installments' });
+  }
+  return rows == null ? previous : items;
 }
 
 export function addDays(date, amount) {
@@ -272,18 +317,22 @@ function requireClient(state, owner, id) {
 
 const clientReference = client => ({ id: client.id, name: client.name });
 const textFields = (input, names) => Object.fromEntries(names.map(name => [name, String(input[name] ?? '').trim()]));
-const postalAddress = input => textFields(input, ['country', 'postalCode', 'region', 'city', 'street', 'number', 'complement']);
+const postalAddress = input => textFields(input, ['country', 'postalCode', 'region', 'city', 'street', 'district', 'number', 'complement']);
 
 export function addressLine(address) {
-  return [
+  const parts = [
     [address.street, address.number].filter(Boolean).join(', '),
-    address.complement, address.postalCode, address.country,
-  ].filter(Boolean).join(' · ');
+    address.complement, address.district, address.postalCode,
+  ].filter(Boolean);
+  if (parts.length && address.country) parts.push(address.country);
+  return parts.join(' · ');
 }
+
+export const isTelephone = value => /^\+?[\d(). /-]+$/.test(value) && /\d/.test(value);
 
 function readChannels(input) {
   const channels = textFields(input, ['telephone', 'email']);
-  if (channels.telephone && (!/^\+?[\d(). /-]+$/.test(channels.telephone) || !/\d/.test(channels.telephone))) {
+  if (channels.telephone && !isTelephone(channels.telephone)) {
     throw new Error('Informe um telefone com dígitos, código de país e separadores usuais.');
   }
   return channels;
@@ -292,7 +341,7 @@ function readChannels(input) {
 export function createClient(state, role, owner, input) {
   if (!ROLES[owner]?.seller || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
   const name = input.name.trim();
-  if (!name) throw new Error('Informe o nome do cliente sintético.');
+  if (!name) throw new Error('Informe o nome do cliente.');
   const channels = readChannels(input);
   const document = textFields(input, ['documentType', 'documentNumber', 'documentCountry']);
   const contact = [channels.email, channels.telephone].filter(Boolean).join(' · ') || String(input.contact ?? '').trim();
@@ -304,7 +353,7 @@ export function createClient(state, role, owner, input) {
 export function createVenue(state, role, input) {
   if (!canSell(role)) throw new Error('A inclusão de locais está disponível no Comercial.');
   const name = input.name.trim();
-  if (!name) throw new Error('Informe o nome do local sintético.');
+  if (!name) throw new Error('Informe o nome do local.');
   const address = postalAddress(input);
   const venue = {
     id: uid(), name, ...readChannels(input), postalAddress: address,
@@ -319,7 +368,7 @@ function readSchedule(input) {
   if (input.date && !isDate(input.date)) throw new Error('Informe uma data válida em DD/MM/AAAA.');
   const time = normalizeTime(input.time);
   if (time && !isTime(time)) throw new Error('Informe um horário válido em HH:MM (24 horas).');
-  if (time && !input.date) throw new Error('Informe a data comercial para registrar um horário.');
+  if (time && !input.date) throw new Error('Informe a data do evento para registrar um horário.');
   const duration = input.duration === '' || input.duration == null ? null : Number(input.duration);
   if (duration !== null && (!/^\d+$/.test(String(input.duration).trim()) || duration < 1 || duration > 1440)) {
     throw new Error('Informe uma duração de 1 a 1.440 minutos.');
@@ -522,9 +571,9 @@ export function editAgreement(state, deal, show, role, input) {
   const previous = show.composition ?? defaultComposition;
   const oldPayments = deal.installments ?? [];
   const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
-  const total = deal.shows.length > 1 ? cents(input.total, 'Valor global') : deal.total;
+  const total = deal.shows.length > 1 && Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : deal.total;
   const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
-  const installments = input.installments ? readInstallments(input.installments, base, oldPayments) : oldPayments;
+  const installments = readInstallments(input.installments ?? null, base, oldPayments, installmentBase(deal, show));
   const terms = input.terms.trim();
   const previousConditions = readSpecialConditions(deal.specialConditions);
   const specialConditions = input.specialConditions ? readSpecialConditions(input.specialConditions) : previousConditions;
@@ -533,7 +582,7 @@ export function editAgreement(state, deal, show, role, input) {
   const dealRevision = [
     changes('Valor global', deal.total, total, money),
     changes('Condições', deal.terms, terms),
-    changes('Parcelas acordadas', oldPayments.map(paymentText).join(' / '), installments.map(paymentText).join(' / ')),
+    changes('Parcelas acordadas', oldPayments.map(item => paymentText(item)).join(' / '), installments.map(item => paymentText(item)).join(' / ')),
     ...Object.entries(SPECIAL_FIELDS).map(([key, label]) => changes(label, previousConditions[key], specialConditions[key])),
   ].filter(Boolean);
   const showRevision = [
@@ -607,7 +656,7 @@ export function addEvidence(state, deal, role, input) {
       '. Revise a data ou o escopo antes de confirmar. Se já ocorreu, preserve a evidência para revisão manual da exceção.');
   }
   const undated = newlyConfirmed.find(show => !show.date);
-  if (undated) throw new Error('Informe a data comercial de ' + undated.title + ' antes de confirmar.');
+  if (undated) throw new Error('Informe a data do evento de ' + undated.title + ' antes de confirmar.');
   const at = now();
   const base = { id: uid(), requestId: input.requestId, by: role, at, clientAtRecord: clientReference(client), scope: shows.map(show => show.id), historical, note: input.note?.trim() || '' };
   let entry;

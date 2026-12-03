@@ -175,7 +175,7 @@ test('R01: recuperação exige decisão nova, e sinal tardio pode ficar no hist�
   assert.equal(standalone.show.date, '');
   assert.equal(standalone.show.priorSchedule.date, '2026-11-28');
   assert.throws(() => editSchedule(state, standalone.deal, standalone.show, 'ana', { date: '2026-11-28' }), /dia de teste/);
-  assert.throws(() => addEvidence(state, standalone.deal, 'ana', signed([standalone.show.id])), /data comercial/);
+  assert.throws(() => addEvidence(state, standalone.deal, 'ana', signed([standalone.show.id])), /data do evento/);
 });
 
 test('R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação', () => {
@@ -582,6 +582,56 @@ test('S98 · inteiros, formatos pt-BR, limites e telefone internacional', () => 
   const state = seed();
   assert.throws(() => createClient(state, 'ana', 'ana', { name: 'Teste', telephone: '+1 A 22' }), /telefone/);
   assert.equal(createVenue(state, 'ana', { name: 'Teste', telephone: '+351 (21) 000-0000', number: '12B' }).postalAddress.number, '12B');
+});
+
+test('S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote', () => {
+  const state = seed();
+  const draft = (price, installments, fields = {}) => ({
+    ...input([testShow({ price, ...fields })]), installments,
+  });
+  const fixed = (...values) => values.map(amount => ({ amount }));
+  const ratio = (...values) => values.map(percent => ({ source: 'percent', percent }));
+  for (const value of ['4999,99', '5000']) assert.equal(addDeal(state, 'ana', draft('5000', fixed(value))).installments[0].amount, cents(value));
+  for (const [price, plan, error] of [
+    ['5000', fixed('5000,01'), /0,01/], ['5000', fixed('1000', '2000', '3000'), /1\.000,00/],
+    ['0', fixed('0,01'), /0,01/], ['', ratio('50,0001', '50'), /100,0001%/],
+    ['5000', [...fixed('2500,01'), ...ratio('50')], /0,01/],
+    ['0,01', ratio('50', '50', '0'), /0,01/],
+  ]) assert.throws(() => addDeal(state, 'ana', draft(price, plan)), error);
+  assert.equal(addDeal(state, 'ana', draft('0', fixed('0'))).installments[0].amount, 0);
+  assert.equal(addDeal(state, 'ana', draft('', fixed('6000'), {
+    adaptivePricing: true, pricingMode: 'breakdown', fee: '5000',
+  })).installments[0].amount, 600000);
+  assert.equal(addDeal(state, 'ana', draft('', ratio('50'))).installments[0].amount, null);
+  assert.deepEqual(addDeal(state, 'ana', draft('100', ratio('33,3333', '33,3333', '33,3334')))
+    .installments.map(item => item.amount), [3333, 3333, 3334]);
+  const packet = { ...input([testShow({ price: '5000' }), testShow({ price: '5000' })]), installments: fixed('5000,01') };
+  assert.throws(() => addDeal(state, 'ana', { ...packet, total: '5000' }), /0,01/);
+  assert.equal(addDeal(state, 'ana', packet).installments[0].amount, 500001);
+});
+
+test('S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo', () => {
+  const state = seed();
+  const { deal, show } = fixture(state, 'sessao');
+  show.price = 500000;
+  deal.installments = [{ id: 'original', amount: 600000, date: '2026-12-12' }];
+  const previous = structuredClone(deal.installments);
+  editAgreement(state, deal, show, 'ana', { terms: 'Condições revistas' });
+  editIdentity(deal, show, 'ana', 'Evento corrigido');
+  const payment = addEvidence(state, deal, 'ana', { ...signal([show.id]), amount: '7000' });
+  const contract = addEvidence(state, deal, 'ana', signed([show.id]));
+  assert.equal(payment.amount, 700000);
+  assert.deepEqual(deal.installments, previous);
+  const snapshot = structuredClone(deal);
+  assert.throws(() => editAgreement(state, deal, show, 'ana', { price: '4999,99', terms: '', clientId: 'cliente-jardim' }), /1\.000,01/);
+  assert.throws(() => editAgreement(state, deal, show, 'ana', { terms: '', installments: [{ amount: '6100' }] }), /1\.100,00/);
+  assert.deepEqual(deal, snapshot);
+  editAgreement(state, deal, show, 'ana', { terms: '', installments: [{ id: 'original', amount: '5500', date: '2026-12-12' }] });
+  assert.equal(deal.installments[0].amount, 550000);
+  editAgreement(state, deal, show, 'ana', { price: '5500', terms: '' });
+  assert.deepEqual(deal.evidence, [payment, contract]);
+  assert.equal(show.confirmedWith, payment.id);
+  assert.match(deal.history.map(entry => entry.detail).join(' '), /6\.000,00.*5\.500,00/);
 });
 
 test('S99 · composição preserva divergência, parciais e valor global na ficha anterior', () => {

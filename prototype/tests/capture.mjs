@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r4-2/', import.meta.url));
+const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r4-3/', import.meta.url));
 await mkdir(output, { recursive: true });
 const { browser, base, close } = await setup();
 
@@ -41,11 +41,13 @@ try {
   await phone.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
   await phone.getByText('Novo cliente', { exact: true }).tap();
   const client = phone.getByRole('dialog', { name: 'Novo cliente' });
-  await client.getByLabel('Nome ou razão social do cliente sintético').fill('Associação Sintética');
+  await client.getByLabel('Nome ou razão social do cliente').fill('Associação Sintética');
   await client.getByLabel('Telefone comercial com código do país').fill('+351 210 000 000');
   await client.getByLabel('E-mail comercial privado').fill('catalogo@example.test');
-  await client.getByLabel('País', { exact: true }).fill('Portugal');
-  await capture(phone, '03-cliente-modal-mobile');
+  await client.getByLabel('CEP', { exact: true }).fill('00000-001');
+  await client.getByText('Endereço sugerido aplicado.', { exact: false }).waitFor();
+  await at(client.getByLabel('CEP', { exact: true }), 'center');
+  await capture(phone, '03-cliente-cep-mobile');
   await client.getByRole('button', { name: 'Criar e usar cliente' }).tap();
 
   await medium.page.goto(initial);
@@ -54,7 +56,7 @@ try {
   const second = medium.page.locator('[data-catalog="venue"]').last();
   await second.getByText('Novo local', { exact: true }).click();
   const venue = medium.page.getByRole('dialog', { name: 'Novo local' });
-  await venue.getByLabel('Nome do local sintético').fill('Teatro Sintético');
+  await venue.getByLabel('Nome do local').fill('Teatro Sintético');
   await venue.getByLabel('País', { exact: true }).fill('Reino Unido');
   await venue.getByLabel('Código postal').fill('AB1 2CD');
   await venue.getByLabel('Endereço do local').fill('Rua de Ensaio');
@@ -64,12 +66,15 @@ try {
   await capture(medium.page, '05-local-selecionado-no-pacote');
 
   await wide.getByLabel('Como foi negociado').selectOption('mix');
-  await wide.getByLabel('Cachê acordado').fill('6000');
-  await wide.getByLabel('Logística acordada').fill('2000');
+  await wide.getByLabel('Cachê acordado').fill('5000');
   await wide.getByRole('button', { name: 'Adicionar parcela' }).click();
-  await wide.getByLabel('Valor da parcela').fill('2100');
+  await wide.getByLabel('Valor da parcela').fill('6000');
   await at(wide.locator('.pricing-fields'), 'start');
-  await capture(wide, '06-discriminado-e-falta');
+  await capture(wide, '06-composicao-incompleta');
+  await wide.getByLabel('Logística acordada').fill('1000');
+  await wide.getByLabel('Valor da parcela').fill('6000,01');
+  await at(wide.locator('.installment-editor'), 'center');
+  await capture(wide, '12-excesso-de-um-centavo');
 
   const payments = phone.locator('.installment-editor');
   await phone.getByLabel('Nome do evento').fill('Mostra Sintética');
@@ -82,6 +87,8 @@ try {
   await at(payments, 'start');
   await capture(phone, '07-parcelas-percentuais-mobile');
   await phone.getByRole('button', { name: 'Salvar negociação' }).tap();
+  await at(phone.locator('.agreed-payments'), 'center');
+  await capture(phone, '13-ficha-percentuais-mobile');
   await phone.getByText('Editar acordo', { exact: true }).tap();
   await phone.getByLabel('Valor negociado').fill('9000');
   await at(phone.locator('.installment-editor'), 'end');

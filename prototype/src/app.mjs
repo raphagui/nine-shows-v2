@@ -2,27 +2,30 @@ import {
   DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, markSignal, money, normalizeTime, suggestsOvernight,
-  parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
+  incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { seed } from './seed.mjs';
 import { openDatePicker, openOverlay } from './overlays.mjs';
+import { useAddressCatalog } from './address-catalog.mjs';
+import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
   agendaView, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, radarContent, quickSummary, icon,
   shell, summaryView,
 } from './views.mjs';
 
-const STATE_KEY = 'nine-shows-p01-r4-2-state-v1';
-const PRIOR_STATE_KEY = 'nine-shows-p01-r4-state-v1';
+const STATE_KEY = 'nine-shows-p01-r4-3-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
 const ROLE_KEY = 'nine-shows-p01-r4-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
-  'NINE SHOWS P01-R4.2 — DOCUMENTO SINTÉTICO PARA TESTE',
+  'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
 const commercialFilters = { query: '', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
 const live = document.querySelector('#announcement');
+useNumericInputs(app);
 
 function adjustForKeyboard() {
   const viewport = window.visualViewport;
@@ -41,7 +44,7 @@ function stored(key) {
 
 function readState() {
   try {
-    return JSON.parse(stored(STATE_KEY) ?? stored(PRIOR_STATE_KEY)) ?? seed();
+    return JSON.parse(stored(STATE_KEY) ?? PRIOR_STATE_KEYS.map(stored).find(Boolean) ?? null) ?? seed();
   } catch {
     return seed();
   }
@@ -315,14 +318,16 @@ function refreshPricing(group) {
   try {
     const quote = readQuote(inputs, prior);
     const components = componentTotal(quote.composition);
-    total.textContent = 'Total da apresentação · ' + money(commercialValue(quote));
+    const value = commercialValue(quote);
+    total.textContent = value == null ? money(value) : 'Total da apresentação · ' + money(value);
     const notes = [];
     if (mode === 'client') notes.push('Logística por conta do contratante.');
-    if (mode === 'breakdown' && components == null) notes.push('Complete os componentes quando conhecidos.');
+    const incomplete = incompleteQuote(quote);
+    if (incomplete) notes.push(incomplete);
     if (global && (quote.composition.fee != null || quote.composition.logistics != null)) {
       const { fee, logistics } = quote.composition;
-      if (fee == null || logistics == null) notes.push('Divisão ainda parcial. O valor global segue como referência.');
-      else notes.push('Os componentes informados ficam registrados à parte do valor global.');
+      if ((fee == null || logistics == null) && quote.price != null) notes.push('Divisão ainda parcial. O valor global segue como referência.');
+      if (fee != null && logistics != null) notes.push('Os componentes informados ficam registrados à parte do valor global.');
     }
     if (['fee', 'client'].includes(mode) && quote.composition.logistics != null) {
       notes.push('Logística registrada à parte: ' + money(quote.composition.logistics) + '.');
@@ -343,32 +348,44 @@ function refreshInstallments(form) {
   const status = form.querySelector('[data-installment-status]');
   const controls = [...form.querySelectorAll('[data-installment]')];
   const recalculate = form.querySelector('[data-action="recalculate-installments"]');
-  if (recalculate) recalculate.hidden = !controls.some(row => row.dataset.source === 'saved' && row.dataset.intent);
+  if (recalculate) recalculate.hidden = true;
   status.hidden = controls.length === 0;
   if (status.hidden) return;
   try {
     const group = form.querySelector('[data-pricing]');
-    const agreement = form.id === 'new-form' ? null : currentShow()?.deal;
-    const previous = agreement?.installments ?? [];
+    const current = form.id === 'new-form' ? null : currentShow();
+    const previous = current?.deal.installments ?? [];
     const total = form.hasAttribute('data-package') ? cents(form.elements.total.value, 'Valor global') :
       commercialValue(readQuote(pricingInputs(group), quotePrior(group)));
-    const { items, sum, adjustment } = calculateInstallments(installmentInputs(form), total, previous);
+    if (recalculate) recalculate.hidden = total == null || !controls.some(row => row.dataset.source === 'saved' && row.dataset.intent);
+    const plan = calculateInstallments(installmentInputs(form), total, previous);
+    const { items, sum, adjustment, percentExcess, percentSum, overLimit } = plan;
+    const inherited = current && inheritedInstallmentIssue(plan, total,
+      items.filter(item => item.amount != null || item.percent != null || item.date), previous, installmentBase(current.deal, current.show));
     items.forEach((item, index) => {
       const row = controls[index];
       if (row.dataset.source === 'percent') row.querySelector('[data-parcel-amount]').value = amountInput(item.amount);
       else row.querySelector('[data-parcel-percent]').value = percentText(shareOfTotal(item.amount, total) ?? (item.amount == null ? item.percent : null));
     });
     const share = percentText(shareOfTotal(sum, total));
-    const balance = total == null ? 'Total a definir' : sum === BigInt(total) ? 'Total distribuído' : sum < BigInt(total)
+    const balance = total == null ? 'Informe o valor total para calcular os percentuais' : sum === BigInt(total) ? 'Total distribuído' : sum < BigInt(total)
       ? 'Faltam ' + money(BigInt(total) - sum) : 'Excedem ' + money(sum - BigInt(total));
     const pending = items.some(item => item.percent != null && item.amount == null);
     const known = items.some(item => item.amount != null);
+    status.classList.toggle('has-excess', overLimit);
     status.textContent = [known ? 'Soma ' + money(sum) + (share ? ' · ' + share + '%' : '') : 'Soma a definir', balance,
+      percentExcess ? 'Percentuais informados somam ' + percentText(percentSum) + '%; o limite é 100%.' : '',
+      inherited ? 'Pendência de conciliação de parcelamento anterior.' : overLimit ? 'Revise as parcelas ou o total negociado antes de salvar.' : '',
       pending ? 'Há percentuais pendentes de cálculo.' : '',
       adjustment ? 'Ajuste na última parcela percentual: ' + (adjustment < 0n ? '−' : '+') +
         money(adjustment < 0n ? -adjustment : adjustment) + '.' : ''].filter(Boolean).join(' · ');
   } catch (error) {
+    status.classList.remove('has-excess');
     status.textContent = error.message;
+    for (const row of controls) {
+      const derived = row.dataset.source === 'percent' ? '[data-parcel-amount]' : '[data-parcel-percent]';
+      row.querySelector(derived).value = '';
+    }
   }
 }
 
@@ -412,6 +429,7 @@ function openCatalog(trigger) {
   const control = region.querySelector('select');
   const dialog = openOverlay(trigger, 'catalog-modal', 'catalog-title', catalogEditor(region.dataset.catalog));
   const form = dialog.querySelector('form');
+  useAddressCatalog(form);
   const error = form.querySelector('[data-catalog-error]');
   form.querySelector('[data-catalog-key="name"]').focus();
   let committed = false;
@@ -424,6 +442,7 @@ function openCatalog(trigger) {
     const showId = region.dataset.catalogFor;
     if (!draft && (!found || !canRead(ui.role, found.deal))) return;
     if (showId && (draft ? !draft.shows.some(show => show.id === showId) : found.show.id !== showId)) return;
+    if (!checkNumericInputs(form)) return;
     const data = Object.fromEntries([...form.querySelectorAll('[data-catalog-key]')].map(input =>
       [input.dataset.catalogKey, input.value]));
     try {
@@ -500,12 +519,6 @@ app.addEventListener('input', event => {
     return;
   }
   if (field.matches('[data-catalog-search]')) searchCatalog(field);
-  if (field.matches('[data-catalog-country]')) {
-    const brazil = /^br(?:asil)?$/i.test(field.value.trim());
-    const editor = field.closest('.catalog-controls');
-    editor.querySelector('[data-catalog-key="postalCode"]').previousElementSibling.textContent = brazil ? 'CEP' : 'Código postal';
-    editor.querySelector('[data-catalog-key="region"]').previousElementSibling.textContent = brazil ? 'Estado (UF)' : 'Estado ou região';
-  }
   const pricing = field.closest('[data-pricing]');
   if (pricing) refreshPricing(pricing);
   if (field.matches('[data-parcel-amount], [data-parcel-percent]')) {
@@ -525,15 +538,7 @@ app.addEventListener('input', event => {
 
 app.addEventListener('focusout', event => {
   const field = event.target;
-  if (field.matches('[inputmode="decimal"]:not([data-parcel-percent])')) {
-    try {
-      field.value = amountInput(cents(field.value));
-      field.removeAttribute('aria-invalid');
-    } catch {
-      field.setAttribute('aria-invalid', 'true');
-    }
-    if (field.closest('#new-form')) syncDraft();
-  }
+  if (field.matches('[data-numeric]') && field.closest('#new-form')) syncDraft();
   if (!field.matches('[data-mask="time"]')) return;
   finalizeTime(field);
   if (field.closest('#new-form')) syncDraft();
@@ -583,7 +588,7 @@ function downloadDraft(deal, show) {
   const venue = state.venues.find(item => item.id === show.venueId);
   const amount = commercialValue(show);
   const body = [
-    'NINE SHOWS P01-R4.2 — RASCUNHO SINTÉTICO SEM ASSINATURA',
+    'NINE SHOWS P01-R4.3 — RASCUNHO SINTÉTICO SEM ASSINATURA',
     'Amostra de laboratório, sem efeito jurídico.',
     'Evento: ' + show.title,
     'Artista: ' + show.artist,
@@ -768,6 +773,7 @@ app.addEventListener('submit', event => {
   if (!errorBox) return;
   errorBox.hidden = true;
   try {
+    if (!checkNumericInputs(form)) return;
     for (const field of form.querySelectorAll('[data-mask="time"]')) finalizeTime(field);
     if (form.id === 'new-form') {
       if (!ui.draft || form !== app.querySelector('#new-form')) return;
@@ -837,7 +843,8 @@ app.addEventListener('submit', event => {
     }
     errorBox.textContent = error.message;
     errorBox.hidden = false;
-    const firstRequired = form.querySelector('[data-mask="time"][aria-invalid="true"]') ||
+    const installment = error.field === 'installments' && form.querySelector('[data-installment] input');
+    const firstRequired = installment || form.querySelector('[data-mask="time"][aria-invalid="true"]') ||
       (form.id === 'new-form' && form.querySelector('[required]:invalid'));
     if (firstRequired) {
       firstRequired.focus({ preventScroll: true });
