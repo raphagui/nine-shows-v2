@@ -17,6 +17,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Missão de revisão adversarial](../reviews/ADVERSARIAL_MISSION.md) | Escopo, critérios e formato do parecer independente da etapa 4 |
 | [Contraparecer da revisão independente](../reviews/ADVERSARIAL_REVIEW.md) | Triagem ADV-01–12, propostas e limitações; não é aceite de negócio |
 | [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
+| [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, limites das referências e critérios de estudos visuais; não layout aprovado |
 | [Revisão ChatGPT P01](../reviews/PROTOTYPE_P01_REVIEW.md) | Revisão independente, evidências, R01–R07, UX e próximos passos; não homologação |
 | [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Matriz C de ações, dependências, conflitos e correção, proposta para discussão |
 | [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) | Estratégia conceitual de migração gradual, D08 e critérios de transição |
