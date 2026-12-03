@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r4-3/', import.meta.url));
+const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p02/', import.meta.url));
 await mkdir(output, { recursive: true });
 const { browser, base, close } = await setup();
 

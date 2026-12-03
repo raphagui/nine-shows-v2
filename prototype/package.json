@@ -7,9 +7,9 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/domain.test.mjs",
-    "test:browser": "node --test tests/browser.test.mjs",
-    "evidence": "node tests/capture.mjs",
+    "test": "node --test tests/domain.test.mjs tests/production.test.mjs",
+    "test:browser": "node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs",
+    "evidence": "node tests/capture.mjs && node tests/capture-production.mjs",
     "build:offline": "node scripts/build-offline.mjs",
     "test:a11y": "node tests/a11y.mjs"
   },

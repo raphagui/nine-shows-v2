@@ -13,15 +13,23 @@ import {
   shell, summaryView,
 } from './views.mjs';
 
-const STATE_KEY = 'nine-shows-p01-r4-3-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
-const ROLE_KEY = 'nine-shows-p01-r4-role-v1';
+import { operationDetail, operationList, sampleProof } from './production-views.mjs';
+import {
+  allocate, assignProduction, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
+  productionAccess, removeEntry, saveCashNote, saveDestination, saveEntry, savePayment,
+} from './production.mjs';
+
+const STATE_KEY = 'nine-shows-p02-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
+const ROLE_KEY = 'nine-shows-p02-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
+const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '' };
+const operationDrafts = new Map();
 const commercialFilters = { query: '', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
 const live = document.querySelector('#announcement');
@@ -51,16 +59,19 @@ function readState() {
 }
 
 let state = readState();
+let savedState = stored(STATE_KEY);
 const initialRole = stored(ROLE_KEY);
 const ui = {
   role: Object.hasOwn(ROLES, initialRole) ? initialRole : 'ana',
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
-  ...commercialFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
+  ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
 };
 
 function save() {
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(STATE_KEY, serialized);
+    savedState = serialized;
   } catch {
     ui.flash += ' O navegador manteve as alterações apenas nesta sessão.';
   }
@@ -68,7 +79,7 @@ function save() {
 
 function route() {
   const [area = '', id = ''] = location.hash.slice(1).split('/');
-  return { area: ['agenda', 'comercial', 'novo', 'show', 'resumo'].includes(area) ? area : 'agenda', id };
+  return { area: ['agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro'].includes(area) ? area : 'agenda', id };
 }
 
 const visibleShows = () => allShows(state).filter(show => canSee(ui.role, show));
@@ -89,13 +100,20 @@ function render(focus = '') {
     content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
   } else if (area === 'show') {
     content = found && canRead(ui.role, found.deal)
-      ? detailView(state, found.deal, found.show, visible)
+      ? detailView(state, found.deal, found.show, visible, ui.role)
       : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
   } else if (area === 'novo' && canSell(ui.role)) {
     ui.draft ??= makeDraft(id);
     content = newView(state, ui, visible);
   } else if (area === 'comercial' && canSell(ui.role)) {
     content = commercialView(state, ui, visible);
+  } else if (['producao', 'financeiro'].includes(area)) {
+    const finance = area === 'financeiro';
+    const allowed = finance ? financeAccess(ui.role) : productionAccess(ui.role);
+    const canOpen = finance ? canOpenFinance : canOpenProduction;
+    if (id && canOpen(ui.role, found?.show)) content = operationDetail(state, ui, area, found.deal, found.show);
+    else if (!id && allowed) content = operationList(state, ui, area);
+    else content = deniedView('Esta área ou apresentação está fora do escopo deste perfil.', allowed ? area : 'agenda');
   } else if (area === 'agenda') {
     content = agendaView(state, ui, visible);
   } else {
@@ -104,7 +122,42 @@ function render(focus = '') {
   app.innerHTML = shell(content, area, ui.role, ui.flash);
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
   for (const form of app.querySelectorAll('#new-form, [data-form="agreement"]')) refreshInstallments(form);
+  for (const form of app.querySelectorAll('[data-operation]')) restoreOperationDraft(form);
   if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
+}
+
+function operationDraftKey(form) {
+  const fields = ['id', 'kind', 'entryId', 'source', 'personId', 'paymentId'];
+  const values = fields.map(name => {
+    const field = form.elements.namedItem(name);
+    if (field?.type === 'hidden') return field.value;
+    if (name === 'personId') return form.closest('.p02-entry')?.dataset.entry ?? '';
+    return '';
+  });
+  return JSON.stringify([ui.role, location.hash, form.dataset.operation, form.closest('.p02-entry')?.dataset.entry, ...values]);
+}
+
+function rememberOperationDraft(form) {
+  if (!form?.dataset.operation) return;
+  const fields = Array.from(form.elements).filter(field => field.name);
+  operationDrafts.set(operationDraftKey(form), fields.map(field => ({
+    name: field.name, type: field.type, value: field.type === 'file' ? [...field.files] : field.value,
+    checked: field.checked,
+  })));
+}
+
+function restoreOperationDraft(form) {
+  const draft = operationDrafts.get(operationDraftKey(form));
+  if (!draft) return;
+  const fields = Array.from(form.elements).filter(field => field.name);
+  for (const [index, field] of fields.entries()) {
+    const saved = draft[index];
+    if (saved?.name !== field.name || saved.type !== field.type) continue;
+    if (field.type === 'checkbox') field.checked = saved.checked;
+    else if (field.type === 'file') assignFiles(field, saved.value);
+    else field.value = saved.value;
+  }
+  for (let details = form.closest('details'); details; details = details.parentElement.closest('details')) details.open = true;
 }
 
 function go(hash, message = '') {
@@ -506,15 +559,16 @@ function filter(field) {
   ui[name] = value;
   ui.flash = '';
   render('[name="' + name + '"]');
-  if (name === 'query') {
-    const replacement = app.querySelector('[name="query"]');
+  if (field.type === 'search') {
+    const replacement = app.querySelector('[name="' + name + '"]');
     replacement.setSelectionRange(value.length, value.length);
   }
 }
 
 app.addEventListener('input', event => {
   const field = event.target;
-  if (field.name === 'query') {
+  rememberOperationDraft(field.form);
+  if (['query', 'operationQuery'].includes(field.name)) {
     filter(field);
     return;
   }
@@ -539,6 +593,7 @@ app.addEventListener('input', event => {
 app.addEventListener('focusout', event => {
   const field = event.target;
   if (field.matches('[data-numeric]') && field.closest('#new-form')) syncDraft();
+  if (field.matches('[data-numeric]')) rememberOperationDraft(field.form);
   if (!field.matches('[data-mask="time"]')) return;
   finalizeTime(field);
   if (field.closest('#new-form')) syncDraft();
@@ -547,10 +602,12 @@ app.addEventListener('focusout', event => {
 
 app.addEventListener('change', event => {
   const field = event.target;
+  rememberOperationDraft(field.form);
   if (field.id === 'role') {
     ui.role = field.value;
     ui.draft = null;
-    Object.assign(ui, commercialFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false });
+    operationDrafts.clear();
+    Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false });
     try { localStorage.setItem(ROLE_KEY, ui.role); } catch { /* Sessão em memória */ }
     go('#agenda', 'Perfil de teste: ' + ROLES[ui.role].label + '.');
   } else if (field.name?.endsWith('-artist') && field.closest('#new-form')) {
@@ -743,7 +800,8 @@ app.addEventListener('click', event => {
     dialog.addEventListener('close', () => {
       if (dialog.returnValue !== 'reset') return;
       state = seed();
-      Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ...commercialFilters });
+      operationDrafts.clear();
+      Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ...commercialFilters, ...operationFilters });
       ui.flash = '';
       save();
       go('#agenda', 'Cenários sintéticos restaurados.');
@@ -765,7 +823,54 @@ app.addEventListener('click', event => {
   }
 });
 
-app.addEventListener('submit', event => {
+async function operationProof(file) {
+  if (!file?.size) return '';
+  if (file.size > 256 * 1024 || !['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain'].includes(file.type)) {
+    throw new Error('Use um comprovante fictício PNG, JPG, WebP, PDF ou TXT de até 256 KB.');
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('O arquivo não pôde ser lido. Selecione novamente.'));
+    reader.onload = () => resolve({ name: file.name, data: reader.result });
+    reader.readAsDataURL(file);
+  });
+}
+
+async function submitOperation(form) {
+  const { area, id } = route();
+  const operation = form.dataset.operation;
+  const role = ui.role;
+  const draftKey = operationDraftKey(form);
+  const data = new FormData(form);
+  const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
+    entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), shared: data.has('shared'),
+    clearProof: data.has('clearProof') };
+  const operations = {
+    assignment: [() => assignProduction(state, id, role, values.assignment), 'Responsabilidade salva.', 'context'],
+    entry: [() => saveEntry(state, id, role, area, values), 'Lançamento salvo.', values.kind],
+    remove: [() => removeEntry(state, id, role, area, values.entryId, values.note), 'Custo retirado da apuração com histórico.', 'context'],
+    import: [() => importTeam(state, id, role, values), 'Pessoas adicionadas à equipe.', 'team'],
+    delivery: [() => deliver(state, id, role), 'Prestação entregue ao Financeiro.', 'delivery'],
+    destination: [() => saveDestination(state, id, role, area, values.personId, values.destination), 'Destino atualizado. Os registros anteriores foram preservados.', 'context'],
+    payment: [() => savePayment(state, id, role, values), 'Registro de desembolso salvo.', 'context'],
+    'cash-note': [() => saveCashNote(state, id, role, area, values), 'Registro salvo.', values.kind],
+    allocation: [() => allocate(state, id, role, values), 'Alocação atualizada.', 'expense'],
+  };
+  if (!Object.hasOwn(operations, operation)) return;
+  if (operation === 'entry') {
+    values.proof = data.has('sampleProof') ? sampleProof : await operationProof(data.get('receiptFile'));
+    if (!form.isConnected || ui.role !== role || route().id !== id) return;
+  }
+  if (stored(STATE_KEY) !== savedState) {
+    throw new Error('As informações foram salvas em outra aba. Recarregue esta página para continuar neste Show.');
+  }
+  const [commit, message, section] = operations[operation];
+  commit();
+  operationDrafts.delete(draftKey);
+  update(message, '#p02-' + section);
+}
+
+app.addEventListener('submit', async event => {
   const form = event.target;
   if (form.closest('dialog')) return;
   event.preventDefault();
@@ -774,6 +879,10 @@ app.addEventListener('submit', event => {
   errorBox.hidden = true;
   try {
     if (!checkNumericInputs(form)) return;
+    if (form.dataset.operation) {
+      await submitOperation(form);
+      return;
+    }
     for (const field of form.querySelectorAll('[data-mask="time"]')) finalizeTime(field);
     if (form.id === 'new-form') {
       if (!ui.draft || form !== app.querySelector('#new-form')) return;

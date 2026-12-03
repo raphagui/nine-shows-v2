@@ -1,5 +1,5 @@
 import axe from 'axe-core';
-import { desktop, mobile, fits, open, setup } from './browser-support.mjs';
+import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
 const devices = [
   ['1440×900', desktop],
@@ -59,6 +59,23 @@ try {
         await audit('show · reagendamento aberto após adiar');
       }
     }
+    await role(page, 'lia');
+    for (const route of ['producao', 'producao/aurora']) {
+      await page.goto(base + '/#' + route);
+      await page.addScriptTag({ content: axe.source });
+      await audit(route);
+    }
+    await page.getByText('Adicionar despesa', { exact: true }).click();
+    await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Salvar despesa' }).click();
+    await audit('produção · edição e erro');
+    await role(page, 'finance');
+    for (const route of ['financeiro', 'financeiro/aurora']) {
+      await page.goto(base + '/#' + route);
+      await page.addScriptTag({ content: axe.source });
+      await audit(route);
+    }
+    await page.getByText('Registrar recebimento', { exact: true }).click();
+    await audit('financeiro · registro contextual');
     check();
     await context.close();
   }

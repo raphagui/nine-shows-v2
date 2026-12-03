@@ -5,6 +5,10 @@ export const ROLES = {
   bruno: { name: 'Bruno Lima', label: 'Vendedor colega', initials: 'BL', seller: true },
   admin: { name: 'Marina Costa', label: 'ADMIN', initials: 'MC' },
   artist: { name: 'Luna Vale', label: 'Artista', initials: 'LV', artist: ARTISTS[0] },
+  lia: { name: 'Lia Nascimento', label: 'Produtora', initials: 'LN', producer: true },
+  ivo: { name: 'Ivo Luz', label: 'Produtor', initials: 'IL', producer: true },
+  dupla: { name: 'Nina Prado', label: 'Vendedora e produtora', initials: 'NP', seller: true, producer: true },
+  finance: { name: 'Dani Lopes', label: 'Financeiro', initials: 'DL', finance: true },
   manager: { name: 'Rafa Monte', label: 'Gestor', initials: 'RM' },
 };
 export const LABELS = {
@@ -18,7 +22,11 @@ const active = show => show.phase === 'active';
 export const status = show => active(show) ? (show.confirmedWith ? 'confirmed' : 'negotiation') : show.phase;
 export const canSell = role => role === 'admin' || Boolean(ROLES[role]?.seller);
 export const canRead = (role, deal) => role === 'admin' || (canSell(role) && role === deal.owner);
-export const canSee = (role, show) => !ROLES[role]?.artist || show.artist === ROLES[role].artist;
+export const canSee = (role, show) => {
+  const profile = ROLES[role];
+  if (profile?.artist) return show.artist === profile.artist;
+  return !profile?.producer || show.productionAssignment === role || (profile.seller && show.owner === role);
+};
 export const clientsFor = (state, owner) => state.clients.filter(client => client.owner === owner);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export function money(value) {
@@ -285,7 +293,7 @@ export function findShow(state, id) {
 
 export function summary(state, id, role) {
   const found = findShow(state, id);
-  if (!found || !canSee(role, found.show)) return null;
+  if (!found || !canSee(role, { ...found.show, owner: found.deal.owner })) return null;
   const { deal, show } = found;
   const { title, artist, date, time, overnight, duration, city } = show;
   return {
@@ -411,7 +419,10 @@ export function addDeal(state, role, input) {
   if (new Set(ids).size !== ids.length || ids.some(id => !id || findShow(state, id))) {
     throw new Error('Uma apresentação deste rascunho já foi registrada. Consulte o Comercial.');
   }
-  const shows = input.shows.map(show => readShow(show, client));
+  const shows = input.shows.map(show => ({
+    ...readShow(show, client),
+    productionAssignment: ['Luna Vale', 'Banda Horizonte'].includes(show.artist) ? 'lia' : 'unassigned',
+  }));
   if (shows.some(show => show.venueId && !state.venues.some(venue => venue.id === show.venueId))) {
     throw new Error('Selecione um local compartilhado disponível.');
   }
@@ -482,7 +493,9 @@ export function correctHistoricalSchedule(deal, show, role, input, note = '') {
   if (show.phase === 'historical' && Object.keys(changes).every(key => changes[key] === previous[key]) && !note.trim()) return;
   if (show.phase !== 'historical') show.priorSchedule = previous;
   Object.assign(show, changes, { phase: 'historical' });
-  record(show, role, 'Data de fato ocorrido corrigida', [describeScheduleChange(previous, changes), note.trim()].filter(Boolean).join(' · '));
+  const scheduleChange = describeScheduleChange(previous, changes);
+  const history = record(show, role, 'Data de fato ocorrido corrigida', [scheduleChange, note.trim()].filter(Boolean).join(' · '));
+  history.operationalDetail = scheduleChange;
 }
 
 export function editLocation(state, deal, show, role, input) {
@@ -492,11 +505,14 @@ export function editLocation(state, deal, show, role, input) {
   const details = textFields({ ...show, ...input }, keys);
   const venueName = id => state.venues.find(venue => venue.id === id)?.name;
   const before = [...keys.map(key => show[key] || ''), venueName(show.venueId)];
+  const operationalBefore = [venueName(show.venueId), show.city, show.address].filter(Boolean).join(' · ');
+  const operationalAfter = [venueName(input.venueId), details.city, details.address].filter(Boolean).join(' · ');
   const after = [...Object.values(details), venueName(input.venueId)];
   if (show.contact !== details.contact) show.contactSourceClientId = null;
   Object.assign(show, details, { venueId: input.venueId });
   if (before.join('|') !== after.join('|')) {
-    record(show, role, 'Local e contato do Show ajustados', before.filter(Boolean).join(' · ') + ' → ' + after.filter(Boolean).join(' · '));
+    const history = record(show, role, 'Local e contato do Show ajustados', before.filter(Boolean).join(' · ') + ' → ' + after.filter(Boolean).join(' · '));
+    if (operationalBefore !== operationalAfter) history.operationalDetail = operationalBefore + ' → ' + operationalAfter;
   }
 }
 

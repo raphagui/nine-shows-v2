@@ -570,3 +570,23 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
 @media (max-width: 750px) {
   .catalog-grid .field:has([data-catalog-key="telephone"], [data-catalog-key="email"]) { grid-column: 1 / -1; }
 }
+
+.p02-filters, .p02-filters .filters { flex-wrap: wrap; }
+.p02-filters .search { min-width: 0; max-width: 100%; }
+.p02-layout { overflow-wrap: anywhere; }
+.p02-layout .detail-side { display: grid; gap: 12px; min-width: 0; }
+.p02-totals { background: #eef4db; }
+.p02-entries { margin: 0; padding: 0; list-style: none; }
+.p02-entry { border-bottom: 1px solid var(--line); padding: 9px 0; }
+.p02-entry:last-child { margin-bottom: 5px; }
+.p02-entry-head { display: flex; justify-content: space-between; gap: 8px; }
+.p02-entry-head > strong { font-variant-numeric: tabular-nums; text-align: right; }
+.p02-entry .notice { margin-block: 5px; }
+.p02-form input[type="file"] { max-width: 100%; }
+.p02-form .field-grid { margin-block: 2px; }
+.p02-form select { width: 100%; }
+@media (max-width: 750px) {
+  .p02-filters .search { width: 100%; }
+  .mobile-nav:has(.nav-link:nth-child(4)) { gap: 2px; padding-inline: 4px; }
+  .mobile-nav:has(.nav-link:nth-child(4)) .nav-link { min-width: 0; flex: 1; max-width: 100px; }
+}

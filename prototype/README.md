@@ -1,33 +1,23 @@
-# Nine Shows 2.0 · P01-R4.3
+# Nine Shows 2.0 · laboratório P02
 
-Laboratório de Comercial e Agenda com dados sintéticos.
+Protótipo com dados fictícios. Comercial, Agenda, Produção e Financeiro trabalham sobre o mesmo Show.
 
-## Abrir no celular ou computador
+## Abrir no computador ou celular
 
-Baixe [nine-shows-p01-r4-3.html](offline/nine-shows-p01-r4-3.html) pelo botão **Download raw file** do GitHub e abra o arquivo salvo no navegador. O HTML reúne aplicação, fonte e amostra de contrato. A persistência depende do navegador e da origem de abertura. **Reiniciar dados sintéticos**, no menu de perfil, restaura os cenários iniciais.
+Abra [nine-shows-p02.html](offline/nine-shows-p02.html) no GitHub, use **Download raw file** e abra o arquivo salvo no navegador. O HTML inclui código, estilos, fonte e amostras. Para continuar uma sessão, volte ao mesmo arquivo e navegador. A disponibilidade do armazenamento local depende do navegador. Quando a origem permite, a primeira abertura importa os dados locais da P01 para a chave da P02 e preserva o estado de origem. Use **Reiniciar dados sintéticos** no menu de perfil para restaurar a P02.
 
-## Roteiro de avaliação
+## Roteiro de avaliação por papel
 
-1. Em **Nova negociação**, escolha o artista e abra **Novo cliente** ou **Novo local**. Teste o CEP fictício `00000-001`, que sugere UF, cidade, rua e bairro. Digite uma rua antes da consulta para ver a confirmação de substituição. Os CEPs `00000-002`, `00000-003` e `00000-004` demonstram, respectivamente, CEP geral, outra cidade de teste e consulta indisponível. Experimente também trocar o país e informar um código postal alfanumérico.
-2. Em **Negociação**, escolha **Cachê e logística → Valores separados**. Informe R$ 5.000 de cachê e deixe a logística vazia. O total fica a definir e a ficha explica o que falta. Adicione parcelas manuais de R$ 1.000, R$ 2.000 e R$ 3.000. Ao informar R$ 1.000 de logística, surgem 16,6667%, 33,3333% e 50%. Aumente uma parcela em um centavo e tente salvar. O formulário mantém os dados e indica o ajuste.
-3. Em **Valor global sem divisão**, digite `8000` e confirme a formatação `8.000,00` ao sair do campo. Teste colar `R$ 8.000,00` e depois `8a000`. O segundo valor é recusado inteiro. Com 30%, 30% e 40%, confira R$ 2.400,00, R$ 2.400,00 e R$ 3.200,00. Ao aumentar o total em **Editar acordo**, os valores pactuados ficam preservados até recálculo explícito.
-4. Em **Circuito Brisa · abertura**, confira o valor global do pacote e o individual. Abra um Show na **Agenda** e observe o artista antes do evento. Em **Virada no Mirante**, confirme que o reagendamento segue disponível na própria ficha logo após adiar.
+1. **Comercial · Ana Torres.** Abra **Sessão Horizonte** e confirme com sinal informado (R$ 500, data de teste) ou com **Usar arquivo assinado de exemplo**. Para provar a outra via no mesmo Show, restaure os dados e repita. A opção **Simular sinal não localizado** mantém a confirmação e aparece como aviso na Produção. Ajuste data, horário ou endereço e consulte o mesmo Show na Agenda e na Produção. Em **Virada no Mirante**, confira a data comercial e a madrugada D+1.
+2. **Produção · Lia Nascimento.** Abra **Festival Aurora**, registre equipe de R$ 300, R$ 200, R$ 150, R$ 150 e R$ 250. Lance Uber de R$ 60 com recibo fictício e efeitos de R$ 90 sem anexo, identificando os pagadores que recebem os ressarcimentos. Confira equipe R$ 1.050, despesas R$ 150 e total R$ 1.200. Abra **Concluir prestação** e confirme a entrega. Para experimentar o reaproveitamento, registre a equipe anterior em **Som no Jardim** e abra uma ficha posterior do mesmo artista. Selecione somente parte da equipe e confira os valores em branco antes de testar a opção explícita de trazê-los.
+3. **Financeiro · Dani Lopes.** Abra o mesmo Show e compare os custos, a autoria e a prestação original. Para testar o pagamento parcial, lance um profissional de R$ 500 em um Show e registre desembolso de R$ 200. Confira saldo de R$ 300 antes e depois da entrega da prestação. Teste um custo tardio e confira que a entrega original permanece no histórico. Para uma despesa de R$ 100, abra **Alocação entre Shows**, deixe as parcelas vazias para ver a pendência e depois informe R$ 60/R$ 40. Os dois Shows referenciam a mesma despesa.
+4. **Acessos simulados.** Com **Ivo Luz** (Produção), tente abrir Festival Aurora pelo endereço da ficha. Com **Luna Vale** (Artista), compare sua própria ficha e a de outro artista. **Rafa Monte** (Gestor) pode ajustar a responsabilidade sem abrir a ficha comercial. **Marina Costa** (ADMIN) navega entre os setores. **Nina Prado** demonstra papéis Comercial e Produção, cada qual no próprio escopo. **Encontro da Serra** representa Produção externa e **Noites de Lua**, Produção não aplicável.
 
-## Servidor local
+A amostra de comprovante é oferecida no próprio formulário. Para testar anexo, use arquivo fictício PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Sinal informado, desembolso anotado e recebimento simulado têm registros distintos. Os identificadores como `IVO-TESTE` servem apenas para ilustrar o destino informado ao Financeiro.
 
-Prefira Node.js 24 LTS. O mínimo declarado pelo laboratório continua sendo Node.js 22.
+## Servidor e testes locais
 
-```sh
-git clone --branch prototype/e5-commercial-agenda-r4-3 --single-branch https://github.com/raphagui/nine-shows-v2.git
-cd nine-shows-v2/prototype
-npm start
-```
-
-Abra `http://127.0.0.1:4173`. O servidor local funciona sem instalar dependências. Ctrl+C encerra o processo.
-
-## Reproduzir a validação
-
-Em `prototype/`:
+Prefira Node.js 24 LTS. O laboratório declara Node.js 22 como mínimo. Em um checkout da branch `prototype/e5-p02-production-handoff`, entre em `prototype/` e execute `npm start`. Abra `http://127.0.0.1:4173`. O servidor local funciona sem instalar dependências.
 
 ```sh
 node --version
@@ -41,4 +31,4 @@ npm run test:a11y
 npm run evidence
 ```
 
-Se Chromium já estiver instalado, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` para as rotinas de navegador. Como o Chromium do laboratório bloqueou `file://`, a prova offline executou os bytes do HTML em memória com rede desativada. [Relatório técnico](../reviews/PROTOTYPE_P01_R4_3_RESULT.md)
+Com Chromium instalado, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` nas rotinas de navegador. Para repetir também as imagens de referência, informe `NINE_P01_SERVER` com o caminho absoluto de `prototype/server.mjs` de um checkout em `02bfc30b484f8387bf360bc5c7eaa0a9f5a9a2a2`. O comando de evidências grava em `reviews/evidence/p02/`. [Resultado e limitações](../reviews/PROTOTYPE_P02_RESULT.md)

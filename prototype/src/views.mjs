@@ -2,8 +2,11 @@ import {
   ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canRead, canSell, clock, clientsFor, effectiveDate,
   defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
+import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
 
 const paths = {
+  production: '<path d="M4 10h16v10H4zM8 10V5h8v5M4 15h16M10 15v2h4v-2"/>',
+  finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h3m4 0h3"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
   case: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M11 13v2h2v-2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -33,12 +36,12 @@ export const localTime = show => show.time && show.overnight
   ? esc(clock(show)) + ' <span class="night">D+1 · ' + formatDate(effectiveDate(show), { day: '2-digit', month: '2-digit' }) + '</span>'
   : esc(clock(show));
 const selected = (value, current) => value === current ? ' selected' : '';
-const option = (value, label, current) => '<option value="' + esc(value) + '"' + selected(value, current) + '>' + esc(label) + '</option>';
+export const option = (value, label, current) => '<option value="' + esc(value) + '"' + selected(value, current) + '>' + esc(label) + '</option>';
 const options = (items, current) => items.map(value => option(value, value, current)).join('');
-const seller = owner => ROLES[owner]?.name || 'Laboratório';
-const input = (name, value, attrs = '') => '<input name="' + name + '" value="' + esc(value) + '" ' + attrs + '>';
+export const seller = owner => ROLES[owner]?.name || 'Laboratório';
+export const input = (name, value, attrs = '') => '<input name="' + name + '" value="' + esc(value) + '" ' + attrs + '>';
 let fieldSequence = 0;
-function field(label, content) {
+export function field(label, content) {
   const id = 'field-label-' + (++fieldSequence);
   let labelled = content.replace(/<(input|select|textarea)\b/, '<$1 aria-labelledby="' + id + '"');
   if (content.includes('data-mask="date"')) {
@@ -59,29 +62,32 @@ function field(label, content) {
   }
   return '<label class="field"><span id="' + id + '">' + label + '</span>' + labelled + '</label>';
 }
-const select = (name, content, attrs = '') => '<select name="' + name + '" ' + attrs + '>' + content + '</select>';
-const check = (name, value, text, attrs = '') => '<label class="check"><input type="checkbox" name="' + name + '"' + (value ? ' checked' : '') + ' ' + attrs + '><span>' + text + '</span></label>';
+export const select = (name, content, attrs = '') => '<select name="' + name + '" ' + attrs + '>' + content + '</select>';
+export const check = (name, value, text, attrs = '') => '<label class="check"><input type="checkbox" name="' + name + '"' + (value ? ' checked' : '') + ' ' + attrs + '><span>' + text + '</span></label>';
 const dateLong = date => formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' });
-const heading = (title, description, action = '', eyebrow = '') => `
+export const heading = (title, description, action = '', eyebrow = '') => `
   <header class="page-heading"><div>${eyebrow ? '<p class="eyebrow">' + esc(eyebrow) + '</p>' : ''}<h1 tabindex="-1">${title}</h1><p>${description}</p></div>${action}</header>`;
-const empty = (title, line) => `<div class="empty">${icon('calendar', 24)}<strong>${title}</strong><p>${line}</p></div>`;
+export const empty = (title, line) => `<div class="empty">${icon('calendar', 24)}<strong>${title}</strong><p>${line}</p></div>`;
 
 export function shell(content, route, role, flash) {
-  const isAgenda = ['agenda', 'resumo'].includes(route);
-  const link = (area, label, symbol) => `<a href="#${area}" class="nav-link ${(area === 'agenda') === isAgenda ? 'current' : ''}" ${(area === 'agenda') === isAgenda ? 'aria-current="page"' : ''}><span>${icon(symbol)}</span>${label}</a>`;
-  const links = link('agenda', 'Agenda', 'calendar') + (canSell(role) ? link('comercial', 'Comercial', 'case') : '');
+  const section = { resumo: 'agenda', novo: 'comercial', show: 'comercial' }[route] ?? route;
+  const link = (area, label, symbol) => `<a href="#${area}" class="nav-link ${section === area ? 'current' : ''}" ${section === area ? 'aria-current="page"' : ''}><span>${icon(symbol)}</span>${label}</a>`;
+  const links = link('agenda', 'Agenda', 'calendar') +
+    (canSell(role) ? link('comercial', 'Comercial', 'case') : '') +
+    (productionAccess(role) ? link('producao', 'Produção', 'production') : '') +
+    (financeAccess(role) ? link('financeiro', 'Financeiro', 'finance') : '');
   return `
     <header class="topbar">
       <a href="#agenda" class="brand" aria-label="Nine Shows, início"><span>nine<i>.</i></span><small>SHOWS</small></a>
       <nav class="top-nav" aria-label="Áreas de trabalho">${links}
-        <span class="future-area" title="Área futura">Produção</span><span class="future-area" title="Área futura">Financeiro</span>
+        ${!productionAccess(role) ? '<span class="future-area">Produção</span>' : ''}${!financeAccess(role) ? '<span class="future-area">Financeiro</span>' : ''}
         <span class="future-area" title="Área futura">Artistas</span><span class="future-area" title="Área futura">Gestão</span>
       </nav>
       <details class="profile">
         <summary aria-label="Opções do laboratório · ${ROLES[role].label}"><span class="avatar">${ROLES[role].initials}</span><span class="profile-name">${seller(role)} · ${ROLES[role].label}</span>${icon('down', 14)}</summary>
         <div class="profile-menu">
           <label class="field" for="role"><span>Perfil de teste</span><select id="role" aria-label="Perfil de teste">${Object.entries(ROLES).map(([id, profile]) => option(id, profile.label + ' · ' + profile.name, role)).join('')}</select></label>
-          <p>Áreas futuras · Produção, Financeiro, Artistas e Gestão.</p>
+          <p>Perfis simulados para avaliar os acessos de cada papel.</p>
           <button type="button" class="button secondary" data-action="reset">Reiniciar dados sintéticos</button>
         </div>
       </details>
@@ -89,7 +95,7 @@ export function shell(content, route, role, flash) {
     <main id="main" class="wrap" tabindex="-1">
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P01-R4.3</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>NINE / Laboratório P02</span><span>Dados sintéticos · perfis simulados</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">
@@ -239,7 +245,7 @@ export function agendaView(state, ui, visible) {
     <p class="agenda-foot">Data do evento · D+1 indica madrugada seguinte. Indisponibilidade é uma restrição distinta do radar entre Shows.</p>`;
 }
 
-const displayPrice = (deal, show) => commercialValue(show) == null && deal.shows.length > 1 && deal.total != null ?
+export const displayPrice = (deal, show) => commercialValue(show) == null && deal.shows.length > 1 && deal.total != null ?
   'Não atribuído' : money(commercialValue(show));
 export const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
 
@@ -573,9 +579,15 @@ export function newView(state, ui, visible) {
     </form></div>`;
 }
 
+export function sectorLinks(role, show) {
+  return (show && canOpenProduction(role, show) ? `<a class="button secondary" href="#producao/${esc(show.id)}">Abrir Produção</a>` : '') +
+    (canOpenFinance(role, show) ? `<a class="button secondary" href="#financeiro/${esc(show.id)}">Abrir Financeiro</a>` : '');
+}
+
 function summaryAction(ui, show, deal) {
-  return canRead(ui.role, deal)
-    ? `<a class="button primary" href="#show/${esc(show.id)}">Abrir ficha comercial ${icon('arrow')}</a>` : '';
+  const record = deal.shows.find(item => item.id === show.id);
+  return (canRead(ui.role, deal)
+    ? `<a class="button primary" href="#show/${esc(show.id)}">Abrir ficha comercial ${icon('arrow')}</a>` : '') + sectorLinks(ui.role, record);
 }
 
 function summaryFacts(state, ui, show, visible) {
@@ -596,7 +608,7 @@ export function summaryView(state, ui, show, deal, visible) {
   if (!show) return deniedView('Esta apresentação está fora do escopo deste perfil.', 'agenda');
   return `
     <a href="#agenda" class="back-link">${icon('back', 16)} Agenda</a>
-    ${heading(esc(show.title), esc(show.artist), summaryAction(ui, show, deal))}
+    ${heading(esc(show.title), esc(show.artist), '<div class="detail-actions">' + summaryAction(ui, show, deal) + '</div>')}
     <section class="panel edit-section summary-detail">${summaryFacts(state, ui, show, visible)}</section>`;
 }
 
@@ -674,7 +686,7 @@ function evidenceView(deal, show, currentClient) {
     </section>`;
 }
 
-function timeline(deal, show) {
+export function timeline(deal, show) {
   const entries = [...show.history, ...deal.history].sort((a, b) => b.at.localeCompare(a.at));
   return `<section class="panel edit-section"><h2>Histórico</h2><ol class="timeline">
     ${entries.map(item => `<li><strong>${esc(item.label)}</strong>
@@ -683,7 +695,7 @@ function timeline(deal, show) {
   </ol></section>`;
 }
 
-const fact = (label, value, large = false) => `<div><dt>${label}</dt><dd${large ? ' class="large"' : ''}>${value}</dd></div>`;
+export const fact = (label, value, large = false) => `<div><dt>${label}</dt><dd${large ? ' class="large"' : ''}>${value}</dd></div>`;
 
 function agreementPanel(state, deal, show) {
   const client = state.clients.find(item => item.id === deal.clientId);
@@ -790,7 +802,7 @@ function phasePanel(show) {
       </form></details>`).join('')}</section>` : '';
 }
 
-export function detailView(state, deal, show, visible) {
+export function detailView(state, deal, show, visible, role) {
   const currentClient = clientsFor(state, deal.owner).find(item => item.id === deal.clientId);
   const venue = state.venues.find(item => item.id === show.venueId);
   const title = esc(show.title);
@@ -810,6 +822,7 @@ export function detailView(state, deal, show, visible) {
           show.phase === 'expired' ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento histórico</button>' : ''}
         ${currentStatus === 'confirmed' ? '<button type="button" class="button secondary" data-action="jump-confirm">Ver evidências</button>' : ''}
         <a class="button ${currentStatus === 'confirmed' ? 'primary' : 'secondary'}" href="#resumo/${esc(show.id)}">Ver resumo na Agenda ${icon('arrow', 15)}</a>
+        ${sectorLinks(role, show)}
       </div>
     </header>
     <div class="mobile-value"><span>${packet ? 'Valor global negociado' : 'Valor comercial acordado'}</span>

@@ -11,8 +11,8 @@ export const mobile = {
   deviceScaleFactor: 1,
 };
 
-export async function setup() {
-  const server = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
+export async function setup(serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url))) {
+  const server = spawn(process.execPath, [serverPath], {
     env: { ...process.env, HOST: '127.0.0.1', PORT: '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

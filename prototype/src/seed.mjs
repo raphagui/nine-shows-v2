@@ -50,7 +50,7 @@ export function seed() {
   }
   packageA.history.push({ by: 'ana', at: ANCHOR, label: 'Confirmação comercial registrada', detail: 'Sinal abrange somente a abertura' });
   packageB.history.push({ by: 'lab', at: '2026-11-30T12:00:00Z', label: 'Negociação expirada', detail: 'Fixture de expiração parcial' });
-  return {
+  const state = {
     clients: structuredClone(clients),
     venues: structuredClone(venues),
     unavailability: [{ artist: luna, date: '2026-12-06', note: 'Indisponibilidade informada pela artista (cenário de teste).' }],
@@ -76,4 +76,12 @@ export function seed() {
       },
     ],
   };
+  const assignments = {
+    aurora: 'lia', virada: 'lia', sessao: 'lia', amanhecer: 'ivo', jardim: 'lia',
+    serra: 'external', lua: 'none', mares: 'ivo', ano: 'lia', 'pacote-a': 'lia', 'pacote-c': 'lia',
+  };
+  for (const deal of state.deals) {
+    for (const show of deal.shows) show.productionAssignment = assignments[show.id] ?? 'unassigned';
+  }
+  return state;
 }
