@@ -192,3 +192,7 @@ Após pergunta explícita sobre iniciar protótipo isolado de Comercial e Agenda
 
 ## Complemento D01/D03/D09 — indisponibilidade expressa de artista (02/12/2026)
 ACEITO pelo operador: artista pode bloquear sua Agenda por data/motivo no painel próprio, ADMIN autorizado também; vendedores não vendem nessa data; mostrar indisponibilidade na Agenda e futura integração Google. Distinto de alertas não bloqueantes entre Shows. Autoridade detalhada: [D01-disponibilidade](decisions/D01-DISPONIBILIDADE.md); S82. Feedback após início relatado de P01, fora de seu baseline: não interromper nem exigir implementação retroativa; avaliar na revisão e planejar próximo ciclo. Detalhes de cadastro de consulta, alçadas adicionais, motivos, compromissos anteriores e sincronização ainda a validar. Não autoriza integração real.
+
+
+## Complemento D01/D02/D06/D09 — exclusividade, rider comercial e condições técnicas (03/12/2026)
+Operador informa necessidade de exclusividade negociada, rider padrão reutilizável por artista com edição específica e condições de passagem de som/ensaio para contrato quando pertinentes. Reforça confirmação predominante por sinal e contrato não obrigatório. Requisitos e propostas finas em [D01-CONDICOES-ESPECIAIS](decisions/D01-CONDICOES-ESPECIAIS.md); retificação focal de D06.1/RF-03: excluir módulo de gestão operacional de rider não exclui dado comercial/documental necessário. Feedback posterior à partida P01-R2; sem mudança da missão ou autorização de código adicional. S83–S85 candidatos.
