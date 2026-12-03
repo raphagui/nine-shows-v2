@@ -21,6 +21,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
 | [Missão P01-R](../reviews/PROTOTYPE_P01_R_MISSION.md) | Correção funcional e aplicação da direção C; autorizada em 03/12/2026, escopo limitado |
 | [Missão P01-R2](../reviews/PROTOTYPE_P01_R2_MISSION.md) | Autorização, análise de lacunas do cadastro, correções focais e refinamento C/mobile; não produto definitivo |
+| [Missão P01-R3](../reviews/PROTOTYPE_P01_R3_MISSION.md) | Correção focal autorizada da ordem, cliente obrigatório e troca de vínculo; laboratório |
 | [Revisão ChatGPT P01-R2](../reviews/PROTOTYPE_P01_R2_REVIEW.md) | Evidências, ordem cadastro 1.x somente leitura, decisão cliente obrigatório e proposta focal; sem homologação |
 | [Revisão ChatGPT P01-R](../reviews/PROTOTYPE_P01_R_REVIEW.md) | Evidências, parecer visual, R1-A/B e roteiro de homologação; sem aceite funcional |
 | [Revisão ChatGPT P01](../reviews/PROTOTYPE_P01_REVIEW.md) | Revisão independente, evidências, R01–R07, UX e próximos passos; não homologação |
