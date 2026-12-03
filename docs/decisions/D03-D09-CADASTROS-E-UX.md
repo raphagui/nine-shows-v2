@@ -35,3 +35,7 @@ Operador considera Comercial mais maduro, pede CEP/autopreenchimento e padroniza
 
 ## Aceite R4.3 (03/12/2026)
 Operador aprovou essência dos ajustes e autorizou rodada focal, confirmou histórico de indisponibilidade IBGE e determinou que parcelas não podem ultrapassar valor negociado. Nova regra D04/D05.2 em DECISIONS retifica S97/R4.2. S101/102 e S98 conforme [missão R4.3](../../reviews/PROTOTYPE_P01_R4_3_MISSION.md); catálogo/CEP simulado apenas E5, fonte real E6, cadastro manual preservado. Sem homologação integral.
+
+
+## Aceite inicial R4.3 (03/12/2026)
+Operador informou que a princípio os apontamentos foram resolvidos e solicitou avançar em nova conversa, com refinamentos futuros junto aos outros módulos. Direção C e R4.3 referência experimental; não homologação integral. [Revisão R4.3](../../reviews/PROTOTYPE_P01_R4_3_REVIEW.md) registra limites e próximo ciclo documental pendente. Sem autorização automática P02.
