@@ -1,0 +1,6 @@
+<!-- Segmento integral de PRODUCT_MASTER.md @ cf4000ad2812e1defc5bbae08cae73422988abd3, linhas 176–178. Caminhos relativos mantidos em docs/. -->
+
+[Voltar ao índice PRODUCT_MASTER](PRODUCT_MASTER.md)
+
+## Complemento de Agenda D01/D09 — data comercial, madrugada e radar (02/12/2026)
+Direção aceita em DECISIONS, seção “D01/D09 — madrugada seguinte e radar de Agenda não bloqueante”: preservar data comercial do evento na Agenda e representar separadamente data/hora efetiva da apresentação; opção explícita madrugada seguinte sugerida por horário noturno, nunca aplicada silenciosamente. Horário a definir permanece legítimo. Radar derivado de outros Shows do mesmo artista, incluindo datas adjacentes pela hora efetiva, diferencia atenção de agenda/logística e possível sobreposição; avisos não bloqueiam cadastro, edição nem confirmação legítima. Preservar prioridade humana e evidência dos compromissos, sem impedir registro de fatos ou impor arbitragem prévia. Não confundir com indisponibilidade explícita, alçadas ou exigências reais D01; não copiar UI/implementação da 1.x. S80–S81 e C02/C06, protótipo E5; instante/fuso, Google e migração E6. Não criar duração/horário de evento obrigatório nem estimar rota sem dados.

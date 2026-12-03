@@ -6,12 +6,12 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 |---|---|
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
-| [PRODUCT_MASTER](PRODUCT_MASTER.md) | Fundamentos e modelo de produto em descoberta; não aprovado automaticamente |
-| [DECISIONS](DECISIONS.md) | Diretrizes, decisões, motivos, alternativas e questões abertas |
+| [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
+| [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |
 | [Complemento D01: disponibilidade](decisions/D01-DISPONIBILIDADE.md) | Aceite de indisponibilidade, limites, evidência focal 1.x e pendências; posterior ao baseline P01 |
 | [Complemento D01: condições especiais](decisions/D01-CONDICOES-ESPECIAIS.md) | Exclusividade, rider comercial, passagem/ensaio, contrato; posterior à partida P01-R2 |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
-| [SCENARIOS](SCENARIOS.md) | Casos, provas, critérios e status de validação |
+| [SCENARIOS](SCENARIOS.md) | Índice modular S01–S102; S92–102 referencia revisões e retificações |
 | [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
 | [RESUME](RESUME.md) | Comando estável de entrada para novas conversas |
 | [Missão Antigravity](../discovery/ANTIGRAVITY_MISSION.md) | Escopo, segurança, critérios e entregáveis da investigação estrutural |
@@ -22,7 +22,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
 | [Missão P01-R](../reviews/PROTOTYPE_P01_R_MISSION.md) | Correção funcional e aplicação da direção C; autorizada em 03/12/2026, escopo limitado |
 | [Missão P01-R2](../reviews/PROTOTYPE_P01_R2_MISSION.md) | Autorização, análise de lacunas do cadastro, correções focais e refinamento C/mobile; não produto definitivo |
-| [Complemento D01: mínimo por artista](decisions/D01-VALOR-MINIMO-ARTISTA.md) | Aceite de aviso não bloqueante, ciência ADMIN, S92 candidato e detalhes abertos |
+| [Complemento D01: mínimo por artista](decisions/D01-VALOR-MINIMO-ARTISTA.md) | Aceite de aviso não bloqueante, ciência ADMIN, S92 e detalhes abertos; catálogo canônico em SCENARIOS |
 | [Revisão ChatGPT P01-R4](../reviews/PROTOTYPE_P01_R4_REVIEW.md) | Evidências, feedback humano, R4-P1/P2 e S93–94 candidatos |
 | [Revisão ChatGPT P01-R4.1](../reviews/PROTOTYPE_P01_R4_1_REVIEW.md) | Evidência, feedback de vendedor/operador, propostas S95–100 e aceite posterior (missão R4.2) |
 | [Revisão ChatGPT P01-R4.3](../reviews/PROTOTYPE_P01_R4_3_REVIEW.md) | Revisão focal, aceite humano inicial de P01, limites e checkpoint de modularização/retomada |
@@ -36,7 +36,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão ChatGPT P01-R2](../reviews/PROTOTYPE_P01_R2_REVIEW.md) | Evidências, ordem cadastro 1.x somente leitura, decisão cliente obrigatório e proposta focal; sem homologação |
 | [Revisão ChatGPT P01-R](../reviews/PROTOTYPE_P01_R_REVIEW.md) | Evidências, parecer visual, R1-A/B e roteiro de homologação; sem aceite funcional |
 | [Revisão ChatGPT P01](../reviews/PROTOTYPE_P01_REVIEW.md) | Revisão independente, evidências, R01–R07, UX e próximos passos; não homologação |
-| [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Matriz C de ações, dependências, conflitos e correção, proposta para discussão |
+| [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Índice modular C01–C59 (C48 ausente), proposta para discussão |
 | [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) | Estratégia conceitual de migração gradual, D08 e critérios de transição |
 | [LEGACY_REFERENCES](LEGACY_REFERENCES.md) | Referências históricas e triagem de manutenção 1.x, não backlog 2.0 |
 
