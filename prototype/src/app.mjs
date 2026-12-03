@@ -2,19 +2,19 @@ import {
   DEMO_DAY, ROLES, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editSchedule, findShow, isDate, markSignal, money,
-  parseLocalDate, paymentText, scheduleText, summary, uid,
+  parseLocalDate, paymentText, replaceClient, scheduleText, summary, uid,
 } from './domain.mjs';
 import { seed } from './seed.mjs';
 import {
-  agendaView, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, pricingFeedback, radarContent,
+  agendaView, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, pricingFeedback, radarContent,
   shell, summaryView,
 } from './views.mjs';
 
-const STATE_KEY = 'nine-shows-p01-r2-state-v1';
-const ROLE_KEY = 'nine-shows-p01-r2-role-v1';
+const STATE_KEY = 'nine-shows-p01-r3-state-v1';
+const ROLE_KEY = 'nine-shows-p01-r3-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
-  'NINE SHOWS P01-R2 — DOCUMENTO SINTÉTICO PARA TESTE',
+  'NINE SHOWS P01-R3 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
@@ -72,7 +72,7 @@ const currentShow = () => findShow(state, route().id);
 function makeDraft(date) {
   const show = blankShow();
   if (isDate(date)) show.date = date;
-  return { owner: ui.role === 'admin' ? 'ana' : ui.role, clientId: '', total: '', terms: '', installments: [], shows: [show] };
+  return { owner: ui.role === 'admin' ? 'ana' : ui.role, clientId: '', total: '', terms: '', installments: [], specialConditions: {}, shows: [show] };
 }
 
 function render(focus = '') {
@@ -208,27 +208,34 @@ function syncDraft() {
     if (control) draft[key] = control.value;
   }
   draft.installments = installmentInputs(form);
+  draft.specialConditions = readConditions(form);
   draft.shows = draft.shows.map((show, i) => readInputs(form, show, 's' + i + '-'));
 }
 
+function readConditions(form) {
+  return Object.fromEntries(['exclusivity', 'rider', 'rehearsal'].map(key =>
+    [key, form.elements.namedItem(key)?.value ?? '']));
+}
+
 function refreshRadar(field) {
+  const draft = field.closest('#new-form');
   const editor = field.closest('[data-editor]');
-  if (!editor) return;
-  const mode = editor.dataset.editor;
-  const draft = editor.closest('#new-form');
+  if (!draft && !editor) return;
+  const current = draft ? null : currentShow()?.show;
   const candidates = visibleShows();
   if (draft) candidates.push(...ui.draft.shows.map(item => ({ ...item, owner: ui.draft.owner })));
   const editors = draft ? [...draft.querySelectorAll('[data-editor]')] : [editor];
-  for (const current of editors) {
-    const show = draft ? ui.draft.shows[Number(current.dataset.editor)] :
-      readInputs(current, { ...currentShow().show, phase: mode === 'phase' ? 'active' : currentShow().show.phase });
-    const radar = current.querySelector('[data-radar]');
-    const night = current.querySelector('[data-night]');
+  for (const section of editors) {
+    const mode = section.dataset.editor;
+    const show = draft ? ui.draft.shows[Number(mode)] :
+      readInputs(section, { ...current, phase: mode === 'phase' ? 'active' : current.phase });
+    const radar = section.querySelector('[data-radar]');
+    const night = section.querySelector('[data-night]');
     if (night) night.innerHTML = nightHint(show);
     if (radar) {
       const box = radar.closest('[data-form-radar]');
       if (box) box.hidden = !isDate(show.date) || !show.artist;
-      radar.innerHTML = radarContent(show, candidates, state, false, true);
+      radar.innerHTML = radarContent(show, candidates, state, false, Boolean(draft));
     }
   }
 }
@@ -271,12 +278,27 @@ function searchCatalog(input) {
     : '';
 }
 
+function applyDraftContact(form, client) {
+  if (!form || !ui.draft) return;
+  ui.draft.shows.forEach((show, index) => {
+    if (show.contact && !show.contactSourceClientId) return;
+    show.contact = client?.contact || '';
+    show.contactSourceClientId = show.contact ? client.id : null;
+    form.elements.namedItem('s' + index + '-contact').value = show.contact;
+  });
+}
+
 function showClientContact(select) {
-  const owner = select.closest('#new-form') ? ui.draft.owner : currentShow()?.deal.owner;
+  const form = select.closest('#new-form');
+  const owner = form ? ui.draft.owner : currentShow()?.deal.owner;
   const client = clientsFor(state, owner).find(item => item.id === select.value);
-  const contact = select.closest('[data-catalog]').querySelector('[data-client-contact]');
+  const region = select.closest('[data-catalog]');
+  const contact = region.querySelector('[data-client-contact]');
   contact.hidden = !client?.contact;
   contact.textContent = client?.contact ? 'Contato comercial privado · ' + client.contact : '';
+  region.querySelector('[data-client-error]').hidden = true;
+  select.removeAttribute('aria-invalid');
+  applyDraftContact(form, client);
 }
 
 function createCatalogEntry(button) {
@@ -289,10 +311,18 @@ function createCatalogEntry(button) {
   const search = region.querySelector('[data-catalog-search]');
   const client = region.dataset.catalog === 'client';
   try {
-    const entry = client ? createClient(state, ui.role,
-      region.closest('#new-form') ? ui.draft.owner : currentShow().deal.owner, data)
-      : createVenue(state, ui.role, data);
-    control.add(new Option(entry.name, entry.id, false, true));
+    const owner = region.closest('#new-form') ? ui.draft.owner : currentShow()?.deal.owner;
+    const entry = client ? createClient(state, ui.role, owner, data) : createVenue(state, ui.role, data);
+    if (client) {
+      const choices = clientsFor(state, owner);
+      for (const option of control.options) {
+        const item = choices.find(choice => choice.id === option.value);
+        if (item) option.text = clientOptionLabel(item, choices);
+      }
+      control.add(new Option(clientOptionLabel(entry, choices), entry.id, false, true));
+    } else {
+      control.add(new Option(entry.name, entry.id, false, true));
+    }
     for (const input of inputs) input.value = '';
     editor.open = false;
     search.value = '';
@@ -348,7 +378,13 @@ app.addEventListener('input', event => {
   if (field.matches('[data-catalog-search]')) searchCatalog(field);
   if (field.matches('[data-pricing-mode], [data-pricing-value]')) refreshPricing(field.closest('.pricing-fields'));
   if (field.matches('[data-mask]')) maskDateOrTime(field);
-  if (field.closest('#new-form')) syncDraft();
+  if (field.closest('#new-form')) {
+    if (field.matches('[data-show-contact]')) {
+      const show = ui.draft.shows[Number(field.name.match(/^s(\d+)-/)[1])];
+      show.contactSourceClientId = null;
+    }
+    syncDraft();
+  }
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
@@ -365,6 +401,7 @@ app.addEventListener('change', event => {
   } else if (field.name === 'owner' && field.closest('#new-form')) {
     syncDraft();
     ui.draft.clientId = '';
+    applyDraftContact(field.form, null);
     render('[name="owner"]');
   } else if (field.matches('[data-client]')) {
     showClientContact(field);
@@ -389,7 +426,7 @@ function downloadDraft(deal, show) {
   const venue = state.venues.find(item => item.id === show.venueId);
   const amount = commercialValue(show);
   const body = [
-    'NINE SHOWS P01-R2 — RASCUNHO SINTÉTICO SEM ASSINATURA',
+    'NINE SHOWS P01-R3 — RASCUNHO SINTÉTICO SEM ASSINATURA',
     'Amostra de laboratório, sem efeito jurídico.',
     'Evento: ' + show.title,
     'Artista: ' + show.artist,
@@ -411,7 +448,7 @@ function downloadDraft(deal, show) {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  attachDraft(deal, ui.role, name);
+  attachDraft(deal, ui.role, name, client);
   update('Rascunho sintético baixado.', '#confirmation h2', true);
 }
 
@@ -456,6 +493,20 @@ function contextAction(action, button, found) {
     editor.open = true;
     editor.scrollIntoView({ block: 'start' });
     editor.querySelector('summary').focus({ preventScroll: true });
+  }
+  if (action === 'jump-client') {
+    const editor = app.querySelector('[data-form="client"]');
+    editor.hidden = false;
+    editor.elements.clientId.focus();
+  }
+  if (action === 'close-client') {
+    button.closest('form').hidden = true;
+    app.querySelector('.client-section [data-action="jump-client"]').focus();
+  }
+  if (action === 'jump-location') {
+    const editor = app.querySelector('[data-form="location"]');
+    editor.closest('details').open = true;
+    editor.elements.contact.focus();
   }
   if (action === 'jump-schedule') {
     const section = app.querySelector('[data-form="schedule"]');
@@ -526,9 +577,14 @@ app.addEventListener('click', event => {
     dialog.showModal();
   } else if (['add-show', 'remove-show'].includes(action)) {
     syncDraft();
-    if (action === 'add-show') ui.draft.shows.push({ ...blankShow(), artist: ui.draft.shows[0].artist });
-    else ui.draft.shows.splice(Number(button.dataset.index), 1);
-    render(action === 'add-show' ? '[name="s' + (ui.draft.shows.length - 1) + '-title"]' : '.add-show');
+    if (action === 'add-show') {
+      const client = clientsFor(state, ui.draft.owner).find(item => item.id === ui.draft.clientId);
+      ui.draft.shows.push({ ...blankShow(), artist: ui.draft.shows[0].artist,
+        contact: client?.contact || '', contactSourceClientId: client?.contact ? client.id : null });
+    } else {
+      ui.draft.shows.splice(Number(button.dataset.index), 1);
+    }
+    render(action === 'add-show' ? '[name="s' + (ui.draft.shows.length - 1) + '-artist"]' : '.add-show');
   } else {
     const found = currentShow();
     if (found && canRead(ui.role, found.deal)) contextAction(action, button, found);
@@ -571,8 +627,11 @@ app.addEventListener('submit', event => {
     } else if (form.dataset.form === 'identity') {
       editIdentity(deal, show, ui.role, data.get('title'));
       update('Nome do evento salvo.', '#identity-heading', true);
+    } else if (form.dataset.form === 'client') {
+      const replacement = replaceClient(state, deal, ui.role, data.get('clientId'));
+      update(replacement ? 'Cliente atualizado. O vínculo anterior ficou no histórico.' : 'Cliente mantido.', '#client-heading', true);
     } else if (form.dataset.form === 'agreement') {
-      editAgreement(state, deal, show, ui.role, { ...Object.fromEntries(data), installments: installmentInputs(form) });
+      editAgreement(state, deal, show, ui.role, { ...Object.fromEntries(data), installments: installmentInputs(form), specialConditions: readConditions(form) });
       update('Acordo salvo. Os registros anteriores foram preservados.', '#agreement-action', true);
     } else if (form.dataset.form === 'phase') {
       const phase = data.get('phase');
@@ -591,6 +650,16 @@ app.addEventListener('submit', event => {
         entry.type === 'contract' ? 'Contrato vinculado ao acordo.' : 'Sinal registrado no acordo.', '#confirmation h2');
     }
   } catch (error) {
+    const clientField = error.field === 'clientId' && form.querySelector('[data-client]');
+    if (clientField) {
+      const message = form.querySelector('[data-client-error]');
+      message.textContent = error.message;
+      message.hidden = false;
+      clientField.setAttribute('aria-invalid', 'true');
+      clientField.focus({ preventScroll: true });
+      clientField.scrollIntoView({ block: 'center' });
+      return;
+    }
     errorBox.textContent = error.message;
     errorBox.hidden = false;
     const firstRequired = form.id === 'new-form' && form.querySelector('[required]:invalid');

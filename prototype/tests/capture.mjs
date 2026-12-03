@@ -1,9 +1,9 @@
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
-import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
+import { desktop, mobile, fits, open, setup } from './browser-support.mjs';
 
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r2/', import.meta.url));
+const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r3/', import.meta.url));
 await mkdir(output, { recursive: true });
 const { browser, base, close } = await setup();
 
@@ -14,7 +14,8 @@ async function capture(page, file, fullPage = false) {
   const viewport = page.viewportSize();
   if (fullPage) await page.setViewportSize({ width: viewport.width,
     height: await page.evaluate(() => document.documentElement.scrollHeight) });
-  await page.screenshot({ path: join(output, file + '.png'), animations: 'disabled' });
+  await page.screenshot({ path: join(output, file + '.png'), animations: 'disabled',
+    style: '* { -webkit-tap-highlight-color: transparent; }' });
   if (fullPage) await page.setViewportSize(viewport);
   console.log(file + '.png');
 }
@@ -27,49 +28,46 @@ try {
   const big = await open(browser, base, desktop);
   const small = await open(browser, base, mobile);
   const medium = await open(browser, base, { viewport: { width: 1024, height: 900 } });
+  const narrow = await open(browser, base, { ...mobile, viewport: { width: 320, height: 740 } });
   const wide = big.page;
   const phone = small.page;
-  await capture(wide, '01-agenda-desktop');
-  await capture(phone, '02-agenda-mobile');
-  await capture(medium.page, '03-agenda-1024');
+  const initial = base + '/#novo/2026-12-11';
 
-  await phone.goto(base + '/#comercial');
-  await phone.locator('[data-filters="commercial"]').tap();
-  await phone.getByLabel('Filtrar situação comercial').selectOption('confirmed');
-  await phone.locator('[data-filters="commercial"]').tap();
-  await capture(phone, '04-comercial-mobile');
-  await wide.goto(base + '/#comercial');
-  await capture(wide, '05-comercial-desktop');
+  await wide.goto(initial);
+  await capture(wide, '01-cadastro-desktop');
+  await capture(wide, '02-sequencia-completa-desktop', true);
+  await phone.goto(initial);
+  await capture(phone, '03-cadastro-mobile');
+  await capture(phone, '04-sequencia-completa-mobile', true);
+  await medium.page.goto(initial);
+  await capture(medium.page, '05-cadastro-1024');
+  await narrow.page.goto(initial);
+  await capture(narrow.page, '06-cadastro-320');
 
-  await wide.goto(base + '/#novo/2026-12-02');
-  await capture(wide, '06-cadastro-inicial', true);
+  await wide.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
   await wide.getByLabel('Nome do evento').fill('Mostra Nove de Teste');
-  await wide.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
-  await wide.getByLabel('Horário da apresentação').fill('03:15');
-  await wide.getByLabel('Madrugada seguinte').check();
-  await wide.getByText('Novo local', { exact: true }).click();
-  await wide.getByLabel('Nome do local sintético').fill('Palco Ensaio');
-  await wide.getByLabel('Cidade do local').fill('Campinas · SP');
-  await wide.getByLabel('Endereço do local').fill('Praça Laboratório, 10');
-  await at(wide.locator('[data-catalog="venue"]'), 'center');
-  await capture(wide, '07-criar-local-no-show');
-  await wide.getByRole('button', { name: 'Criar e usar local' }).click();
+  await wide.getByLabel('Valor negociado').fill('5.000,00');
+  await wide.getByRole('button', { name: 'Salvar negociação' }).click();
+  await at(wide.locator('[data-catalog="client"]'), 'center');
+  await capture(wide, '07-cliente-obrigatorio');
   await wide.getByText('Novo cliente', { exact: true }).click();
   await wide.getByLabel('Nome do cliente sintético').fill('Coletivo Nove');
   await wide.getByLabel('Contato comercial privado').fill('contato-nove@example.test');
   await at(wide.locator('[data-catalog="client"]'), 'center');
-  await capture(wide, '08-criar-cliente-na-carteira');
+  await capture(wide, '08-criar-cliente-sem-perder-rascunho');
   await wide.getByRole('button', { name: 'Criar e usar cliente' }).click();
 
-  await wide.getByLabel('Valor comercial individual').fill('5.000,00');
+  await wide.getByText('Detalhar cachê e logística', { exact: true }).click();
+  await wide.getByLabel('Como foi negociado').selectOption('breakdown');
+  await wide.getByLabel('Cachê acordado').fill('4.000,00');
+  await wide.getByLabel('Logística acordada').fill('1.000,00');
   await wide.getByText('Parcelas acordadas', { exact: true }).click();
   await wide.getByRole('button', { name: 'Adicionar parcela' }).click();
   await wide.getByLabel('Valor da parcela').fill('2.000,00');
   await wide.getByLabel('Data da parcela').fill('02/12/2026');
-  await wide.getByRole('button', { name: 'Adicionar parcela' }).click();
-  await wide.getByLabel('Valor da parcela').last().fill('3.000,00');
+  await at(wide.locator('.pricing-fields'), 'center');
+  await capture(wide, '09-composicao-e-parcelas');
   await wide.getByText('Salvar e confirmar', { exact: true }).click();
-  await capture(wide, '09-parcelas-e-atalho');
   await wide.getByRole('button', { name: 'Informar sinal', exact: true }).click();
   const signal = wide.locator('[data-form="signal"]');
   await signal.getByLabel('Valor do sinal ocorrido').fill('500,00');
@@ -77,53 +75,35 @@ try {
   await signal.getByRole('button', { name: 'Registrar sinal' }).click();
   await at(wide.locator('#confirmation'), 'center');
   await capture(wide, '10-sinal-confirmado');
+  await wide.getByRole('button', { name: 'Trocar cliente' }).click();
+  await wide.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
+  await at(wide.locator('.client-section'), 'center');
+  await capture(wide, '11-troca-apos-sinal-desktop');
+  await wide.getByRole('button', { name: 'Salvar troca de cliente' }).click();
+  await at(wide.locator('.timeline'), 'center');
+  await capture(wide, '12-historico-da-troca-desktop');
 
-  await phone.goto(base + '/#novo/2026-12-11');
-  await phone.getByLabel('Nome do evento').fill('Estúdio de Ensaio');
-  await phone.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-  await phone.getByLabel('Composição comercial').selectOption('breakdown');
-  await phone.getByLabel('Cachê acordado').fill('7.000,00');
-  await phone.getByLabel('Logística acordada').fill('3.000,00');
-  await phone.getByLabel('Valor comercial individual').fill('9.999,99');
-  await at(phone.locator('.pricing-fields'), 'start');
-  await capture(phone, '11-composicao-mobile');
-  await phone.getByText('Salvar e confirmar', { exact: true }).tap();
-  await phone.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).tap();
-  const contract = phone.locator('[data-form="contract"]');
-  await contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }).tap();
-  await at(contract, 'center');
-  await capture(phone, '12-contrato-mobile');
+  await phone.goto(base + '/#show/aurora');
+  await phone.getByRole('button', { name: 'Trocar cliente' }).tap();
+  await phone.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
+  await at(phone.locator('.client-section'), 'center');
+  await capture(phone, '13-troca-apos-contrato-mobile');
+  await phone.getByRole('button', { name: 'Salvar troca de cliente' }).tap();
+  await at(phone.locator('.evidence-list'), 'center');
+  await capture(phone, '14-contrato-original-mobile');
+  await at(phone.locator('.timeline'), 'start');
+  await capture(phone, '15-historico-da-troca-mobile');
 
-  await wide.goto(base + '/#show/virada');
-  await capture(wide, '13-ficha-e-radar-desktop');
-  await wide.getByText('Editar data e horário', { exact: true }).click();
-  const schedule = wide.locator('[data-form="schedule"]');
-  await schedule.getByLabel('Data comercial').fill('06/12/2026');
-  await schedule.getByLabel('Horário da apresentação').fill('18:00');
-  await schedule.getByLabel('Madrugada seguinte').uncheck();
-  await schedule.getByRole('button', { name: 'Salvar horário' }).click();
-  await at(schedule, 'center');
-  await capture(wide, '14-restricao-em-edicao');
-  await wide.goto(base + '/#show/pacote-b');
-  await wide.getByText('Recuperar negociação', { exact: true }).click();
-  await at(wide.locator('.phase-panel'), 'center');
-  await capture(wide, '15-recuperacao-no-painel-principal');
-  await phone.goto(base + '/#show/virada');
-  await phone.getByText('Editar data e horário', { exact: true }).tap();
-  await phone.locator('[data-form="schedule"]').getByLabel('Horário da apresentação').fill('05:30');
-  await phone.getByRole('button', { name: 'Salvar horário' }).tap();
-  await phone.evaluate(() => window.scrollTo(0, 0));
-  await capture(phone, '16-dmais1-radar-atualizado');
-  await role(phone, 'bruno');
-  await phone.goto(base + '/#resumo/aurora');
-  await capture(phone, '17-colega-resumo-mobile');
-  await role(phone, 'artist');
-  await phone.goto(base + '/#resumo/aurora');
-  await capture(phone, '18-artista-valor-proprio');
+  await wide.goto(base + '/#show/pacote-a');
+  await wide.getByRole('button', { name: 'Trocar cliente' }).click();
+  await wide.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+  await at(wide.locator('.client-section'), 'center');
+  await capture(wide, '16-escopo-do-pacote');
+  await wide.getByRole('button', { name: 'Salvar troca de cliente' }).click();
+  await at(wide.locator('.deal-panel'), 'center');
+  await capture(wide, '17-irmaos-preservados');
 
-  big.check();
-  small.check();
-  medium.check();
+  for (const target of [big, small, medium, narrow]) target.check();
 } finally {
   await close();
 }

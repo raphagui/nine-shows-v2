@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = new URL('../', import.meta.url);
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('offline/nine-shows-p01-r2.html', root));
+const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('offline/nine-shows-p01-r3.html', root));
 const [template, css, font, license, bundle] = await Promise.all([
   readFile(new URL('index.html', root), 'utf8'),
   readFile(new URL('src/styles.css', root), 'utf8'),
   readFile(new URL('src/inter.woff2', root)),
   readFile(new URL('src/inter-license.txt', root), 'utf8'),
-  build({ entryPoints: [fileURLToPath(new URL('src/app.mjs', root))], format: 'iife', bundle: true, write: false, target: 'es2022' }),
+  build({ absWorkingDir: fileURLToPath(root), entryPoints: ['src/app.mjs'], format: 'iife', bundle: true, write: false, target: 'es2022' }),
 ]);
 const inlineStyles = css.replace('inter.woff2', 'data:font/woff2;base64,' + font.toString('base64'));
 const inlineScript = bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

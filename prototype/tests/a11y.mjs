@@ -12,18 +12,29 @@ const { browser, base, close } = await setup();
 try {
   for (const [name, device] of devices) {
     const { context, page, check } = await open(browser, base, device);
-    for (const route of routes) {
-      await page.goto(base + '/#' + route);
+    async function audit(label) {
       await fits(page);
-      await page.addScriptTag({ content: axe.source });
       const { violations, incomplete } = await page.evaluate(() => window.axe.run({
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
       }));
-      console.log(name, route, JSON.stringify({
+      console.log(name, label, JSON.stringify({
         violations: violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]),
         incomplete: incomplete.map(({ id }) => id),
       }));
       if (violations.length) process.exitCode = 1;
+    }
+    for (const route of routes) {
+      await page.goto(base + '/#' + route);
+      await page.addScriptTag({ content: axe.source });
+      await audit(route);
+      if (route.startsWith('novo/')) {
+        await page.getByRole('button', { name: 'Salvar negociação' }).click();
+        await audit('novo · cliente obrigatório');
+      }
+      if (route === 'show/virada') {
+        await page.getByRole('button', { name: 'Trocar cliente' }).click();
+        await audit('show · troca de cliente');
+      }
     }
     check();
     await context.close();

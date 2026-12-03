@@ -1,33 +1,31 @@
-# Nine Shows 2.0 · P01-R2
+# Nine Shows 2.0 · P01-R3
 
-Protótipo de Comercial e Agenda com dados exclusivamente sintéticos.
+Protótipo de Comercial e Agenda com dados sintéticos.
 
 ## Abrir no celular ou no computador
 
-Baixe [nine-shows-p01-r2.html](offline/nine-shows-p01-r2.html) pelo botão **Download raw file** no GitHub. Abra o arquivo salvo no navegador, como na P01-R. O arquivo já contém a aplicação, a fonte e a amostra de contrato. Quando o navegador libera armazenamento de arquivos locais, as alterações são mantidas nesse mesmo navegador. O menu de perfil permite reiniciar os dados de teste.
-
-A aplicação contida no HTML passou por cadastro, inclusão de cliente e parcela, confirmação por contrato e recarga com rede desativada. O navegador gerenciado do laboratório bloqueia abertura direta por `file://`. A verificação executou o mesmo HTML em memória. A abertura desta versão no aparelho do operador segue para avaliação.
+Baixe [nine-shows-p01-r3.html](offline/nine-shows-p01-r3.html) pelo botão **Download raw file** no GitHub e abra o arquivo salvo no navegador. O HTML inclui aplicação, fonte, dados sintéticos e amostra de contrato. As alterações são locais e a persistência depende do suporte do navegador ao armazenamento de arquivos locais. Para voltar aos cenários iniciais, use **Reiniciar dados sintéticos** no menu de perfil.
 
 ## Roteiro de avaliação
 
-1. **Cadastro e sinal.** Abra **Nova negociação**. Preencha evento e artista e, se souber, a data. Use **Novo local** para registrar um local compartilhado e **Novo cliente** para incluir um cliente com contato privado. No acordo, informe R$ 5.000,00 e duas parcelas de R$ 2.000,00 e R$ 3.000,00. Em **Salvar e confirmar**, escolha **Informar sinal** e registre R$ 500,00 com a data do pagamento. Confira as duas parcelas preservadas e o sinal separado, em conferência.
-2. **Composição e contrato.** Em outra negociação, escolha **Cachê e logística discriminados**. Digite R$ 7.000,00 de cachê e R$ 3.000,00 de logística e confira o total. Em **Salvar e confirmar**, escolha **Anexar contrato assinado** e use a amostra sintética. Na ficha, revise os termos em **Editar acordo** e veja a trilha no Histórico.
-3. **Agenda e indisponibilidade.** Compare os dias 2, 3 e 6 de dezembro. Em **Virada no Mirante**, altere 03:00 para 05:30 mantendo **Madrugada seguinte**. O alerta de sobreposição se atualiza e a confirmação permanece. Tente colocar Luna Vale em 06/12 às 18:00, com D+1 desmarcado. A ficha sinaliza a restrição e preserva o compromisso anterior.
-4. **Correção e papéis.** No Comercial, use **Histórico** para recuperar uma negociação vencida ou registrar um fechamento tardio. Na ficha de um Show confirmado, **Corrigir data de fato ocorrido** registra uma correção anterior ao dia de teste. Depois, troque de perfil no topo e compare o acesso de Bruno, ADMIN e Luna. O mesmo menu permite reiniciar os dados sintéticos.
+1. Abra **Nova negociação**. Escolha o artista, preencha o nome do evento e tente salvar com o cliente vazio. Confira o aviso ao lado do campo. Use **Buscar cliente** ou **Novo cliente** no mesmo cadastro. Revise o contato reaproveitado e, se precisar, digite um contato específico para o Show.
+2. Siga por **Negociação**, **Evento e local**, **Apresentação** e **Condições especiais**. Experimente salvar com horário a definir. Para confirmar, escolha **Salvar e confirmar** e registre um sinal ocorrido com data ou use a amostra em **Anexar contrato assinado**.
+3. Abra **Virada no Mirante** ou **Festival Aurora**. Em **Cliente → Trocar cliente**, selecione outro cliente da carteira e salve. Confira que o Show segue confirmado. Compare o cliente do Show, o cliente em **Confirmação e documentos** e os dois vínculos no **Histórico**.
+4. Em **Circuito Brisa · abertura**, abra **Trocar cliente** para ver o alcance sobre as três apresentações. Depois de salvar, visite as apresentações irmãs e confira seus estados individuais.
 
-## Alternativa no computador
+## Execução local no computador
 
 Com Node.js 22 ou superior e acesso ao repositório privado:
 
 ```sh
-git clone --branch prototype/e5-commercial-agenda-r2 --single-branch https://github.com/raphagui/nine-shows-v2.git
+git clone --branch prototype/e5-commercial-agenda-r3 --single-branch https://github.com/raphagui/nine-shows-v2.git
 cd nine-shows-v2/prototype
 npm start
 ```
 
-Abra `http://127.0.0.1:4173`. A execução local da aplicação dispensa instalação de pacotes. Ctrl+C encerra o processo.
+Abra `http://127.0.0.1:4173`. O servidor local funciona sem instalar dependências. Ctrl+C encerra o processo.
 
-## Reproduzir testes e capturas
+## Testes e evidências
 
 Na pasta `prototype/`:
 
@@ -41,4 +39,6 @@ npm run test:a11y
 npm run evidence
 ```
 
-Com Chromium já instalado, aponte `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` nas rotinas de navegador. A captura usa `reviews/evidence/p01-r2/`. O HTML é gerado das mesmas fontes usadas no servidor local. [Relatório P01-R2 e limitações](../reviews/PROTOTYPE_P01_R2_RESULT.md)
+Use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` para as rotinas de navegador se o Chromium já estiver instalado nesse caminho.
+
+O teste autônomo usa o próprio HTML gerado pelo build. O Chromium gerenciado bloqueou `file://` e o teste executou o arquivo em memória com rede desativada. A abertura da R3 em aparelho físico segue para avaliação. [Relatório técnico e evidências](../reviews/PROTOTYPE_P01_R3_RESULT.md)

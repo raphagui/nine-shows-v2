@@ -9,6 +9,14 @@ const venues = [
   { id: 'solar', name: 'Solar do Vale', city: 'São Roque · SP', address: 'Via do Ensaio, 40 (fictício)' },
 ];
 
+const clients = [
+      { id: 'cliente-norte', owner: 'ana', name: 'Coletivo Prisma', contact: 'agenda-prisma@example.test' },
+      { id: 'cliente-jardim', owner: 'ana', name: 'Projeto Jardim Sonoro', contact: 'jardim@example.test' },
+      { id: 'cliente-leste', owner: 'bruno', name: 'Estúdio Leste', contact: 'leste@example.test' },
+];
+
+const clientAtRecord = id => ({ id, name: clients.find(client => client.id === id).name });
+
 function fixture(id, title, artist, date, time, venueId, options = {}) {
   const venue = venues.find(item => item.id === venueId);
   const { phase = 'active', confirmedWith = null, ...values } = options;
@@ -23,7 +31,7 @@ function unit(show, owner = 'ana', type = 'contract') {
   const id = 'acordo-' + show.id;
   const clientId = owner === 'ana' ? 'cliente-norte' : 'cliente-leste';
   const evidence = show.confirmedWith ? [{
-    id: show.confirmedWith, by: owner, at: ANCHOR, scope: [show.id], note: '',
+    id: show.confirmedWith, by: owner, at: ANCHOR, clientAtRecord: clientAtRecord(clientId), scope: [show.id], note: '',
     ...(type === 'signal' ? { type, amount: 50000, paidAt: '2026-11-25', file: '', check: 'pending' }
       : { type, file: 'contrato-assinado-sintetico.txt' }),
   }] : [];
@@ -43,11 +51,7 @@ export function seed() {
   packageA.history.push({ by: 'ana', at: ANCHOR, label: 'Confirmação comercial registrada', detail: 'Sinal abrange somente a abertura' });
   packageB.history.push({ by: 'lab', at: '2026-11-30T12:00:00Z', label: 'Negociação expirada', detail: 'Fixture de expiração parcial' });
   return {
-    clients: [
-      { id: 'cliente-norte', owner: 'ana', name: 'Coletivo Prisma', contact: 'agenda-prisma@example.test' },
-      { id: 'cliente-jardim', owner: 'ana', name: 'Projeto Jardim Sonoro', contact: 'jardim@example.test' },
-      { id: 'cliente-leste', owner: 'bruno', name: 'Estúdio Leste', contact: 'leste@example.test' },
-    ],
+    clients: structuredClone(clients),
     venues: structuredClone(venues),
     unavailability: [{ artist: luna, date: '2026-12-06', note: 'Indisponibilidade informada pela artista (cenário de teste).' }],
     deals: [
@@ -68,7 +72,7 @@ export function seed() {
         id: 'acordo-brisa', owner: 'ana', clientId: 'cliente-jardim', total: 2100000,
         terms: 'Preço global acordado, atribuição individual pendente.',
         shows: [packageA, packageB, packageC], history: [],
-        evidence: [{ id: 'sinal-pacote', type: 'signal', by: 'ana', at: ANCHOR, scope: [packageA.id], amount: 300000, paidAt: '2026-11-25', note: '', file: '', check: 'pending' }],
+        evidence: [{ id: 'sinal-pacote', type: 'signal', by: 'ana', at: ANCHOR, clientAtRecord: clientAtRecord('cliente-jardim'), scope: [packageA.id], amount: 300000, paidAt: '2026-11-25', note: '', file: '', check: 'pending' }],
       },
     ],
   };

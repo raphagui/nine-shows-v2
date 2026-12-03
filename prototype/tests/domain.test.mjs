@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor, commercialValue, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, status, suggestsOvernight, summary,
+  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, replaceClient, status, suggestsOvernight, summary,
 } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
 
@@ -310,7 +310,7 @@ test('S68 · catálogo contextual autoriza carteira própria e local comum', () 
   assert.throws(() => createClient(state, 'bruno', 'ana', { name: 'Outro', contact: '' }), /carteira/);
   assert.equal(createClient(state, 'admin', 'bruno', { name: 'Cliente de teste ADMIN', contact: '' }).owner, 'bruno');
   const local = createVenue(state, 'ana', { name: 'Sala comum', city: 'Campinas', address: 'Praça Cenário' });
-  const draft = { ...input([testShow({ venueId: local.id })]), clientId: '' };
+  const draft = { ...input([testShow({ venueId: local.id })]), clientId: 'cliente-leste' };
   const deal = addDeal(state, 'bruno', draft);
   assert.equal(deal.shows[0].venueId, local.id);
   assert.equal(state.venues.find(item => item.id === local.id).name, 'Sala comum');
@@ -325,7 +325,7 @@ test('D04/S12 · composição comercial e centavos preservam fatos independentes
   assert.equal(commercialValue(global), 1000000);
   assert.equal(show.price, null);
   assert.equal(commercialValue(show), 1000000);
-  editAgreement(state, split, show, 'ana', { clientId: '', price: '9.999,99', pricingMode: 'breakdown',
+  editAgreement(state, split, show, 'ana', { price: '9.999,99', pricingMode: 'breakdown',
     fee: '7.000,00', logistics: '3.000,00', artistValue: '', terms: 'Total divergente informado' });
   assert.equal(commercialValue(show), 999999);
   assert.equal(componentTotal(show.composition), 1000000);
@@ -357,11 +357,89 @@ test('S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato', 
   assert.equal(entry.check, 'pending');
   assert.equal(deal.evidence.length, 1);
   assert.deepEqual(deal.installments.map(item => item.amount), [200000, 300000]);
-  const revision = { clientId: '', price: '5.000,00', artistValue: '', terms: 'Parcela com data a confirmar',
+  const revision = { price: '5.000,00', artistValue: '', terms: 'Parcela com data a confirmar',
     installments: [{ amount: '', date: '2026-12-10' }] };
   editAgreement(state, deal, show, 'ana', revision);
   assert.deepEqual(deal.installments, [{ amount: null, date: '2026-12-10' }]);
   assert.match(deal.history.at(-1).detail, /Parcelas acordadas/);
   assert.equal(show.confirmedWith, entry.id);
   assert.equal(deal.evidence[0].amount, 50000);
+});
+
+test('S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via', () => {
+  const state = seed();
+  const draft = { ...input([testShow({ date: '2026-12-10' })]), clientId: '' };
+  const count = state.deals.length;
+  assert.throws(() => addDeal(state, 'ana', draft), { field: 'clientId' });
+  assert.throws(() => addDeal(state, 'ana', { ...draft, clientId: 'cliente-leste' }), /carteira/);
+  assert.throws(() => addDeal(state, 'admin', { ...draft, clientId: 'cliente-leste' }), /carteira/);
+  assert.equal(state.deals.length, count);
+  assert.equal(draft.shows[0].date, '2026-12-10');
+
+  const legacy = fixture(state, 'sessao');
+  legacy.deal.clientId = '';
+  const scope = [legacy.show.id];
+  assert.throws(() => addDeal(state, 'ana', input([legacy.show])), /Abra a ficha/);
+  assert.throws(() => addEvidence(state, legacy.deal, 'ana', signal(scope)), { field: 'clientId' });
+  assert.throws(() => addEvidence(state, legacy.deal, 'ana', signed(scope)), { field: 'clientId' });
+  assert.equal(status(legacy.show), 'negotiation');
+  assert.deepEqual(legacy.deal.evidence, []);
+  replaceClient(state, legacy.deal, 'ana', 'cliente-norte');
+  addEvidence(state, legacy.deal, 'ana', signed(scope));
+  assert.equal(status(legacy.show), 'confirmed');
+});
+
+test('S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos', () => {
+  for (const proof of [signal, signed]) {
+    const state = seed();
+    const owner = 'ana';
+    const deal = addDeal(state, owner, input([testShow({ date: '2026-12-12', price: '5000' })]));
+    const [show] = deal.shows;
+    const id = show.id;
+    replaceClient(state, deal, owner, 'cliente-jardim');
+    const entry = addEvidence(state, deal, owner, proof([id]));
+    Object.assign(show, { contact: 'jardim@example.test', contactSourceClientId: 'cliente-jardim' });
+    const saved = structuredClone(entry);
+    assert.throws(() => replaceClient(state, deal, owner, ''), { field: 'clientId' });
+    assert.throws(() => replaceClient(state, deal, owner, 'cliente-leste'), /carteira/);
+    assert.throws(() => replaceClient(state, deal, 'bruno', 'cliente-leste'), /responsável/);
+    const change = replaceClient(state, deal, owner, 'cliente-norte');
+    assert.equal(change.previous.id, 'cliente-jardim');
+    assert.equal(change.next.id, 'cliente-norte');
+    assert.equal(show.contact, 'agenda-prisma@example.test');
+    assert.equal(show.id, id);
+    assert.equal(show.confirmedWith, saved.id);
+    assert.equal(show.price, 500000);
+    assert.equal(show.date, '2026-12-12');
+    assert.equal(status(show), 'confirmed');
+    assert.deepEqual(deal.evidence, [saved]);
+    assert.equal(saved.clientAtRecord.id, 'cliente-jardim');
+    assert.equal(deal.history.at(-1).by, owner);
+    assert.ok(deal.history.at(-1).at);
+    const total = deal.history.length;
+    assert.equal(replaceClient(state, deal, owner, 'cliente-norte'), null);
+    assert.equal(deal.history.length, total);
+    editLocation(state, deal, show, owner, { ...show, contact: 'contato-producao@example.test' });
+    replaceClient(state, deal, owner, 'cliente-jardim');
+    assert.equal(show.contact, 'contato-producao@example.test');
+    assert.equal(show.contactSourceClientId, null);
+  }
+});
+
+test('S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos', () => {
+  const state = seed();
+  const { deal } = fixture(state, 'pacote-a');
+  const old = structuredClone(deal.shows);
+  const evidence = structuredClone(deal.evidence);
+  const unrelated = fixture(state, 'virada').deal.clientId;
+  const contacts = structuredClone(state.clients);
+  replaceClient(state, deal, 'ana', 'cliente-norte');
+  assert.equal(deal.clientId, 'cliente-norte');
+  assert.equal(deal.total, 2100000);
+  assert.deepEqual(deal.shows, old);
+  assert.deepEqual(deal.evidence, evidence);
+  assert.equal(fixture(state, 'virada').deal.clientId, unrelated);
+  assert.deepEqual(state.clients, contacts);
+  const notMyDeal = fixture(state, 'amanhecer').deal;
+  assert.throws(() => replaceClient(state, notMyDeal, 'admin', 'cliente-norte'), /carteira/);
 });

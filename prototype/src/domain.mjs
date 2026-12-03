@@ -40,10 +40,10 @@ export function cents(value, label = 'Valor') {
 }
 
 export const COMPOSITIONS = {
-  global: 'Global não discriminado',
-  fee: 'Cachê integral acordado',
-  breakdown: 'Cachê e logística discriminados',
-  client: 'Contratante assume a logística',
+  global: 'Valor total combinado',
+  fee: 'Somente cachê',
+  breakdown: 'Cachê e logística separados',
+  client: 'Logística por conta do cliente',
 };
 
 export const defaultComposition = { mode: 'global', fee: null, logistics: null };
@@ -167,12 +167,27 @@ export function summary(state, id, role) {
 }
 
 function record(target, by, label, detail = '', at = now()) {
-  target.history.push({ by, label, detail, at });
+  const entry = { by, label, detail, at };
+  target.history.push(entry);
+  return entry;
 }
 
 function assertCommercial(deal, role) {
   if (!canRead(role, deal)) throw new Error('A ficha comercial está disponível para o vendedor responsável e ADMIN.');
 }
+
+function requireClient(state, owner, id) {
+  const client = clientsFor(state, owner).find(item => item.id === id);
+  if (!client) {
+    const error = new Error(id ? 'Selecione um cliente da carteira do vendedor responsável.' :
+      'Selecione ou cadastre um cliente da carteira.');
+    error.field = 'clientId';
+    throw error;
+  }
+  return client;
+}
+
+const clientReference = client => ({ id: client.id, name: client.name });
 
 export function createClient(state, role, owner, input) {
   if (!ROLES[owner]?.seller || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
@@ -206,7 +221,7 @@ function readSchedule(input) {
   };
 }
 
-function readShow(input) {
+function readShow(input, client) {
   if (!input.title.trim() || !ARTISTS.includes(input.artist)) {
     throw new Error('Preencha o nome do evento e o artista de cada apresentação.');
   }
@@ -214,6 +229,7 @@ function readShow(input) {
     ...blankShow(), ...readSchedule(input), id: input.id,
     title: input.title.trim(), artist: input.artist, venueId: input.venueId,
     city: input.city.trim(), address: input.address.trim(), contact: input.contact.trim(),
+    contactSourceClientId: input.contactSourceClientId === client.id && client.contact === input.contact.trim() ? client.id : null,
     price: cents(input.price, 'Valor comercial'), composition: readComposition(input), artistValue: cents(input.artistValue, 'Valor do artista'),
   };
 }
@@ -222,18 +238,21 @@ export function addDeal(state, role, input) {
   if (!canSell(role)) throw new Error('Este perfil consulta a Agenda.');
   const owner = role === 'admin' ? input.owner : role;
   if (!ROLES[owner]?.seller) throw new Error('Selecione o vendedor responsável.');
-  if (input.clientId && !clientsFor(state, owner).some(client => client.id === input.clientId)) {
-    throw new Error('Selecione um cliente da carteira do vendedor responsável.');
-  }
+  const client = requireClient(state, owner, input.clientId);
   if (!input.shows.length) throw new Error('Inclua uma apresentação.');
   const ids = input.shows.map(show => show.id);
   const previous = findShow(state, ids[0])?.deal;
   if (previous && canRead(role, previous) && previous.owner === owner &&
-    previous.shows.length === ids.length && previous.shows.every((show, i) => show.id === ids[i])) return previous;
+    previous.shows.length === ids.length && previous.shows.every((show, i) => show.id === ids[i])) {
+    if (!clientsFor(state, owner).some(item => item.id === previous.clientId)) {
+      throw new Error('Esta negociação já existe. Abra a ficha no Comercial para corrigir o cliente.');
+    }
+    return previous;
+  }
   if (new Set(ids).size !== ids.length || ids.some(id => !id || findShow(state, id))) {
     throw new Error('Uma apresentação deste rascunho já foi registrada. Consulte o Comercial.');
   }
-  const shows = input.shows.map(readShow);
+  const shows = input.shows.map(show => readShow(show, client));
   if (shows.some(show => show.venueId && !state.venues.some(venue => venue.id === show.venueId))) {
     throw new Error('Selecione um local compartilhado disponível.');
   }
@@ -241,6 +260,7 @@ export function addDeal(state, role, input) {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
     total: shows.length > 1 ? cents(input.total, 'Valor global') : null,
     installments: readInstallments(input.installments),
+    specialConditions: readSpecialConditions(input.specialConditions),
     shows, evidence: [], history: [],
   };
   for (const show of shows) record(show, role, 'Negociação criada');
@@ -311,6 +331,7 @@ export function editLocation(state, deal, show, role, input) {
   const details = ['city', 'address', 'contact'].map(key => input[key].trim());
   const before = [show.city, show.address, show.contact, state.venues.find(venue => venue.id === show.venueId)?.name];
   const after = [...details, state.venues.find(venue => venue.id === input.venueId)?.name];
+  if (show.contact !== details[2]) show.contactSourceClientId = null;
   [show.city, show.address, show.contact] = details;
   show.venueId = input.venueId;
   if (before.join('|') !== after.join('|')) {
@@ -327,10 +348,39 @@ export function editIdentity(deal, show, role, title) {
   show.title = next;
 }
 
+export function replaceClient(state, deal, role, nextId) {
+  assertCommercial(deal, role);
+  const next = requireClient(state, deal.owner, nextId);
+  if (next.id === deal.clientId) return null;
+  const previous = clientsFor(state, deal.owner).find(item => item.id === deal.clientId);
+  const old = previous ? clientReference(previous) : { id: deal.clientId || null, name: 'Vínculo anterior indisponível' };
+  const updated = clientReference(next);
+  const inherited = deal.shows.filter(show => old.id && show.contactSourceClientId === old.id);
+  for (const show of inherited) {
+    const contact = show.contact;
+    show.contact = next.contact || '';
+    show.contactSourceClientId = show.contact ? next.id : null;
+    if (contact !== show.contact) {
+      record(show, role, 'Contato reaproveitado atualizado', (contact || 'A definir') + ' → ' + (show.contact || 'A definir'));
+    }
+  }
+  const detail = old.name + ' [' + (old.id || 'sem vínculo') + '] → ' + next.name + ' [' + next.id + ']';
+  const entry = record(deal, role, 'Cliente do acordo substituído', detail);
+  entry.clientChange = { previous: old, next: updated };
+  deal.clientId = next.id;
+  return entry.clientChange;
+}
+
+const specialKeys = ['exclusivity', 'rider', 'rehearsal'];
+
+function readSpecialConditions(input = {}) {
+  return Object.fromEntries(specialKeys.map(key => [key, String(input[key] ?? '').trim()]));
+}
+
 export function editAgreement(state, deal, show, role, input) {
   assertCommercial(deal, role);
-  const client = id => clientsFor(state, deal.owner).find(item => item.id === id);
-  if (input.clientId && !client(input.clientId)) throw new Error('Selecione um cliente da carteira do responsável.');
+  const changingClient = Object.hasOwn(input, 'clientId');
+  if (changingClient) requireClient(state, deal.owner, input.clientId);
   const price = cents(input.price, 'Valor comercial');
   const previous = show.composition ?? defaultComposition;
   const composition = readComposition(input, previous);
@@ -339,13 +389,17 @@ export function editAgreement(state, deal, show, role, input) {
   const artistValue = cents(input.artistValue, 'Valor do artista');
   const total = deal.shows.length > 1 ? cents(input.total, 'Valor global') : deal.total;
   const terms = input.terms.trim();
+  const previousConditions = readSpecialConditions(deal.specialConditions);
+  const specialConditions = input.specialConditions ? readSpecialConditions(input.specialConditions) : previousConditions;
   const changes = (label, before, after, format = value => value || 'A definir') =>
     before === after ? '' : label + ': ' + format(before) + ' → ' + format(after);
   const dealRevision = [
-    changes('Cliente', deal.clientId, input.clientId, id => client(id)?.name || 'A definir'),
     changes('Valor global', deal.total, total, money),
     changes('Condições', deal.terms, terms),
     changes('Parcelas acordadas', oldPayments.map(paymentText).join(' / '), installments.map(paymentText).join(' / ')),
+    changes('Exclusividade', previousConditions.exclusivity, specialConditions.exclusivity),
+    changes('Rider', previousConditions.rider, specialConditions.rider),
+    changes('Passagem de som ou ensaio', previousConditions.rehearsal, specialConditions.rehearsal),
   ].filter(Boolean);
   const showRevision = [
     changes('Valor comercial informado', show.price, price, money),
@@ -354,9 +408,10 @@ export function editAgreement(state, deal, show, role, input) {
     changes('Logística', previous.logistics, composition.logistics, money),
     changes('Valor do artista', show.artistValue, artistValue, money),
   ].filter(Boolean);
+  if (changingClient) replaceClient(state, deal, role, input.clientId);
   if (dealRevision.length) record(deal, role, 'Dados do acordo corrigidos', dealRevision.join(' · '));
   if (showRevision.length) record(show, role, 'Valores desta apresentação corrigidos', showRevision.join(' · '));
-  Object.assign(deal, { clientId: input.clientId, total, terms, installments });
+  Object.assign(deal, { total, terms, installments, specialConditions });
   Object.assign(show, { price, artistValue, composition });
 }
 
@@ -367,6 +422,7 @@ export function changePhase(state, deal, show, role, action, note = '', proposal
   if (!allowed.includes(action)) throw new Error('A ação não se aplica à situação atual.');
   const cleanNote = note.trim();
   if (action === 'active') {
+    requireClient(state, deal.owner, deal.clientId);
     if (!proposal) throw new Error('Escolha explicitamente uma data ou uma negociação sem data.');
     const current = show.phase;
     const prior = show.priorSchedule ?? readSchedule(show);
@@ -399,6 +455,7 @@ export function changePhase(state, deal, show, role, action, note = '', proposal
 
 export function addEvidence(state, deal, role, input) {
   assertCommercial(deal, role);
+  const client = requireClient(state, deal.owner, deal.clientId);
   const previouslySubmitted = input.requestId && deal.evidence.find(entry => entry.requestId === input.requestId);
   if (previouslySubmitted) return previouslySubmitted;
   const selected = new Set(input.scope);
@@ -417,7 +474,7 @@ export function addEvidence(state, deal, role, input) {
   const undated = newlyConfirmed.find(show => !show.date);
   if (undated) throw new Error('Informe a data comercial de ' + undated.title + ' antes de confirmar.');
   const at = now();
-  const base = { id: uid(), requestId: input.requestId, by: role, at, scope: shows.map(show => show.id), historical, note: input.note?.trim() || '' };
+  const base = { id: uid(), requestId: input.requestId, by: role, at, clientAtRecord: clientReference(client), scope: shows.map(show => show.id), historical, note: input.note?.trim() || '' };
   let entry;
   if (input.type === 'signal') {
     if (!newlyConfirmed.length) throw new Error('Este fluxo registra sinal para confirmar ao menos uma apresentação.');
@@ -452,7 +509,7 @@ export function markSignal(deal, role, id, next) {
   for (const show of deal.shows.filter(item => signal.scope.includes(item.id))) record(show, role, label);
 }
 
-export function attachDraft(deal, role, name) {
+export function attachDraft(deal, role, name, client) {
   assertCommercial(deal, role);
-  record(deal, role, 'Rascunho sintético gerado', name);
+  record(deal, role, 'Rascunho sintético gerado', client ? name + ' · Cliente: ' + client.name + ' [' + client.id + ']' : name);
 }
