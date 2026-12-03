@@ -25,3 +25,6 @@ Parecer recebido e verificado conceitualmente; etapa 4 não encerrada. Rodada fo
 
 ## Higiene documental
 C48 não consta na matriz atual; S48 existe e C47 já trata fechamento conjunto. Corrigir indicação de faixa sem criar regra ou renumerar IDs; investigar histórico se necessário. Cabeçalho do Caderno v0.2 e §9 v0.3 têm granularidades diferentes: esclarecer editorialmente, não declarar todo caderno v0.3. §6 transferida para SCENARIOS, preservar referências estáveis.
+
+
+**Retificação posterior de ADV-04 (operador, 02/12/2026):** avisos de conflito entre Shows não bloqueiam cadastro, edição ou confirmação legítima, nem exigem adjudicação administrativa prévia. Vendedores negociam horários com seus contratantes e registram adiamento/cancelamento se necessário. Ver DECISIONS D01/D09; prevalece sobre recomendação de restringir segunda confirmação por conflito. Indisponibilidade expressa e demais questões não foram decididas.
