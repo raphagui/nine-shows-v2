@@ -25,7 +25,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Complemento D01: mínimo por artista](decisions/D01-VALOR-MINIMO-ARTISTA.md) | Aceite de aviso não bloqueante, ciência ADMIN, S92 candidato e detalhes abertos |
 | [Revisão ChatGPT P01-R4](../reviews/PROTOTYPE_P01_R4_REVIEW.md) | Evidências, feedback humano, R4-P1/P2 e S93–94 candidatos |
 | [Revisão ChatGPT P01-R4.1](../reviews/PROTOTYPE_P01_R4_1_REVIEW.md) | Evidência, feedback de vendedor/operador, propostas S95–100 e aceite posterior (missão R4.2) |
-| [Revisão ChatGPT P01-R4.2](../reviews/PROTOTYPE_P01_R4_2_REVIEW.md) | Feedback humano, triagem S97/98, S101/102, proposta focal sem autorização |
+| [Missão P01-R4.3](../reviews/PROTOTYPE_P01_R4_3_MISSION.md) | Correção focal autorizada, teto de parcelas D04/D05, S97/98/101/102, testes e limites |
+| [Revisão ChatGPT P01-R4.2](../reviews/PROTOTYPE_P01_R4_2_REVIEW.md) | Feedback humano, triagem S97/98, S101/102, proposta focal e aceite posterior |
 | [Missão P01-R4.2](../reviews/PROTOTYPE_P01_R4_2_MISSION.md) | Seis melhorias autorizadas S95–100, critérios de regressão e limites |
 | [Missão P01-R4.1](../reviews/PROTOTYPE_P01_R4_1_MISSION.md) | Microcorreção autorizada, S93/S94, preservação de dados; mínimo futuro |
 | [Missão P01-R4](../reviews/PROTOTYPE_P01_R4_MISSION.md) | Refinamentos autorizados R3-P1, cadastro internacional, campos visíveis, calendário e popup; laboratório |

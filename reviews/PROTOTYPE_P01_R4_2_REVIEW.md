@@ -12,3 +12,6 @@ Repo privado, main 9b99f04eb30b12ae07ab43750d5ba652643a6a49, PR #1 aberta, 9 bra
 
 ## Próximo checkpoint
 Recomendar microcorreção R4.3 focal, não abrir rodada de expansão. S97/S98 são prioridade antes de usar padrão em outros setores; S102 ajustes leves; S101 protótipo offline simulado ou especificação para E6, integração real não autorizada. Operador ainda não autorizou nova execução neste turno (solicitou parecer/achados). Preservar base R4.2, Node 24, regressões S86–100, validar teclado/colagem e cálculo bidirecional com total conhecido vs desconhecido, reabrir ficha, arquivo HTML autônomo e avaliação humana focal. Após correção ou decisão explícita de carregar pendências, modularização documental separada, consolidar S92–102 sem duplicar, retomar por RESUME em nova conversa. P02 somente autorização; E4/RF e D08 seguem abertos.
+
+## Aceite posterior (03/12/2026)
+Operador autorizou R4.3 e retificou S97: excesso sobre total negociado conhecido não pode ser salvo como novo parcelamento válido. Ver complemento D04/D05.2 em DECISIONS e [missão R4.3](PROTOTYPE_P01_R4_3_MISSION.md), que prevalece sobre permissividade anterior e preserva fatos efetivos e divergências históricas. Confirma relato de falhas da consulta IBGE como motivo do catálogo local legado. Sem execução nesta revisão.

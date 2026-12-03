@@ -31,3 +31,7 @@ Operador autorizou expressamente as seis propostas S95–100 da revisão R4.1. [
 
 ## Feedback R4.2 (03/12/2026)
 Operador considera Comercial mais maduro, pede CEP/autopreenchimento e padronização de endereços, retirar 'sintético' de rótulos, artista antes do evento lado a lado na Agenda, corrigir digitação de letras e percentuais. [Revisão R4.2](../../reviews/PROTOTYPE_P01_R4_2_REVIEW.md) distingue ausência de base de cálculo de falha UI e catálogo de município de CEP, registra S101/102 e complementa S97/98; proposta focal, sem nova autorização. Integração real de CEP/fonte catálogo E6, flexibilidade internacional e edição preservadas.
+
+
+## Aceite R4.3 (03/12/2026)
+Operador aprovou essência dos ajustes e autorizou rodada focal, confirmou histórico de indisponibilidade IBGE e determinou que parcelas não podem ultrapassar valor negociado. Nova regra D04/D05.2 em DECISIONS retifica S97/R4.2. S101/102 e S98 conforme [missão R4.3](../../reviews/PROTOTYPE_P01_R4_3_MISSION.md); catálogo/CEP simulado apenas E5, fonte real E6, cadastro manual preservado. Sem homologação integral.
