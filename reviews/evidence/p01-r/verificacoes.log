@@ -1,0 +1,120 @@
+
+added 5 packages in 697ms
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+
+> build:offline
+> node scripts/build-offline.mjs
+
+/workspace/nine-shows-v2/prototype/offline/nine-shows-p01-r.html
+
+> test
+> node --test tests/domain.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (18.020521ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (0.564151ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (0.666365ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.160331ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (1.504859ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (0.705223ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (0.632614ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (0.687617ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (0.765013ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (0.704291ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (0.888549ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.173882ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (0.288004ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (3.769393ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (0.929572ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 95.89821
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> test:browser
+> node --test tests/browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (2493.734122ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (1235.371546ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (1671.693004ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (1445.390843ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (1148.474334ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (1028.617766ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (987.480121ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (1227.196345ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (845.126038ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (1038.715145ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13555.873497
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> evidence
+> node tests/capture.mjs
+
+01-desktop-agenda.png
+02-mobile-agenda.png
+03-1024-agenda.png
+04-desktop-admin-comercial.png
+05-mobile-comercial.png
+06-desktop-ficha.png
+07-mobile-ficha.png
+08-desktop-cadastro.png
+09-mobile-cadastro.png
+10-desktop-indisponibilidade.png
+11-mobile-radar-atualizado.png
+12-desktop-historico.png
+13-desktop-recuperacao.png
+14-mobile-colega-resumo.png
+15-mobile-artista-valor.png
+16-desktop-bloqueio-confirmacao.png
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

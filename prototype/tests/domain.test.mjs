@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDeal, addEvidence, allShows, attachDraft, blankShow, cents, changePhase, clientsFor,
-  editLocation, editSchedule, effectiveDate, findShow, markSignal, radar, status, suggestsOvernight, summary,
+  addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor,
+  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, status, suggestsOvernight, summary,
 } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
 
@@ -17,17 +17,17 @@ test('S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação', ()
   const deal = addDeal(state, 'ana', input([testShow({ date: '2026-12-05' })]));
   const [show] = deal.shows;
   assert.equal(status(show), 'negotiation');
-  assert.throws(() => addEvidence(deal, 'ana', { ...signal([show.id]), paidAt: '' }), /data do pagamento/);
-  assert.throws(() => addEvidence(deal, 'ana', { ...signal([show.id]), amount: 0 }), /valor positivo/);
-  assert.throws(() => addEvidence(deal, 'ana', { ...signal([show.id]), amount: '0,003' }), /duas casas/);
-  const entry = addEvidence(deal, 'ana', signal([show.id]));
+  assert.throws(() => addEvidence(state, deal, 'ana', { ...signal([show.id]), paidAt: '' }), /data do pagamento/);
+  assert.throws(() => addEvidence(state, deal, 'ana', { ...signal([show.id]), amount: 0 }), /valor positivo/);
+  assert.throws(() => addEvidence(state, deal, 'ana', { ...signal([show.id]), amount: '0,003' }), /duas casas/);
+  const entry = addEvidence(state, deal, 'ana', signal([show.id]));
   assert.equal(entry.by, 'ana');
   assert.ok(entry.at && entry.scope[0] === show.id);
   assert.equal(entry.amount, 50099);
   assert.equal(entry.check, 'pending');
   assert.equal(status(show), 'confirmed');
   assert.equal(show.time, '');
-  assert.throws(() => addEvidence(deal, 'ana', signal([show.id])), /ao menos uma/);
+  assert.throws(() => addEvidence(state, deal, 'ana', signal([show.id])), /ao menos uma/);
   assert.equal(deal.evidence.length, 1);
 });
 
@@ -35,16 +35,16 @@ test('S24: mero relato e rascunho falham, anexo assinado confirma, anexo posteri
   const state = seed();
   const { deal, show } = fixture(state, 'sessao');
   const { deal: second, show: already } = fixture(state, 'virada');
-  assert.throws(() => addEvidence(deal, 'ana', { ...signed([show.id]), file: '' }), /Anexe/);
-  assert.throws(() => addEvidence(deal, 'ana', { ...signed([show.id]), signed: false }), /Anexe/);
+  assert.throws(() => addEvidence(state, deal, 'ana', { ...signed([show.id]), file: '' }), /Anexe/);
+  assert.throws(() => addEvidence(state, deal, 'ana', { ...signed([show.id]), signed: false }), /Anexe/);
   attachDraft(deal, 'ana', 'rascunho-p01-sessao.txt');
-  assert.throws(() => addEvidence(deal, 'ana', { ...signed([show.id]), file: 'rascunho-p01-sessao.txt' }), /rascunho/);
+  assert.throws(() => addEvidence(state, deal, 'ana', { ...signed([show.id]), file: 'rascunho-p01-sessao.txt' }), /rascunho/);
   assert.equal(status(show), 'negotiation');
-  const entry = addEvidence(deal, 'ana', signed([show.id]));
+  const entry = addEvidence(state, deal, 'ana', signed([show.id]));
   assert.equal(show.confirmedWith, entry.id);
   assert.equal(entry.amount, undefined);
   const original = already.confirmedWith;
-  addEvidence(second, 'ana', signed([already.id]));
+  addEvidence(state, second, 'ana', signed([already.id]));
   assert.equal(already.confirmedWith, original);
   assert.equal(already.history.filter(item => item.label === 'Confirmação comercial registrada').length, 1);
 });
@@ -91,7 +91,7 @@ test('S22/S81: sobreposição entre datas comerciais adjacentes, logística e co
   changePhase(deal, show, 'ana', 'postponed', 'Horário incompatível');
   assert.equal(radar(aurora, allShows(state)).some(alert => alert.other.id === show.id), false);
   assert.equal(deal.evidence.length, 1);
-  assert.equal(show.history.at(-1).detail, 'Horário incompatível');
+  assert.match(show.history.at(-1).detail, /Horário incompatível/);
 });
 
 test('S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados', () => {
@@ -107,9 +107,9 @@ test('S29/S30: escopo parcial e total, preço global sem rateio, impacto individ
     testShow({ date: '2026-12-05' }), testShow({ date: '2026-12-06' }), testShow({ date: '2026-12-07' }),
   ]), total: '21000' });
   const [a, b, c] = deal.shows;
-  addEvidence(deal, 'ana', { ...signal([a.id]), amount: '3000' });
+  addEvidence(state, deal, 'ana', { ...signal([a.id]), amount: '3000' });
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'negotiation', 'negotiation']);
-  const entry = addEvidence(deal, 'ana', signed([a.id, b.id, c.id]));
+  const entry = addEvidence(state, deal, 'ana', signed([a.id, b.id, c.id]));
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'confirmed', 'confirmed']);
   assert.notEqual(a.confirmedWith, entry.id);
   assert.equal(b.confirmedWith, entry.id);
@@ -124,8 +124,8 @@ test('S75/S27: fixture expirada recuperável e compromissos irmãos preservados'
   const state = seed();
   const { deal, show } = fixture(state, 'pacote-b');
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'expired', 'negotiation']);
-  assert.throws(() => addEvidence(deal, 'ana', signed([show.id])), /ativas/);
-  changePhase(deal, show, 'ana', 'active');
+  assert.throws(() => addEvidence(state, deal, 'ana', signed([show.id])), /ativas/);
+  changePhase(deal, show, 'ana', 'active', '', { date: '' });
   editSchedule(deal, show, 'ana', { date: '2026-12-13', time: '', duration: null });
   assert.equal(show.id, 'pacote-b');
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'negotiation', 'negotiation']);
@@ -152,4 +152,110 @@ test('S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição s
   assert.equal(deal.evidence.length, 1);
   assert.equal(cents('9,99'), 999);
   assert.equal(cents(''), null);
+});
+
+test('R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico', () => {
+  const state = seed();
+  const { deal, show } = fixture(state, 'pacote-b');
+  const oldDate = show.date;
+  assert.throws(() => changePhase(deal, show, 'ana', 'active'), /explicitamente/);
+  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: oldDate }), /fechamento histórico/);
+  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: '2026-12-01' }), /dia de teste/);
+  const evidence = addEvidence(state, deal, 'ana', { ...signal([show.id]), historical: true });
+  assert.equal(evidence.historical, true);
+  assert.equal(show.phase, 'historical');
+  assert.equal(show.date, oldDate);
+  assert.equal(show.confirmedWith, evidence.id);
+  assert.equal(status(deal.shows[0]), 'confirmed');
+  assert.equal(status(deal.shows[2]), 'negotiation');
+
+  const standalone = fixture(state, 'expirada');
+  changePhase(standalone.deal, standalone.show, 'ana', 'active', '', { date: '' });
+  assert.equal(standalone.show.id, 'expirada');
+  assert.equal(standalone.show.date, '');
+  assert.equal(standalone.show.priorSchedule.date, '2026-11-28');
+  assert.throws(() => editSchedule(standalone.deal, standalone.show, 'ana', { date: '2026-11-28' }), /dia de teste/);
+  assert.throws(() => addEvidence(state, standalone.deal, 'ana', signed([standalone.show.id])), /data comercial/);
+});
+
+test('R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação', () => {
+  const state = seed();
+  const { deal, show } = fixture(state, 'virada');
+  const evidence = show.confirmedWith;
+  changePhase(deal, show, 'ana', 'postponed');
+  assert.equal(show.date, '');
+  assert.equal(show.priorSchedule.date, '2026-12-02');
+  assert.equal(show.priorSchedule.overnight, true);
+  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: '' }), /data acordada/);
+  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: '2026-12-02' }), /novamente acordada/);
+  changePhase(deal, show, 'ana', 'active', '', { date: '2026-12-02', time: '05:30', retainDate: true, overnight: true });
+  assert.equal(status(show), 'confirmed');
+  assert.equal(show.id, 'virada');
+  assert.equal(show.confirmedWith, evidence);
+  assert.equal(deal.evidence.length, 1);
+  assert.equal(show.history.filter(entry => entry.label === 'Confirmação comercial registrada').length, 1);
+});
+
+test('R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido', () => {
+  const a = testShow({ date: '2026-12-02', time: '18:00', duration: 240, city: 'São Paulo' });
+  const b = testShow({ date: a.date, time: '22:10', duration: 60, city: 'Campinas' });
+  const [close] = radar(b, [a]);
+  assert.equal(close.kind, 'near');
+  assert.equal(close.available, 10);
+  assert.equal(close.differentCity, true);
+  const earlier = { ...a, time: '23:00', duration: 240 };
+  const later = { ...b, date: '2026-12-03', time: '03:10' };
+  assert.equal(radar(later, [earlier])[0].available, 10);
+  assert.equal(radar({ ...later, time: '01:10' }, [{ ...earlier, duration: null }])[0].kind, 'unknown');
+});
+
+test('R05: DD/MM/AAAA e data impossível permanecem distintas', () => {
+  assert.equal(parseLocalDate('02/12/2026'), '2026-12-02');
+  assert.equal(parseLocalDate('01/01/2027'), '2027-01-01');
+  assert.equal(isDate(parseLocalDate('31/02/2026')), false);
+  assert.equal(isDate(parseLocalDate('29/02/2028')), true);
+});
+
+test('R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência', () => {
+  const state = seed();
+  const { deal, show } = fixture(state, 'pacote-a');
+  const snapshot = structuredClone({ clients: state.clients, evidence: deal.evidence, sibling: deal.shows[2] });
+  const changes = { clientId: 'cliente-norte', total: '22000', price: '', artistValue: '4710,25', terms: 'Termos corrigidos' };
+  assert.throws(() => editAgreement(state, deal, show, 'bruno', changes), /vendedor responsável/);
+  assert.throws(() => editAgreement(state, deal, show, 'ana', { ...changes, clientId: 'cliente-leste' }), /carteira/);
+  assert.throws(() => editAgreement(state, deal, show, 'ana', { ...changes, artistValue: '2,001' }), /casas decimais/);
+  assert.equal(deal.total, 2100000);
+  editAgreement(state, deal, show, 'admin', changes);
+  editIdentity(deal, show, 'ana', 'Circuito Brisa corrigido');
+  assert.equal(show.id, 'pacote-a');
+  assert.equal(show.title, 'Circuito Brisa corrigido');
+  assert.equal(show.price, null);
+  assert.equal(show.artistValue, 471025);
+  assert.equal(deal.total, 2200000);
+  assert.match(deal.history[0].detail, /Projeto Jardim Sonoro.*Coletivo Prisma/);
+  assert.deepEqual({ clients: state.clients, evidence: deal.evidence, sibling: deal.shows[2] }, snapshot);
+});
+
+test('S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas', () => {
+  const state = seed();
+  const deal = addDeal(state, 'ana', { ...input([
+    testShow({ date: '2026-12-06', time: '18:00', duration: 60 }),
+    testShow({ date: '2026-12-06', time: '18:00', duration: 60, artist: 'Duo Maré' }),
+  ]) });
+  const [a, b] = deal.shows;
+  assert.equal(availability(state, a).definite, true);
+  assert.equal(availability(state, { ...a, time: '' }).definite, false);
+  assert.equal(availability(state, { ...a, overnight: true }).definite, false);
+  assert.equal(availability(state, { ...a, time: '23:30' }).definite, false);
+  assert.throws(() => addEvidence(state, deal, 'ana', signal([a.id])), /indisponível/);
+  assert.throws(() => addEvidence(state, deal, 'ana', signed([a.id, b.id])), /indisponível/);
+  assert.equal(deal.evidence.length, 0);
+  assert.deepEqual(deal.shows.map(status), ['negotiation', 'negotiation']);
+  addEvidence(state, deal, 'ana', signed([b.id]));
+  assert.equal(status(b), 'confirmed');
+  const original = fixture(state, 'aurora');
+  state.unavailability.push({ artist: original.show.artist, date: original.show.date });
+  addEvidence(state, original.deal, 'ana', signed([original.show.id]));
+  assert.equal(status(original.show), 'confirmed');
+  assert.equal(original.show.confirmedWith, 'contrato-aurora');
 });

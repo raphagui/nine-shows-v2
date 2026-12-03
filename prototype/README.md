@@ -1,46 +1,47 @@
-# Nine Shows 2.0 · P01 Comercial e Agenda
+# Nine Shows 2.0 · P01-R Comercial e Agenda
 
-Protótipo experimental com dados sintéticos. A execução local requer Node.js 22 ou superior e um navegador. A aplicação carrega HTML, CSS e JavaScript do próprio diretório.
+Laboratório de homologação futura. Use apenas nomes, contatos e arquivos sintéticos.
 
-## Abrir
+## Abrir a prévia offline
+
+Baixe [nine-shows-p01-r.html](offline/nine-shows-p01-r.html) com **Download raw file** no GitHub, ou baixe o ZIP da branch e extraia o arquivo de `prototype/offline/`. Abra o HTML salvo em um navegador. No computador, Chrome ou Chromium atual é uma opção. A página inclui a fonte, o código e as amostras. Funciona sem instalar Node e sem acessar a rede. As alterações usam o armazenamento do navegador quando disponível, com alternativa em memória para a sessão.
+
+O Chromium gerenciado desta execução bloqueia navegação direta por `file://`. O HTML publicado foi executado com rede desativada por interceptação em memória, incluindo cadastro, confirmação com amostra local e recarga. A abertura direta no dispositivo do operador ainda precisa ser verificada. Se o visualizador de arquivos ou o perfil do navegador restringir JavaScript local, use a alternativa abaixo.
+
+## Alternativa por servidor local
+
+Com Node.js 22 ou superior e acesso de leitura ao repositório privado:
 
 ```sh
-git clone --branch prototype/e5-commercial-agenda --single-branch https://github.com/raphagui/nine-shows-v2.git
+git clone --branch prototype/e5-commercial-agenda-r1 --single-branch https://github.com/raphagui/nine-shows-v2.git
 cd nine-shows-v2/prototype
 npm start
 ```
 
-Abra http://127.0.0.1:4173. Se já tiver o repositório, faça um checkout da branch P01 e execute `npm start` na pasta `prototype`. A aplicação funciona sem instalar pacotes. Para usar outra porta no macOS/Linux, execute `PORT=4174 npm start` e abra http://127.0.0.1:4174. Encerre com Ctrl+C. Para experimentar o layout de celular no computador, ative a emulação de dispositivo do navegador e selecione 390 × 844.
+Abra `http://127.0.0.1:4173` no mesmo computador. A aplicação funciona sem instalar pacotes. Ctrl+C encerra o servidor. Para verificar o layout mobile no computador, use o modo responsivo do navegador, com 390 × 844 pixels e toque emulado.
 
 ## Experimentar
 
-- **Agenda.** A demonstração abre em 2 de dezembro de 2026. Veja *Virada no Mirante* no dia comercial 02/12 e o aviso de sobreposição com *Palco Amanhecer* em 03/12. Abra o resumo e a ficha comercial. Edite o horário para 05:30 mantendo **Madrugada seguinte**, salve e compare o aviso. Para simular um desfecho negociado, registre o adiamento e consulte o histórico. *Contagem da Virada* demonstra D+1 em 1º de janeiro.
-- **Nova negociação.** Escolha um nome de evento e um artista. Reutilize um cliente da carteira e um local compartilhado. Salve com horário a definir. Na ficha, escolha **Confirmar Show** e informe um sinal sintético de R$ 500,00 ocorrido em 02/12/2026. Em outro Show com data, abra **Anexar contrato assinado** e selecione o arquivo de exemplo. **Gerar rascunho de teste** baixa uma amostra sem assinatura.
-- **Divergência.** Na ficha de *Virada no Mirante*, escolha **Simular sinal não localizado** e confira o estado do sinal, a confirmação comercial e o histórico.
-- **Pacote e expiração.** Busque *Circuito Brisa* no Comercial. O sinal de R$ 3.000,00 abrange a abertura. O preço global de R$ 21.000,00 ainda não foi atribuído às apresentações. Recupere a segunda noite expirada ou altere o encerramento e confira os irmãos. Para criar um pacote, use **Adicionar outra apresentação**. O filtro **Sem data** encontra *Proposta Sala Aberta*.
-- **Perfis.** No menu superior, troque o perfil de teste para Bruno (colega vendedor), ADMIN, Gestor ou Artista. Compare *Festival Aurora* na Agenda. Bruno vê o resumo comum e Luna vê o próprio valor autorizado. Por exemplo, ao abrir http://127.0.0.1:4173/#show/aurora com Bruno, a ficha fica restrita.
-- **Reset.** No mesmo menu, escolha **Reiniciar dados sintéticos** e confirme. A base é restaurada nesse navegador. O perfil selecionado é preservado.
+1. **Agenda.** Veja os alertas nos dias 2 e 3 de dezembro. Abra *Virada no Mirante* no dia comercial 02/12. Na ficha, altere o horário de 03:00 para 05:30 mantendo **Madrugada seguinte**. A sobreposição sai. Pode restar aviso de proximidade ou logística. Em **Contagem da Virada**, D+1 aparece em 01/01/2027.
+2. **Histórico.** No Comercial, abra **Histórico** e *Mostra de Novembro*. Use **Recuperar negociação** para propor outra data ou deixar a data a definir. Teste **Registrar fechamento histórico** em outra fixture expirada, como *Circuito Brisa · segunda noite*. Uma evidência histórica fica no histórico. Para testar reagendamento de um confirmado, adie *Virada no Mirante* e informe uma data em **Reagendar apresentação**.
+3. **Indisponibilidade.** Abra 06/12 na Agenda. Luna Vale aparece indisponível mesmo com zero Shows. Cadastre uma negociação sintética para Luna às 18:30 desse dia, duração de 60 min. Tente registrar um sinal com valor e data na ficha e confira o bloqueio localizado.
+4. **Confirmação e correção.** Crie uma negociação datada com outro artista. Teste sinal ou **Anexar contrato assinado** e **Usar arquivo assinado de exemplo**. Corrija o nome do evento em **Identificação** e os dados do **Acordo comercial**. Compare a confirmação e o histórico. O pacote *Circuito Brisa* tem valor global conhecido e valor individual não atribuído.
+5. **Perfis e reset.** No menu superior, selecione colega vendedor, Gestor, artista ou ADMIN. Compare o resumo de *Festival Aurora* e tente abrir a ficha direta `#show/aurora` como colega. Use **Reiniciar dados sintéticos** para repetir os roteiros com a base inicial.
 
-Use apenas exemplos sintéticos, inclusive nos campos livres e anexos. Os dados ficam no armazenamento local desse navegador. O rascunho de cadastro fica em memória até ser salvo e pode ser retomado ao voltar ao formulário na mesma sessão e no mesmo perfil.
-
-## Rodar verificações
+## Verificação e geração
 
 A partir de `prototype/`:
 
 ```sh
-npm test
 npm ci
 npx playwright install chromium
+npm run build:offline
+npm test
 npm run test:browser
+npm run test:a11y
 npm run evidence
 ```
 
-As verificações de navegador e a captura iniciam um servidor de teste próprio na interface local. Se o sistema já tiver Chromium compatível, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:browser` e a mesma variável para `npm run evidence`. A captura grava as imagens em `reviews/evidence/p01/`. É possível passar um diretório alternativo com `npm run evidence -- /caminho/das/capturas`.
+Com Chromium já instalado, aponte `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` ao executar as três rotinas que usam navegador. O gerador do HTML usa as mesmas fontes do servidor local. Para outro caminho de saída, execute `npm run build:offline -- /caminho/previa.html`. Para as capturas, use `npm run evidence -- /caminho/capturas`.
 
-## Limites
-
-Persistência, papéis, anexos e conferência são simulações. O laboratório guarda o nome do arquivo, o escopo e a declaração do usuário. Dados e projeções existem no cliente e podem ser inspecionados pelo navegador. O controle visual por papel demonstra a jornada, com autorização de produção e concorrência reservadas para avaliação futura.
-
-O radar usa data e hora civil da apresentação, durações informadas e uma referência experimental de proximidade de até três horas. A logística usa diferença de cidade como aviso. O exemplo de indisponibilidade em 06/12 é informativo no baseline P01. A direção posterior sobre indisponibilidade tem revisão própria. A expiração usa cenários fixos e recuperação manual, com a política de corte reservada a uma decisão futura.
-
-O desenho, a tipografia Manrope (SIL OFL) e a foto sintética de palco compõem uma identidade provisória. JavaScript nativo com armazenamento local reduz o custo de execução desta fatia. As decisões de arquitetura, servidor, banco e integrações seguem no portão E6. [Relatório e evidências](../reviews/PROTOTYPE_P01_RESULT.md)
+A simulação P01-R usa estado cliente isolado da P01 original, perfis e anexos sintéticos por metadados. O acesso por perfil demonstra a UX. Autenticação, auditoria, banco e integrações seguem para validação futura. [Relatório de entrega](../reviews/PROTOTYPE_P01_R_RESULT.md)

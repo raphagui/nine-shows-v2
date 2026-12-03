@@ -1,6 +1,7 @@
 import {
   DEMO_DAY, ROLES, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
-  canSee, canSell, changePhase, editLocation, editSchedule, findShow, markSignal, summary,
+  canSee, canSell, changePhase, editAgreement, editIdentity, editLocation, editSchedule, findShow, isDate, markSignal,
+  parseLocalDate, summary,
 } from './domain.mjs';
 import { seed } from './seed.mjs';
 import {
@@ -8,9 +9,15 @@ import {
   shell, summaryView,
 } from './views.mjs';
 
-const STATE_KEY = 'nine-shows-p01-state-v1';
-const ROLE_KEY = 'nine-shows-p01-role-v1';
+const STATE_KEY = 'nine-shows-p01-r-state-v1';
+const ROLE_KEY = 'nine-shows-p01-r-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
+const CONTRACT_TEXT = [
+  'NINE SHOWS P01-R — DOCUMENTO SINTÉTICO PARA TESTE',
+  'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
+  'Sem partes reais, assinatura autêntica ou efeito jurídico.',
+].join('\n');
+const commercialFilters = { query: '', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
 const live = document.querySelector('#announcement');
 
@@ -35,7 +42,7 @@ const initialRole = stored(ROLE_KEY);
 const ui = {
   role: Object.hasOwn(ROLES, initialRole) ? initialRole : 'ana',
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
-  query: '', agendaArtist: '', agendaStatus: '', commercialStatus: '', draft: null, flash: '',
+  ...commercialFilters, agendaArtist: '', agendaStatus: '', draft: null, flash: '',
 };
 
 function save() {
@@ -56,7 +63,7 @@ const currentShow = () => findShow(state, route().id);
 
 function makeDraft(date) {
   const show = blankShow();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) show.date = date;
+  if (isDate(date)) show.date = date;
   return { owner: ui.role === 'admin' ? 'ana' : ui.role, clientId: '', total: '', terms: '', shows: [show] };
 }
 
@@ -69,7 +76,7 @@ function render(focus = '') {
     content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
   } else if (area === 'show') {
     content = found && canRead(ui.role, found.deal)
-      ? detailView(state, ui, found.deal, found.show, visible)
+      ? detailView(state, found.deal, found.show, visible)
       : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
   } else if (area === 'novo' && canSell(ui.role)) {
     ui.draft ??= makeDraft(id);
@@ -137,7 +144,7 @@ function readInputs(container, show, prefix = '') {
   const copy = { ...show };
   for (const key of ['title', 'artist', 'date', 'time', 'duration', 'overnight', 'venueId', 'city', 'address', 'contact', 'price', 'artistValue']) {
     const field = container.querySelector('[name="' + prefix + key + '"]');
-    if (field) copy[key] = field.type === 'checkbox' ? field.checked : field.value;
+    if (field) copy[key] = field.type === 'checkbox' ? field.checked : key === 'date' ? parseLocalDate(field.value) : field.value;
   }
   return copy;
 }
@@ -156,18 +163,34 @@ function syncDraft() {
 function refreshRadar(field) {
   const editor = field.closest('[data-editor]');
   if (!editor) return;
-  const draft = editor.dataset.editor !== 'detail';
-  const show = draft ? ui.draft.shows[Number(editor.dataset.editor)] : readInputs(editor, currentShow().show);
+  const mode = editor.dataset.editor;
+  const draft = editor.closest('#new-form');
   const candidates = visibleShows();
   if (draft) candidates.push(...ui.draft.shows.map(item => ({ ...item, owner: ui.draft.owner })));
-  const radar = editor.querySelector('[data-radar]');
-  const night = editor.querySelector('[data-night]');
-  if (night) night.innerHTML = nightHint(show);
-  if (radar) {
-    const box = radar.closest('[data-form-radar]');
-    if (box) box.hidden = !show.date || !show.artist;
-    radar.innerHTML = radarContent(show, candidates, state.unavailability);
+  const editors = draft ? [...draft.querySelectorAll('[data-editor]')] : [editor];
+  for (const current of editors) {
+    const show = draft ? ui.draft.shows[Number(current.dataset.editor)] :
+      readInputs(current, { ...currentShow().show, phase: mode === 'phase' ? 'active' : currentShow().show.phase });
+    const radar = current.querySelector('[data-radar]');
+    const night = current.querySelector('[data-night]');
+    if (night) night.innerHTML = nightHint(show);
+    if (radar) {
+      const box = radar.closest('[data-form-radar]');
+      if (box) box.hidden = !isDate(show.date) || !show.artist;
+      radar.innerHTML = radarContent(show, candidates, state);
+    }
   }
+}
+
+function maskDateOrTime(field) {
+  const digits = field.value.replace(/\D/g, '');
+  const before = field.value.slice(0, field.selectionStart).replace(/\D/g, '').length;
+  const slices = field.dataset.mask === 'date'
+    ? [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)]
+    : [digits.slice(0, 2), digits.slice(2, 4)];
+  field.value = slices.filter(Boolean).join(field.dataset.mask === 'date' ? '/' : ':');
+  const caret = before + Number(before > 2) + Number(before > 4);
+  field.setSelectionRange(caret, caret);
 }
 
 function reuseVenue(control) {
@@ -196,6 +219,7 @@ app.addEventListener('input', event => {
     filter(field);
     return;
   }
+  if (field.matches('[data-mask]')) maskDateOrTime(field);
   if (field.closest('#new-form')) syncDraft();
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
@@ -205,8 +229,7 @@ app.addEventListener('change', event => {
   if (field.id === 'role') {
     ui.role = field.value;
     ui.draft = null;
-    ui.query = '';
-    ui.agendaArtist = '';
+    Object.assign(ui, commercialFilters, { agendaArtist: '', agendaStatus: '' });
     try { localStorage.setItem(ROLE_KEY, ui.role); } catch { /* Sessão em memória */ }
     go('#agenda', 'Perfil de teste: ' + ROLES[ui.role].label + '.');
   } else if (field.matches('select[data-filter]')) {
@@ -243,25 +266,19 @@ function downloadDraft(deal, show) {
   update('Rascunho sintético baixado.');
 }
 
-async function useSampleContract(form) {
-  const submit = form.querySelector('button:not([type="button"])');
+function useSampleContract(form) {
   const error = form.querySelector('.form-error');
   error.hidden = true;
-  submit.disabled = true;
   try {
-    const response = await fetch(new URL('../fixtures/' + CONTRACT_SAMPLE, import.meta.url));
-    if (!response.ok) throw new Error();
-    const file = new File([await response.blob()], CONTRACT_SAMPLE, { type: 'text/plain' });
+    const file = new File([CONTRACT_TEXT], CONTRACT_SAMPLE, { type: 'text/plain' });
     const selection = new DataTransfer();
     selection.items.add(file);
     form.elements.file.files = selection.files;
     form.elements.signed.checked = true;
     form.querySelector('[data-file-name]').textContent = 'Arquivo de teste anexado.';
   } catch {
-    error.textContent = 'A amostra local está indisponível. Selecione um arquivo de teste.';
+    error.textContent = 'O navegador não conseguiu anexar a amostra. Selecione um arquivo sintético.';
     error.hidden = false;
-  } finally {
-    submit.disabled = false;
   }
 }
 
@@ -275,7 +292,7 @@ function contextAction(action, button, found) {
   if (action === 'draft-contract') downloadDraft(deal, show);
   if (action === 'signal-check') {
     markSignal(deal, ui.role, button.dataset.id, button.dataset.next);
-    update('Conferência simulada atualizada. O compromisso segue confirmado.', '#confirmation h2');
+    update('Conferência simulada atualizada. A situação da apresentação foi preservada.', '#confirmation h2');
   }
   if (action === 'evidence-panel') {
     const panel = button.closest('section').querySelector('[data-form="' + button.dataset.panel + '"]');
@@ -292,7 +309,7 @@ function contextAction(action, button, found) {
   }
   if (action === 'sample-contract') {
     const form = button.closest('form');
-    void useSampleContract(form);
+    useSampleContract(form);
   }
 }
 
@@ -319,12 +336,17 @@ app.addEventListener('click', event => {
       title?.focus({ preventScroll: true });
       title?.scrollIntoView({ block: 'start' });
     }
+  } else if (action === 'commercial-group') {
+    ui.commercialGroup = button.dataset.group;
+    ui.commercialStatus = '';
+    ui.flash = '';
+    render('[data-group="' + ui.commercialGroup + '"]');
   } else if (action === 'reset') {
     const dialog = app.querySelector('#reset-dialog');
     dialog.addEventListener('close', () => {
       if (dialog.returnValue !== 'reset') return;
       state = seed();
-      Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, query: '', agendaArtist: '', agendaStatus: '', commercialStatus: '' });
+      Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', ...commercialFilters });
       ui.flash = '';
       save();
       go('#agenda', 'Cenários sintéticos restaurados.');
@@ -368,19 +390,26 @@ app.addEventListener('submit', event => {
     } else if (form.dataset.form === 'location') {
       editLocation(state, deal, show, ui.role, readInputs(form, show));
       update('Local e contato deste Show salvos.', '#location-heading');
+    } else if (form.dataset.form === 'identity') {
+      editIdentity(deal, show, ui.role, data.get('title'));
+      update('Nome do evento salvo.', '#identity-heading');
+    } else if (form.dataset.form === 'agreement') {
+      editAgreement(state, deal, show, ui.role, Object.fromEntries(data));
+      update('Acordo salvo. Os registros anteriores foram preservados.', '#deal-heading');
     } else if (form.dataset.form === 'phase') {
       const phase = data.get('phase');
-      changePhase(deal, show, ui.role, phase, data.get('note'));
-      update(phase === 'active' ? 'Apresentação voltou à agenda ativa.' : 'Desfecho registrado no histórico.', '#phase-heading');
+      const proposal = phase === 'active' ? { ...readInputs(form, {}), retainDate: data.has('retainDate') } : null;
+      changePhase(deal, show, ui.role, phase, data.get('note'), proposal);
+      update(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading');
     } else {
       const wasConfirmed = Boolean(show.confirmedWith);
-      const entry = addEvidence(deal, ui.role, {
+      const entry = addEvidence(state, deal, ui.role, {
         type: form.dataset.form, scope: data.getAll('scope'), amount: data.get('amount'),
-        paidAt: data.get('paidAt'), note: data.get('note'), signed: data.has('signed'),
+        paidAt: parseLocalDate(data.get('paidAt')), historical: form.dataset.historical === 'true', note: data.get('note'), signed: data.has('signed'),
         file: data.get('file')?.name,
       });
       const changedThisShow = !wasConfirmed && show.confirmedWith === entry.id;
-      update(changedThisShow ? 'Confirmação comercial registrada.' :
+      update(entry.historical ? 'Fechamento histórico registrado.' : changedThisShow ? 'Confirmação comercial registrada.' :
         entry.type === 'contract' ? 'Contrato vinculado ao acordo.' : 'Sinal registrado no acordo.', '#confirmation h2');
     }
   } catch (error) {

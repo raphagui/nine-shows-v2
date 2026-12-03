@@ -2,12 +2,20 @@
   "name": "nine-shows-p01",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/domain.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs",
-    "evidence": "node tests/capture.mjs"
+    "evidence": "node tests/capture.mjs",
+    "build:offline": "node scripts/build-offline.mjs",
+    "test:a11y": "node tests/a11y.mjs"
   },
-  "devDependencies": { "playwright": "1.58.2" }
+  "devDependencies": {
+    "axe-core": "4.11.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.58.2"
+  }
 }

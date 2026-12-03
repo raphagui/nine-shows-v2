@@ -62,7 +62,7 @@ export async function open(browser, base, device) {
 
 export async function role(page, value) {
   await page.locator('.profile summary').click();
-  await page.getByLabel('Perfil de teste').selectOption(value);
+  await page.getByRole('combobox', { name: 'Perfil de teste', exact: true }).selectOption(value);
 }
 
 export async function fits(page) {

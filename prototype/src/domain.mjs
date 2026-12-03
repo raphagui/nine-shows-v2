@@ -9,9 +9,10 @@ export const ROLES = {
 };
 export const LABELS = {
   negotiation: 'Em negociação', confirmed: 'Confirmado', postponed: 'Adiado',
-  canceled: 'Cancelado', expired: 'Expirado',
+  canceled: 'Cancelado', expired: 'Expirado', historical: 'Fechamento histórico',
 };
-export const uid = () => crypto.randomUUID();
+export const uid = () => typeof crypto.randomUUID === 'function' ? crypto.randomUUID() :
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const now = () => new Date().toISOString();
 const active = show => show.phase === 'active';
 export const status = show => active(show) ? (show.confirmedWith ? 'confirmed' : 'negotiation') : show.phase;
@@ -43,31 +44,46 @@ export const suggestsOvernight = time => Boolean(time && time >= '00:00' && time
 export const clock = show => show.time || 'Horário a definir';
 export const formatDate = (date, options = { day: '2-digit', month: '2-digit', year: 'numeric' }) =>
   date ? new Intl.DateTimeFormat('pt-BR', { ...options, timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z')) : 'Sem data';
-const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && addDays(value, 0) === value;
-const isTime = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
-const start = show => show.date && show.time ? Date.parse(effectiveDate(show) + 'T' + show.time + ':00Z') / 60000 : null;
+export const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && addDays(value, 0) === value;
+export const isTime = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+const start = show => show.date && isTime(show.time) ? Date.parse(effectiveDate(show) + 'T' + show.time + ':00Z') / 60000 : null;
+
+export function parseLocalDate(value) {
+  const [, day, month, year] = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value) ?? [];
+  return year ? year + '-' + month + '-' + day : value;
+}
+
+const PROXIMITY_MINUTES = 180;
+const severity = { overlap: 0, near: 1, unknown: 2, same: 3 };
 
 export function radar(show, candidates) {
-  if (!active(show) || !show.date || !show.artist) return [];
+  if (!active(show) || !isDate(show.date) || !show.artist) return [];
   const begins = start(show);
-  const duration = Number(show.duration) || 0;
   return candidates.flatMap(other => {
-    if (other.id === show.id || other.artist !== show.artist || !active(other) || !other.date) return [];
+    if (other.id === show.id || other.artist !== show.artist || !active(other) || !isDate(other.date)) return [];
     const otherBegins = start(other);
-    const otherDuration = Number(other.duration) || 0;
     const timed = begins !== null && otherBegins !== null;
-    const gap = timed ? Math.abs(begins - otherBegins) : Infinity;
-    const overlap = timed && (gap === 0 || (
-      begins < otherBegins ? otherBegins < begins + duration
-        : begins < otherBegins + otherDuration
-    ));
+    const earlier = Number(begins <= otherBegins ? show.duration : other.duration) || null;
+    const startGap = timed ? Math.abs(begins - otherBegins) : Infinity;
+    const available = timed && earlier !== null ? startGap - earlier : null;
     const sameDay = show.date === other.date || effectiveDate(show) === effectiveDate(other);
-    if (!sameDay && !overlap && gap > 180) return [];
-    const kind = overlap ? 'overlap' : !timed || !duration || !otherDuration ? 'unknown'
-      : gap <= 180 ? 'near' : 'same';
+    const overlap = timed && (startGap === 0 || available < 0);
+    const near = available !== null && available <= PROXIMITY_MINUTES;
+    if (!sameDay && !overlap && !near && startGap > PROXIMITY_MINUTES) return [];
+    const kind = overlap ? 'overlap' : available === null ? 'unknown' : near ? 'near' : 'same';
     const differentCity = Boolean(show.city && other.city && show.city.trim().toLowerCase() !== other.city.trim().toLowerCase());
-    return [{ other, kind, differentCity }];
-  }).sort((left, right) => Number(right.kind === 'overlap') - Number(left.kind === 'overlap'));
+    return [{ other, kind, differentCity, available }];
+  }).sort((left, right) => severity[left.kind] - severity[right.kind]);
+}
+
+export function availability(state, show) {
+  if (!isDate(show.date) || !show.artist) return null;
+  const dates = isTime(show.time) ? [show.date, effectiveDate(show)] : [show.date];
+  const entry = state.unavailability.find(item => item.artist === show.artist && dates.includes(item.date));
+  if (!entry) return null;
+  const minutes = isTime(show.time) ? Number(show.time.slice(0, 2)) * 60 + Number(show.time.slice(3)) : null;
+  const endsNextDay = minutes !== null && minutes + Number(show.duration || 0) > 1440;
+  return { entry, definite: entry.date === show.date && minutes !== null && !show.overnight && !endsNextDay };
 }
 
 export function blankShow() {
@@ -105,8 +121,8 @@ function assertCommercial(deal, role) {
 }
 
 function readSchedule(input) {
-  if (input.date && !isDate(input.date)) throw new Error('Informe uma data comercial válida.');
-  if (input.time && !isTime(input.time)) throw new Error('Informe um horário válido.');
+  if (input.date && !isDate(input.date)) throw new Error('Informe uma data válida em DD/MM/AAAA.');
+  if (input.time && !isTime(input.time)) throw new Error('Informe um horário válido em HH:MM (24 horas).');
   if (input.time && !input.date) throw new Error('Informe a data comercial para registrar um horário.');
   const duration = input.duration === '' || input.duration == null ? null : Number(input.duration);
   if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 1440)) {
@@ -159,7 +175,11 @@ export function scheduleText(show) {
 export function editSchedule(deal, show, role, input) {
   assertCommercial(deal, role);
   const changes = readSchedule(input);
-  if (show.confirmedWith && !changes.date) throw new Error('Preserve uma data para o compromisso confirmado ou registre o adiamento.');
+  if (show.phase === 'postponed' || show.phase === 'expired') throw new Error('Use a ação de recuperação ou reagendamento para registrar uma nova data.');
+  if (show.phase === 'active' && show.reactivatedFrom === 'expired' && changes.date && changes.date < DEMO_DAY) {
+    throw new Error('Use uma data a partir do dia de teste (02/12/2026) para a negociação recuperada.');
+  }
+  if ((show.confirmedWith || ['expired', 'historical'].includes(show.phase)) && !changes.date) throw new Error('Preserve uma data para o compromisso confirmado ou registre o adiamento.');
   const before = scheduleText(show);
   const duration = show.duration ?? 'a definir';
   Object.assign(show, changes);
@@ -181,30 +201,94 @@ export function editLocation(state, deal, show, role, input) {
   }
 }
 
-export function changePhase(deal, show, role, action, note = '') {
+export function editIdentity(deal, show, role, title) {
+  assertCommercial(deal, role);
+  const next = title.trim();
+  if (!next || next.length > 100) throw new Error('Informe um nome de evento com até 100 caracteres.');
+  if (show.title === next) return;
+  record(show, role, 'Nome do evento corrigido', show.title + ' → ' + next);
+  show.title = next;
+}
+
+export function editAgreement(state, deal, show, role, input) {
+  assertCommercial(deal, role);
+  const client = id => clientsFor(state, deal.owner).find(item => item.id === id);
+  if (input.clientId && !client(input.clientId)) throw new Error('Selecione um cliente da carteira do responsável.');
+  const price = cents(input.price, 'Valor comercial');
+  const artistValue = cents(input.artistValue, 'Valor do artista');
+  const total = deal.shows.length > 1 ? cents(input.total, 'Valor global') : deal.total;
+  const terms = input.terms.trim();
+  const changes = (label, before, after, format = value => value || 'A definir') =>
+    before === after ? '' : label + ': ' + format(before) + ' → ' + format(after);
+  const dealRevision = [
+    changes('Cliente', deal.clientId, input.clientId, id => client(id)?.name || 'A definir'),
+    changes('Valor global', deal.total, total, money),
+    changes('Condições', deal.terms, terms),
+  ].filter(Boolean);
+  const showRevision = [
+    changes('Valor comercial', show.price, price, money),
+    changes('Valor do artista', show.artistValue, artistValue, money),
+  ].filter(Boolean);
+  if (dealRevision.length) record(deal, role, 'Dados do acordo corrigidos', dealRevision.join(' · '));
+  if (showRevision.length) record(show, role, 'Valores desta apresentação corrigidos', showRevision.join(' · '));
+  Object.assign(deal, { clientId: input.clientId, total, terms });
+  Object.assign(show, { price, artistValue });
+}
+
+export function changePhase(deal, show, role, action, note = '', proposal = null) {
   assertCommercial(deal, role);
   const allowed = active(show) ? ['canceled', 'postponed']
     : ['expired', 'postponed'].includes(show.phase) ? ['active'] : [];
   if (!allowed.includes(action)) throw new Error('A ação não se aplica à situação atual.');
-  if (action === 'active' && show.phase === 'postponed' && show.confirmedWith && !show.date) {
-    throw new Error('Informe a nova data do compromisso antes de retomar.');
+  const cleanNote = note.trim();
+  if (action === 'active') {
+    if (!proposal) throw new Error('Escolha explicitamente uma data ou uma negociação sem data.');
+    const current = show.phase;
+    const prior = show.priorSchedule ?? readSchedule(show);
+    const next = readSchedule(proposal);
+    if (current === 'expired' && next.date === prior.date && prior.date) {
+      throw new Error('Informe outra data ou deixe a data a definir. Para a data anterior, registre o fechamento histórico.');
+    }
+    if (next.date && next.date < DEMO_DAY) throw new Error('Para uma ação ativa, use uma data a partir do dia de teste (02/12/2026).');
+    if (current === 'postponed' && show.confirmedWith && !next.date) {
+      throw new Error('Informe a data acordada para reagendar o compromisso confirmado.');
+    }
+    if (current === 'postponed' && next.date && next.date === prior.date && !proposal.retainDate) {
+      throw new Error('Para voltar à data anterior, indique que ela foi novamente acordada.');
+    }
+    show.priorSchedule = prior;
+    Object.assign(show, next, { phase: 'active', reactivatedFrom: current });
+    const label = current === 'expired' ? 'Negociação recuperada' : 'Apresentação reagendada';
+    record(show, role, label, [scheduleText(prior) + ' → ' + scheduleText(next), cleanNote].filter(Boolean).join(' · '));
+    return;
   }
-  const label = action === 'active' ? (show.phase === 'expired' ? 'Negociação recuperada' : 'Compromisso retomado') : LABELS[action];
+  const prior = readSchedule(show);
+  if (action === 'postponed') {
+    show.priorSchedule = prior;
+    Object.assign(show, { date: '', time: '', duration: null, overnight: false });
+  }
   show.phase = action;
-  record(show, role, label, note.trim());
+  record(show, role, LABELS[action], [scheduleText(prior), cleanNote].filter(Boolean).join(' · '));
 }
 
-export function addEvidence(deal, role, input) {
+export function addEvidence(state, deal, role, input) {
   assertCommercial(deal, role);
   const selected = new Set(input.scope);
   const shows = deal.shows.filter(show => selected.has(show.id));
-  if (!shows.length || shows.length !== selected.size || shows.some(show => !active(show))) {
+  const historical = input.historical === true;
+  const eligible = show => historical ? (show.phase === 'expired' && !show.confirmedWith) : active(show);
+  if (!shows.length || shows.length !== selected.size || shows.some(show => !eligible(show))) {
     throw new Error('Selecione as apresentações ativas abrangidas pela evidência.');
   }
   const newlyConfirmed = shows.filter(show => !show.confirmedWith);
+  if (!historical) {
+    const blocked = newlyConfirmed.find(show => availability(state, show)?.definite);
+    if (blocked) throw new Error(blocked.artist + ' está indisponível em ' + formatDate(blocked.date) +
+      '. Revise a data ou o escopo antes de confirmar.');
+  }
   if (newlyConfirmed.some(show => !show.date)) throw new Error('Informe a data comercial das apresentações abrangidas.');
   const at = now();
-  const base = { id: uid(), by: role, at, scope: shows.map(show => show.id), note: input.note?.trim() || '' };
+  const base = { id: uid(), by: role, at, scope: shows.map(show => show.id), historical, note: input.note?.trim() || '' };
   let entry;
   if (input.type === 'signal') {
     if (!newlyConfirmed.length) throw new Error('Este fluxo registra sinal para confirmar ao menos uma apresentação.');
@@ -221,7 +305,10 @@ export function addEvidence(deal, role, input) {
   for (const show of shows) {
     const isNew = !show.confirmedWith;
     if (isNew) show.confirmedWith = entry.id;
-    record(show, role, isNew ? 'Confirmação comercial registrada' : 'Evidência vinculada à ficha',
+    if (historical) show.phase = 'historical';
+    const label = historical ? 'Fechamento histórico registrado' :
+      isNew ? 'Confirmação comercial registrada' : 'Evidência vinculada à ficha';
+    record(show, role, label,
       entry.type === 'signal' ? 'Sinal informado em ' + formatDate(entry.paidAt) : entry.file, at);
   }
   return entry;
