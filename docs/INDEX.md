@@ -22,6 +22,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
 | [Missão P01-R](../reviews/PROTOTYPE_P01_R_MISSION.md) | Correção funcional e aplicação da direção C; autorizada em 03/12/2026, escopo limitado |
 | [Missão P01-R2](../reviews/PROTOTYPE_P01_R2_MISSION.md) | Autorização, análise de lacunas do cadastro, correções focais e refinamento C/mobile; não produto definitivo |
+| [Complemento D01: mínimo por artista](decisions/D01-VALOR-MINIMO-ARTISTA.md) | Requisito, alerta e avaliação ADMIN, S92 candidato |
+| [Revisão ChatGPT P01-R4](../reviews/PROTOTYPE_P01_R4_REVIEW.md) | Evidências, feedback humano, R4-P1/P2 e S93–94 candidatos |
 | [Missão P01-R4](../reviews/PROTOTYPE_P01_R4_MISSION.md) | Refinamentos autorizados R3-P1, cadastro internacional, campos visíveis, calendário e popup; laboratório |
 | [Missão P01-R3](../reviews/PROTOTYPE_P01_R3_MISSION.md) | Correção focal autorizada da ordem, cliente obrigatório e troca de vínculo; laboratório |
 | [Revisão ChatGPT P01-R3](../reviews/PROTOTYPE_P01_R3_REVIEW.md) | Parecer, evidências S86/S87, limites e roteiro humano; recomenda homologação experimental |
