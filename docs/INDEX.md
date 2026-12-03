@@ -24,6 +24,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Missão P01-R2](../reviews/PROTOTYPE_P01_R2_MISSION.md) | Autorização, análise de lacunas do cadastro, correções focais e refinamento C/mobile; não produto definitivo |
 | [Complemento D01: mínimo por artista](decisions/D01-VALOR-MINIMO-ARTISTA.md) | Aceite de aviso não bloqueante, ciência ADMIN, S92 candidato e detalhes abertos |
 | [Revisão ChatGPT P01-R4](../reviews/PROTOTYPE_P01_R4_REVIEW.md) | Evidências, feedback humano, R4-P1/P2 e S93–94 candidatos |
+| [Revisão ChatGPT P01-R4.1](../reviews/PROTOTYPE_P01_R4_1_REVIEW.md) | Evidência, feedback de vendedor/operador, propostas S95–100 sem autorização |
 | [Missão P01-R4.1](../reviews/PROTOTYPE_P01_R4_1_MISSION.md) | Microcorreção autorizada, S93/S94, preservação de dados; mínimo futuro |
 | [Missão P01-R4](../reviews/PROTOTYPE_P01_R4_MISSION.md) | Refinamentos autorizados R3-P1, cadastro internacional, campos visíveis, calendário e popup; laboratório |
 | [Missão P01-R3](../reviews/PROTOTYPE_P01_R3_MISSION.md) | Correção focal autorizada da ordem, cliente obrigatório e troca de vínculo; laboratório |

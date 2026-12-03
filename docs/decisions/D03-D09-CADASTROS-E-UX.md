@@ -20,3 +20,7 @@ Visual e Agenda aceitos com ressalvas. Operador retifica ordem R3/R4: artista/cl
 
 ## Autorização R4.1 — 03/12/2026
 Operador autorizou as modificações propostas na revisão R4. [Missão R4.1](../../reviews/PROTOTYPE_P01_R4_1_MISSION.md) delimita seis ajustes; composição financeira e implementação do mínimo ficam para ciclos integrados. Sem execução ou homologação nesta mensagem.
+
+
+## Feedback de operador e vendedor após R4.1 (03/12/2026)
+Operador propõe modal para criar/reutilizar cliente e local, retirar duplicação de telefone/e-mail operacional do Show no Comercial (manter cadastro cliente e ponte com Produtor), parcelas numeradas e percentual do total, entrada numérica inteligente, seletor de composição primeiro com três opções e campos condicionais, separação visual leve entre seções. Retifica preferência anterior de mostrar todos campos: apresentar os pertinentes ao tipo escolhido, sem esconder informação necessária. [Revisão R4.1](../../reviews/PROTOTYPE_P01_R4_1_REVIEW.md) contém parecer e cenários candidatos S95–100, inclusive preservação de global sem discriminação D04, contatos históricos e alçadas, percentuais/centavos e escopo de parcelas. Feedback e proposta não equivalem a autorização de código ou homologação.
