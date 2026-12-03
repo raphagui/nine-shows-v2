@@ -11,11 +11,12 @@ import {
   shell, summaryView,
 } from './views.mjs';
 
+// R4.1 usa os mesmos dados sintéticos da R4 quando carregada na mesma origem.
 const STATE_KEY = 'nine-shows-p01-r4-state-v1';
 const ROLE_KEY = 'nine-shows-p01-r4-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
-  'NINE SHOWS P01-R4 — DOCUMENTO SINTÉTICO PARA TESTE',
+  'NINE SHOWS P01-R4.1 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
@@ -156,7 +157,7 @@ function update(message, focus = 'h1', keepEvidence = false) {
   if (focus !== 'h1') {
     const title = app.querySelector(focus);
     if (title) {
-      if (title.id === 'agreement-action') title.closest('details').before(app.querySelector('.flash'));
+      if (title.matches('summary')) title.closest('details').before(app.querySelector('.flash'));
       else (title.closest('.section-head') ?? title).after(app.querySelector('.flash'));
       title.scrollIntoView({ block: 'nearest' });
     }
@@ -188,7 +189,7 @@ function changeCalendar(action, button) {
 
 function readInputs(container, show, prefix = '') {
   const copy = { ...show };
-  for (const key of ['title', 'artist', 'date', 'time', 'duration', 'overnight', 'venueId', 'city', 'address', 'contact', 'venueTelephone', 'venueEmail', 'price', 'artistValue', 'pricingMode', 'fee', 'logistics']) {
+  for (const key of ['title', 'artist', 'date', 'time', 'duration', 'overnight', 'venueId', 'city', 'address', 'contact', 'venueTelephone', 'venueEmail', 'price', 'pricingMode', 'fee', 'logistics']) {
     const field = container.querySelector('[name="' + prefix + key + '"]');
     if (field) copy[key] = field.type === 'checkbox' ? field.checked : key === 'date' ? parseLocalDate(field.value) :
       key === 'time' ? normalizeTime(field.value) : field.value;
@@ -481,7 +482,7 @@ function downloadDraft(deal, show) {
   const venue = state.venues.find(item => item.id === show.venueId);
   const amount = commercialValue(show);
   const body = [
-    'NINE SHOWS P01-R4 — RASCUNHO SINTÉTICO SEM ASSINATURA',
+    'NINE SHOWS P01-R4.1 — RASCUNHO SINTÉTICO SEM ASSINATURA',
     'Amostra de laboratório, sem efeito jurídico.',
     'Evento: ' + show.title,
     'Artista: ' + show.artist,
@@ -603,7 +604,7 @@ app.addEventListener('click', event => {
   if (!button) return;
   const { action } = button.dataset;
   if (action === 'pick-date') {
-    openDatePicker(button, ui.day);
+    openDatePicker(button);
   } else if (action === 'quick-summary') {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const id = button.hash.split('/')[1];
@@ -714,7 +715,12 @@ app.addEventListener('submit', event => {
       const phase = data.get('phase');
       const proposal = phase === 'active' ? { ...readInputs(form, {}), retainDate: data.has('retainDate') } : null;
       changePhase(state, deal, show, ui.role, phase, data.get('note'), proposal);
-      update(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading');
+      if (show.phase === 'postponed') {
+        update('Apresentação adiada. O reagendamento está disponível nesta ficha.', '#reschedule-action');
+        app.querySelector('#reschedule-action').closest('details').open = true;
+      } else {
+        update(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading');
+      }
     } else {
       const wasConfirmed = Boolean(show.confirmedWith);
       const entry = addEvidence(state, deal, ui.role, {

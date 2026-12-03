@@ -12,6 +12,7 @@ const { browser, base, close } = await setup();
 try {
   for (const [name, device] of devices) {
     const { context, page, check } = await open(browser, base, device);
+    await page.clock.setFixedTime(new Date('2026-12-03T15:00:00Z'));
     async function audit(label) {
       await fits(page);
       const { violations, incomplete } = await page.evaluate(() => window.axe.run({
@@ -44,6 +45,9 @@ try {
       if (route === 'show/virada') {
         await page.getByRole('button', { name: 'Trocar cliente' }).click();
         await audit('show · troca de cliente');
+        await page.getByText('Adiar apresentação', { exact: true }).click();
+        await page.getByRole('button', { name: 'Confirmar adiamento', exact: true }).click();
+        await audit('show · reagendamento aberto após adiar');
       }
     }
     check();

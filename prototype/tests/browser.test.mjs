@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { seed } from '../src/seed.mjs';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
 let environment;
@@ -375,7 +376,7 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
   });
   page.on('pageerror', error => errors.push(error.message));
   try {
-    const path = resolve('offline/nine-shows-p01-r4.html');
+    const path = resolve('offline/nine-shows-p01-r4-1.html');
     const content = await readFile(path, 'utf8');
     assert.doesNotMatch(content, /src="\.\/src\/app\.mjs"|href="\.\/src\/styles\.css"/);
     try {
@@ -388,6 +389,17 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
         ? routes.fulfill({ contentType: 'text/html; charset=utf-8', body: content }) : routes.abort());
       await page.goto(virtualURL);
     }
+    const fixtureOrigin = page.url().split('#')[0];
+    for (const profile of ['ana', 'admin']) {
+      if (profile === 'admin') await role(page, profile);
+      for (const [id, status] of [['sessao', 'Em negociação'], ['virada', 'Confirmado']]) {
+        await page.goto(fixtureOrigin + '#show/' + id);
+        await phaseCycle(page, desktop, status, profile === 'admin' ? 18 : 16);
+      }
+    }
+    t.diagnostic('S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.');
+    await page.goto(fixtureOrigin + '#agenda');
+    await role(page, 'ana');
     await page.getByRole('link', { name: 'Nova negociação' }).click();
     await page.getByLabel('Nome do evento').fill('Sessão Offline');
     await page.getByRole('button', { name: 'Abrir calendário: data comercial', exact: true }).click();
@@ -440,7 +452,7 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
 
     await page.getByText('Adiar apresentação', { exact: true }).click();
     await page.getByRole('button', { name: 'Confirmar adiamento' }).click();
-    await page.getByText('Reagendar apresentação', { exact: true }).click();
+    assert.equal(await page.locator('#reschedule-action + form').isVisible(), true);
     const phase = page.locator('[data-form="phase"]');
     await phase.getByLabel('Data comercial', { exact: true }).fill('06/12/2026');
     await phase.getByLabel('Horário da apresentação').fill('18:00');
@@ -613,7 +625,7 @@ for (const [name, device, evidence] of [
       const form = page.locator('#new-form');
       const event = 'Mostra Cliente Sintético';
       assert.deepEqual(await form.locator('.registration-section h2').allTextContents(),
-        ['Artista e cliente', 'Negociação', 'Evento e local', 'Apresentação']);
+        ['Artista e cliente', 'Evento e local', 'Apresentação', 'Negociação']);
       assert.match(await form.locator('.registration-section').last().innerText(), /Condições especiais/);
       await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
       await form.getByLabel('Nome do evento').fill(event);
@@ -723,7 +735,7 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
     await fits(page);
     await page.getByRole('button', { name: 'Salvar negociação' }).tap();
     assert.match(await page.locator('.schedule-summary').innerText(), /Horário a definir/);
-    assert.match(await page.locator('.special-summary').innerText(), /Condição livre para revisão.*Rider de teste.*Ensaio opcional de teste/s);
+    assert.match(await page.locator('.special-summary').innerText(), /Rider de teste.*Condição livre para revisão.*Ensaio opcional de teste/s);
     await page.getByRole('button', { name: 'Trocar cliente' }).tap();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
     await page.getByRole('button', { name: 'Salvar troca de cliente' }).tap();
@@ -742,6 +754,12 @@ for (const [dimensions, device] of [
       const act = locator => device.hasTouch ? locator.tap() : locator.click();
       await page.goto(base + '/#novo/2026-12-11');
       const form = page.locator('#new-form');
+      assert.deepEqual(await form.locator('.registration-section > h2, .special-heading > h3').allTextContents(),
+        ['Artista e cliente', 'Evento e local', 'Apresentação', 'Negociação', 'Condições especiais']);
+      assert.deepEqual(await form.locator('.condition-group h4').allTextContents(), ['Rider', 'Exclusividade', 'Passagem de som', 'Ensaio']);
+      const rider = form.getByLabel('Rider de referência', { exact: true });
+      assert.equal(await rider.evaluate(field => getComputedStyle(field).resize), 'vertical');
+      assert.equal((await rider.boundingBox()).height, (await form.getByLabel('Origem do rider').boundingBox()).height);
       const disclosure = name => form.getByText(name, { exact: true });
       const fill = async (values) => {
         for (const [label, value] of Object.entries(values)) await form.getByLabel(label, { exact: true }).fill(value);
@@ -764,7 +782,7 @@ for (const [dimensions, device] of [
       assert.equal(await form.getByLabel('Como foi negociado').inputValue(), 'client');
       await form.getByLabel('Logística por conta do contratante', { exact: true }).uncheck();
       assert.equal(await form.getByLabel('Como foi negociado').inputValue(), 'breakdown');
-      await fill({ 'Cachê acordado (R$)': '10,10', 'Logística acordada (R$)': '20,10', 'Valor autorizado do artista (R$)': '10,10',
+      await fill({ 'Cachê acordado (R$)': '10,10', 'Logística acordada (R$)': '20,10',
         'Condições negociadas': 'Termo de ensaio' });
       await act(form.getByRole('button', { name: 'Adicionar parcela' }));
       await act(form.getByRole('button', { name: 'Remover parcela 1' }));
@@ -961,6 +979,10 @@ for (const device of [desktop, mobile]) {
         await act(agenda);
         await dialog.waitFor();
         assert.match(await dialog.innerText(), /Luna Vale.*Confirmado/s);
+        assert.equal(await dialog.locator('.artist-avatar').textContent(), 'LV');
+        assert.equal(await dialog.locator('.artist-avatar').getAttribute('aria-hidden'), 'true');
+        assert.equal(await dialog.locator('.quick-artist-name').evaluate(element => getComputedStyle(element).fontSize),
+          await dialog.getByRole('heading', { name: 'Festival Aurora' }).evaluate(element => getComputedStyle(element).fontSize));
         assert.equal(await dialog.getByRole('link', { name: 'Abrir ficha comercial' }).count(), Number(['ana', 'admin'].includes(profile)));
         assert.equal((await dialog.innerText()).includes('Meu valor autorizado'), profile === 'artist');
         assert.doesNotMatch(await dialog.innerText(), /Coletivo Prisma|example\.test|12\.500,00/);
@@ -974,6 +996,160 @@ for (const device of [desktop, mobile]) {
         assert.equal(await filter.inputValue(), 'confirmed');
         assert.equal(await page.evaluate(() => scrollY), scroll);
       }
+      await fits(page);
+    });
+  });
+}
+
+async function phaseCycle(page, device, status, day = 16) {
+  const commercialDate = day + '/12/2026';
+  const effective = (day + 1) + '/12/2026';
+  const act = target => device.hasTouch ? target.tap() : target.click();
+  const current = page.locator('.titleline .badge');
+  await current.getByText(status, { exact: true }).waitFor();
+  const url = page.url();
+  const title = await page.locator('h1').innerText();
+  const evidence = await page.locator('.evidence-list').allTextContents();
+  const client = await page.locator('.client-detail-name').innerText();
+  const price = device.hasTouch ? page.locator('.mobile-value') : page.locator('.value-block');
+  const displayedAmount = await price.innerText();
+  await page.evaluate(() => { window.s93Document = true; });
+
+  await act(page.getByText('Adiar apresentação', { exact: true }));
+  await act(page.getByRole('button', { name: 'Confirmar adiamento', exact: true }));
+  assert.equal(await current.innerText(), 'Adiado');
+  const action = page.locator('#reschedule-action');
+  assert.equal(await action.isVisible(), true);
+  assert.equal(await action.evaluate(element => element === document.activeElement), true);
+  assert.equal(await page.getByText('Editar data e horário', { exact: true }).count(), 0);
+  const form = page.locator('[data-form="phase"][data-editor="phase"]');
+  assert.equal(await form.isVisible(), true);
+  await form.getByLabel('Data comercial', { exact: true }).fill(commercialDate);
+  await form.getByLabel('Horário da apresentação', { exact: true }).fill('02');
+  await form.getByLabel('Madrugada seguinte').check();
+  assert.match(await form.locator('[data-night]').innerText(), new RegExp(effective + ' às 02:00.*' + commercialDate));
+  await act(form.getByRole('button', { name: 'Salvar reagendamento' }));
+  assert.equal(page.url(), url);
+  assert.equal(await page.evaluate(() => window.s93Document), true);
+  assert.equal(await current.innerText(), status);
+  assert.deepEqual(await page.locator('.evidence-list').allTextContents(), evidence);
+  assert.equal(await page.locator('.client-detail-name').innerText(), client);
+  assert.equal(await price.innerText(), displayedAmount);
+  assert.match(await page.locator('.timeline').innerText(), /Apresentação reagendada.*Adiado/s);
+  assert.match(await page.locator('.schedule-summary').innerText(), new RegExp(commercialDate + '.*02:00.*' + effective, 's'));
+  return title;
+}
+
+for (const [profile, device] of [['ana', desktop], ['admin', mobile]]) {
+  test('S93 · adiar e reagendar na mesma ficha com D+1 — ' + profile, async () => {
+    await session(device, async (page, base) => {
+      if (profile === 'admin') await role(page, profile);
+      for (const [id, status] of [['sessao', 'Em negociação'], ['virada', 'Confirmado']]) {
+        await page.goto(base + '/#show/' + id);
+        const title = await phaseCycle(page, device, status);
+        await page.goto(base + '/#agenda');
+        const date = page.locator('[data-date="2026-12-16"]');
+        if (device.hasTouch) await date.tap();
+        else await date.click();
+        const card = page.locator('.day-list .agenda-card').filter({ hasText: title });
+        assert.match(await card.innerText(), /02:00.*D\+1/s);
+        assert.equal(await card.locator('.badge').first().innerText(), status);
+      }
+      await fits(page);
+    });
+  });
+}
+
+test('S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial', async () => {
+  await session(desktop, async (page, base) => {
+    const stateKey = 'nine-shows-p01-r4-state-v1';
+    const baseline = seed();
+    const oldShow = baseline.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora');
+    oldShow.artistValue = 745012;
+    oldShow.history.push({ label: 'Valor próprio registrado na R4', by: 'ana', at: '2026-12-02T10:00:00Z', detail: '' });
+    await page.evaluate(({ stateKey, baseline }) => localStorage.setItem(stateKey, JSON.stringify(baseline)), { stateKey, baseline });
+    await page.goto(base + '/#show/aurora');
+    await page.reload();
+    await page.getByText('Editar acordo', { exact: true }).click();
+    const form = page.locator('[data-form="agreement"]');
+    assert.equal(await form.locator('[name="artistValue"]').count(), 0);
+    await form.getByLabel('Valor negociado').fill('12.401,12');
+    await form.getByRole('button', { name: 'Salvar acordo' }).click();
+    await page.getByText('Valor próprio autorizado', { exact: true }).waitFor();
+    assert.match(await page.locator('.deal-panel').innerText(), /7\.450,12/);
+    assert.match(await page.locator('.timeline').innerText(), /Valor próprio registrado na R4/);
+    assert.doesNotMatch(await page.locator('.timeline').innerText(), /Valor do artista/);
+    assert.equal(await page.evaluate(key => {
+      const state = JSON.parse(localStorage.getItem(key));
+      return state.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora').artistValue;
+    }, stateKey), 745012);
+    await role(page, 'artist');
+    await page.goto(base + '/#resumo/aurora');
+    assert.match(await page.locator('.summary-detail').innerText(), /Meu valor autorizado\s+R\$\s*7\.450,12/);
+    assert.doesNotMatch(await page.locator('.summary-detail').innerText(), /12\.401,12|Coletivo Prisma/);
+    await role(page, 'ana');
+    await page.goto(base + '/#novo/2026-12-12');
+    assert.equal(await page.locator('[name$="-artistValue"]').count(), 0);
+    await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+    await page.getByLabel('Nome do evento').fill('Show sem valor próprio informado');
+    await page.getByRole('button', { name: 'Salvar negociação' }).click();
+    assert.equal(await page.getByText('Valor próprio autorizado', { exact: true }).count(), 0);
+    const showID = page.url().split('/').at(-1);
+    await role(page, 'artist');
+    await page.goto(base + '/#resumo/' + showID);
+    assert.match(await page.locator('.summary-detail').innerText(), /Meu valor autorizado\s+Valor desconhecido/);
+  });
+});
+
+for (const device of [desktop, mobile]) {
+  test('S94 · calendário distingue hoje e seleção e mantém entrada — ' + device.viewport.width + ' px', async () => {
+    await session(device, async (page, base) => {
+      await page.clock.setFixedTime(new Date('2026-12-04T01:30:00Z'));
+      await page.goto(base + '/#agenda');
+      assert.equal(await page.locator('[data-date="2026-12-03"]').getAttribute('aria-current'), 'date');
+      assert.equal(await page.locator('[data-date="2026-12-02"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('[data-date="2026-12-03"]').getAttribute('aria-pressed'), 'false');
+      await page.goto(base + '/#novo');
+      const date = page.getByLabel('Data comercial', { exact: true });
+      const trigger = page.getByRole('button', { name: 'Abrir calendário: data comercial', exact: true });
+      const act = locator => device.hasTouch ? locator.tap() : locator.click();
+      const picker = page.getByRole('dialog', { name: 'Selecionar data' });
+      const today = picker.getByRole('button', { name: '03/12/2026', exact: true });
+      const year = picker.getByLabel('Ano do calendário');
+      const month = picker.getByLabel('Mês do calendário');
+      await act(trigger);
+      assert.equal(await today.getAttribute('aria-current'), 'date');
+      assert.equal(await today.getAttribute('aria-pressed'), 'false');
+      assert.equal(await today.evaluate(element => element === document.activeElement), true);
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'detached' });
+      assert.equal(await date.inputValue(), '');
+      assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
+
+      await date.fill('01/01/2027');
+      await act(trigger);
+      assert.equal(await year.inputValue(), '2027');
+      assert.equal(await month.inputValue(), '1');
+      assert.equal(await picker.getByRole('button', { name: '01/01/2027' }).getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await year.inputValue(), '2026');
+      assert.equal(await month.inputValue(), '12');
+      await act(picker.getByRole('button', { name: 'Hoje', exact: true }));
+      assert.equal(await date.inputValue(), '01/01/2027');
+      assert.equal(await today.getAttribute('aria-pressed'), 'false');
+      await act(picker.getByRole('button', { name: 'Limpar data' }));
+      assert.equal(await date.inputValue(), '');
+
+      await date.fill('31/02/2027');
+      await act(trigger);
+      assert.equal(await today.getAttribute('aria-current'), 'date');
+      await act(picker.getByRole('button', { name: 'Fechar calendário' }));
+      assert.equal(await date.inputValue(), '31/02/2027');
+      await date.fill('03/12/2026');
+      await act(trigger);
+      assert.equal(await today.getAttribute('aria-pressed'), 'true');
+      assert.equal(await today.getAttribute('aria-current'), 'date');
       await fits(page);
     });
   });

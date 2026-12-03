@@ -84,7 +84,7 @@ export function shell(content, route, role, flash) {
     <main id="main" class="wrap" tabindex="-1">
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P01-R4</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>NINE / Laboratório P01-R4.1</span><span>Dados sintéticos · perfis simulados</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">
@@ -143,7 +143,14 @@ function agendaCard(show, alerts, visible, state) {
     </article>`;
 }
 
+export function localToday() {
+  const date = new Date();
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-');
+}
+
 function calendar(ui, shows, blocks, alerts) {
+  const today = localToday();
   const first = ui.month + '-01';
   const initial = (new Date(first + 'T12:00Z').getUTCDay() + 6) % 7;
   const offset = addDays(first, -initial);
@@ -160,14 +167,14 @@ function calendar(ui, shows, blocks, alerts) {
       const full = [dateLong(date), day.length + (day.length === 1 ? ' apresentação' : ' apresentações'),
         attention ? 'Atenção na agenda' : '', ...restrictions.map(block => block.artist + ' indisponível'), ...descriptions].filter(Boolean).join(', ');
       const info = day.slice(0, 4).map(show => `<span class="calendar-event ${status(show)}">${icon(show.confirmedWith ? 'check' : 'clock', 11)}<span>${show.time ? esc(show.time) + (show.overnight ? ' +1' : '') : 'A definir'} ${esc(show.artist)}</span></span>`).join('');
-      return `<button class="day ${date.slice(0, 7) !== ui.month ? 'adjacent' : ''} ${date === ui.day ? 'chosen' : ''}" aria-label="${esc(full)}" aria-pressed="${date === ui.day}" tabindex="${date === ui.day ? 0 : -1}" data-action="day" data-date="${date}">
-        <span class="day-number">${Number(date.slice(-2))}<span class="day-icons">${attention ? '<span class="attention">' + icon('alert', 15) + '</span>' : ''}${restrictions.length ? '<span class="unavailable">' + icon('block', 15) + '</span>' : ''}</span></span>
+      return `<button class="day ${date.slice(0, 7) !== ui.month ? 'adjacent' : ''} ${date === ui.day ? 'chosen' : ''}" aria-label="${esc(full)}" aria-pressed="${date === ui.day}"${date === today ? ' aria-current="date"' : ''} tabindex="${date === ui.day ? 0 : -1}" data-action="day" data-date="${date}">
+        <span class="day-number"><span class="day-date">${Number(date.slice(-2))}</span><span class="day-icons">${attention ? '<span class="attention">' + icon('alert', 15) + '</span>' : ''}${restrictions.length ? '<span class="unavailable">' + icon('block', 15) + '</span>' : ''}</span></span>
         <span class="day-details">${info}${day.length > 4 ? '<span class="day-more">+' + (day.length - 4) + ' apresentações</span>' : ''}
           ${restrictions.map(block => '<span class="calendar-event unavailable"><span>' + esc(block.artist) + ' · Indisponível</span></span>').join('')}</span>
         <span class="day-dots" aria-hidden="true">${day.slice(0, 4).map(show => '<i class="' + status(show) + '"></i>').join('')}</span>
       </button>`;
     }).join('')}</div>
-    <div class="legend"><span>${badge('confirmed')} ${badge('negotiation')} ${blockedTag}</span>${attentionTag('Atenção')}</div>
+    <div class="legend"><span>${badge('confirmed')} ${badge('negotiation')} ${blockedTag}${days.includes(today) ? '<span class="today-key">Hoje</span>' : ''}</span>${attentionTag('Atenção')}</div>
   </section>`;
 }
 
@@ -394,13 +401,11 @@ function pricingFields(show, prefix = '', draft = false) {
   const value = draft ? show.price : amountInput(show.price);
   const fee = draft ? show.fee : amountInput(composition.fee);
   const logistics = draft ? show.logistics : amountInput(composition.logistics);
-  const own = draft ? show.artistValue : amountInput(show.artistValue);
   const amount = (label, key, value, attrs = '') =>
     field(label, input(prefix + key, value, 'inputmode="decimal" placeholder="Opcional" ' + attrs));
   return `<div class="pricing-fields">
     <div class="field-grid price-grid">
       ${amount('Valor negociado (R$)', 'price', value, 'data-pricing-value')}
-      ${amount('Valor autorizado do artista (R$)', 'artistValue', own)}
       ${amount('Cachê acordado (R$)', 'fee', fee, 'data-pricing-value data-price-part="fee"')}
       ${amount('Logística acordada (R$)', 'logistics', logistics, 'data-pricing-value data-price-part="logistics"')}
     </div>
@@ -479,9 +484,9 @@ function conditionEditor(values = {}, packet = false) {
   return `<section class="special-editor" aria-label="Condições especiais">
     <div class="special-heading"><h3>Condições especiais</h3><span class="small-label">Opcional</span></div>
     ${packet ? '<p class="help">Condições do acordo. Indique quais apresentações estão abrangidas nos termos.</p>' : ''}
+    <div class="condition-group"><h4>Rider</h4><div class="field-grid">${['riderMode', 'rider'].map(control).join('')}</div></div>
     <div class="condition-group"><h4>Exclusividade</h4><div class="field-grid">
       ${['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity'].map(control).join('')}</div></div>
-    <div class="condition-group"><h4>Rider</h4><div class="field-grid">${['riderMode', 'rider'].map(control).join('')}</div></div>
     <div class="condition-group"><h4>Passagem de som</h4><div class="field-grid">
       ${['soundcheckDate', 'soundcheckTime', 'soundcheck'].map(control).join('')}</div></div>
     <div class="condition-group"><h4>Ensaio</h4><div class="field-grid">
@@ -518,12 +523,6 @@ export function newView(state, ui, visible) {
           </div>
         </section>
         <section class="registration-section">
-          <h2>Negociação</h2>
-          ${packet ? field('Valor global negociado (R$)', input('total', draft.total, 'inputmode="decimal" placeholder="Opcional"')) : ''}
-          ${draft.shows.map((show, i) => '<div class="pricing-scope">' + groupName(show, i) + pricingFields(show, 's' + i + '-', true) + '</div>').join('')}
-          ${paymentFields(draft.installments, draft.terms, true)}
-        </section>
-        <section class="registration-section">
           <h2>Evento e local</h2>
           ${draft.shows.map((show, i) => {
             const prefix = 's' + i + '-';
@@ -541,6 +540,12 @@ export function newView(state, ui, visible) {
             ${scheduleFields(show, 's' + i + '-', false)}
             ${radarBox(show, candidates, state, true)}
           </div>`).join('')}
+        </section>
+        <section class="registration-section">
+          <h2>Negociação</h2>
+          ${packet ? field('Valor global negociado (R$)', input('total', draft.total, 'inputmode="decimal" placeholder="Opcional"')) : ''}
+          ${draft.shows.map((show, i) => '<div class="pricing-scope">' + groupName(show, i) + pricingFields(show, 's' + i + '-', true) + '</div>').join('')}
+          ${paymentFields(draft.installments, draft.terms, true)}
         </section>
         <section class="registration-section registration-special">${conditionEditor(draft.specialConditions, packet)}</section>
       </div>
@@ -584,8 +589,12 @@ export function summaryView(state, ui, show, deal, visible) {
 }
 
 export function quickSummary(state, ui, show, deal, visible) {
+  const initials = show.artist.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toLocaleUpperCase('pt-BR');
   return `<header class="modal-heading">
-    <div><h2 id="quick-summary-title">${esc(show.title)}</h2><p>${esc(show.artist)}</p></div>
+    <div class="quick-summary-identity">
+      <span class="avatar artist-avatar" aria-hidden="true">${esc(initials)}</span>
+      <div><h2 id="quick-summary-title">${esc(show.title)}</h2><p class="quick-artist-name">${esc(show.artist)}</p></div>
+    </div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar resumo" autofocus>${icon('close')}</button>
     </header>
     <div class="summary-detail">${summaryFacts(state, ui, show, visible)}</div>
@@ -740,7 +749,7 @@ function phasePanel(show) {
     : ['postponed', 'expired'].includes(show.phase) ? [['active', show.phase === 'expired' ? 'Recuperar negociação' : 'Reagendar apresentação']] : [];
   const prior = show.priorSchedule ?? show;
   return actions.length ? `<section class="detail-section phase-panel"><h2 id="phase-heading" tabindex="-1">Situação da apresentação</h2>
-    ${actions.map(([action, label]) => `<details class="inline-edit"><summary>${label}</summary>
+    ${actions.map(([action, label]) => `<details class="inline-edit"><summary${show.phase === 'postponed' ? ' id="reschedule-action"' : ''}>${label}</summary>
       <form class="context-form" data-form="phase" ${action === 'active' ? 'data-editor="phase"' : ''} novalidate>
         <input type="hidden" name="phase" value="${action}">
         ${action === 'active' ? `<p>Data anterior: ${formatDate(prior.date)}. ${show.phase === 'expired' ? 'Informe outra data ou deixe a data a definir. Para registrar um fato na data anterior, use o fechamento histórico.' : show.confirmedWith ? 'Informe a data novamente acordada. A confirmação será preservada.' : 'Informe a nova data se já estiver acordada.'}</p>

@@ -1,0 +1,231 @@
++ printf '%s\n' 'S93 no baseline R4 91a6094703da6ca32dc446082c1b13723081ad38 — antes das alterações'
+S93 no baseline R4 91a6094703da6ca32dc446082c1b13723081ad38 — antes das alterações
++ cat /tmp/r41-baseline.log
+servidor ana 1440px sessao disclosure previamente aberto=false reagendamento sem recarga OK
+servidor ana 1440px virada disclosure previamente aberto=false reagendamento sem recarga OK
+servidor admin 390px sessao disclosure previamente aberto=false reagendamento sem recarga OK
+servidor admin 390px virada disclosure previamente aberto=false reagendamento sem recarga OK
+HTML em memória, file:// bloqueado, rede desativada ana 1440px sessao disclosure previamente aberto=false reagendamento sem recarga OK
+HTML em memória, file:// bloqueado, rede desativada ana 1440px virada disclosure previamente aberto=false reagendamento sem recarga OK
+HTML em memória, file:// bloqueado, rede desativada admin 390px sessao disclosure previamente aberto=false reagendamento sem recarga OK
+HTML em memória, file:// bloqueado, rede desativada admin 390px virada disclosure previamente aberto=false reagendamento sem recarga OK
++ cd prototype
++ node --version
+v24.22.3
++ npm --version
+11.19.1
++ /usr/bin/chromium --version
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
++ npm ci --cache /workspace/work/p01-npm-cache
+
+added 5 packages in 733ms
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
++ npm run build:offline
+
+> build:offline
+> node scripts/build-offline.mjs
+
+/workspace/nine-shows-v2/prototype/offline/nine-shows-p01-r4-1.html
++ npm test
+
+> test
+> node --test tests/domain.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (11.005896ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (0.624633ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (0.752345ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.216737ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (1.607575ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (0.67607ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (0.749461ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (0.595699ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (1.705814ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (0.791224ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (0.766937ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.304629ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (0.187183ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (2.27358ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (0.95459ms)
+✔ R1-A: impede edição retroativa como nova alocação e permite correção factual auditável (1.151698ms)
+✔ R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12 (1.142114ms)
+✔ S68 · catálogo contextual autoriza carteira própria e local comum (0.642289ms)
+✔ D04/S12 · composição comercial e centavos preservam fatos independentes (0.726066ms)
+✔ S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato (1.02081ms)
+✔ S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via (0.642489ms)
+✔ S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos (1.731533ms)
+✔ S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos (0.3313ms)
+✔ S88 · cadastro sintético mantém zeros, caracteres e canais separados (0.66918ms)
+✔ S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida (0.738865ms)
+✔ S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior (0.531843ms)
+✔ S94 · edição sem artistValue conserva o valor e a projeção autorizada (0.659045ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 122.962804
++ export PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium
++ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium
++ npm run test:browser
+
+> test:browser
+> node --test tests/browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (2368.999399ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (1366.472936ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (1690.526963ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (1563.490399ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (1156.652889ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (1176.418228ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (1082.148294ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (1224.495673ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (997.908026ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (2844.197615ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+✔ R1-A/B · edição e reagendamento, proteção focal e correção de fato (979.623229ms)
+✔ S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas (1707.701487ms)
+✔ D04/S12/S72 · mobile compõe valores, preserva divergência e confirma por contrato (862.099255ms)
+✔ C · filtros compactos e nomes longos com foco em 320 e 1024 px (1302.665858ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900 (1416.227078ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque (1717.978843ms)
+✔ S87/C · pacote e condições experimentais em 1024 e 320 px (1671.729067ms)
+✔ A/B/C · preenchimento e edição em 1440×900 (1845.08056ms)
+✔ A/B/C · preenchimento e edição em 1024×900 (1594.621213ms)
+✔ A/B/C · preenchimento e edição em 390×844 (1791.685541ms)
+✔ A/B/C · preenchimento e edição em 320×740 (1826.823746ms)
+✔ S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados (1058.173755ms)
+✔ S88 · dados internacionais de cliente e local, reaproveitamento e privacidade (1214.184456ms)
+✔ S89 · calendário com teclado, data inválida, hora inteligente e virada D+1 (879.274058ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 1440 px (1454.309808ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 390 px (2114.475798ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — ana (1182.262738ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — admin (1307.074374ms)
+✔ S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial (1109.161289ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px (1002.34974ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1032.985524ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45109.737502
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ npm run test:a11y
+
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1440×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1440×900 novo · calendário {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1440×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+390×844 novo · cadastro contextual {"violations":[],"incomplete":[]}
+390×844 novo · calendário {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 show · troca de cliente {"violations":[],"incomplete":[]}
+390×844 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+320×740 agenda {"violations":[],"incomplete":[]}
+320×740 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div:nth-child(2) > dt"],["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+320×740 comercial {"violations":[],"incomplete":[]}
+320×740 novo/2026-12-02 {"violations":[],"incomplete":[]}
+320×740 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+320×740 novo · cadastro contextual {"violations":[],"incomplete":[]}
+320×740 novo · calendário {"violations":[],"incomplete":[]}
+320×740 show/virada {"violations":[],"incomplete":[]}
+320×740 show · troca de cliente {"violations":[],"incomplete":[]}
+320×740 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+320×740 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1024×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1024×900 novo · calendário {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1024×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ npm run evidence
+
+> evidence
+> node tests/capture.mjs
+
+01-reagendamento-automatico-desktop.png
+02-reagendado-valor-e-historico.png
+03-reagendamento-automatico-mobile.png
+04-nova-ordem-desktop.png
+05-rider-e-alinhamento-1024.png
+06-nova-ordem-320.png
+07-hoje-e-selecao-mobile.png
+08-hoje-sem-data-selecionada-mobile.png
+09-hoje-e-dia-de-teste-na-agenda.png
+10-artista-no-resumo-desktop.png
+11-artista-no-resumo-mobile.png
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ sha256sum offline/nine-shows-p01-r4-1.html
+a95ac8b72f314d71a78d9b11b9a3c44bdb46b4f540169d0e7125b414b59d8b9f  offline/nine-shows-p01-r4-1.html
++ node --input-type=module -
+1440 rgb(37, 41, 37) rgb(255, 255, 255) 14.76:1 Luna Vale
+1440 rgb(96, 102, 94) rgb(255, 255, 255) 5.90:1 Horário da apresentação
+1440 rgb(128, 80, 29) rgb(252, 245, 232) 6.28:1 Virada no Mirante · 02/12 · 03:00 D+1 · 03/12 · Campinas · SP · Ana Torres
+1024 rgb(37, 41, 37) rgb(255, 255, 255) 14.76:1 Luna Vale
+1024 rgb(96, 102, 94) rgb(255, 255, 255) 5.90:1 Horário da apresentação
+1024 rgb(128, 80, 29) rgb(252, 245, 232) 6.28:1 Virada no Mirante · 02/12 · 03:00 D+1 · 03/12 · Campinas · SP · Ana Torres
+390 rgb(37, 41, 37) rgb(255, 255, 255) 14.76:1 Luna Vale
+390 rgb(96, 102, 94) rgb(255, 255, 255) 5.90:1 Horário da apresentação
+390 rgb(128, 80, 29) rgb(252, 245, 232) 6.28:1 Virada no Mirante · 02/12 · 03:00 D+1 · 03/12 · Campinas · SP · Ana Torres
+320 rgb(37, 41, 37) rgb(255, 255, 255) 14.76:1 Luna Vale
+320 rgb(96, 102, 94) rgb(255, 255, 255) 5.90:1 Horário da apresentação
+320 rgb(128, 80, 29) rgb(252, 245, 232) 6.28:1 Virada no Mirante · 02/12 · 03:00 D+1 · 03/12 · Campinas · SP · Ana Torres
++ cd ..
++ node prototype/scripts/build-offline.mjs /tmp/nine-shows-p01-r4-1-rebuild.html
+/tmp/nine-shows-p01-r4-1-rebuild.html
++ cmp prototype/offline/nine-shows-p01-r4-1.html /tmp/nine-shows-p01-r4-1-rebuild.html
++ git diff --check
++ python -
+01-reagendamento-automatico-desktop.png 1440x900
+02-reagendado-valor-e-historico.png 1440x900
+03-reagendamento-automatico-mobile.png 390x844
+04-nova-ordem-desktop.png 1440x2115
+05-rider-e-alinhamento-1024.png 1024x900
+06-nova-ordem-320.png 320x3239
+07-hoje-e-selecao-mobile.png 390x844
+08-hoje-sem-data-selecionada-mobile.png 390x844
+09-hoje-e-dia-de-teste-na-agenda.png 1440x900
+10-artista-no-resumo-desktop.png 1440x900
+11-artista-no-resumo-mobile.png 390x844

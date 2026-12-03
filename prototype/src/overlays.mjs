@@ -1,5 +1,5 @@
 import { addDays, formatDate, isDate, parseLocalDate } from './domain.mjs';
-import { icon } from './views.mjs';
+import { icon, localToday } from './views.mjs';
 
 export function openOverlay(trigger, kind, title, markup) {
   const dialog = document.createElement('dialog');
@@ -29,11 +29,12 @@ const monthNames = Array.from({ length: 12 }, (_, i) =>
 const dateAt = (year, month, day = 1) =>
   String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
 
-export function openDatePicker(trigger, defaultDate) {
+export function openDatePicker(trigger) {
   const field = trigger.previousElementSibling;
   const parsed = parseLocalDate(field.value);
   const selected = isDate(parsed) ? parsed : '';
-  let focused = selected || defaultDate;
+  const today = localToday();
+  let focused = selected || today;
   let [year, month] = focused.split('-').map(Number);
   const dialog = openOverlay(trigger, 'date-picker', 'picker-title', `
     <header class="modal-heading"><h2 id="picker-title">Selecionar data</h2>
@@ -45,7 +46,10 @@ export function openDatePicker(trigger, defaultDate) {
       <button type="button" class="button secondary" data-month-step="1" aria-label="Próximo mês">${icon('right')}</button>
     </div>
     <div class="picker-grid" role="group" aria-label="Dias do mês"></div>
-    <button type="button" class="button quiet" data-clear-date>Limpar data</button>`);
+    <div class="picker-actions">
+      <button type="button" class="button quiet" data-picker-today><span class="today-key">Hoje</span></button>
+      <button type="button" class="button quiet" data-clear-date>Limpar data</button>
+    </div>`);
   const grid = dialog.querySelector('.picker-grid');
   const monthControl = dialog.querySelector('select');
   const yearControl = dialog.querySelector('input');
@@ -62,7 +66,8 @@ export function openDatePicker(trigger, defaultDate) {
     grid.innerHTML = weekdays.map(day => '<span aria-hidden="true">' + day + '</span>').join('') +
       '<span aria-hidden="true"></span>'.repeat(offset) + days.map(date =>
         '<button type="button" class="button picker-day" tabindex="' + (date === focused ? '0' : '-1') +
-        '" data-pick="' + date + '" aria-pressed="' + (date === selected) + '" aria-label="' + formatDate(date) + '">' +
+        '" data-pick="' + date + '" aria-pressed="' + (date === selected) + '"' +
+        (date === today ? ' aria-current="date"' : '') + ' aria-label="' + formatDate(date) + '">' +
         Number(date.slice(-2)) + '</button>').join('');
     if (focusDay) grid.querySelector('[tabindex="0"]').focus({ preventScroll: true });
   }
@@ -85,6 +90,11 @@ export function openDatePicker(trigger, defaultDate) {
     if (!button) return;
     if (button.dataset.pick) choose(button.dataset.pick);
     if (button.hasAttribute('data-clear-date')) choose('');
+    if (button.hasAttribute('data-picker-today')) {
+      focused = today;
+      [year, month] = today.split('-').map(Number);
+      render(true);
+    }
     if (button.dataset.monthStep) {
       const next = month + Number(button.dataset.monthStep);
       setMonth(year + (next === 0 ? -1 : next === 13 ? 1 : 0), next === 0 ? 12 : next === 13 ? 1 : next);

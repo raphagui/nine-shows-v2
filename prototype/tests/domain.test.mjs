@@ -509,3 +509,21 @@ test('S83–85 · condições opcionais comuns ao acordo e preservação da nota
   assert.equal(deal.specialConditions.rehearsalTime, '15:30');
   assert.deepEqual(entry, proof);
 });
+
+test('S94 · edição sem artistValue conserva o valor e a projeção autorizada', () => {
+  const state = seed();
+  const { deal, show } = findShow(state, 'aurora');
+  const history = structuredClone(show.history);
+  const evidence = structuredClone(deal.evidence);
+  editAgreement(state, deal, show, 'ana', { price: '12.401,12', terms: deal.terms });
+  assert.equal(show.artistValue, 740000);
+  assert.equal(show.price, 1240112);
+  assert.deepEqual(show.history.slice(0, history.length), history);
+  assert.doesNotMatch(show.history.at(-1).detail, /Valor do artista/);
+  assert.deepEqual(deal.evidence, evidence);
+  assert.equal(summary(state, 'aurora', 'artist').artistValue, 740000);
+  assert.equal(Object.hasOwn(summary(state, 'aurora', 'bruno'), 'artistValue'), false);
+
+  const [newShow] = addDeal(state, 'ana', input([testShow({})])).shows;
+  assert.equal(newShow.artistValue, null);
+});

@@ -399,12 +399,12 @@ export function replaceClient(state, deal, role, nextId) {
 }
 
 export const SPECIAL_FIELDS = {
+  riderMode: 'Origem do rider',
+  rider: 'Rider de referência',
   exclusivityScope: 'Abrangência da exclusividade',
   exclusivityStart: 'Início da exclusividade',
   exclusivityEnd: 'Fim da exclusividade',
   exclusivity: 'Exclusividade combinada',
-  riderMode: 'Origem do rider',
-  rider: 'Rider de referência',
   soundcheckDate: 'Data da passagem de som',
   soundcheckTime: 'Hora da passagem de som',
   soundcheck: 'Contexto da passagem de som',
@@ -438,7 +438,7 @@ export function editAgreement(state, deal, show, role, input) {
   const composition = readComposition(input, previous);
   const oldPayments = deal.installments ?? [];
   const installments = input.installments ? readInstallments(input.installments) : oldPayments;
-  const artistValue = cents(input.artistValue, 'Valor do artista');
+  const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
   const total = deal.shows.length > 1 ? cents(input.total, 'Valor global') : deal.total;
   const terms = input.terms.trim();
   const previousConditions = readSpecialConditions(deal.specialConditions);
