@@ -15,7 +15,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão retificada da descoberta](../discovery/DISCOVERY_REVIEW.md) | Evidências E/R/INV, proveniência, calibração, retificações e limites |
 | [Missão de revisão adversarial](../reviews/ADVERSARIAL_MISSION.md) | Escopo, critérios e formato do parecer independente da etapa 4 |
 | [Contraparecer da revisão independente](../reviews/ADVERSARIAL_REVIEW.md) | Triagem ADV-01–12, propostas e limitações; não é aceite de negócio |
-| [Briefing candidato do protótipo](../reviews/PROTOTYPE_BRIEF.md) | Preparação E5, jornadas, limites e critérios; não autorização de execução |
+| [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
 | [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Matriz C de ações, dependências, conflitos e correção, proposta para discussão |
 | [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) | Estratégia conceitual de migração gradual, D08 e critérios de transição |
 | [LEGACY_REFERENCES](LEGACY_REFERENCES.md) | Referências históricas e triagem de manutenção 1.x, não backlog 2.0 |
