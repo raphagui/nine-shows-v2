@@ -27,3 +27,7 @@ Operador propõe modal para criar/reutilizar cliente e local, retirar duplicaç�
 
 ## Aceite R4.2 (03/12/2026)
 Operador autorizou expressamente as seis propostas S95–100 da revisão R4.1. [Missão R4.2](../../reviews/PROTOTYPE_P01_R4_2_MISSION.md) delimita execução experimental e critérios; modais de catálogo, retirada de duplicações preservando contatos/escopos, valor/% de parcelas, entradas inteligentes, composição adaptativa com global preservado, separação visual. Detalhes financeiros definitivos, handoff Produção e mínimo futuro permanecem abertos; não homologação ou autorização P02.
+
+
+## Feedback R4.2 (03/12/2026)
+Operador considera Comercial mais maduro, pede CEP/autopreenchimento e padronização de endereços, retirar 'sintético' de rótulos, artista antes do evento lado a lado na Agenda, corrigir digitação de letras e percentuais. [Revisão R4.2](../../reviews/PROTOTYPE_P01_R4_2_REVIEW.md) distingue ausência de base de cálculo de falha UI e catálogo de município de CEP, registra S101/102 e complementa S97/98; proposta focal, sem nova autorização. Integração real de CEP/fonte catálogo E6, flexibilidade internacional e edição preservadas.
