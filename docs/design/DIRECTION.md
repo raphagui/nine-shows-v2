@@ -40,3 +40,7 @@ Fonte idêntica ao arquivo local, blob Git d13dbc7abfe22c33563f5a702b923f8e98584
 
 ## Aceite visual C (03/12/2026)
 Operador responde “Gostei bastante” à apresentação de Agenda, Comercial e ficha desktop/mobile da direção C. Aceite da direção estética e composição geral como referência para P01-R; preservar navegação superior e ausência de sidebar global, painel de programação como conteúdo contextual. Não implica aceite individual de paleta, fonte, wordmark, cada componente ou funcionamento; não equivale à homologação interativa, nem autorização para implementar P01-R. Missão candidata em [PROTOTYPE_P01_R_MISSION.md](../../reviews/PROTOTYPE_P01_R_MISSION.md). Não reabrir A/B sem motivo novo.
+
+
+## Feedback da P01-R no aparelho do operador (03/12/2026)
+Operador conseguiu abrir HTML no celular e descreveu visual agradável, observação sobre traços sem indicação inequívoca de excesso de grossura; não teve computador para avaliar desktop. Não homologou todos os fluxos. Autorizou rodada focal de aprimoramento, mantendo direção C. Revisar densidade e hierarquia, não redesenhar identidade; [P01-R2](../../reviews/PROTOTYPE_P01_R2_MISSION.md) delimita ajustes e lacunas de cadastro. Sem aprovação de logo/fonte/paleta final.
