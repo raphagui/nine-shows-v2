@@ -19,6 +19,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
 | [Missão P01-R](../reviews/PROTOTYPE_P01_R_MISSION.md) | Correção funcional e aplicação da direção C; autorizada em 03/12/2026, escopo limitado |
+| [Revisão ChatGPT P01-R](../reviews/PROTOTYPE_P01_R_REVIEW.md) | Evidências, parecer visual, R1-A/B e roteiro de homologação; sem aceite funcional |
 | [Revisão ChatGPT P01](../reviews/PROTOTYPE_P01_REVIEW.md) | Revisão independente, evidências, R01–R07, UX e próximos passos; não homologação |
 | [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Matriz C de ações, dependências, conflitos e correção, proposta para discussão |
 | [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) | Estratégia conceitual de migração gradual, D08 e critérios de transição |
