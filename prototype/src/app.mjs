@@ -1,6 +1,6 @@
 import {
   DEMO_DAY, ROLES, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
-  canSee, canSell, changePhase, editAgreement, editIdentity, editLocation, editSchedule, findShow, isDate, markSignal,
+  canSee, canSell, changePhase, correctHistoricalSchedule, editAgreement, editIdentity, editLocation, editSchedule, findShow, isDate, markSignal,
   parseLocalDate, summary,
 } from './domain.mjs';
 import { seed } from './seed.mjs';
@@ -385,8 +385,11 @@ app.addEventListener('submit', event => {
     const { deal, show } = found;
     const data = new FormData(form);
     if (form.dataset.form === 'schedule') {
-      editSchedule(deal, show, ui.role, readInputs(form, show));
+      editSchedule(state, deal, show, ui.role, readInputs(form, show));
       update('Data e horário salvos. Radar atualizado.', '#schedule-heading');
+    } else if (form.dataset.form === 'historical-schedule') {
+      correctHistoricalSchedule(deal, show, ui.role, readInputs(form, {}), data.get('note'));
+      update('Data histórica corrigida. Confirmação e evidências preservadas.', '#schedule-heading');
     } else if (form.dataset.form === 'location') {
       editLocation(state, deal, show, ui.role, readInputs(form, show));
       update('Local e contato deste Show salvos.', '#location-heading');
@@ -399,7 +402,7 @@ app.addEventListener('submit', event => {
     } else if (form.dataset.form === 'phase') {
       const phase = data.get('phase');
       const proposal = phase === 'active' ? { ...readInputs(form, {}), retainDate: data.has('retainDate') } : null;
-      changePhase(deal, show, ui.role, phase, data.get('note'), proposal);
+      changePhase(state, deal, show, ui.role, phase, data.get('note'), proposal);
       update(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading');
     } else {
       const wasConfirmed = Boolean(show.confirmedWith);

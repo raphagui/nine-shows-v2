@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor,
+  addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor, correctHistoricalSchedule,
   editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, status, suggestsOvernight, summary,
 } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
@@ -52,7 +52,7 @@ test('S24: mero relato e rascunho falham, anexo assinado confirma, anexo posteri
 test('S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido', () => {
   const state = seed();
   const { deal, show } = fixture(state, 'virada');
-  editSchedule(deal, show, 'ana', { date: show.date, time: '', duration: '', overnight: true });
+  editSchedule(state, deal, show, 'ana', { date: show.date, time: '', duration: '', overnight: true });
   markSignal(deal, 'ana', 'sinal-virada', 'missing');
   assert.equal(deal.evidence[0].check, 'missing');
   assert.equal(status(show), 'confirmed');
@@ -85,10 +85,10 @@ test('S22/S81: sobreposição entre datas comerciais adjacentes, logística e co
   const confirmedWith = show.confirmedWith;
   const typedEdit = { ...show, time: '05:00', duration: '60' };
   assert.ok(!radar(typedEdit, allShows(state)).some(alert => alert.kind === 'overlap'));
-  editSchedule(deal, show, 'ana', { date: show.date, time: '05:00', duration: 60, overnight: true });
+  editSchedule(state, deal, show, 'ana', { date: show.date, time: '05:00', duration: 60, overnight: true });
   assert.ok(!radar(show, allShows(state)).some(alert => alert.kind === 'overlap'));
   assert.equal(show.confirmedWith, confirmedWith);
-  changePhase(deal, show, 'ana', 'postponed', 'Horário incompatível');
+  changePhase(state, deal, show, 'ana', 'postponed', 'Horário incompatível');
   assert.equal(radar(aurora, allShows(state)).some(alert => alert.other.id === show.id), false);
   assert.equal(deal.evidence.length, 1);
   assert.match(show.history.at(-1).detail, /Horário incompatível/);
@@ -113,7 +113,7 @@ test('S29/S30: escopo parcial e total, preço global sem rateio, impacto individ
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'confirmed', 'confirmed']);
   assert.notEqual(a.confirmedWith, entry.id);
   assert.equal(b.confirmedWith, entry.id);
-  changePhase(deal, b, 'ana', 'canceled');
+  changePhase(state, deal, b, 'ana', 'canceled');
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'canceled', 'confirmed']);
   assert.equal(deal.total, 2100000);
   assert.ok(deal.shows.every(show => show.price === null));
@@ -125,8 +125,8 @@ test('S75/S27: fixture expirada recuperável e compromissos irmãos preservados'
   const { deal, show } = fixture(state, 'pacote-b');
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'expired', 'negotiation']);
   assert.throws(() => addEvidence(state, deal, 'ana', signed([show.id])), /ativas/);
-  changePhase(deal, show, 'ana', 'active', '', { date: '' });
-  editSchedule(deal, show, 'ana', { date: '2026-12-13', time: '', duration: null });
+  changePhase(state, deal, show, 'ana', 'active', '', { date: '' });
+  editSchedule(state, deal, show, 'ana', { date: '2026-12-13', time: '', duration: null });
   assert.equal(show.id, 'pacote-b');
   assert.deepEqual(deal.shows.map(status), ['confirmed', 'negotiation', 'negotiation']);
   assert.ok(show.history.find(item => item.label === 'Negociação expirada'));
@@ -158,9 +158,9 @@ test('R01: recuperação exige decisão nova, e sinal tardio pode ficar no hist�
   const state = seed();
   const { deal, show } = fixture(state, 'pacote-b');
   const oldDate = show.date;
-  assert.throws(() => changePhase(deal, show, 'ana', 'active'), /explicitamente/);
-  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: oldDate }), /fechamento histórico/);
-  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: '2026-12-01' }), /dia de teste/);
+  assert.throws(() => changePhase(state, deal, show, 'ana', 'active'), /explicitamente/);
+  assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', { date: oldDate }), /fechamento histórico/);
+  assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-01' }), /dia de teste/);
   const evidence = addEvidence(state, deal, 'ana', { ...signal([show.id]), historical: true });
   assert.equal(evidence.historical, true);
   assert.equal(show.phase, 'historical');
@@ -170,11 +170,11 @@ test('R01: recuperação exige decisão nova, e sinal tardio pode ficar no hist�
   assert.equal(status(deal.shows[2]), 'negotiation');
 
   const standalone = fixture(state, 'expirada');
-  changePhase(standalone.deal, standalone.show, 'ana', 'active', '', { date: '' });
+  changePhase(state, standalone.deal, standalone.show, 'ana', 'active', '', { date: '' });
   assert.equal(standalone.show.id, 'expirada');
   assert.equal(standalone.show.date, '');
   assert.equal(standalone.show.priorSchedule.date, '2026-11-28');
-  assert.throws(() => editSchedule(standalone.deal, standalone.show, 'ana', { date: '2026-11-28' }), /dia de teste/);
+  assert.throws(() => editSchedule(state, standalone.deal, standalone.show, 'ana', { date: '2026-11-28' }), /dia de teste/);
   assert.throws(() => addEvidence(state, standalone.deal, 'ana', signed([standalone.show.id])), /data comercial/);
 });
 
@@ -182,13 +182,13 @@ test('R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmaç
   const state = seed();
   const { deal, show } = fixture(state, 'virada');
   const evidence = show.confirmedWith;
-  changePhase(deal, show, 'ana', 'postponed');
+  changePhase(state, deal, show, 'ana', 'postponed');
   assert.equal(show.date, '');
   assert.equal(show.priorSchedule.date, '2026-12-02');
   assert.equal(show.priorSchedule.overnight, true);
-  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: '' }), /data acordada/);
-  assert.throws(() => changePhase(deal, show, 'ana', 'active', '', { date: '2026-12-02' }), /novamente acordada/);
-  changePhase(deal, show, 'ana', 'active', '', { date: '2026-12-02', time: '05:30', retainDate: true, overnight: true });
+  assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', { date: '' }), /data acordada/);
+  assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-02' }), /novamente acordada/);
+  changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-02', time: '05:30', retainDate: true, overnight: true });
   assert.equal(status(show), 'confirmed');
   assert.equal(show.id, 'virada');
   assert.equal(show.confirmedWith, evidence);
@@ -258,4 +258,46 @@ test('S82: restrição inequívoca somente na nova confirmação; bordas ficam e
   addEvidence(state, original.deal, 'ana', signed([original.show.id]));
   assert.equal(status(original.show), 'confirmed');
   assert.equal(original.show.confirmedWith, 'contrato-aurora');
+});
+
+test('R1-A: impede edição retroativa como nova alocação e permite correção factual auditável', () => {
+  const state = seed();
+  const { deal, show } = fixture(state, 'virada');
+  const before = structuredClone(deal.evidence);
+  changePhase(state, deal, show, 'ana', 'postponed');
+  changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-07', time: '18:00' });
+  const past = { date: '2026-11-28', time: '18:00', duration: '60' };
+  assert.throws(() => editSchedule(state, deal, show, 'ana', past), /correção histórica/);
+  assert.equal(show.date, '2026-12-07');
+  correctHistoricalSchedule(deal, show, 'ana', past, 'Data de ocorrência corrigida');
+  const history = show.history.length;
+  correctHistoricalSchedule(deal, show, 'ana', past);
+  assert.equal(show.history.length, history);
+  assert.equal(show.phase, 'historical');
+  assert.equal(show.date, past.date);
+  assert.equal(show.priorSchedule.date, '2026-12-07');
+  assert.equal(show.id, 'virada');
+  assert.equal(show.confirmedWith, 'sinal-virada');
+  assert.deepEqual(deal.evidence, before);
+});
+
+test('R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12', () => {
+  const state = seed();
+  const { deal, show } = fixture(state, 'virada');
+  const unavailable = { date: '2026-12-06', time: '18:00', duration: '60' };
+  assert.throws(() => editSchedule(state, deal, show, 'ana', unavailable), /indisponível/);
+  assert.equal(show.date, '2026-12-02');
+  editLocation(state, deal, show, 'ana', { ...show, contact: 'producao@example.test' });
+  assert.equal(show.contact, 'producao@example.test');
+  changePhase(state, deal, show, 'ana', 'postponed');
+  assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', unavailable), /indisponível/);
+  assert.equal(show.phase, 'postponed');
+  assert.equal(show.priorSchedule.date, '2026-12-02');
+  changePhase(state, deal, show, 'ana', 'active', '', { ...unavailable, date: '2026-12-07' });
+  assert.equal(show.confirmedWith, 'sinal-virada');
+  assert.equal(deal.evidence.length, 1);
+  state.unavailability.push({ artist: show.artist, date: show.date });
+  editSchedule(state, deal, show, 'ana', { ...show, duration: '90' });
+  assert.equal(show.duration, 90);
+  assert.equal(status(show), 'confirmed');
 });

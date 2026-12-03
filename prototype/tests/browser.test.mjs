@@ -398,3 +398,41 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
     await context.close();
   }
 });
+
+test('R1-A/B · edição e reagendamento, proteção focal e correção de fato', async () => {
+  await session(desktop, async (page, base) => {
+    await page.goto(base + '/#show/virada');
+    await page.getByText('Editar data e horário', { exact: true }).click();
+    const schedule = page.locator('[data-form="schedule"]');
+    await schedule.getByLabel('Data comercial').fill('06/12/2026');
+    await schedule.getByLabel('Horário da apresentação').fill('18:00');
+    await schedule.getByLabel('Madrugada seguinte').uncheck();
+    await schedule.getByRole('button', { name: 'Salvar horário' }).click();
+    assert.match(await schedule.locator('.form-error').innerText(), /indisponível/);
+    assert.match(await page.locator('.schedule-summary').innerText(), /02\/12\/2026/);
+
+    await page.getByText('Adiar apresentação', { exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar adiamento' }).click();
+    await page.getByText('Reagendar apresentação', { exact: true }).click();
+    const phase = page.locator('[data-form="phase"]');
+    await phase.getByLabel('Data comercial').fill('06/12/2026');
+    await phase.getByLabel('Horário da apresentação').fill('18:00');
+    await phase.getByRole('button', { name: 'Salvar reagendamento' }).click();
+    assert.match(await phase.locator('.form-error').innerText(), /indisponível/);
+    assert.equal(await page.locator('.titleline .badge').innerText(), 'Adiado');
+    await phase.getByLabel('Data comercial').fill('07/12/2026');
+    await phase.getByRole('button', { name: 'Salvar reagendamento' }).click();
+    await page.getByText('Editar data e horário', { exact: true }).click();
+    await schedule.getByLabel('Data comercial').fill('28/11/2026');
+    await schedule.getByRole('button', { name: 'Salvar horário' }).click();
+    assert.match(await schedule.locator('.form-error').innerText(), /correção histórica/);
+    await page.getByText('Corrigir data de fato ocorrido', { exact: true }).click();
+    const historical = page.locator('[data-form="historical-schedule"]');
+    await historical.getByLabel('Data comercial').fill('28/11/2026');
+    await historical.getByRole('button', { name: 'Registrar correção histórica' }).click();
+    assert.equal(await page.locator('.titleline .badge').innerText(), 'Fechamento histórico');
+    assert.equal(await page.locator('.evidence-list li').count(), 1);
+    assert.match(await page.locator('.timeline').innerText(), /07\/12\/2026.*28\/11\/2026/s);
+    assert.match(page.url(), /#show\/virada$/);
+  });
+});

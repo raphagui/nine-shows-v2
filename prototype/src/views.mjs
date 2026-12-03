@@ -92,7 +92,7 @@ const blockedTag = '<span class="badge unavailable">' + icon('block', 13) + 'Ind
 
 export function radarContent(show, candidates, state, compact = false, summarize = false) {
   const alerts = radar(show, candidates).filter(needsAttention);
-  const handling = isDate(show.date) ? availability(state, show) : null;
+  const handling = show.phase === 'active' && isDate(show.date) ? availability(state, show) : null;
   if (!alerts.length && !handling) return compact ? '' : '<p class="help">Sem avisos para esta data e artista.</p>';
   const items = alerts.map(({ other, kind, differentCity, available }) => `<div class="radar-item ${kind}">
     ${icon('alert', 16)}<div><strong>${kind === 'same' ? 'Logística a verificar' : radarTitle[kind]}${kind === 'overlap' ? ' com ' + esc(other.title) : ''}</strong>
@@ -104,7 +104,7 @@ export function radarContent(show, candidates, state, compact = false, summarize
   const spotlight = summarize && rest > 0 ? `${items[0]}<details class="secondary-alerts"><summary>${rest === 1 ? 'Mais 1 aviso de agenda' : 'Mais ' + rest + ' avisos de agenda'}</summary><div class="radar-list">${items.slice(1).join('')}</div></details>` : items.join('');
   return `<div class="radar-list">
     ${handling ? `<div class="radar-item unavailable">${icon('block', 17)}<div><strong>Indisponibilidade expressa · ${shortDate(handling.entry.date)}</strong>
-      <p>${handling.definite ? (show.confirmedWith || show.status === 'confirmed' ? 'Compromisso já confirmado preservado.' : 'Nova confirmação incompatível será impedida no laboratório.') : 'A compatibilidade neste caso exige avaliação. A regra de borda segue aberta.'}</p></div></div>` : ''}
+      <p>${handling.definite ? (show.confirmedWith || show.status === 'confirmed' ? 'Um compromisso já registrado é preservado. Uma nova alocação nessa data exige revisão.' : 'Nova confirmação ou mudança incompatível será impedida no laboratório.') : 'A compatibilidade neste caso exige avaliação. A regra de borda segue aberta.'}</p></div></div>` : ''}
     ${spotlight}
   </div>`;
 }
@@ -505,6 +505,15 @@ export function detailView(state, deal, show, visible) {
               <div data-radar>${radarContent(show, visible, state)}</div>
               <p class="form-error" role="alert" hidden></p>
               <div class="actions"><button class="button primary">Salvar horário</button></div>
+            </form>
+          </details>` : ''}
+          ${show.confirmedWith && ['active', 'postponed', 'historical'].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
+            <form class="context-form" data-form="historical-schedule" novalidate>
+              <p>Use para corrigir a data de uma apresentação anterior ao dia de teste. A ficha ficará no Histórico, com o mesmo ID e as evidências originais.</p>
+              ${scheduleFields({})}
+              ${field('Observação (opcional)', '<textarea name="note" rows="2"></textarea>')}
+              <p class="form-error" role="alert" hidden></p>
+              <button class="button secondary">Registrar correção histórica</button>
             </form>
           </details>` : ''}
         </section>

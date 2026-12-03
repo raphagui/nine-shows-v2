@@ -172,21 +172,53 @@ export function scheduleText(show) {
   return commercial + ' · ' + effective + show.time;
 }
 
-export function editSchedule(deal, show, role, input) {
+function assertAvailable(state, show, changes, previous) {
+  const sameSlot = previous && ['date', 'time', 'overnight'].every(key => previous[key] === changes[key]);
+  if (!sameSlot && availability(state, { ...show, ...changes })?.definite) {
+    throw new Error(show.artist + ' está indisponível em ' + formatDate(changes.date) +
+      '. Escolha outra data para o compromisso. O registro anterior foi preservado.');
+  }
+}
+
+function describeScheduleChange(before, after) {
+  return scheduleText(before) + ' → ' + scheduleText(after) +
+    ' · Duração (min): ' + (before.duration ?? 'a definir') + ' → ' + (after.duration ?? 'a definir');
+}
+
+export function editSchedule(state, deal, show, role, input) {
   assertCommercial(deal, role);
   const changes = readSchedule(input);
   if (show.phase === 'postponed' || show.phase === 'expired') throw new Error('Use a ação de recuperação ou reagendamento para registrar uma nova data.');
-  if (show.phase === 'active' && show.reactivatedFrom === 'expired' && changes.date && changes.date < DEMO_DAY) {
-    throw new Error('Use uma data a partir do dia de teste (02/12/2026) para a negociação recuperada.');
+  const previous = readSchedule(show);
+  const activeCommitment = active(show) && (show.reactivatedFrom || (show.confirmedWith && show.date >= DEMO_DAY));
+  if (activeCommitment && changes.date && changes.date !== show.date && changes.date < DEMO_DAY) {
+    throw new Error('Use uma data a partir do dia de teste (02/12/2026) para manter o compromisso ativo. Para corrigir um fato ocorrido, use a correção histórica.');
   }
-  if ((show.confirmedWith || ['expired', 'historical'].includes(show.phase)) && !changes.date) throw new Error('Preserve uma data para o compromisso confirmado ou registre o adiamento.');
-  const before = scheduleText(show);
-  const duration = show.duration ?? 'a definir';
-  Object.assign(show, changes);
-  if (before !== scheduleText(show) || duration !== (show.duration ?? 'a definir')) {
-    record(show, role, 'Horário e data ajustados', before + ' → ' + scheduleText(show) +
-      '. Duração (min): ' + duration + ' → ' + (show.duration ?? 'a definir'));
+  if ((show.confirmedWith || show.phase === 'historical') && !changes.date) throw new Error('Preserve uma data para o compromisso confirmado ou registre o adiamento.');
+  if (active(show) && show.confirmedWith) assertAvailable(state, show, changes, previous);
+  if (show.phase === 'historical' && effectiveDate(changes) > DEMO_DAY) {
+    throw new Error('A correção histórica registra uma apresentação já ocorrida até o dia de teste.');
   }
+  if (Object.keys(changes).some(key => changes[key] !== previous[key])) {
+    record(show, role, 'Horário e data ajustados', describeScheduleChange(previous, changes));
+    Object.assign(show, changes);
+  }
+}
+
+export function correctHistoricalSchedule(deal, show, role, input, note = '') {
+  assertCommercial(deal, role);
+  if (!show.confirmedWith || !['active', 'postponed', 'historical'].includes(show.phase)) {
+    throw new Error('A correção histórica está disponível para uma apresentação com confirmação registrada.');
+  }
+  const changes = readSchedule(input);
+  if (!changes.date || effectiveDate(changes) >= DEMO_DAY) {
+    throw new Error('Informe a data efetiva anterior a 02/12/2026 para a correção histórica deste cenário.');
+  }
+  const previous = show.phase === 'postponed' ? show.priorSchedule ?? readSchedule(show) : readSchedule(show);
+  if (show.phase === 'historical' && Object.keys(changes).every(key => changes[key] === previous[key]) && !note.trim()) return;
+  if (show.phase !== 'historical') show.priorSchedule = previous;
+  Object.assign(show, changes, { phase: 'historical' });
+  record(show, role, 'Data de fato ocorrido corrigida', [describeScheduleChange(previous, changes), note.trim()].filter(Boolean).join(' · '));
 }
 
 export function editLocation(state, deal, show, role, input) {
@@ -235,7 +267,7 @@ export function editAgreement(state, deal, show, role, input) {
   Object.assign(show, { price, artistValue });
 }
 
-export function changePhase(deal, show, role, action, note = '', proposal = null) {
+export function changePhase(state, deal, show, role, action, note = '', proposal = null) {
   assertCommercial(deal, role);
   const allowed = active(show) ? ['canceled', 'postponed']
     : ['expired', 'postponed'].includes(show.phase) ? ['active'] : [];
@@ -256,6 +288,7 @@ export function changePhase(deal, show, role, action, note = '', proposal = null
     if (current === 'postponed' && next.date && next.date === prior.date && !proposal.retainDate) {
       throw new Error('Para voltar à data anterior, indique que ela foi novamente acordada.');
     }
+    if (show.confirmedWith) assertAvailable(state, show, next);
     show.priorSchedule = prior;
     Object.assign(show, next, { phase: 'active', reactivatedFrom: current });
     const label = current === 'expired' ? 'Negociação recuperada' : 'Apresentação reagendada';
@@ -284,7 +317,7 @@ export function addEvidence(state, deal, role, input) {
   if (!historical) {
     const blocked = newlyConfirmed.find(show => availability(state, show)?.definite);
     if (blocked) throw new Error(blocked.artist + ' está indisponível em ' + formatDate(blocked.date) +
-      '. Revise a data ou o escopo antes de confirmar.');
+      '. Revise a data ou o escopo antes de confirmar. Se já ocorreu, preserve a evidência para revisão manual da exceção.');
   }
   if (newlyConfirmed.some(show => !show.date)) throw new Error('Informe a data comercial das apresentações abrangidas.');
   const at = now();
