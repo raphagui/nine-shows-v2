@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r4-1/', import.meta.url));
+const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../reviews/evidence/p01-r4-2/', import.meta.url));
 await mkdir(output, { recursive: true });
 const { browser, base, close } = await setup();
 
@@ -31,55 +31,82 @@ try {
   const narrow = await open(browser, base, { ...mobile, viewport: { width: 320, height: 740 } });
   const wide = big.page;
   const phone = small.page;
-  for (const target of [big, small, medium, narrow]) {
-    await target.page.clock.setFixedTime(new Date('2026-12-03T15:00:00Z'));
-  }
-
-  await wide.goto(base + '/#show/virada');
-  await wide.getByText('Adiar apresentação', { exact: true }).click();
-  await wide.getByRole('button', { name: 'Confirmar adiamento' }).click();
-  await at(wide.locator('.phase-panel'), 'center');
-  await capture(wide, '01-reagendamento-automatico-desktop');
-  const phase = wide.locator('[data-form="phase"]');
-  await phase.getByLabel('Data comercial', { exact: true }).fill('16/12/2026');
-  await phase.getByLabel('Horário da apresentação').fill('02');
-  await phase.getByLabel('Madrugada seguinte').check();
-  await phase.getByRole('button', { name: 'Salvar reagendamento' }).click();
-  await at(wide.locator('.detail-intro'));
-  await capture(wide, '02-reagendado-valor-e-historico');
-
-  await role(phone, 'admin');
-  await phone.goto(base + '/#show/sessao');
-  await phone.getByText('Adiar apresentação', { exact: true }).tap();
-  await phone.getByRole('button', { name: 'Confirmar adiamento' }).tap();
-  await at(phone.locator('.phase-panel'), 'center');
-  await capture(phone, '03-reagendamento-automatico-mobile');
-
-  const initial = base + '/#novo/2026-12-02';
+  const initial = base + '/#novo/2026-12-11';
   await wide.goto(initial);
-  await capture(wide, '04-nova-ordem-desktop', true);
-  await medium.page.goto(initial);
-  await at(medium.page.locator('.special-editor'), 'center');
-  await capture(medium.page, '05-rider-e-alinhamento-1024');
+  await capture(wide, '01-cadastro-desktop');
   await narrow.page.goto(initial);
-  await capture(narrow.page, '06-nova-ordem-320', true);
+  await capture(narrow.page, '02-sequencia-320', true);
 
-  const trigger = phone.getByRole('button', { name: 'Abrir calendário: data comercial', exact: true });
   await phone.goto(initial);
-  await trigger.tap();
-  await capture(phone, '07-hoje-e-selecao-mobile');
-  await phone.getByRole('button', { name: 'Limpar data' }).tap();
-  await trigger.tap();
-  await capture(phone, '08-hoje-sem-data-selecionada-mobile');
+  await phone.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
+  await phone.getByText('Novo cliente', { exact: true }).tap();
+  const client = phone.getByRole('dialog', { name: 'Novo cliente' });
+  await client.getByLabel('Nome ou razão social do cliente sintético').fill('Associação Sintética');
+  await client.getByLabel('Telefone comercial com código do país').fill('+351 210 000 000');
+  await client.getByLabel('E-mail comercial privado').fill('catalogo@example.test');
+  await client.getByLabel('País', { exact: true }).fill('Portugal');
+  await capture(phone, '03-cliente-modal-mobile');
+  await client.getByRole('button', { name: 'Criar e usar cliente' }).tap();
 
-  await wide.goto(base + '/#agenda');
-  await capture(wide, '09-hoje-e-dia-de-teste-na-agenda');
-  await wide.getByRole('link', { name: 'Festival Aurora' }).click();
-  await capture(wide, '10-artista-no-resumo-desktop');
-  await phone.getByRole('button', { name: 'Fechar calendário' }).tap();
-  await role(phone, 'artist');
+  await medium.page.goto(initial);
+  await medium.page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+  await medium.page.getByRole('button', { name: 'Adicionar outra apresentação' }).click();
+  const second = medium.page.locator('[data-catalog="venue"]').last();
+  await second.getByText('Novo local', { exact: true }).click();
+  const venue = medium.page.getByRole('dialog', { name: 'Novo local' });
+  await venue.getByLabel('Nome do local sintético').fill('Teatro Sintético');
+  await venue.getByLabel('País', { exact: true }).fill('Reino Unido');
+  await venue.getByLabel('Código postal').fill('AB1 2CD');
+  await venue.getByLabel('Endereço do local').fill('Rua de Ensaio');
+  await capture(medium.page, '04-local-modal-1024');
+  await venue.getByRole('button', { name: 'Criar e usar local' }).click();
+  await at(second, 'center');
+  await capture(medium.page, '05-local-selecionado-no-pacote');
+
+  await wide.getByLabel('Como foi negociado').selectOption('mix');
+  await wide.getByLabel('Cachê acordado').fill('6000');
+  await wide.getByLabel('Logística acordada').fill('2000');
+  await wide.getByRole('button', { name: 'Adicionar parcela' }).click();
+  await wide.getByLabel('Valor da parcela').fill('2100');
+  await at(wide.locator('.pricing-fields'), 'start');
+  await capture(wide, '06-discriminado-e-falta');
+
+  const payments = phone.locator('.installment-editor');
+  await phone.getByLabel('Nome do evento').fill('Mostra Sintética');
+  const total = phone.getByLabel('Valor negociado');
+  await total.fill('8000');
+  for (const [index, share] of ['30', '30', '40'].entries()) {
+    await phone.getByRole('button', { name: 'Adicionar parcela' }).tap();
+    await phone.getByLabel('Percentual da parcela').nth(index).fill(share);
+  }
+  await at(payments, 'start');
+  await capture(phone, '07-parcelas-percentuais-mobile');
+  await phone.getByRole('button', { name: 'Salvar negociação' }).tap();
+  await phone.getByText('Editar acordo', { exact: true }).tap();
+  await phone.getByLabel('Valor negociado').fill('9000');
+  await at(phone.locator('.installment-editor'), 'end');
+  await capture(phone, '08-parcelas-pactuadas-preservadas');
+
+  await wide.getByLabel('Cachê acordado').fill('50');
+  await wide.getByLabel('Logística acordada').fill('50');
+  await wide.getByLabel('Percentual da parcela').fill('33,3333');
+  for (const [index, share] of ['33,3333', '33,3334'].entries()) {
+    await wide.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await wide.getByLabel('Percentual da parcela').nth(index + 1).fill(share);
+  }
+  await at(wide.locator('.installment-editor'), 'center');
+  await capture(wide, '09-residuo-de-um-centavo');
+
+  await wide.getByLabel('Forma do valor').selectOption('mixed');
+  await wide.getByLabel('Valor negociado').fill('8000');
+  await wide.getByText('Componentes já conhecidos', { exact: true }).click();
+  await wide.getByLabel('Cachê conhecido').fill('4500');
+  await at(wide.locator('.pricing-fields'), 'center');
+  await capture(wide, '10-global-parcial-sem-rateio');
+
+  await role(phone, 'bruno');
   await phone.getByRole('link', { name: 'Festival Aurora' }).tap();
-  await capture(phone, '11-artista-no-resumo-mobile');
+  await capture(phone, '11-agenda-privacidade-mobile');
 
   for (const target of [big, small, medium, narrow]) target.check();
 } finally {

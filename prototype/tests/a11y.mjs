@@ -38,6 +38,7 @@ try {
         await audit('novo · cliente obrigatório');
         await page.getByText('Novo cliente', { exact: true }).click();
         await audit('novo · cadastro contextual');
+        await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
         await page.getByRole('button', { name: 'Abrir calendário: data comercial', exact: true }).click();
         await audit('novo · calendário');
         await page.getByRole('button', { name: 'Fechar calendário' }).click();

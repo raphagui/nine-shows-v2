@@ -1,23 +1,24 @@
-# Nine Shows 2.0 · P01-R4.1
+# Nine Shows 2.0 · P01-R4.2
 
 Laboratório de Comercial e Agenda com dados sintéticos.
 
 ## Abrir no celular ou computador
 
-Baixe [nine-shows-p01-r4-1.html](offline/nine-shows-p01-r4-1.html) usando **Download raw file** no GitHub e abra o arquivo salvo no navegador. O arquivo inclui aplicação, fonte e amostra de contrato. A persistência depende do navegador e da origem usada para abrir o laboratório. **Reiniciar dados sintéticos**, no menu de perfil, restaura os cenários iniciais.
+Baixe [nine-shows-p01-r4-2.html](offline/nine-shows-p01-r4-2.html) pelo botão **Download raw file** do GitHub e abra o arquivo salvo no navegador. O HTML reúne aplicação, fonte e amostra de contrato. A persistência depende do navegador e da origem de abertura. **Reiniciar dados sintéticos**, no menu de perfil, restaura os cenários iniciais.
 
 ## Roteiro de avaliação
 
-1. Na ficha de **Virada no Mirante**, abra **Adiar apresentação** e confirme. O formulário **Reagendar apresentação** abre imediatamente na mesma ficha. Experimente 16/12/2026 às 02:00 com **Madrugada seguinte**. Confira a confirmação preservada, a data efetiva 17/12 e os dois atos no histórico. Na Agenda, selecione o dia 16.
-2. Em **Nova negociação**, confira a ordem dos grupos e o rider no início das condições especiais. Abra o calendário e compare o contorno de hoje com o preenchimento da data selecionada. **Hoje** no seletor muda o mês e o foco. Use **Limpar data** para voltar ao campo vazio.
-3. Na Agenda, abra **Festival Aurora**. Compare o nome e as iniciais da artista com o título do evento. Pela ficha comercial, altere um valor negociado. Mude para o perfil artista no menu e confira que o valor próprio já registrado permanece disponível no resumo.
+1. Em **Nova negociação**, escolha o artista e abra **Novo cliente** ou **Novo local**. Teste cancelar e reabrir. Preencha o nome e, se quiser, dados internacionais sintéticos. Ao criar, confira a seleção automática e os dados já digitados no cadastro principal.
+2. Em **Negociação**, escolha **Cachê e logística** e experimente **Valores separados** e **Valor global sem divisão**. Digite `8000` no valor global e saia do campo. Confirme que aparece `8.000,00`. Neste modo, **Componentes já conhecidos** permite registrar um detalhe parcial.
+3. Adicione três parcelas e digite 30%, 30% e 40%. Confira R$ 2.400,00, R$ 2.400,00 e R$ 3.200,00. Salve, altere o total em **Editar acordo** e confira que as parcelas mantêm os valores. Use **Recalcular pelos percentuais registrados** somente quando quiser rever o acordo.
+4. Em **Circuito Brisa · abertura**, confira a diferença entre valor global do pacote e valor individual. Em **Virada no Mirante**, o reagendamento segue abrindo na própria ficha após adiar.
 
-## Servidor local no computador
+## Servidor local
 
-Use Node.js 24 LTS de preferência. O mínimo declarado pelo laboratório é Node.js 22.
+Prefira Node.js 24 LTS. O mínimo declarado pelo laboratório continua sendo Node.js 22.
 
 ```sh
-git clone --branch prototype/e5-commercial-agenda-r4-1 --single-branch https://github.com/raphagui/nine-shows-v2.git
+git clone --branch prototype/e5-commercial-agenda-r4-2 --single-branch https://github.com/raphagui/nine-shows-v2.git
 cd nine-shows-v2/prototype
 npm start
 ```
@@ -40,4 +41,4 @@ npm run test:a11y
 npm run evidence
 ```
 
-Com Chromium já instalado, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` para os testes de navegador. O Chromium do laboratório bloqueou `file://`. A prova offline usou os bytes do HTML em memória com rede desativada. [Relatório técnico](../reviews/PROTOTYPE_P01_R4_1_RESULT.md)
+Se Chromium já estiver instalado, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` para as rotinas de navegador. Como o Chromium do laboratório bloqueou `file://`, a prova offline executou os bytes do HTML em memória com rede desativada. [Relatório técnico](../reviews/PROTOTYPE_P01_R4_2_RESULT.md)

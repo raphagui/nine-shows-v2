@@ -21,11 +21,13 @@ export const canRead = (role, deal) => role === 'admin' || (canSell(role) && rol
 export const canSee = (role, show) => !ROLES[role]?.artist || show.artist === ROLES[role].artist;
 export const clientsFor = (state, owner) => state.clients.filter(client => client.owner === owner);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const fraction = value => (value % 100).toString().padStart(2, '0');
-const whole = value => (value - value % 100) / 100;
-export const money = value => value == null ? 'Valor desconhecido' :
-  brl.formatToParts(whole(value)).map(part => part.type === 'fraction' ? fraction(value) : part.value).join('');
-export const amountInput = value => value == null ? '' : whole(value) + ',' + fraction(value);
+export function money(value) {
+  if (value == null) return 'Valor desconhecido';
+  const exact = BigInt(value);
+  const fraction = String(exact % 100n).padStart(2, '0');
+  return brl.formatToParts(exact / 100n).map(part => part.type === 'fraction' ? fraction : part.value).join('');
+}
+export const amountInput = value => value == null ? '' : money(value).replace(/^R\$\s*/, '');
 
 export function cents(value, label = 'Valor') {
   if (value == null || String(value).trim() === '') return null;
@@ -41,6 +43,7 @@ export function cents(value, label = 'Valor') {
 
 export const COMPOSITIONS = {
   global: 'Valor total combinado',
+  mixed: 'Cachê e logística · valor global',
   fee: 'Somente cachê',
   breakdown: 'Cachê e logística separados',
   client: 'Logística por conta do cliente',
@@ -70,20 +73,93 @@ function readComposition(input, previous = defaultComposition) {
   return composition;
 }
 
-export function paymentText(item) {
-  const bits = [];
-  if (item.amount == null) bits.push('Valor a definir');
-  else bits.push(money(item.amount));
-  bits.push(item.date ? formatDate(item.date) : 'Data a definir');
-  return bits.join(' · ');
+export function readQuote(input, previous = {}) {
+  const stored = previous.composition ?? defaultComposition;
+  if (!input.adaptivePricing) return {
+    price: cents(input.price, 'Valor comercial'),
+    composition: readComposition(input, stored),
+  };
+  const mode = input.pricingMode;
+  if (!Object.hasOwn(COMPOSITIONS, mode)) throw new Error('Selecione a composição comercial.');
+  const same = mode === stored.mode;
+  const global = mode === 'global' || mode === 'mixed';
+  const fee = global ? (Object.hasOwn(input, 'globalFee') ? cents(input.globalFee, 'Cachê conhecido') : same ? stored.fee : null) :
+    cents(input.fee, 'Cachê');
+  const logistics = global ? (Object.hasOwn(input, 'globalLogistics') ? cents(input.globalLogistics, 'Logística conhecida') : same ? stored.logistics : null) :
+    mode === 'breakdown' ? cents(input.logistics, 'Logística') : same ? stored.logistics : null;
+  const composition = { mode, fee, logistics };
+  const derived = componentTotal(composition);
+  const price = global ? cents(input.price, 'Valor comercial') :
+    same && !(input.useCalculatedTotal && derived != null) ? previous.price ?? null : null;
+  return { price, composition };
 }
 
-function readInstallments(rows = []) {
-  return rows.flatMap((item, index) => {
-    const date = item.date || '';
-    const amount = cents(item.amount, 'Valor da parcela ' + (index + 1));
-    if (date && !isDate(date)) throw new Error('Informe a data da parcela ' + (index + 1) + ' em DD/MM/AAAA.');
-    return amount == null && !date ? [] : [{ amount, date }];
+const PERCENT_SCALE = 1000000n;
+const safeAmount = (amount, message) => {
+  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(message);
+  return Number(amount);
+};
+const divideRounded = (amount, divisor) => (amount + divisor / 2n) / divisor;
+
+export function percentUnits(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const match = /^(\d+)(?:[,.](\d{1,4}))?$/.exec(String(value).trim());
+  if (!match) throw new Error('Informe um percentual com até quatro casas decimais.');
+  return safeAmount(BigInt(match[1]) * 10000n + BigInt((match[2] ?? '').padEnd(4, '0')),
+    'Percentual excede o limite do protótipo.');
+}
+
+export function percentText(units) {
+  if (units == null) return '';
+  const exact = BigInt(units);
+  const decimals = String(exact % 10000n).padStart(4, '0').replace(/0+$/, '');
+  return String(exact / 10000n) + (decimals ? ',' + decimals : '');
+}
+
+export const shareOfTotal = (amount, total) => amount == null || !total ? null :
+  divideRounded(BigInt(amount) * PERCENT_SCALE, BigInt(total));
+
+export function paymentText(item) {
+  const value = item.amount != null ? money(item.amount) :
+    item.percent != null ? percentText(item.percent) + '% · valor a definir' : 'Valor a definir';
+  return value + ' · ' + (item.date ? formatDate(item.date) : 'Data a definir');
+}
+
+export function calculateInstallments(rows, total, previous = []) {
+  const stored = previous.map((item, i) => item.id ? item : { ...item, id: 'anterior-' + (i + 1) });
+  const items = rows.map((item, index) => {
+    const saved = item.source === 'saved' && stored.find(previousItem => previousItem.id === item.id);
+    const percent = item.source === 'percent' ? percentUnits(item.percent) : (saved ? saved.percent : undefined);
+    const amount = saved ? saved.amount : item.source === 'percent' ?
+      (total == null || percent == null ? null :
+        safeAmount(divideRounded(BigInt(total) * BigInt(percent), PERCENT_SCALE), 'Valor da parcela excede o limite do protótipo.')) :
+      cents(item.amount, 'Valor da parcela ' + (index + 1));
+    return { amount, date: item.date || '', ...(item.id ? { id: item.id } : {}), ...(percent != null ? { percent } : {}) };
+  });
+  let sum = items.reduce((amount, item) => amount + BigInt(item.amount ?? 0), 0n);
+  const specified = items.map((item, index) => ({ item, source: rows[index].source }))
+    .filter(({ item }) => item.amount != null || item.percent != null || item.date);
+  const allPercent = total != null && specified.length &&
+    specified.every(({ item, source }) => source === 'percent' && item.percent != null) &&
+    specified.reduce((value, { item }) => value + BigInt(item.percent), 0n) === PERCENT_SCALE;
+  let adjustment = 0n;
+  if (allPercent) {
+    const last = specified.at(-1).item;
+    const residue = BigInt(total) - sum;
+    const adjusted = BigInt(last.amount) + residue;
+    if (adjusted >= 0n) {
+      last.amount = safeAmount(adjusted, 'Valor da parcela excede o limite do protótipo.');
+      adjustment = residue;
+      sum += adjustment;
+    }
+  }
+  return { items, sum, adjustment };
+}
+
+function readInstallments(rows = [], total, previous = []) {
+  return calculateInstallments(rows, total, previous).items.filter((item, index) => {
+    if (item.date && !isDate(item.date)) throw new Error('Informe a data da parcela ' + (index + 1) + ' em DD/MM/AAAA.');
+    return item.amount != null || item.percent != null || item.date;
   });
 }
 
@@ -205,11 +281,19 @@ export function addressLine(address) {
   ].filter(Boolean).join(' · ');
 }
 
+function readChannels(input) {
+  const channels = textFields(input, ['telephone', 'email']);
+  if (channels.telephone && (!/^\+?[\d(). /-]+$/.test(channels.telephone) || !/\d/.test(channels.telephone))) {
+    throw new Error('Informe um telefone com dígitos, código de país e separadores usuais.');
+  }
+  return channels;
+}
+
 export function createClient(state, role, owner, input) {
   if (!ROLES[owner]?.seller || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
   const name = input.name.trim();
   if (!name) throw new Error('Informe o nome do cliente sintético.');
-  const channels = textFields(input, ['telephone', 'email']);
+  const channels = readChannels(input);
   const document = textFields(input, ['documentType', 'documentNumber', 'documentCountry']);
   const contact = [channels.email, channels.telephone].filter(Boolean).join(' · ') || String(input.contact ?? '').trim();
   const client = { id: uid(), owner, name, ...channels, contact, document, postalAddress: postalAddress(input) };
@@ -223,7 +307,7 @@ export function createVenue(state, role, input) {
   if (!name) throw new Error('Informe o nome do local sintético.');
   const address = postalAddress(input);
   const venue = {
-    id: uid(), name, ...textFields(input, ['telephone', 'email']), postalAddress: address,
+    id: uid(), name, ...readChannels(input), postalAddress: address,
     city: [address.city, address.region].filter(Boolean).join(' · '),
     address: [String(input.address ?? '').trim(), addressLine(address)].filter(Boolean).join(' · '),
   };
@@ -237,7 +321,7 @@ function readSchedule(input) {
   if (time && !isTime(time)) throw new Error('Informe um horário válido em HH:MM (24 horas).');
   if (time && !input.date) throw new Error('Informe a data comercial para registrar um horário.');
   const duration = input.duration === '' || input.duration == null ? null : Number(input.duration);
-  if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 1440)) {
+  if (duration !== null && (!/^\d+$/.test(String(input.duration).trim()) || duration < 1 || duration > 1440)) {
     throw new Error('Informe uma duração de 1 a 1.440 minutos.');
   }
   return {
@@ -256,7 +340,7 @@ function readShow(input, client) {
     city: input.city.trim(), address: input.address.trim(), contact: input.contact.trim(),
     ...textFields(input, ['venueTelephone', 'venueEmail']),
     contactSourceClientId: input.contactSourceClientId === client.id && client.contact === input.contact.trim() ? client.id : null,
-    price: cents(input.price, 'Valor comercial'), composition: readComposition(input), artistValue: cents(input.artistValue, 'Valor do artista'),
+    ...readQuote(input), artistValue: cents(input.artistValue, 'Valor do artista'),
   };
 }
 
@@ -282,10 +366,11 @@ export function addDeal(state, role, input) {
   if (shows.some(show => show.venueId && !state.venues.some(venue => venue.id === show.venueId))) {
     throw new Error('Selecione um local compartilhado disponível.');
   }
+  const total = shows.length > 1 ? cents(input.total, 'Valor global') : null;
   const deal = {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
-    total: shows.length > 1 ? cents(input.total, 'Valor global') : null,
-    installments: readInstallments(input.installments),
+    total,
+    installments: readInstallments(input.installments, shows.length > 1 ? total : commercialValue(shows[0])),
     specialConditions: readSpecialConditions(input.specialConditions),
     shows, evidence: [], history: [],
   };
@@ -433,13 +518,13 @@ export function editAgreement(state, deal, show, role, input) {
   assertCommercial(deal, role);
   const changingClient = Object.hasOwn(input, 'clientId');
   if (changingClient) requireClient(state, deal.owner, input.clientId);
-  const price = cents(input.price, 'Valor comercial');
+  const { price, composition } = readQuote(input, show);
   const previous = show.composition ?? defaultComposition;
-  const composition = readComposition(input, previous);
   const oldPayments = deal.installments ?? [];
-  const installments = input.installments ? readInstallments(input.installments) : oldPayments;
   const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
   const total = deal.shows.length > 1 ? cents(input.total, 'Valor global') : deal.total;
+  const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
+  const installments = input.installments ? readInstallments(input.installments, base, oldPayments) : oldPayments;
   const terms = input.terms.trim();
   const previousConditions = readSpecialConditions(deal.specialConditions);
   const specialConditions = input.specialConditions ? readSpecialConditions(input.specialConditions) : previousConditions;

@@ -221,14 +221,18 @@ input[type="checkbox"] { accent-color: #526a32; width: 18px; height: 18px; margi
 .catalog-tools { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 3px 14px; }
 .catalog-tools details { min-width: 0; }
 .catalog-tools details[open] { flex-basis: 100%; }
-.catalog-tools summary { display: flex; align-items: center; min-height: 37px; color: #43573a; gap: 5px; font-size: 12px; font-weight: 600; }
+.catalog-tools summary, .catalog-tools > .button { display: flex; align-items: center; min-height: 37px; color: #43573a; gap: 5px; font-size: 12px; font-weight: 600; }
+.catalog-tools > .button { padding-inline: 0; }
 .catalog-tools summary:hover { text-decoration: underline; }
 .catalog-search .field { max-width: 390px; }
 .private-contact, [data-catalog-feedback] { margin-top: 4px; overflow-wrap: anywhere; }
 .catalog-controls, .installment-list { display: grid; gap: 7px; }
 .catalog-controls { border-left: 2px solid #c4cdb8; padding: 2px 0 7px 10px; }
 .catalog-controls .field { max-width: 600px; }
-.installment-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(108px, 1fr) auto; align-items: end; gap: 7px; }
+.installment-row { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 8px; }
+.installment-number { color: var(--green); line-height: 42px; }
+.installment-status { padding: 8px 10px; margin-block: 9px; background: #f0f3e9; border-radius: 8px; }
+[data-installments]:empty { display: none; }
 .installment-row .button { padding-inline: 10px; }
 .agreed-payments ul { margin: 5px 0; padding-left: 17px; color: var(--muted); overflow-wrap: anywhere; }
 .save-options { position: relative; }
@@ -427,17 +431,14 @@ dialog p { color: var(--muted); margin: 7px 0 12px; }
 @media (max-width: 380px) {
   .filter-values { max-width: 66px; }
   .commercial-search-line .filter-values { display: none; }
-  .installment-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 4px; }
-  .installment-row input:not([type="checkbox"]) { padding-inline: 7px; }
-  .installment-row .button { padding-inline: 6px; }
+
 }
 
 /* Cadastro contínuo no mesmo vocabulário visual da ficha comercial. */
 .registration-layout { max-width: 960px; margin-inline: auto; }
-.registration-section { padding: 18px 22px; }
-.registration-section + .registration-section { border-top: 1px solid var(--line); }
+.registration.panel { display: grid; gap: 13px; background: transparent; border: 0; overflow: visible; }
+.registration-section { padding: 18px 22px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
 .registration-section > h2 { margin-bottom: 10px; }
-.registration-section .contact-grid { margin-bottom: 0; }
 .registration-item + .registration-item { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .artist-controls { display: flex; align-items: end; gap: 6px 12px; flex-wrap: wrap; margin-block: 4px 12px; }
 .artist-row { display: flex; align-items: end; gap: 6px; flex: 1 1 240px; min-width: 0; }
@@ -446,7 +447,7 @@ dialog p { color: var(--muted); margin: 7px 0 12px; }
 .owner-context { margin-bottom: 8px; }
 [data-pricing-hint]:empty { display: none; }
 .special-editor .small-label { font-weight: 450; color: var(--muted); }
-.registration-special { padding-block: 7px; }
+
 .client-section .section-head { align-items: center; flex-wrap: wrap; }
 .client-detail-name { margin-top: 5px; font-size: 15px; font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
 .client-section .notice { margin-bottom: 0; }
@@ -456,7 +457,7 @@ dialog p { color: var(--muted); margin: 7px 0 12px; }
 
 @media (max-width: 750px) {
   .registration-section { padding: 13px; }
-  .registration-special { padding-block: 4px; }
+
   .artist-controls { gap: 2px; margin-bottom: 6px; }
   .artist-row { flex-basis: 100%; }
   .artist-controls .add-show { margin-left: 0; }
@@ -464,7 +465,7 @@ dialog p { color: var(--muted); margin: 7px 0 12px; }
   .client-section .notice { margin-bottom: 0; }
 }
 
-.price-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+.price-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .payment-heading, .special-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .payment-heading { margin-top: 6px; flex-wrap: wrap; }
 .payment-heading h3, .condition-group h4 { font-size: 13px; font-weight: 600; }
@@ -536,9 +537,29 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
   .date-control input { padding-inline: 5px; }
   .condition-group .field:has([name="riderMode"]) { grid-column: 1 / -1; }
 }
-.pricing-controls { display: flex; align-items: end; gap: 6px 16px; flex-wrap: wrap; }
-.pricing-controls > .field { flex: 0 1 370px; min-width: 0; }
-.pricing-controls > .check { min-height: 42px; }
+.pricing-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
+.quote-total { font-size: 14px; font-weight: 600; margin-block: 7px; }
+.quote-total:empty { display: none; }
+.catalog-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
+.catalog-modal .catalog-controls { min-height: 0; display: flex; flex-direction: column; border: 0; padding: 0; gap: 0; }
+.catalog-modal .catalog-body { min-height: 0; overflow-y: auto; padding: 3px; }
+.catalog-modal .modal-heading, .catalog-modal .catalog-actions { flex: none; }
+.catalog-tools > .button, .payment-heading > .button { -webkit-tap-highlight-color: transparent; }
+.catalog-modal .catalog-controls p { margin: 0 0 4px; }
+.catalog-modal .catalog-actions { background: var(--paper); border-top: 1px solid var(--line); padding-block: 8px 0; }
+@media (max-width: 750px) {
+  .pricing-controls { grid-template-columns: 1fr; gap: 6px; }
+  .price-grid:has([data-quote-part="price"]:not([hidden])) { grid-template-columns: 1fr; }
+  .installment-row { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 5px 8px; }
+  .installment-number { grid-column: 1 / 3; grid-row: 1; line-height: 36px; }
+  .installment-row > .field:has([data-parcel-amount]) { grid-column: 1; grid-row: 2; }
+  .installment-row > .field:has([data-parcel-percent]) { grid-column: 2 / 4; grid-row: 2; }
+  .installment-row > .field:has([data-mask="date"]) { grid-column: 1 / -1; grid-row: 3; }
+  .installment-row > .button { grid-column: 3; grid-row: 1; }
+  .installment-row input:not([type="checkbox"]) { padding-inline: 7px; }
+  .installment-row .button { padding-inline: 6px; }
+  .catalog-modal { margin: auto 0 0; width: 100%; max-height: 93dvh; border-radius: 18px 18px 0 0; padding: 16px 14px max(18px, env(safe-area-inset-bottom)); }
+}
 @media (max-width: 750px) {
   .catalog-grid .field:has([data-catalog-key="telephone"], [data-catalog-key="email"]) { grid-column: 1 / -1; }
 }

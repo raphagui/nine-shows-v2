@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor, commercialValue, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, replaceClient, status, suggestsOvernight, summary,
+  addDeal, addEvidence, allShows, amountInput, calculateInstallments, attachDraft, availability, blankShow, cents, changePhase, clientsFor, commercialValue, componentTotal, correctHistoricalSchedule, createClient, createVenue,
+  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, readQuote, replaceClient, status, suggestsOvernight, summary,
 } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
 
@@ -526,4 +526,77 @@ test('S94 · edição sem artistValue conserva o valor e a projeção autorizada
 
   const [newShow] = addDeal(state, 'ana', input([testShow({})])).shows;
   assert.equal(newShow.artistValue, null);
+});
+
+test('S97 · parcelas em centavos, resíduo na última calculada e casos parciais', () => {
+  const percentages = (...values) => values.map(percent => ({ source: 'percent', percent }));
+  const calc = (total, ...values) => calculateInstallments(percentages(...values), total);
+  assert.deepEqual(calc(800000, '30', '30', '40').items.map(item => item.amount), [240000, 240000, 320000]);
+  const thirds = calc(10000, '33,3333', '33,3333', '33,3334');
+  assert.deepEqual(thirds.items.map(item => item.amount), [3333, 3333, 3334]);
+  assert.equal(thirds.adjustment, 1n);
+  assert.deepEqual(calc(1, '50', '50').items.map(item => item.amount), [1, 0]);
+  assert.equal(calc(1, '50', '50', '0').sum, 2n);
+  assert.equal(calc(1, '50', '50', '0').adjustment, 0n);
+  assert.equal(calc(0, '100').items[0].amount, 0);
+  assert.equal(calc(null, '100').items[0].amount, null);
+  assert.equal(calc(null, '100').items[0].percent, 1000000);
+  assert.equal(calc(Number.MAX_SAFE_INTEGER, '100').items[0].amount, Number.MAX_SAFE_INTEGER);
+  const mixed = calculateInstallments([{ amount: '8,11' }, ...percentages('50', '10,5')], 10000);
+  assert.deepEqual(mixed.items.map(item => item.amount), [811, 5000, 1050]);
+  assert.equal(mixed.adjustment, 0n);
+  assert.throws(() => calc(10000, '5a10'), /percentual/);
+  assert.throws(() => calc(Number.MAX_SAFE_INTEGER, '120'), /limite/);
+});
+
+test('S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados', () => {
+  const state = seed();
+  const base = { ...input([testShow({ price: '8000' })]), installments: [
+    { id: 'parcela-a', source: 'percent', percent: '30', date: '2026-12-10' }, { amount: '4000', date: '' },
+  ] };
+  const deal = addDeal(state, 'ana', base);
+  assert.deepEqual(deal.installments.map(item => item.amount), [240000, 400000]);
+  const saved = structuredClone(deal.installments);
+  editAgreement(state, deal, deal.shows[0], 'ana', { price: '9000', terms: '', installments: [
+    { id: 'parcela-a', source: 'saved', amount: '2400', date: '2026-12-10' },
+    { id: 'anterior-2', source: 'saved', amount: '4000' },
+  ] });
+  assert.deepEqual(deal.installments.map(item => item.amount), [240000, 400000]);
+  assert.equal(deal.installments[0].percent, saved[0].percent);
+  assert.ok(!deal.history.some(entry => entry.detail.includes('Parcelas acordadas')));
+  const packageDraft = { ...base, total: '', shows: [testShow({ price: '8000' }), testShow({ price: '8000' })] };
+  assert.equal(addDeal(state, 'ana', packageDraft).installments[0].amount, null);
+  const withGlobal = addDeal(state, 'ana', { ...packageDraft, total: '8000', shows: [testShow({}), testShow({})] });
+  assert.equal(withGlobal.installments[0].amount, 240000);
+  assert.equal(withGlobal.shows.length, 2);
+});
+
+test('S98 · inteiros, formatos pt-BR, limites e telefone internacional', () => {
+  for (const text of ['8000', '8000,00', '8.000', '8.000,00']) assert.equal(cents(text), 800000);
+  assert.equal(amountInput(cents('1500,5')), '1.500,50');
+  assert.equal(amountInput(Number.MAX_SAFE_INTEGER), '90.071.992.547.409,91');
+  assert.equal(amountInput(cents('')), '');
+  assert.equal(amountInput(cents('0')), '0,00');
+  assert.throws(() => cents('8a000'), /casas decimais/);
+  assert.throws(() => cents('90.071.992.547.409,92'), /limite/);
+  const state = seed();
+  assert.throws(() => createClient(state, 'ana', 'ana', { name: 'Teste', telephone: '+1 A 22' }), /telefone/);
+  assert.equal(createVenue(state, 'ana', { name: 'Teste', telephone: '+351 (21) 000-0000', number: '12B' }).postalAddress.number, '12B');
+});
+
+test('S99 · composição preserva divergência, parciais e valor global na ficha anterior', () => {
+  const old = { price: 999999, composition: { mode: 'breakdown', fee: 700000, logistics: 300000 } };
+  const quote = (pricingMode, changes = {}) => readQuote({
+    adaptivePricing: true, pricingMode, price: '11000', fee: '7000', logistics: '3000', ...changes,
+  }, old);
+  assert.equal(commercialValue(quote('breakdown')), 999999);
+  assert.equal(commercialValue(quote('breakdown', { useCalculatedTotal: true })), 1000000);
+  assert.equal(commercialValue(quote('breakdown', { useCalculatedTotal: true, logistics: '' })), 999999);
+  assert.equal(commercialValue(quote('mixed')), 1100000);
+  assert.deepEqual(quote('mixed').composition, { mode: 'mixed', fee: null, logistics: null });
+  assert.equal(commercialValue(quote('fee', { fee: '0' })), 0);
+  assert.equal(quote('client').composition.logistics, null);
+  const global = { price: 500000, composition: { mode: 'global', fee: 350000, logistics: null } };
+  assert.equal(readQuote({ adaptivePricing: true, pricingMode: 'global', price: '5000' }, global).composition.fee, 350000);
+  assert.equal(commercialValue(readQuote({ adaptivePricing: true, pricingMode: 'breakdown', fee: '3500' })), null);
 });
