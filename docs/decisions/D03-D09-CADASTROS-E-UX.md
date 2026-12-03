@@ -16,3 +16,7 @@ Operador autorizou a rodada focal R4 e organização documental posterior. Escop
 
 ## Feedback R4 (03/12/2026)
 Visual e Agenda aceitos com ressalvas. Operador retifica ordem R3/R4: artista/cliente → evento/local → apresentação → negociação → condições especiais, rider primeiro, depois exclusividade/passagem de som/ensaio. Mantém cliente obrigatório e visibilidade; retirar entrada valor autorizado do artista, ver [mínimo comercial](D01-VALOR-MINIMO-ARTISTA.md). Alinhar alturas iniciais de campos, preservar expansão; artista e evento com destaque equivalente no popup, foto quando disponível/autorizada; calendário destaca hoje sem confundir seleção, preservar data de teste. “Como foi negociado” confuso, proposta composição vs responsabilidade logística para D04/D06. R4-P1 F5 após adiar relatado. [Revisão R4](../../reviews/PROTOTYPE_P01_R4_REVIEW.md) contém evidência e S93–94 candidatos; S92 no complemento mínimo. Sem autorização de nova execução.
+
+
+## Autorização R4.1 — 03/12/2026
+Operador autorizou as modificações propostas na revisão R4. [Missão R4.1](../../reviews/PROTOTYPE_P01_R4_1_MISSION.md) delimita seis ajustes; composição financeira e implementação do mínimo ficam para ciclos integrados. Sem execução ou homologação nesta mensagem.
