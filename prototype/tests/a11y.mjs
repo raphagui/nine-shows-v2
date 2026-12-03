@@ -4,6 +4,7 @@ import { desktop, mobile, fits, open, setup } from './browser-support.mjs';
 const devices = [
   ['1440×900', desktop],
   ['390×844', mobile],
+  ['320×740', { ...mobile, viewport: { width: 320, height: 740 } }],
   ['1024×900', { viewport: { width: 1024, height: 900 } }],
 ];
 const routes = ['agenda', 'comercial', 'novo/2026-12-02', 'show/virada', 'resumo/aurora'];

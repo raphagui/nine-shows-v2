@@ -34,7 +34,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       assert.equal(await title.inputValue(), 'Mostra Celeste P01');
       await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
       await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-      await page.getByLabel('Local compartilhado').selectOption('estacao');
+      await page.getByLabel('Local compartilhado', { exact: true }).selectOption('estacao');
       assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Praça Inventada/);
       await page.getByLabel('Data comercial').fill('31/12/2026');
       await page.getByLabel('Horário da apresentação').fill('00:00');
@@ -180,7 +180,7 @@ test('S66/S70/S71 · papéis, link direto, endereço local, teclado e reset', as
     assert.match(await page.locator('.detail-body').innerText(), /Endereço sintético alterado/);
     await page.getByRole('navigation').getByRole('link', { name: 'Agenda' }).click();
     await page.getByRole('link', { name: 'Nova negociação' }).click();
-    await page.getByLabel('Local compartilhado').selectOption('aurora');
+    await page.getByLabel('Local compartilhado', { exact: true }).selectOption('aurora');
     assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Alameda Cenário/);
     await page.getByLabel('Vendedor responsável').selectOption('bruno');
     const clients = await page.getByLabel('Cliente da carteira').innerText();
@@ -368,7 +368,7 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
   });
   page.on('pageerror', error => errors.push(error.message));
   try {
-    const path = resolve('offline/nine-shows-p01-r.html');
+    const path = resolve('offline/nine-shows-p01-r2.html');
     const content = await readFile(path, 'utf8');
     assert.doesNotMatch(content, /src="\.\/src\/app\.mjs"|href="\.\/src\/styles\.css"/);
     try {
@@ -384,14 +384,22 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
     await page.getByRole('link', { name: 'Nova negociação' }).click();
     await page.getByLabel('Nome do evento').fill('Sessão Offline');
     await page.getByLabel('Artista', { exact: true }).selectOption('Duo Maré');
-    await page.getByRole('button', { name: 'Salvar negociação' }).click();
-    await page.getByRole('button', { name: 'Anexar contrato assinado' }).click();
+    await page.getByText('Novo cliente', { exact: true }).click();
+    await page.getByLabel('Nome do cliente sintético').fill('Carteira Offline');
+    await page.getByRole('button', { name: 'Criar e usar cliente' }).click();
+    await page.getByLabel('Valor comercial individual').fill('5000');
+    await page.getByText('Parcelas acordadas', { exact: true }).click();
+    await page.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await page.getByLabel('Valor da parcela').fill('2000');
+    await page.getByText('Salvar e confirmar', { exact: true }).click();
+    await page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).click();
     const contract = page.locator('[data-form="contract"]');
     await contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }).click();
     await contract.getByRole('button', { name: 'Vincular contrato' }).click();
     await page.reload();
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
     assert.match(await page.locator('.evidence-list').innerText(), /contrato-assinado-sintetico/);
+    assert.match(await page.locator('.deal-panel').innerText(), /Carteira Offline.*2\.000,00/s);
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
   } finally {
@@ -434,5 +442,142 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
     assert.equal(await page.locator('.evidence-list li').count(), 1);
     assert.match(await page.locator('.timeline').innerText(), /07\/12\/2026.*28\/11\/2026/s);
     assert.match(page.url(), /#show\/virada$/);
+  });
+});
+
+test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas', async () => {
+  await session(desktop, async (page, base) => {
+    await page.goto(base + '/#novo');
+    await page.getByLabel('Nome do evento').fill('Mostra Comercial Sintética');
+    await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
+    await page.getByText('Novo local', { exact: true }).click();
+    await page.getByLabel('Nome do local sintético').fill('Estação de Teste');
+    await page.getByLabel('Cidade do local').fill('Campinas · SP');
+    await page.getByLabel('Endereço do local').fill('Travessa do Protótipo, 10');
+    await page.getByRole('button', { name: 'Criar e usar local' }).click();
+    assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Travessa do Protótipo/);
+    await page.getByText('Novo cliente', { exact: true }).click();
+    await page.getByLabel('Nome do cliente sintético').fill('Contratante Azimute');
+    await page.getByLabel('Contato comercial privado').fill('azimute@example.test');
+    await page.getByRole('button', { name: 'Criar e usar cliente' }).click();
+    await page.getByText('Buscar cliente', { exact: true }).click();
+    await page.getByLabel('Buscar cliente na carteira').fill('azimute');
+    assert.match(await page.locator('[data-catalog="client"] [data-catalog-feedback]').innerText(), /1 resultado/);
+
+    await page.getByRole('navigation').getByRole('link', { name: 'Comercial' }).click();
+    await page.getByRole('link', { name: 'Nova negociação' }).click();
+    assert.equal(await page.getByLabel('Nome do evento').inputValue(), 'Mostra Comercial Sintética');
+    assert.match(await page.locator('[data-client-contact]').innerText(), /azimute@example.test/);
+    await page.getByLabel('Valor comercial individual').fill('5.000,00');
+    await page.getByText('Parcelas acordadas', { exact: true }).click();
+    await page.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await page.getByLabel('Valor da parcela').fill('2.000,00');
+    await page.getByLabel('Data da parcela').fill('02/12/2026');
+    await page.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await page.getByLabel('Valor da parcela').last().fill('3.000,00');
+    await page.getByText('Salvar e confirmar', { exact: true }).click();
+    await page.getByRole('button', { name: 'Informar sinal', exact: true }).click();
+    const signal = page.locator('[data-form="signal"]');
+    assert.equal(await signal.isVisible(), true);
+    await signal.getByLabel('Valor do sinal ocorrido').fill('500,00');
+    await signal.getByLabel('Data do pagamento').fill('02/12/2026');
+    await signal.getByRole('button', { name: 'Registrar sinal' }).click();
+    assert.match(await signal.locator('.form-error').innerText(), /data comercial/);
+    await page.getByRole('button', { name: 'Informar data comercial' }).click();
+    const schedule = page.locator('[data-form="schedule"]');
+    await schedule.getByLabel('Data comercial').fill('11/12/2026');
+    await schedule.getByRole('button', { name: 'Salvar horário' }).click();
+    assert.equal(await signal.getByLabel('Valor do sinal ocorrido').inputValue(), '500,00');
+    await signal.getByRole('button', { name: 'Registrar sinal' }).click();
+    assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
+    assert.match(await page.locator('.agreed-payments').innerText(), /2\.000,00.*3\.000,00/s);
+    assert.match(await page.locator('.evidence-list').innerText(), /500,00.*sem baixa de caixa/s);
+    const showHash = new URL(page.url()).hash;
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), page.getByRole('button', { name: 'Gerar rascunho de teste' }).click(),
+    ]);
+    const draftText = await readFile(await download.path(), 'utf8');
+    assert.match(draftText, /Estação de Teste.*Contratante Azimute.*5\.000,00.*Parcela acordada/s);
+    await page.getByRole('button', { name: 'Anexar contrato assinado' }).click();
+    const contract = page.locator('[data-form="contract"]');
+    await contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }).click();
+    await contract.getByRole('button', { name: 'Vincular contrato' }).click();
+    assert.equal(await page.locator('.timeline li').filter({ hasText: 'Confirmação comercial registrada' }).count(), 1);
+
+    await role(page, 'bruno');
+    await page.goto(base + '/' + showHash);
+    await page.getByRole('heading', { name: 'Acesso restrito' }).waitFor();
+    await page.goto(base + '/#novo');
+    assert.match(await page.getByLabel('Local compartilhado', { exact: true }).innerText(), /Estação de Teste/);
+    assert.doesNotMatch(await page.getByLabel('Cliente da carteira').innerText(), /Contratante Azimute/);
+    await fits(page);
+  });
+});
+
+test('D04/S12/S72 · mobile compõe valores, preserva divergência e confirma por contrato', async () => {
+  await session(mobile, async (page, base) => {
+    await page.goto(base + '/#novo/2026-12-11');
+    await page.getByLabel('Nome do evento').fill('Evento de composição sintética');
+    await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
+    await page.getByLabel('Composição comercial').selectOption('breakdown');
+    await page.getByLabel('Cachê acordado').fill('7.000,00');
+    await page.getByLabel('Logística acordada').fill('3.000,00');
+    assert.match(await page.locator('[data-pricing-hint]').innerText(), /Total da composição · R\$\s*10\.000,00/);
+    await page.getByLabel('Valor comercial individual').fill('9.999,99');
+    assert.match(await page.locator('[data-pricing-hint]').innerText(), /9\.999,99.*10\.000,00/);
+    await page.getByText('Salvar e confirmar', { exact: true }).tap();
+    await page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).tap();
+    const contract = page.locator('[data-form="contract"]');
+    assert.equal(await contract.isVisible(), true);
+    await contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }).tap();
+    await contract.getByRole('button', { name: 'Vincular contrato' }).tap();
+    assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
+    assert.match(await page.locator('.deal-panel').innerText(), /7\.000,00.*3\.000,00.*9\.999,99.*10\.000,00/s);
+
+    await page.getByText('Editar acordo', { exact: true }).tap();
+    const agreement = page.locator('[data-form="agreement"]');
+    await agreement.getByLabel('Condições negociadas').fill('Termo atualizado após confirmação');
+    await agreement.getByRole('button', { name: 'Salvar acordo' }).tap();
+    assert.match(await page.locator('.deal-panel').innerText(), /Termo atualizado após confirmação/);
+    assert.equal(await page.locator('.evidence-list li').count(), 1);
+    await fits(page);
+  });
+});
+
+test('C · filtros compactos e nomes longos com foco em 320 e 1024 px', async () => {
+  await session({ ...mobile, viewport: { width: 320, height: 740 } }, async (page, base) => {
+    const agendaFilters = page.locator('[data-filters="agenda"]');
+    assert.equal(await page.getByLabel('Filtrar artista', { exact: true }).isVisible(), false);
+    await agendaFilters.tap();
+    await page.getByLabel('Filtrar artista', { exact: true }).selectOption('Luna Vale');
+    await agendaFilters.tap();
+    assert.match(await agendaFilters.getAttribute('aria-label'), /Luna Vale/);
+    await page.getByRole('button', { name: 'Dia', exact: true }).tap();
+    await page.getByRole('heading', { name: 'Programação do dia' }).waitFor();
+    await fits(page);
+    await page.goto(base + '/#comercial');
+    const commercialFilters = page.locator('[data-filters="commercial"]');
+    assert.equal(await page.getByRole('searchbox').isVisible(), true);
+    assert.equal(await page.getByLabel('Filtrar situação comercial').isVisible(), false);
+    await commercialFilters.tap();
+    await page.getByLabel('Filtrar situação comercial').selectOption('confirmed');
+    await commercialFilters.tap();
+    assert.match(await commercialFilters.getAttribute('aria-label'), /Confirmado/);
+    await fits(page);
+  });
+  await session({ viewport: { width: 1024, height: 900 } }, async (page, base) => {
+    const title = 'Mostra de Teste ' + 'A'.repeat(80);
+    await page.goto(base + '/#novo/2026-12-02');
+    await page.getByLabel('Nome do evento').fill(title);
+    await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+    await page.getByLabel('Horário da apresentação').fill('20:30');
+    await page.getByRole('button', { name: 'Salvar negociação' }).click();
+    assert.equal(await page.getByRole('heading', { name: title }).isVisible(), true);
+    await fits(page);
+    await page.goto(base + '/#agenda');
+    await page.getByRole('link', { name: title }).waitFor();
+    assert.match(await page.locator('[data-date="2026-12-02"]').getAttribute('aria-label'), /5 apresentações/);
+    await fits(page);
   });
 });

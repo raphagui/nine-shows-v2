@@ -20,17 +20,71 @@ export const canSell = role => role === 'admin' || Boolean(ROLES[role]?.seller);
 export const canRead = (role, deal) => role === 'admin' || (canSell(role) && role === deal.owner);
 export const canSee = (role, show) => !ROLES[role]?.artist || show.artist === ROLES[role].artist;
 export const clientsFor = (state, owner) => state.clients.filter(client => client.owner === owner);
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const fraction = value => (value % 100).toString().padStart(2, '0');
+const whole = value => (value - value % 100) / 100;
 export const money = value => value == null ? 'Valor desconhecido' :
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value / 100);
+  brl.formatToParts(whole(value)).map(part => part.type === 'fraction' ? fraction(value) : part.value).join('');
+export const amountInput = value => value == null ? '' : whole(value) + ',' + fraction(value);
 
 export function cents(value, label = 'Valor') {
-  if (value === '' || value == null) return null;
-  const raw = String(value).trim().replace(',', '.');
+  if (value == null || String(value).trim() === '') return null;
+  const text = String(value).trim();
+  const grouped = /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(text);
+  const raw = (grouped ? text.replaceAll('.', '') : text).replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(raw)) throw new Error(label + ' deve ter até duas casas decimais.');
-  const [units, fraction = ''] = raw.split('.');
-  const total = Number(units) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(total)) throw new Error(label + ' excede o limite do protótipo.');
+  const [units, decimals = ''] = raw.split('.');
+  const total = BigInt(units) * 100n + BigInt(decimals.padEnd(2, '0'));
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(label + ' excede o limite do protótipo.');
+  return Number(total);
+}
+
+export const COMPOSITIONS = {
+  global: 'Global não discriminado',
+  fee: 'Cachê integral acordado',
+  breakdown: 'Cachê e logística discriminados',
+  client: 'Contratante assume a logística',
+};
+
+export const defaultComposition = { mode: 'global', fee: null, logistics: null };
+
+export function componentTotal(composition = defaultComposition) {
+  const { mode, fee, logistics } = composition;
+  if (['fee', 'client'].includes(mode)) return fee;
+  if (mode !== 'breakdown' || fee == null || logistics == null) return null;
+  const total = fee + logistics;
+  if (!Number.isSafeInteger(total)) throw new Error('A soma de cachê e logística excede o limite do protótipo.');
   return total;
+}
+
+export const commercialValue = show => show.price ?? componentTotal(show.composition);
+
+function readComposition(input, previous = defaultComposition) {
+  if (!input.pricingMode) return previous;
+  const mode = input.pricingMode;
+  if (!Object.hasOwn(COMPOSITIONS, mode)) throw new Error('Selecione a composição comercial.');
+  const fee = mode === 'global' ? null : cents(input.fee, 'Cachê');
+  const logistics = mode === 'breakdown' ? cents(input.logistics, 'Logística') : null;
+  const composition = { mode, fee, logistics };
+  componentTotal(composition);
+  return composition;
+}
+
+export function paymentText(item) {
+  const bits = [];
+  if (item.amount == null) bits.push('Valor a definir');
+  else bits.push(money(item.amount));
+  bits.push(item.date ? formatDate(item.date) : 'Data a definir');
+  return bits.join(' · ');
+}
+
+function readInstallments(rows = []) {
+  return rows.flatMap((item, index) => {
+    const date = item.date || '';
+    const amount = cents(item.amount, 'Valor da parcela ' + (index + 1));
+    if (date && !isDate(date)) throw new Error('Informe a data da parcela ' + (index + 1) + ' em DD/MM/AAAA.');
+    return amount == null && !date ? [] : [{ amount, date }];
+  });
 }
 
 export function addDays(date, amount) {
@@ -120,6 +174,24 @@ function assertCommercial(deal, role) {
   if (!canRead(role, deal)) throw new Error('A ficha comercial está disponível para o vendedor responsável e ADMIN.');
 }
 
+export function createClient(state, role, owner, input) {
+  if (!ROLES[owner]?.seller || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
+  const name = input.name.trim();
+  if (!name) throw new Error('Informe o nome do cliente sintético.');
+  const client = { id: uid(), owner, name, contact: input.contact.trim() };
+  state.clients.push(client);
+  return client;
+}
+
+export function createVenue(state, role, input) {
+  if (!canSell(role)) throw new Error('A inclusão de locais está disponível no Comercial.');
+  const name = input.name.trim();
+  if (!name) throw new Error('Informe o nome do local sintético.');
+  const venue = { id: uid(), name, city: input.city.trim(), address: input.address.trim() };
+  state.venues.push(venue);
+  return venue;
+}
+
 function readSchedule(input) {
   if (input.date && !isDate(input.date)) throw new Error('Informe uma data válida em DD/MM/AAAA.');
   if (input.time && !isTime(input.time)) throw new Error('Informe um horário válido em HH:MM (24 horas).');
@@ -142,7 +214,7 @@ function readShow(input) {
     ...blankShow(), ...readSchedule(input), id: input.id,
     title: input.title.trim(), artist: input.artist, venueId: input.venueId,
     city: input.city.trim(), address: input.address.trim(), contact: input.contact.trim(),
-    price: cents(input.price, 'Valor comercial'), artistValue: cents(input.artistValue, 'Valor do artista'),
+    price: cents(input.price, 'Valor comercial'), composition: readComposition(input), artistValue: cents(input.artistValue, 'Valor do artista'),
   };
 }
 
@@ -154,10 +226,21 @@ export function addDeal(state, role, input) {
     throw new Error('Selecione um cliente da carteira do vendedor responsável.');
   }
   if (!input.shows.length) throw new Error('Inclua uma apresentação.');
+  const ids = input.shows.map(show => show.id);
+  const previous = findShow(state, ids[0])?.deal;
+  if (previous && canRead(role, previous) && previous.owner === owner &&
+    previous.shows.length === ids.length && previous.shows.every((show, i) => show.id === ids[i])) return previous;
+  if (new Set(ids).size !== ids.length || ids.some(id => !id || findShow(state, id))) {
+    throw new Error('Uma apresentação deste rascunho já foi registrada. Consulte o Comercial.');
+  }
   const shows = input.shows.map(readShow);
+  if (shows.some(show => show.venueId && !state.venues.some(venue => venue.id === show.venueId))) {
+    throw new Error('Selecione um local compartilhado disponível.');
+  }
   const deal = {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
     total: shows.length > 1 ? cents(input.total, 'Valor global') : null,
+    installments: readInstallments(input.installments),
     shows, evidence: [], history: [],
   };
   for (const show of shows) record(show, role, 'Negociação criada');
@@ -190,8 +273,9 @@ export function editSchedule(state, deal, show, role, input) {
   const changes = readSchedule(input);
   if (show.phase === 'postponed' || show.phase === 'expired') throw new Error('Use a ação de recuperação ou reagendamento para registrar uma nova data.');
   const previous = readSchedule(show);
-  const activeCommitment = active(show) && (show.reactivatedFrom || (show.confirmedWith && show.date >= DEMO_DAY));
-  if (activeCommitment && changes.date && changes.date !== show.date && changes.date < DEMO_DAY) {
+  const activeCommitment = active(show) && (show.reactivatedFrom || (show.confirmedWith && effectiveDate(show) >= DEMO_DAY));
+  const changedDay = effectiveDate(changes);
+  if (activeCommitment && changedDay && changedDay !== effectiveDate(previous) && changedDay < DEMO_DAY) {
     throw new Error('Use uma data a partir do dia de teste (02/12/2026) para manter o compromisso ativo. Para corrigir um fato ocorrido, use a correção histórica.');
   }
   if ((show.confirmedWith || show.phase === 'historical') && !changes.date) throw new Error('Preserve uma data para o compromisso confirmado ou registre o adiamento.');
@@ -223,6 +307,7 @@ export function correctHistoricalSchedule(deal, show, role, input, note = '') {
 
 export function editLocation(state, deal, show, role, input) {
   assertCommercial(deal, role);
+  if (input.venueId && !state.venues.some(venue => venue.id === input.venueId)) throw new Error('Selecione um local compartilhado disponível.');
   const details = ['city', 'address', 'contact'].map(key => input[key].trim());
   const before = [show.city, show.address, show.contact, state.venues.find(venue => venue.id === show.venueId)?.name];
   const after = [...details, state.venues.find(venue => venue.id === input.venueId)?.name];
@@ -247,6 +332,10 @@ export function editAgreement(state, deal, show, role, input) {
   const client = id => clientsFor(state, deal.owner).find(item => item.id === id);
   if (input.clientId && !client(input.clientId)) throw new Error('Selecione um cliente da carteira do responsável.');
   const price = cents(input.price, 'Valor comercial');
+  const previous = show.composition ?? defaultComposition;
+  const composition = readComposition(input, previous);
+  const oldPayments = deal.installments ?? [];
+  const installments = input.installments ? readInstallments(input.installments) : oldPayments;
   const artistValue = cents(input.artistValue, 'Valor do artista');
   const total = deal.shows.length > 1 ? cents(input.total, 'Valor global') : deal.total;
   const terms = input.terms.trim();
@@ -256,15 +345,19 @@ export function editAgreement(state, deal, show, role, input) {
     changes('Cliente', deal.clientId, input.clientId, id => client(id)?.name || 'A definir'),
     changes('Valor global', deal.total, total, money),
     changes('Condições', deal.terms, terms),
+    changes('Parcelas acordadas', oldPayments.map(paymentText).join(' / '), installments.map(paymentText).join(' / ')),
   ].filter(Boolean);
   const showRevision = [
-    changes('Valor comercial', show.price, price, money),
+    changes('Valor comercial informado', show.price, price, money),
+    changes('Composição', previous.mode, composition.mode, value => COMPOSITIONS[value]),
+    changes('Cachê', previous.fee, composition.fee, money),
+    changes('Logística', previous.logistics, composition.logistics, money),
     changes('Valor do artista', show.artistValue, artistValue, money),
   ].filter(Boolean);
   if (dealRevision.length) record(deal, role, 'Dados do acordo corrigidos', dealRevision.join(' · '));
   if (showRevision.length) record(show, role, 'Valores desta apresentação corrigidos', showRevision.join(' · '));
-  Object.assign(deal, { clientId: input.clientId, total, terms });
-  Object.assign(show, { price, artistValue });
+  Object.assign(deal, { clientId: input.clientId, total, terms, installments });
+  Object.assign(show, { price, artistValue, composition });
 }
 
 export function changePhase(state, deal, show, role, action, note = '', proposal = null) {
@@ -281,7 +374,7 @@ export function changePhase(state, deal, show, role, action, note = '', proposal
     if (current === 'expired' && next.date === prior.date && prior.date) {
       throw new Error('Informe outra data ou deixe a data a definir. Para a data anterior, registre o fechamento histórico.');
     }
-    if (next.date && next.date < DEMO_DAY) throw new Error('Para uma ação ativa, use uma data a partir do dia de teste (02/12/2026).');
+    if (next.date && effectiveDate(next) < DEMO_DAY) throw new Error('Para uma ação ativa, use uma data a partir do dia de teste (02/12/2026).');
     if (current === 'postponed' && show.confirmedWith && !next.date) {
       throw new Error('Informe a data acordada para reagendar o compromisso confirmado.');
     }
@@ -306,6 +399,8 @@ export function changePhase(state, deal, show, role, action, note = '', proposal
 
 export function addEvidence(state, deal, role, input) {
   assertCommercial(deal, role);
+  const previouslySubmitted = input.requestId && deal.evidence.find(entry => entry.requestId === input.requestId);
+  if (previouslySubmitted) return previouslySubmitted;
   const selected = new Set(input.scope);
   const shows = deal.shows.filter(show => selected.has(show.id));
   const historical = input.historical === true;
@@ -319,9 +414,10 @@ export function addEvidence(state, deal, role, input) {
     if (blocked) throw new Error(blocked.artist + ' está indisponível em ' + formatDate(blocked.date) +
       '. Revise a data ou o escopo antes de confirmar. Se já ocorreu, preserve a evidência para revisão manual da exceção.');
   }
-  if (newlyConfirmed.some(show => !show.date)) throw new Error('Informe a data comercial das apresentações abrangidas.');
+  const undated = newlyConfirmed.find(show => !show.date);
+  if (undated) throw new Error('Informe a data comercial de ' + undated.title + ' antes de confirmar.');
   const at = now();
-  const base = { id: uid(), by: role, at, scope: shows.map(show => show.id), historical, note: input.note?.trim() || '' };
+  const base = { id: uid(), requestId: input.requestId, by: role, at, scope: shows.map(show => show.id), historical, note: input.note?.trim() || '' };
   let entry;
   if (input.type === 'signal') {
     if (!newlyConfirmed.length) throw new Error('Este fluxo registra sinal para confirmar ao menos uma apresentação.');

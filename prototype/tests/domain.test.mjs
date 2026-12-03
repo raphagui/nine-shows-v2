@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor, correctHistoricalSchedule,
+  addDeal, addEvidence, allShows, attachDraft, availability, blankShow, cents, changePhase, clientsFor, commercialValue, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, status, suggestsOvernight, summary,
 } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
@@ -300,4 +300,68 @@ test('R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12
   editSchedule(state, deal, show, 'ana', { ...show, duration: '90' });
   assert.equal(show.duration, 90);
   assert.equal(status(show), 'confirmed');
+});
+
+test('S68 · catálogo contextual autoriza carteira própria e local comum', () => {
+  const state = seed();
+  const client = createClient(state, 'ana', 'ana', { name: 'Cliente Sintético', contact: 'carteira@example.test' });
+  assert.equal(clientsFor(state, 'ana').at(-1), client);
+  assert.ok(!clientsFor(state, 'bruno').includes(client));
+  assert.throws(() => createClient(state, 'bruno', 'ana', { name: 'Outro', contact: '' }), /carteira/);
+  assert.equal(createClient(state, 'admin', 'bruno', { name: 'Cliente de teste ADMIN', contact: '' }).owner, 'bruno');
+  const local = createVenue(state, 'ana', { name: 'Sala comum', city: 'Campinas', address: 'Praça Cenário' });
+  const draft = { ...input([testShow({ venueId: local.id })]), clientId: '' };
+  const deal = addDeal(state, 'bruno', draft);
+  assert.equal(deal.shows[0].venueId, local.id);
+  assert.equal(state.venues.find(item => item.id === local.id).name, 'Sala comum');
+  assert.throws(() => createVenue(state, 'artist', { name: 'Outro', city: '', address: '' }), /Comercial/);
+});
+
+test('D04/S12 · composição comercial e centavos preservam fatos independentes', () => {
+  const state = seed();
+  const global = addDeal(state, 'ana', input([testShow({ price: '10.000,00', pricingMode: 'global' })])).shows[0];
+  const split = addDeal(state, 'ana', input([testShow({ price: '', pricingMode: 'breakdown', fee: '7.000,00', logistics: '3.000,00' })]));
+  const show = split.shows[0];
+  assert.equal(commercialValue(global), 1000000);
+  assert.equal(show.price, null);
+  assert.equal(commercialValue(show), 1000000);
+  editAgreement(state, split, show, 'ana', { clientId: '', price: '9.999,99', pricingMode: 'breakdown',
+    fee: '7.000,00', logistics: '3.000,00', artistValue: '', terms: 'Total divergente informado' });
+  assert.equal(commercialValue(show), 999999);
+  assert.equal(componentTotal(show.composition), 1000000);
+  assert.match(show.history.at(-1).detail, /9\.999,99/);
+  const [incomplete, client, fee] = [
+    { price: '', pricingMode: 'breakdown', fee: '7.000,00', logistics: '' },
+    { price: '', pricingMode: 'client', fee: '7.000,01', logistics: '9.999' },
+    { price: '', pricingMode: 'fee', fee: '7.000,01' },
+  ].map(fields => addDeal(state, 'ana', input([testShow(fields)])).shows[0]);
+  assert.equal(commercialValue(incomplete), null);
+  assert.equal(client.composition.logistics, null);
+  assert.equal(commercialValue(client), 700001);
+  assert.equal(commercialValue(fee), 700001);
+  assert.equal(cents('90.071.992.547.409,91'), Number.MAX_SAFE_INTEGER);
+  assert.throws(() => cents('90.071.992.547.409,92'), /limite/);
+});
+
+test('S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato', () => {
+  const state = seed();
+  const draft = { ...input([testShow({ date: '2026-12-12', price: '5.000,00' })]),
+    installments: [{ amount: '2.000,00', date: '2026-12-02' }, { amount: '3.000,00', date: '' }, { amount: '', date: '' }] };
+  const deal = addDeal(state, 'ana', draft);
+  assert.equal(addDeal(state, 'ana', draft), deal);
+  const [show] = deal.shows;
+  const payload = { ...signal([show.id]), requestId: 'teste-mesmo-ato', amount: '500,00' };
+  const entry = addEvidence(state, deal, 'ana', payload);
+  assert.equal(addEvidence(state, deal, 'ana', payload), entry);
+  assert.equal(entry.amount, 50000);
+  assert.equal(entry.check, 'pending');
+  assert.equal(deal.evidence.length, 1);
+  assert.deepEqual(deal.installments.map(item => item.amount), [200000, 300000]);
+  const revision = { clientId: '', price: '5.000,00', artistValue: '', terms: 'Parcela com data a confirmar',
+    installments: [{ amount: '', date: '2026-12-10' }] };
+  editAgreement(state, deal, show, 'ana', revision);
+  assert.deepEqual(deal.installments, [{ amount: null, date: '2026-12-10' }]);
+  assert.match(deal.history.at(-1).detail, /Parcelas acordadas/);
+  assert.equal(show.confirmedWith, entry.id);
+  assert.equal(deal.evidence[0].amount, 50000);
 });

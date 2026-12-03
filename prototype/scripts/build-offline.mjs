@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = new URL('../', import.meta.url);
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('offline/nine-shows-p01-r.html', root));
+const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('offline/nine-shows-p01-r2.html', root));
 const [template, css, font, license, bundle] = await Promise.all([
   readFile(new URL('index.html', root), 'utf8'),
   readFile(new URL('src/styles.css', root), 'utf8'),

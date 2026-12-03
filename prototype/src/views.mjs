@@ -1,6 +1,6 @@
 import {
-  ARTISTS, LABELS, ROLES, addDays, availability, canRead, canSell, clock, clientsFor, effectiveDate,
-  formatDate, isDate, isTime, money, radar, status, suggestsOvernight,
+  ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, amountInput, availability, cents, commercialValue, componentTotal, canRead, canSell, clock, clientsFor, effectiveDate,
+  defaultComposition, formatDate, isDate, isTime, money, paymentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 
 const paths = {
@@ -8,6 +8,8 @@ const paths = {
   case: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M11 13v2h2v-2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
+  sliders: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="white"/><circle cx="15" cy="17" r="2.5" fill="white"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
   block: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
@@ -71,7 +73,7 @@ export function shell(content, route, role, flash) {
     <main id="main" class="wrap" tabindex="-1">
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P01-R</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>NINE / Laboratório P01-R2</span><span>Dados sintéticos · perfis simulados</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">
@@ -81,7 +83,7 @@ export function shell(content, route, role, flash) {
 }
 
 const newLink = (role, date = '') => canSell(role) ?
-  `<a class="button primary" href="#novo${date ? '/' + date : ''}">${icon('plus')} Nova negociação</a>` : '';
+  `<a class="button primary new-link" href="#novo${date ? '/' + date : ''}">${icon('plus')} Nova negociação</a>` : '';
 const shortDate = date => formatDate(date, { day: '2-digit', month: '2-digit' });
 const capital = value => value[0].toLocaleUpperCase('pt-BR') + value.slice(1);
 const radarTitle = { overlap: 'Possível sobreposição', near: 'Horários próximos', unknown: 'Compatibilidade a verificar', same: 'Mesmo dia · horários distintos' };
@@ -158,6 +160,12 @@ function calendar(ui, shows, blocks, alerts) {
   </section>`;
 }
 
+function filterButton(area, open, parts) {
+  return `<button class="button secondary compact-filters" type="button" data-action="toggle-filters" data-filters="${area}" aria-label="Filtros${parts.length ? ' · ' + esc(parts.join(' · ')) : ''}" aria-controls="${area}-filters" aria-expanded="${open}">
+    ${icon('sliders', 16)} Filtros${parts.length ? ' <span class="filter-values">' + esc(parts.join(' · ')) + '</span>' : ''}
+  </button>`;
+}
+
 export function agendaView(state, ui, visible) {
   const filtered = visible.filter(show => show.phase === 'active' && (!ui.agendaArtist || show.artist === ui.agendaArtist) &&
     (!ui.agendaStatus || status(show) === ui.agendaStatus));
@@ -190,7 +198,8 @@ export function agendaView(state, ui, visible) {
         <button class="button quiet" data-action="today" title="Retornar a 2 de dezembro de 2026">Dia de teste</button>
       </div>
       <div class="agenda-controls">
-        <div class="filters agenda-filters">
+        ${filterButton('agenda', ui.agendaFiltersOpen, [ui.agendaArtist, LABELS[ui.agendaStatus]].filter(Boolean))}
+        <div id="agenda-filters" class="filters agenda-filters ${ui.agendaFiltersOpen ? '' : 'compact-hidden'}">
           ${ownArtist ? '' : select('agendaArtist', option('', 'Todos os artistas', ui.agendaArtist) + options(ARTISTS, ui.agendaArtist), 'aria-label="Filtrar artista" data-filter')}
           ${select('agendaStatus', option('', 'Agenda ativa', ui.agendaStatus) + ['confirmed', 'negotiation'].map(key => option(key, LABELS[key], ui.agendaStatus)).join(''), 'aria-label="Filtrar situação na Agenda" data-filter')}
         </div>
@@ -207,9 +216,9 @@ export function agendaView(state, ui, visible) {
     <p class="agenda-foot">Data comercial · D+1 indica madrugada seguinte. Indisponibilidade é uma restrição distinta do radar entre Shows.</p>`;
 }
 
-const displayPrice = (deal, show) => show.price == null && deal.shows.length > 1 && deal.total != null ?
-  'Não atribuído' : money(show.price);
-const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
+const displayPrice = (deal, show) => commercialValue(show) == null && deal.shows.length > 1 && deal.total != null ?
+  'Não atribuído' : money(commercialValue(show));
+export const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
 
 export function commercialView(state, ui, shows) {
   const query = normalize(ui.query.trim());
@@ -233,11 +242,17 @@ export function commercialView(state, ui, shows) {
       <div class="commercial-tabs" role="group" aria-label="Visão comercial">
         ${groups.map(([key, label]) => `<button type="button" aria-pressed="${ui.commercialGroup === key}" data-action="commercial-group" data-group="${key}">${label}${ui.commercialGroup === key ? '<span class="count">' + own.filter(({ show }) => group(show) === key).length + '</span>' : ''}</button>`).join('')}
       </div>
-      <div class="filters commercial-filters">
-        <label class="search">${icon('search')}<input name="query" value="${esc(ui.query)}" type="search" placeholder="Buscar evento, artista ou cliente" aria-label="Buscar evento, artista ou cliente" data-filter></label>
+      <div class="commercial-filters">
+        <div class="commercial-search-line">
+        <label class="search">${icon('search')}<input name="query" value="${esc(ui.query)}" type="search" placeholder="Buscar" aria-label="Buscar evento, artista ou cliente" data-filter></label>
+          ${filterButton('commercial', ui.commercialFiltersOpen,
+            [ui.commercialArtist, LABELS[ui.commercialStatus], ui.commercialOwner ? seller(ui.commercialOwner) : ''].filter(Boolean))}
+        </div>
+        <div id="commercial-filters" class="filters commercial-extra ${ui.commercialFiltersOpen ? '' : 'compact-hidden'}">
         ${select('commercialArtist', option('', 'Todos os artistas', ui.commercialArtist) + options(ARTISTS, ui.commercialArtist), 'aria-label="Filtrar artista comercial" data-filter')}
         ${select('commercialStatus', option('', 'Todas as situações', ui.commercialStatus) + codes.map(key => option(key, LABELS[key], ui.commercialStatus)).join(''), 'aria-label="Filtrar situação comercial" data-filter')}
         ${admin ? select('commercialOwner', option('', 'Todos os vendedores', ui.commercialOwner) + Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), ui.commercialOwner)).join(''), 'aria-label="Filtrar vendedor responsável" data-filter') : ''}
+        </div>
       </div>
       ${rows.length ? `<table class="commercial-list"><thead><tr><th scope="col">Show / artista</th><th scope="col">Data comercial</th><th scope="col">Contratante</th><th scope="col" class="row-value">Valor comercial</th><th scope="col">Situação</th>${admin ? '<th scope="col">Responsável</th>' : ''}<th scope="col" class="row-arrow"><span class="sr-only">Abrir</span></th></tr></thead><tbody>
         ${rows.map(({ show, deal, client }) => `<tr class="commercial-row"><td class="row-title"><a href="#show/${esc(show.id)}">${esc(show.title)}</a>
@@ -273,60 +288,171 @@ export function nightHint(show) {
   return 'Deixe o horário em branco se ainda estiver a definir.';
 }
 
-export function locationFields(show, state, prefix = '') {
-  return `<div class="field-grid">
-    ${field('Local compartilhado', select(prefix + 'venueId', option('', 'Selecionar local', show.venueId) +
-      state.venues.map(venue => option(venue.id, venue.name, show.venueId)).join(''), 'data-venue'))}
-    ${field('Cidade', input(prefix + 'city', show.city, 'placeholder="Cidade · UF" data-schedule'))}
-    ${field('Endereço deste Show', input(prefix + 'address', show.address, 'placeholder="Opcional"'))}
-    ${field('Contato deste Show', input(prefix + 'contact', show.contact, 'placeholder="Opcional"'))}
+function catalogField(kind, entries, current, prefix = '') {
+  const client = kind === 'client';
+  const noun = client ? 'cliente' : 'local';
+  const key = client ? 'clientId' : prefix + 'venueId';
+  const contact = client && entries.find(item => item.id === current)?.contact;
+  return `<div class="catalog-field" data-catalog="${kind}">
+    ${field(client ? 'Cliente da carteira' : 'Local compartilhado',
+      select(key, option('', 'Definir depois', current) + entries.map(item => option(item.id, item.name, current)).join(''),
+        client ? 'data-client' : 'data-venue'))}
+    ${client ? `<p class="help private-contact" data-client-contact ${contact ? '' : 'hidden'}>${contact ? 'Contato comercial privado · ' + esc(contact) : ''}</p>` : ''}
+    <div class="catalog-tools">
+      <details class="catalog-search"><summary>${icon('search', 14)} Buscar ${noun}</summary>
+        ${field(client ? 'Buscar cliente na carteira' : 'Buscar local compartilhado', '<input type="search" data-catalog-search autocomplete="off">')}
+        <p class="help" data-catalog-feedback aria-live="polite"></p>
+      </details>
+      <details class="catalog-create"><summary>${icon('plus', 15)} Novo ${noun}</summary>
+        <div class="catalog-controls">
+          <p class="help">${client ? 'O cliente e seu contato ficam na carteira do responsável. Em caso de dúvida sobre a identidade, consulte a carteira.' : 'Nome, cidade e endereço do local serão reutilizáveis no Comercial.'}</p>
+          ${field(client ? 'Nome do cliente sintético' : 'Nome do local sintético', '<input type="text" data-catalog-key="name" maxlength="100">')}
+          ${client ? field('Contato comercial privado (opcional)', '<input type="text" data-catalog-key="contact" maxlength="100">') :
+            field('Cidade do local (opcional)', '<input type="text" data-catalog-key="city" maxlength="80">') +
+            field('Endereço do local (opcional)', '<input type="text" data-catalog-key="address" maxlength="120">')}
+          <p class="catalog-error" role="alert" data-catalog-error hidden></p>
+          <button type="button" class="button secondary" data-action="create-catalog">${client ? 'Criar e usar cliente' : 'Criar e usar local'}</button>
+        </div>
+      </details>
+    </div>
+  </div>`;
+}
+
+function contactField(show, prefix = '') {
+  return field('Contato deste Show', input(prefix + 'contact', show.contact, 'placeholder="Opcional"'));
+}
+
+export function locationFields(show, state, prefix = '', withContact = true) {
+  return `<div class="location-fields">
+    ${catalogField('venue', state.venues, show.venueId, prefix)}
+    <div class="field-grid">
+      ${field('Cidade', input(prefix + 'city', show.city, 'placeholder="Cidade · UF" data-schedule'))}
+      ${field('Endereço deste Show', input(prefix + 'address', show.address, 'placeholder="Opcional"'))}
+      ${withContact ? contactField(show, prefix) : ''}
+    </div>
+  </div>`;
+}
+
+function pricingFields(show, prefix = '', draft = false) {
+  const composition = show.composition ?? defaultComposition;
+  const mode = draft ? show.pricingMode || 'global' : composition.mode;
+  const value = draft ? show.price : amountInput(show.price);
+  const fee = draft ? show.fee : amountInput(composition.fee);
+  const logistics = draft ? show.logistics : amountInput(composition.logistics);
+  const own = draft ? show.artistValue : amountInput(show.artistValue);
+  return `<div class="pricing-fields">
+    <div class="field-grid">
+      ${field('Composição comercial', select(prefix + 'pricingMode', Object.entries(COMPOSITIONS).map(([key, label]) => option(key, label, mode)).join(''), 'data-pricing-mode'))}
+      ${field('Valor comercial individual (R$)', input(prefix + 'price', value, 'inputmode="decimal" placeholder="Total informado, se houver" data-pricing-value'))}
+      <div data-pricing-part="fee" ${mode === 'global' ? 'hidden' : ''}>${field('Cachê acordado (R$)', input(prefix + 'fee', fee, 'inputmode="decimal" placeholder="Opcional" data-pricing-value'))}</div>
+      <div data-pricing-part="logistics" ${mode !== 'breakdown' ? 'hidden' : ''}>${field('Logística acordada (R$)', input(prefix + 'logistics', logistics, 'inputmode="decimal" placeholder="Opcional" data-pricing-value'))}</div>
+    </div>
+    <p class="help" data-pricing-hint aria-live="polite"></p>
+    <details class="inline-edit artist-optional"><summary>Valor próprio já autorizado</summary>
+      <p class="help">Somente quando houver um valor autorizado a informar nesta simulação.</p>
+      ${field('Valor autorizado do artista (R$)', input(prefix + 'artistValue', own, 'inputmode="decimal" placeholder="Opcional"'))}
+    </details>
+  </div>`;
+}
+
+export function pricingFeedback(group) {
+  const mode = group.querySelector('[data-pricing-mode]').value;
+  const field = key => group.querySelector('[name$="' + key + '"]').value;
+  const notes = {
+    global: 'Use o valor total quando o acordo não discrimina cachê e logística.',
+    fee: 'A composição representa o cachê integral negociado.',
+    breakdown: 'Quando ambos forem conhecidos, o cachê e a verba de logística compõem o total.',
+    client: 'O contratante assume a logística. Informe o cachê, se conhecido.',
+  };
+  try {
+    const total = cents(field('price'));
+    const fee = mode === 'global' ? null : cents(field('fee'));
+    const logistics = mode === 'breakdown' ? cents(field('logistics')) : null;
+    const components = componentTotal({ mode, fee, logistics });
+    if (total != null && components != null && total !== components) {
+      return 'Total informado ' + money(total) + ' · componentes ' + money(components) + '. Os dois valores serão preservados.';
+    }
+    if (total == null && components != null) return 'Total da composição · ' + money(components);
+    return notes[mode];
+  } catch {
+    return 'Use valores em reais com até duas casas decimais.';
+  }
+}
+
+export function installmentRow(item = {}, index = 0) {
+  return `<div class="installment-row" data-installment>
+    ${field('Valor da parcela (R$)', input('installmentAmount', item.amount, 'inputmode="decimal" placeholder="A definir"'))}
+    ${field('Data da parcela', dateField('installmentDate', item.date))}
+    <button type="button" class="button quiet" data-action="remove-installment" aria-label="Remover parcela ${index + 1}">${icon('close', 16)}</button>
+  </div>`;
+}
+
+function paymentFields(rows, terms, draft = false) {
+  return `<div class="payment-fields">
+    ${field('Condições negociadas', '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(terms) + '</textarea>')}
+    <details class="inline-edit installment-editor" ${rows.length ? 'open' : ''}><summary>Parcelas acordadas ${rows.length ? '<span class="count">' + rows.length + '</span>' : ''}</summary>
+      <p class="help">Informe valor ou data quando conhecidos. O sinal ocorrido é registrado na confirmação.</p>
+      <div class="installment-list" data-installments>${rows.map((item, i) => installmentRow(draft ? item : { ...item, amount: amountInput(item.amount) }, i)).join('')}</div>
+      <button type="button" class="button secondary" data-action="add-installment">${icon('plus', 15)} Adicionar parcela</button>
+    </details>
   </div>`;
 }
 
 function radarBox(show, candidates, state, editor = false, compact = false) {
   const tracking = editor ? 'data-form-radar ' + (!isDate(show.date) || !show.artist ? 'hidden' : '') : '';
-  const content = radarContent(show, candidates, state, compact, compact);
-  if (!content && compact) return '';
-  return `<section class="editor-radar" ${tracking}><h3>${icon('alert', 17)} Radar de agenda</h3>${compact ? '' : '<p class="help">O primeiro fechamento legítimo tem prioridade. Até 3 h entre o fim e o próximo início é uma referência de teste. Avisos entre Shows são informativos.</p>'}
-    <div data-radar>${content}</div>
+  const content = radarContent(show, candidates, state, compact, editor || compact);
+  if (!content && compact && !editor) return '';
+  return `<section class="editor-radar" ${tracking}><h3>${icon('alert', 17)} Radar de agenda</h3>
+    <div data-radar aria-live="${editor ? 'polite' : 'off'}">${content}</div>
   </section>`;
 }
 
 export function newView(state, ui, visible) {
   const draft = ui.draft;
+  const packet = draft.shows.length > 1;
   return `
     <a href="#comercial" class="back-link">${icon('back', 16)} Comercial</a>
-    ${heading('Nova negociação', 'Registre o que já sabe e complete os detalhes conforme a negociação avançar.')}
-    <form id="new-form" class="editor" novalidate>
-      <section class="panel edit-section"><h2>Acordo comercial</h2><p>Reaproveite um cliente da carteira do vendedor responsável.</p>
-        <div class="field-grid">
-          ${ui.role === 'admin' ? field('Vendedor responsável', select('owner', Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), draft.owner)).join(''))) : ''}
-          ${field('Cliente da carteira', select('clientId', option('', 'Definir depois', draft.clientId) + clientsFor(state, draft.owner).map(client => option(client.id, client.name, draft.clientId)).join('')))}
-          ${draft.shows.length > 1 ? field('Valor global negociado (R$)', input('total', draft.total, 'inputmode="decimal" placeholder="Opcional"')) : ''}
-        </div>
-        ${field('Condições negociadas', '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(draft.terms) + '</textarea>')}
-      </section>
+    ${heading('Nova negociação', 'Comece pela apresentação. Complete contratante e condições quando estiverem definidos.')}
+    <form id="new-form" class="editor new-editor" novalidate>
       ${draft.shows.map((show, index) => {
         const prefix = 's' + index + '-';
         return `<section class="panel edit-section show-editor" data-editor="${index}">
-          <div class="section-head"><div><h2>Apresentação${draft.shows.length > 1 ? ' ' + (index + 1) : ''}</h2><p>Evento e artista identificam o Show. Os demais campos podem ficar em aberto.</p></div>
-          ${index ? '<button type="button" class="button quiet" data-action="remove-show" data-index="' + index + '">Remover</button>' : ''}</div>
+          <div class="section-head"><div><h2>Apresentação${packet ? ' ' + (index + 1) : ''}</h2><p>Evento e artista são necessários para salvar.</p></div>
+          ${index ? '<button type="button" class="button quiet" data-action="remove-show" data-index="' + index + '">Remover apresentação</button>' : ''}</div>
           <div class="field-grid">
-            ${field('Nome do evento', input(prefix + 'title', show.title, 'required placeholder="Ex.: Festival Tempo Azul" maxlength="100"'))}
+            ${field('Nome do evento', input(prefix + 'title', show.title, 'required placeholder="Ex.: Festival Tempo Azul" maxlength="100" data-schedule'))}
             ${field('Artista', select(prefix + 'artist', option('', 'Selecionar artista', show.artist) + options(ARTISTS, show.artist), 'required data-schedule'))}
           </div>
           ${scheduleFields(show, prefix)}
-          ${radarBox(show, visible.concat(draft.shows), state, true)}
-          ${locationFields(show, state, prefix)}
-          <div class="field-grid">
-            ${field('Valor comercial individual (R$)', input(prefix + 'price', show.price, 'inputmode="decimal" placeholder="Opcional"'))}
-            ${field('Valor autorizado do artista (R$)', input(prefix + 'artistValue', show.artistValue, 'inputmode="decimal" placeholder="Opcional"'))}
-          </div>
+          ${radarBox(show, visible.concat(draft.shows.map(item => ({ ...item, owner: draft.owner }))), state, true)}
+          ${locationFields(show, state, prefix, false)}
         </section>`;
       }).join('')}
       <button type="button" class="button secondary add-show" data-action="add-show">${icon('plus')} Adicionar outra apresentação</button>
+      <section class="panel edit-section">
+        <div class="section-head"><h2>Contratante e contato</h2></div>
+        ${ui.role === 'admin' ? field('Vendedor responsável', select('owner', Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), draft.owner)).join(''))) : ''}
+        ${catalogField('client', clientsFor(state, draft.owner), draft.clientId)}
+        <div class="field-grid">
+          ${draft.shows.map((show, index) => `<div>${packet ? '<p class="help">Apresentação ' + (index + 1) + ' · ' + esc(show.title || 'Sem nome') + '</p>' : ''}${contactField(show, 's' + index + '-')}</div>`).join('')}
+        </div>
+      </section>
+      <section class="panel edit-section">
+        <h2>Acordo comercial</h2>
+        ${packet ? field('Valor global negociado (R$)', input('total', draft.total, 'inputmode="decimal" placeholder="Opcional · valor do pacote"')) : ''}
+        ${draft.shows.map((show, index) => `<div class="pricing-scope">${packet ? '<h3>Apresentação ' + (index + 1) + ' · ' + esc(show.title || 'Sem nome') + '</h3>' : ''}
+          ${pricingFields(show, 's' + index + '-', true)}</div>`).join('')}
+        ${paymentFields(draft.installments, draft.terms, true)}
+      </section>
       <p class="form-error" role="alert" hidden></p>
-      <div class="editor-actions"><a class="button secondary" href="#comercial">Voltar</a><button class="button primary">Salvar negociação</button></div>
+      <div class="editor-actions">
+        <a class="button quiet" href="#comercial">Voltar</a>
+        <button class="button primary" type="submit">Salvar negociação</button>
+        <details class="save-options"><summary class="button secondary">Salvar e confirmar ${icon('down', 15)}</summary>
+          <div class="save-menu"><button class="button quiet" type="submit" name="intent" value="signal">Informar sinal</button>
+          <button class="button quiet" type="submit" name="intent" value="contract">Anexar contrato assinado</button></div>
+        </details>
+      </div>
     </form>`;
 }
 
@@ -364,6 +490,7 @@ function evidenceView(deal, show) {
     <section class="detail-section" id="confirmation">
       <h2 tabindex="-1">Confirmação e documentos</h2>
       <p>${historical ? 'Registre um fato ocorrido na data histórica. A apresentação fica fora da Agenda ativa.' : 'Sinal ocorrido ou contrato assinado são as duas vias de confirmação.'}</p>
+      ${!show.date && show.phase === 'active' ? '<p>Para confirmar, informe a data comercial. O horário pode ficar a definir.</p><button type="button" class="button quiet" data-action="jump-schedule">Informar data comercial</button>' : ''}
       ${deal.evidence.length ? '<ul class="evidence-list">' + deal.evidence.map(entry => `
         <li><div class="evidence-summary"><span class="evidence-icon">${icon(entry.type === 'signal' ? 'check' : 'file')}</span><div><strong>${entry.type === 'signal' ? 'Sinal informado · ' + money(entry.amount) : 'Contrato assinado · simulado'}</strong>
           <p>${entry.type === 'signal' ? formatDate(entry.paidAt) : esc(entry.file)} · ${seller(entry.by)} · ${esc(new Date(entry.at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}</p>
@@ -415,12 +542,14 @@ function timeline(deal, show) {
 }
 
 const fact = (label, value, large = false) => `<div><dt>${label}</dt><dd${large ? ' class="large"' : ''}>${value}</dd></div>`;
-const fieldMoney = value => value == null ? '' : (value / 100).toFixed(2).replace('.', ',');
 
 function agreementPanel(state, deal, show) {
   const client = state.clients.find(item => item.id === deal.clientId);
   const packet = deal.shows.length > 1;
   const value = displayPrice(deal, show);
+  const composition = show.composition ?? defaultComposition;
+  const components = componentTotal(composition);
+  const discrepancy = show.price != null && components != null && show.price !== components;
   return `<section class="panel deal-panel" aria-labelledby="deal-heading">
     <div class="value-block"><p>${packet ? 'Valor global negociado' : 'Valor comercial acordado'}</p>
       <strong>${packet ? money(deal.total) : value}</strong><span class="badge neutral">${packet ? 'Pacote comercial' : 'Acordo individual'}</span></div>
@@ -428,25 +557,39 @@ function agreementPanel(state, deal, show) {
       <h2 id="deal-heading" tabindex="-1">Acordo comercial</h2>
       <dl class="facts">
         ${fact('Cliente da carteira', esc(client?.name || 'A definir'))}
+        ${client?.contact ? fact('Contato comercial privado', esc(client.contact)) : ''}
         ${packet ? fact('Valor comercial desta apresentação', value) : ''}
-        ${fact('Valor autorizado do artista', money(show.artistValue))}
+        ${fact('Composição', COMPOSITIONS[composition.mode])}
+        ${composition.fee != null ? fact('Cachê acordado', money(composition.fee)) : ''}
+        ${composition.logistics != null ? fact('Logística acordada', money(composition.logistics)) : ''}
+        ${discrepancy ? fact('Valores informados', 'Total ' + money(show.price) + ' · componentes ' + money(components)) : ''}
+        ${show.artistValue != null ? fact('Valor próprio autorizado', money(show.artistValue)) : ''}
         ${fact('Vendedor responsável', seller(deal.owner))}
         ${deal.terms ? fact('Condições negociadas', esc(deal.terms)) : ''}
       </dl>
-      <details class="inline-edit"><summary>${icon('edit', 15)} Editar acordo</summary>
-        <form data-form="agreement" class="context-form" novalidate>
-          <p class="help">${packet ? 'Cliente, condições e valor global valem para o acordo. Os campos individuais valem para esta apresentação. ' : ''}O histórico, os documentos e os sinais registrados são preservados.</p>
-          ${field('Cliente da carteira', select('clientId', option('', 'A definir', deal.clientId) + clientsFor(state, deal.owner).map(item => option(item.id, item.name, deal.clientId)).join('')))}
-          ${packet ? field('Valor global negociado (R$)', input('total', fieldMoney(deal.total), 'inputmode="decimal"')) : ''}
-          ${field('Valor comercial individual (R$)', input('price', fieldMoney(show.price), 'inputmode="decimal"'))}
-          ${field('Valor autorizado do artista (R$)', input('artistValue', fieldMoney(show.artistValue), 'inputmode="decimal"'))}
-          ${field('Condições negociadas', '<textarea name="terms" rows="2">' + esc(deal.terms) + '</textarea>')}
-          <p class="form-error" role="alert" hidden></p><button class="button primary">Salvar acordo</button>
-        </form>
-      </details>
+      ${deal.installments?.length ? `<section class="agreed-payments"><h3>Parcelas acordadas</h3><ul>${deal.installments.map(item => '<li>' + paymentText(item) + '</li>').join('')}</ul></section>` : ''}
+      <button class="button quiet" type="button" data-action="jump-agreement">${icon('edit', 15)} Revisar condições e valores</button>
       ${packet ? `<div class="siblings"><h3>Apresentações do acordo</h3>${deal.shows.map(item =>
         `<a href="#show/${esc(item.id)}" ${item.id === show.id ? 'aria-current="page"' : ''}><strong>${esc(item.title)}</strong>${badge(status(item))}</a>`).join('')}</div>` : ''}
     </div>
+  </section>`;
+}
+
+function agreementEditor(state, deal, show) {
+  const packet = deal.shows.length > 1;
+  return `<section class="detail-section" id="agreement-editor">
+    <details class="inline-edit" data-agreement-editor>
+      <summary id="agreement-action">${icon('edit', 15)} Editar acordo</summary>
+      <form data-form="agreement" class="context-form" novalidate>
+        <h2>Condições e valores</h2>
+        <p class="help">${packet ? 'Cliente, condições, parcelas e valor global valem para o acordo. A composição é individual. ' : ''}Os documentos e os sinais registrados ficam preservados.</p>
+        ${catalogField('client', clientsFor(state, deal.owner), deal.clientId)}
+        ${packet ? field('Valor global negociado (R$)', input('total', amountInput(deal.total), 'inputmode="decimal"')) : ''}
+        ${pricingFields(show)}
+        ${paymentFields(deal.installments ?? [], deal.terms)}
+        <p class="form-error" role="alert" hidden></p><button class="button primary">Salvar acordo</button>
+      </form>
+    </details>
   </section>`;
 }
 
@@ -454,7 +597,7 @@ function phasePanel(show) {
   const actions = show.phase === 'active' ? [['postponed', 'Adiar apresentação'], ['canceled', 'Cancelar apresentação']]
     : ['postponed', 'expired'].includes(show.phase) ? [['active', show.phase === 'expired' ? 'Recuperar negociação' : 'Reagendar apresentação']] : [];
   const prior = show.priorSchedule ?? show;
-  return actions.length ? `<section class="panel edit-section phase-panel"><h2 id="phase-heading" tabindex="-1">Situação da apresentação</h2>
+  return actions.length ? `<section class="detail-section phase-panel"><h2 id="phase-heading" tabindex="-1">Situação da apresentação</h2>
     ${actions.map(([action, label]) => `<details class="inline-edit"><summary>${label}</summary>
       <form class="context-form" data-form="phase" ${action === 'active' ? 'data-editor="phase"' : ''} novalidate>
         <input type="hidden" name="phase" value="${action}">
@@ -481,8 +624,12 @@ export function detailView(state, deal, show, visible) {
       <div><div class="titleline"><h1 tabindex="-1">${title}</h1>${badge(currentStatus)}</div>
       <p>${esc(show.artist)}${show.city ? ' · ' + esc(show.city) : ''} · ${seller(deal.owner)}</p></div>
       <div class="detail-actions">
-        ${currentStatus === 'negotiation' ? '<button type="button" class="button primary" data-action="jump-confirm">Confirmar Show</button>' :
+        ${currentStatus === 'negotiation' ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon('down', 15)}</summary>
+          <div class="save-menu"><button class="button quiet" type="button" data-action="evidence-panel" data-panel="signal">Abrir registro de sinal</button>
+          <button class="button quiet" type="button" data-action="evidence-panel" data-panel="contract">Abrir anexo de contrato</button></div>
+        </details>` :
           show.phase === 'expired' ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento histórico</button>' : ''}
+        ${currentStatus === 'confirmed' ? '<button type="button" class="button secondary" data-action="jump-confirm">Ver evidências</button>' : ''}
         <a class="button ${currentStatus === 'confirmed' ? 'primary' : 'secondary'}" href="#resumo/${esc(show.id)}">Ver resumo na Agenda ${icon('arrow', 15)}</a>
       </div>
     </header>
@@ -517,6 +664,7 @@ export function detailView(state, deal, show, visible) {
             </form>
           </details>` : ''}
         </section>
+        ${phasePanel(show)}
         <section class="detail-section">
           <h2 id="location-heading" tabindex="-1">Local e contato</h2>
           <dl class="facts">
@@ -534,6 +682,7 @@ export function detailView(state, deal, show, visible) {
           </details>
         </section>
         ${evidenceView(deal, show)}
+        ${agreementEditor(state, deal, show)}
         <section class="detail-section">
           <h2 id="identity-heading" tabindex="-1">Identificação</h2>
           <dl class="facts">${fact('Evento', title)}${fact('Artista', esc(show.artist))}</dl>
@@ -549,7 +698,6 @@ export function detailView(state, deal, show, visible) {
       <aside class="detail-side">
         ${agreementPanel(state, deal, show)}
         ${timeline(deal, show)}
-        ${phasePanel(show)}
       </aside>
     </div>`;
 }
