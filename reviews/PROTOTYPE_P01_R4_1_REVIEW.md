@@ -10,3 +10,6 @@ S99 — composição adaptativa: operador propõe seletor primeiro com 3 opçõe
 S100 — hierarquia visual: separar cinco seções por cards ou intervalos/bordas sutis, preservar direção C, menu superior, tipografia, edição contextual, CTA, visibilidade de campos pertinentes e fluxo completo desktop/mobile; evitar sombras grossas e wizard obrigatório. Ajuste posterior à direção anterior campos visíveis: visíveis quando pertinentes, não todos ao mesmo tempo.
 ## Próximo passo
 Recomendação ChatGPT: rodada candidata R4.2 focal (S95–100), autorização ainda pendente; não fazer redesign, criar motor financeiro, mínimo, Contratos, Produção ou Artistas completos, arquitetura, integração ou migração. Propostas acima não são aceites de regra fina. Regressões anteriores, jornada de vendedor e casos de mudança de modo/pacote/centavos, contatos/privacidade, popup cancelamento/erro, desktop/mobile, HTML autônomo. Após retorno/avaliação, modularizar documentação antes da nova conversa/P02. Se operador preferir, levar refinamentos para ciclo integrado, sem descartar feedback.
+
+## Aceite posterior
+03/12/2026: operador aprovou as seis propostas e autorizou execução focal em laboratório. Ver [missão R4.2](PROTOTYPE_P01_R4_2_MISSION.md). As ressalvas técnicas e os detalhes de modelo financeiro definitivo continuam abertos. Nenhuma execução verificada neste registro.
