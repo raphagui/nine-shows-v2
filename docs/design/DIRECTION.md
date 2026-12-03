@@ -48,3 +48,7 @@ Operador conseguiu abrir HTML no celular e descreveu visual agradável, observa�
 
 ## Avaliação desktop R3 (03/12/2026)
 Operador gostou do visual, fontes e edição. Não reabrir direção C. Prefere campos comerciais/condições visíveis, harmonicamente agrupados, cadastro contextual mais robusto e internacional, calendário/hora mais naturais, destaque madrugada e resumo pop-up Agenda. Detalhes e limites no [complemento D03/D09](../decisions/D03-D09-CADASTROS-E-UX.md), evidência humana em revisão R3. Não implica layout final ou homologação completa.
+
+
+## Continuidade visual P02 (03/12/2026)
+Operador aceita prosseguir com a P02 e reforça manter a mesma estética acordada na 2.0. Direção C e R4.3 são referência obrigatória de continuidade, não redesign; reutilizar linguagem e componentes, adaptar densidade ao setor, preservar navegação superior desktop sem sidebar global e adaptação mobile. Critérios de execução na [missão P02](../../reviews/PROTOTYPE_P02_MISSION.md). Não equivale a homologação de layout P02 nem aprovação definitiva de fonte, marca ou paleta.
