@@ -336,7 +336,7 @@ test('D04/S12 · composição comercial e centavos preservam fatos independentes
     { price: '', pricingMode: 'fee', fee: '7.000,01' },
   ].map(fields => addDeal(state, 'ana', input([testShow(fields)])).shows[0]);
   assert.equal(commercialValue(incomplete), null);
-  assert.equal(client.composition.logistics, null);
+  assert.equal(client.composition.logistics, 999900);
   assert.equal(commercialValue(client), 700001);
   assert.equal(commercialValue(fee), 700001);
   assert.equal(cents('90.071.992.547.409,91'), Number.MAX_SAFE_INTEGER);
@@ -442,4 +442,70 @@ test('S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e out
   assert.deepEqual(state.clients, contacts);
   const notMyDeal = fixture(state, 'amanhecer').deal;
   assert.throws(() => replaceClient(state, notMyDeal, 'admin', 'cliente-norte'), /carteira/);
+});
+
+test('S88 · cadastro sintético mantém zeros, caracteres e canais separados', () => {
+  const state = seed();
+  const intl = { name: 'Collectif Étude', telephone: '+1 202 555 0142', email: 'atelier@example.test',
+    documentType: 'Registro', documentNumber: '00-SINT-CA', documentCountry: 'Canadá',
+    country: 'Canadá', postalCode: 'H0H 0H0', street: 'Rue Synthétique', number: '003B' };
+  assert.throws(() => createClient(state, 'bruno', 'ana', intl), /carteira/);
+  const client = createClient(state, 'ana', 'ana', intl);
+  const venue = createVenue(state, 'ana', { ...intl, city: 'Montréal', region: 'Québec' });
+  const domestic = createClient(state, 'admin', 'bruno', { name: 'Companhia Sintética',
+    country: 'Brasil', documentType: 'CPF de teste', documentNumber: 'CPF-SINT-002', postalCode: '01234-000' });
+  const sparse = createVenue(state, 'ana', { name: 'Local a detalhar' });
+  assert.equal(client.document.documentNumber, '00-SINT-CA');
+  assert.equal(client.telephone, '+1 202 555 0142');
+  assert.equal(client.email, 'atelier@example.test');
+  assert.equal(domestic.postalAddress.postalCode, '01234-000');
+  assert.equal(domestic.postalAddress.region, '');
+  assert.equal(venue.postalAddress.number, '003B');
+  assert.equal(venue.city, 'Montréal · Québec');
+  assert.equal(venue.document, undefined);
+  assert.equal(sparse.postalAddress.postalCode, '');
+  assert.ok(!clientsFor(state, 'bruno').includes(client));
+
+  const [show] = addDeal(state, 'ana', { ...input([testShow({ venueId: venue.id,
+    venueTelephone: '+1 202 555 0143', venueEmail: venue.email })]), clientId: client.id }).shows;
+  const deal = findShow(state, show.id).deal;
+  const snapshot = structuredClone(venue);
+  editLocation(state, deal, show, 'ana', { ...show, venueTelephone: '+1 202 555 0144' });
+  assert.deepEqual(venue, snapshot);
+  assert.equal(show.venueTelephone, '+1 202 555 0144');
+  assert.equal(summary(state, show.id, 'bruno').venueTelephone, undefined);
+});
+
+test('S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida', () => {
+  for (const [raw, expected] of [['', ''], ['1', '01:00'], ['01', '01:00'], ['0130', '01:30'], ['05:30', '05:30'], ['00:00', '00:00']]) {
+    const state = seed();
+    const [show] = addDeal(state, 'ana', input([testShow({ date: '2026-12-31', time: raw })])).shows;
+    assert.equal(show.time, expected);
+    assert.equal(show.overnight, false);
+    assert.equal(effectiveDate(show), '2026-12-31');
+  }
+  for (const invalid of ['25:70', '130', '01:', '00:8']) {
+    const state = seed();
+    const draft = input([testShow({ date: '2026-12-31', time: invalid })]);
+    assert.throws(() => addDeal(state, 'ana', draft), /horário válido/);
+    assert.equal(draft.shows[0].time, invalid);
+  }
+});
+
+test('S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior', () => {
+  const state = seed();
+  const draft = { ...input([testShow({ date: '2026-12-10' }), testShow({ date: '2026-12-11' })]),
+    specialConditions: { exclusivityScope: 'Somente primeira apresentação', exclusivityStart: '10/12/2026',
+      riderMode: 'Personalizado neste acordo', soundcheckTime: '1', rehearsal: 'Nota sintética anterior\nSegunda linha' } };
+  const deal = addDeal(state, 'ana', draft);
+  assert.equal(deal.specialConditions.exclusivityStart, '2026-12-10');
+  assert.equal(deal.specialConditions.soundcheckTime, '01:00');
+  assert.ok(deal.shows.every(show => !show.specialConditions));
+  const entry = addEvidence(state, deal, 'ana', signal([deal.shows[0].id]));
+  const proof = structuredClone(entry);
+  editAgreement(state, deal, deal.shows[0], 'ana', { price: '', artistValue: '', terms: '',
+    specialConditions: { ...deal.specialConditions, rehearsalContext: 'Ensaio de teste', rehearsalTime: '1530' } });
+  assert.equal(deal.specialConditions.rehearsal, 'Nota sintética anterior\nSegunda linha');
+  assert.equal(deal.specialConditions.rehearsalTime, '15:30');
+  assert.deepEqual(entry, proof);
 });

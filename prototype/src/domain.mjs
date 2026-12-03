@@ -63,8 +63,8 @@ function readComposition(input, previous = defaultComposition) {
   if (!input.pricingMode) return previous;
   const mode = input.pricingMode;
   if (!Object.hasOwn(COMPOSITIONS, mode)) throw new Error('Selecione a composição comercial.');
-  const fee = mode === 'global' ? null : cents(input.fee, 'Cachê');
-  const logistics = mode === 'breakdown' ? cents(input.logistics, 'Logística') : null;
+  const fee = cents(input.fee, 'Cachê');
+  const logistics = cents(input.logistics, 'Logística');
   const composition = { mode, fee, logistics };
   componentTotal(composition);
   return composition;
@@ -100,6 +100,13 @@ export const formatDate = (date, options = { day: '2-digit', month: '2-digit', y
   date ? new Intl.DateTimeFormat('pt-BR', { ...options, timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z')) : 'Sem data';
 export const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && addDays(value, 0) === value;
 export const isTime = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+export function normalizeTime(value = '') {
+  const time = String(value ?? '').trim();
+  const normalized = /^\d{1,2}$/.test(time) ? time.padStart(2, '0') + ':00' :
+    /^\d{4}$/.test(time) ? time.slice(0, 2) + ':' + time.slice(2) : time;
+  return isTime(normalized) || !time ? normalized : value;
+}
 const start = show => show.date && isTime(show.time) ? Date.parse(effectiveDate(show) + 'T' + show.time + ':00Z') / 60000 : null;
 
 export function parseLocalDate(value) {
@@ -188,12 +195,24 @@ function requireClient(state, owner, id) {
 }
 
 const clientReference = client => ({ id: client.id, name: client.name });
+const textFields = (input, names) => Object.fromEntries(names.map(name => [name, String(input[name] ?? '').trim()]));
+const postalAddress = input => textFields(input, ['country', 'postalCode', 'region', 'city', 'street', 'number', 'complement']);
+
+export function addressLine(address) {
+  return [
+    [address.street, address.number].filter(Boolean).join(', '),
+    address.complement, address.postalCode, address.country,
+  ].filter(Boolean).join(' · ');
+}
 
 export function createClient(state, role, owner, input) {
   if (!ROLES[owner]?.seller || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
   const name = input.name.trim();
   if (!name) throw new Error('Informe o nome do cliente sintético.');
-  const client = { id: uid(), owner, name, contact: input.contact.trim() };
+  const channels = textFields(input, ['telephone', 'email']);
+  const document = textFields(input, ['documentType', 'documentNumber', 'documentCountry']);
+  const contact = [channels.email, channels.telephone].filter(Boolean).join(' · ') || String(input.contact ?? '').trim();
+  const client = { id: uid(), owner, name, ...channels, contact, document, postalAddress: postalAddress(input) };
   state.clients.push(client);
   return client;
 }
@@ -202,22 +221,28 @@ export function createVenue(state, role, input) {
   if (!canSell(role)) throw new Error('A inclusão de locais está disponível no Comercial.');
   const name = input.name.trim();
   if (!name) throw new Error('Informe o nome do local sintético.');
-  const venue = { id: uid(), name, city: input.city.trim(), address: input.address.trim() };
+  const address = postalAddress(input);
+  const venue = {
+    id: uid(), name, ...textFields(input, ['telephone', 'email']), postalAddress: address,
+    city: [address.city, address.region].filter(Boolean).join(' · '),
+    address: [String(input.address ?? '').trim(), addressLine(address)].filter(Boolean).join(' · '),
+  };
   state.venues.push(venue);
   return venue;
 }
 
 function readSchedule(input) {
   if (input.date && !isDate(input.date)) throw new Error('Informe uma data válida em DD/MM/AAAA.');
-  if (input.time && !isTime(input.time)) throw new Error('Informe um horário válido em HH:MM (24 horas).');
-  if (input.time && !input.date) throw new Error('Informe a data comercial para registrar um horário.');
+  const time = normalizeTime(input.time);
+  if (time && !isTime(time)) throw new Error('Informe um horário válido em HH:MM (24 horas).');
+  if (time && !input.date) throw new Error('Informe a data comercial para registrar um horário.');
   const duration = input.duration === '' || input.duration == null ? null : Number(input.duration);
   if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 1440)) {
     throw new Error('Informe uma duração de 1 a 1.440 minutos.');
   }
   return {
-    date: input.date || '', time: input.time || '', duration,
-    overnight: Boolean(input.date && input.time && input.overnight),
+    date: input.date || '', time: time || '', duration,
+    overnight: Boolean(input.date && time && input.overnight),
   };
 }
 
@@ -229,6 +254,7 @@ function readShow(input, client) {
     ...blankShow(), ...readSchedule(input), id: input.id,
     title: input.title.trim(), artist: input.artist, venueId: input.venueId,
     city: input.city.trim(), address: input.address.trim(), contact: input.contact.trim(),
+    ...textFields(input, ['venueTelephone', 'venueEmail']),
     contactSourceClientId: input.contactSourceClientId === client.id && client.contact === input.contact.trim() ? client.id : null,
     price: cents(input.price, 'Valor comercial'), composition: readComposition(input), artistValue: cents(input.artistValue, 'Valor do artista'),
   };
@@ -328,12 +354,13 @@ export function correctHistoricalSchedule(deal, show, role, input, note = '') {
 export function editLocation(state, deal, show, role, input) {
   assertCommercial(deal, role);
   if (input.venueId && !state.venues.some(venue => venue.id === input.venueId)) throw new Error('Selecione um local compartilhado disponível.');
-  const details = ['city', 'address', 'contact'].map(key => input[key].trim());
-  const before = [show.city, show.address, show.contact, state.venues.find(venue => venue.id === show.venueId)?.name];
-  const after = [...details, state.venues.find(venue => venue.id === input.venueId)?.name];
-  if (show.contact !== details[2]) show.contactSourceClientId = null;
-  [show.city, show.address, show.contact] = details;
-  show.venueId = input.venueId;
+  const keys = ['city', 'address', 'contact', 'venueTelephone', 'venueEmail'];
+  const details = textFields({ ...show, ...input }, keys);
+  const venueName = id => state.venues.find(venue => venue.id === id)?.name;
+  const before = [...keys.map(key => show[key] || ''), venueName(show.venueId)];
+  const after = [...Object.values(details), venueName(input.venueId)];
+  if (show.contact !== details.contact) show.contactSourceClientId = null;
+  Object.assign(show, details, { venueId: input.venueId });
   if (before.join('|') !== after.join('|')) {
     record(show, role, 'Local e contato do Show ajustados', before.filter(Boolean).join(' · ') + ' → ' + after.filter(Boolean).join(' · '));
   }
@@ -371,10 +398,35 @@ export function replaceClient(state, deal, role, nextId) {
   return entry.clientChange;
 }
 
-const specialKeys = ['exclusivity', 'rider', 'rehearsal'];
+export const SPECIAL_FIELDS = {
+  exclusivityScope: 'Abrangência da exclusividade',
+  exclusivityStart: 'Início da exclusividade',
+  exclusivityEnd: 'Fim da exclusividade',
+  exclusivity: 'Exclusividade combinada',
+  riderMode: 'Origem do rider',
+  rider: 'Rider de referência',
+  soundcheckDate: 'Data da passagem de som',
+  soundcheckTime: 'Hora da passagem de som',
+  soundcheck: 'Contexto da passagem de som',
+  rehearsalDate: 'Data do ensaio',
+  rehearsalTime: 'Hora do ensaio',
+  rehearsalContext: 'Contexto do ensaio',
+  rehearsal: 'Registro anterior de passagem ou ensaio',
+};
 
 function readSpecialConditions(input = {}) {
-  return Object.fromEntries(specialKeys.map(key => [key, String(input[key] ?? '').trim()]));
+  return Object.fromEntries(Object.keys(SPECIAL_FIELDS).map(key => {
+    let value = String(input[key] ?? '').trim();
+    if (value && (key.endsWith('Date') || ['exclusivityStart', 'exclusivityEnd'].includes(key))) {
+      value = parseLocalDate(value);
+      if (!isDate(value)) throw new Error(SPECIAL_FIELDS[key] + ': informe uma data válida em DD/MM/AAAA.');
+    }
+    if (value && key.endsWith('Time')) {
+      value = normalizeTime(value);
+      if (!isTime(value)) throw new Error(SPECIAL_FIELDS[key] + ': informe uma hora válida em HH:MM.');
+    }
+    return [key, value];
+  }));
 }
 
 export function editAgreement(state, deal, show, role, input) {
@@ -397,9 +449,7 @@ export function editAgreement(state, deal, show, role, input) {
     changes('Valor global', deal.total, total, money),
     changes('Condições', deal.terms, terms),
     changes('Parcelas acordadas', oldPayments.map(paymentText).join(' / '), installments.map(paymentText).join(' / ')),
-    changes('Exclusividade', previousConditions.exclusivity, specialConditions.exclusivity),
-    changes('Rider', previousConditions.rider, specialConditions.rider),
-    changes('Passagem de som ou ensaio', previousConditions.rehearsal, specialConditions.rehearsal),
+    ...Object.entries(SPECIAL_FIELDS).map(([key, label]) => changes(label, previousConditions[key], specialConditions[key])),
   ].filter(Boolean);
   const showRevision = [
     changes('Valor comercial informado', show.price, price, money),

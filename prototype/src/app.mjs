@@ -1,20 +1,21 @@
 import {
-  DEMO_DAY, ROLES, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
+  DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, findShow, isDate, markSignal, money,
+  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, markSignal, money, normalizeTime, suggestsOvernight,
   parseLocalDate, paymentText, replaceClient, scheduleText, summary, uid,
 } from './domain.mjs';
 import { seed } from './seed.mjs';
+import { openDatePicker, openOverlay } from './overlays.mjs';
 import {
-  agendaView, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, pricingFeedback, radarContent,
+  agendaView, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, pricingFeedback, radarContent, quickSummary, icon,
   shell, summaryView,
 } from './views.mjs';
 
-const STATE_KEY = 'nine-shows-p01-r3-state-v1';
-const ROLE_KEY = 'nine-shows-p01-r3-role-v1';
+const STATE_KEY = 'nine-shows-p01-r4-state-v1';
+const ROLE_KEY = 'nine-shows-p01-r4-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
-  'NINE SHOWS P01-R3 — DOCUMENTO SINTÉTICO PARA TESTE',
+  'NINE SHOWS P01-R4 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
@@ -187,9 +188,10 @@ function changeCalendar(action, button) {
 
 function readInputs(container, show, prefix = '') {
   const copy = { ...show };
-  for (const key of ['title', 'artist', 'date', 'time', 'duration', 'overnight', 'venueId', 'city', 'address', 'contact', 'price', 'artistValue', 'pricingMode', 'fee', 'logistics']) {
+  for (const key of ['title', 'artist', 'date', 'time', 'duration', 'overnight', 'venueId', 'city', 'address', 'contact', 'venueTelephone', 'venueEmail', 'price', 'artistValue', 'pricingMode', 'fee', 'logistics']) {
     const field = container.querySelector('[name="' + prefix + key + '"]');
-    if (field) copy[key] = field.type === 'checkbox' ? field.checked : key === 'date' ? parseLocalDate(field.value) : field.value;
+    if (field) copy[key] = field.type === 'checkbox' ? field.checked : key === 'date' ? parseLocalDate(field.value) :
+      key === 'time' ? normalizeTime(field.value) : field.value;
   }
   return copy;
 }
@@ -213,7 +215,7 @@ function syncDraft() {
 }
 
 function readConditions(form) {
-  return Object.fromEntries(['exclusivity', 'rider', 'rehearsal'].map(key =>
+  return Object.fromEntries(Object.keys(SPECIAL_FIELDS).map(key =>
     [key, form.elements.namedItem(key)?.value ?? '']));
 }
 
@@ -227,11 +229,15 @@ function refreshRadar(field) {
   const editors = draft ? [...draft.querySelectorAll('[data-editor]')] : [editor];
   for (const section of editors) {
     const mode = section.dataset.editor;
-    const show = draft ? ui.draft.shows[Number(mode)] :
+    const show = draft ? ui.draft.shows.find(item => item.id === mode) :
       readInputs(section, { ...current, phase: mode === 'phase' ? 'active' : current.phase });
     const radar = section.querySelector('[data-radar]');
     const night = section.querySelector('[data-night]');
-    if (night) night.innerHTML = nightHint(show);
+    if (night) {
+      night.innerHTML = nightHint(show);
+      night.parentElement.classList.toggle('night-relevant', show.overnight ||
+        (isTime(show.time) && suggestsOvernight(show.time)));
+    }
     if (radar) {
       const box = radar.closest('[data-form-radar]');
       if (box) box.hidden = !isDate(show.date) || !show.artist;
@@ -241,29 +247,40 @@ function refreshRadar(field) {
 }
 
 function maskDateOrTime(field) {
+  if (field.dataset.mask === 'time') {
+    if (/^\d{4}$/.test(field.value)) field.value = normalizeTime(field.value);
+    return;
+  }
   const digits = field.value.replace(/\D/g, '');
   const before = field.value.slice(0, field.selectionStart).replace(/\D/g, '').length;
-  const slices = field.dataset.mask === 'date'
-    ? [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)]
-    : [digits.slice(0, 2), digits.slice(2, 4)];
-  field.value = slices.filter(Boolean).join(field.dataset.mask === 'date' ? '/' : ':');
+  field.value = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
   const caret = before + Number(before > 2) + Number(before > 4);
   field.setSelectionRange(caret, caret);
 }
 
+function finalizeTime(field) {
+  field.value = normalizeTime(field.value);
+  const invalid = Boolean(field.value && !isTime(field.value));
+  if (invalid) field.setAttribute('aria-invalid', 'true');
+  else field.removeAttribute('aria-invalid');
+  field.closest('.field').querySelector('[data-time-error]').hidden = !invalid;
+}
+
 function reuseVenue(control) {
   const venue = state.venues.find(item => item.id === control.value);
-  if (!venue) return;
-  const form = control.closest('form');
+  const form = control.form;
   const prefix = control.name.replace('venueId', '');
+  const reuse = control.closest('.location-fields').querySelector('[data-action="reuse-venue-contact"]');
+  reuse.hidden = !(venue?.telephone || venue?.email);
+  if (!venue) return;
   if (venue.city) form.elements.namedItem(prefix + 'city').value = venue.city;
   if (venue.address) form.elements.namedItem(prefix + 'address').value = venue.address;
 }
 
 function refreshPricing(group) {
-  const mode = group.querySelector('[data-pricing-mode]').value;
-  group.querySelector('[data-pricing-part="fee"]').hidden = mode === 'global';
-  group.querySelector('[data-pricing-part="logistics"]').hidden = mode !== 'breakdown';
+  const mode = group.querySelector('[data-pricing-mode]');
+  if (mode.value !== 'client') mode.dataset.regularMode = mode.value;
+  group.querySelector('[data-client-logistics]').checked = mode.value === 'client';
   group.querySelector('[data-pricing-hint]').textContent = pricingFeedback(group);
 }
 
@@ -294,8 +311,8 @@ function showClientContact(select) {
   const client = clientsFor(state, owner).find(item => item.id === select.value);
   const region = select.closest('[data-catalog]');
   const contact = region.querySelector('[data-client-contact]');
-  contact.hidden = !client?.contact;
-  contact.textContent = client?.contact ? 'Contato comercial privado · ' + client.contact : '';
+  contact.innerHTML = clientPrivateDetails(client);
+  contact.hidden = !contact.innerHTML;
   region.querySelector('[data-client-error]').hidden = true;
   select.removeAttribute('aria-invalid');
   applyDraftContact(form, client);
@@ -324,6 +341,7 @@ function createCatalogEntry(button) {
       control.add(new Option(entry.name, entry.id, false, true));
     }
     for (const input of inputs) input.value = '';
+    editor.querySelector('[data-catalog-country]').dispatchEvent(new Event('input', { bubbles: true }));
     editor.open = false;
     search.value = '';
     searchCatalog(search);
@@ -351,7 +369,7 @@ function updateInstallments(action, button) {
     const row = button.closest('[data-installment]');
     const next = row.nextElementSibling ?? row.previousElementSibling;
     row.remove();
-    (next?.querySelector('input') ?? list.nextElementSibling).focus();
+    (next?.querySelector('input') ?? list.parentElement.querySelector('[data-action="add-installment"]')).focus();
     [...list.querySelectorAll('[data-action="remove-installment"]')].forEach((item, i) =>
       item.setAttribute('aria-label', 'Remover parcela ' + (i + 1)));
   }
@@ -376,8 +394,29 @@ app.addEventListener('input', event => {
     return;
   }
   if (field.matches('[data-catalog-search]')) searchCatalog(field);
-  if (field.matches('[data-pricing-mode], [data-pricing-value]')) refreshPricing(field.closest('.pricing-fields'));
+  if (field.matches('[data-catalog-country]')) {
+    const brazil = /^br(?:asil)?$/i.test(field.value.trim());
+    const editor = field.closest('.catalog-controls');
+    editor.querySelector('[data-catalog-key="postalCode"]').previousElementSibling.textContent = brazil ? 'CEP' : 'Código postal';
+    editor.querySelector('[data-catalog-key="region"]').previousElementSibling.textContent = brazil ? 'Estado (UF)' : 'Estado ou região';
+  }
+  if (field.matches('[data-pricing-mode], [data-pricing-value], [data-client-logistics]')) {
+    const group = field.closest('.pricing-fields');
+    const mode = group.querySelector('[data-pricing-mode]');
+    if (field.matches('[data-client-logistics]')) {
+      mode.value = field.checked ? 'client' : mode.dataset.regularMode || 'global';
+    } else if (field.value.trim() && field.dataset.pricePart && mode.value === 'global') {
+      mode.value = field.dataset.pricePart === 'fee' ? 'fee' : 'breakdown';
+    } else if (field.value.trim() && field.dataset.pricePart === 'logistics' && mode.value === 'fee') {
+      mode.value = 'breakdown';
+    }
+    refreshPricing(group);
+  }
   if (field.matches('[data-mask]')) maskDateOrTime(field);
+  if (field.matches('[data-mask="time"][aria-invalid]')) {
+    field.removeAttribute('aria-invalid');
+    field.closest('.field').querySelector('[data-time-error]').hidden = true;
+  }
   if (field.closest('#new-form')) {
     if (field.matches('[data-show-contact]')) {
       const show = ui.draft.shows[Number(field.name.match(/^s(\d+)-/)[1])];
@@ -385,6 +424,14 @@ app.addEventListener('input', event => {
     }
     syncDraft();
   }
+  if (field.matches('[data-schedule]')) refreshRadar(field);
+});
+
+app.addEventListener('focusout', event => {
+  const field = event.target;
+  if (!field.matches('[data-mask="time"]')) return;
+  finalizeTime(field);
+  if (field.closest('#new-form')) syncDraft();
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
@@ -396,6 +443,14 @@ app.addEventListener('change', event => {
     Object.assign(ui, commercialFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false });
     try { localStorage.setItem(ROLE_KEY, ui.role); } catch { /* Sessão em memória */ }
     go('#agenda', 'Perfil de teste: ' + ROLES[ui.role].label + '.');
+  } else if (field.name?.endsWith('-artist') && field.closest('#new-form')) {
+    syncDraft();
+    const show = ui.draft.shows[Number(field.name.match(/^s(\d+)-/)[1])];
+    for (const label of field.form.querySelectorAll('[data-show-label]')) {
+      if (label.dataset.showLabel === show.id) label.textContent = 'Apresentação ' + label.dataset.number +
+        (show.artist ? ' · ' + show.artist : '');
+    }
+    refreshRadar(field);
   } else if (field.matches('select[data-filter]')) {
     filter(field);
   } else if (field.name === 'owner' && field.closest('#new-form')) {
@@ -426,7 +481,7 @@ function downloadDraft(deal, show) {
   const venue = state.venues.find(item => item.id === show.venueId);
   const amount = commercialValue(show);
   const body = [
-    'NINE SHOWS P01-R3 — RASCUNHO SINTÉTICO SEM ASSINATURA',
+    'NINE SHOWS P01-R4 — RASCUNHO SINTÉTICO SEM ASSINATURA',
     'Amostra de laboratório, sem efeito jurídico.',
     'Evento: ' + show.title,
     'Artista: ' + show.artist,
@@ -441,6 +496,11 @@ function downloadDraft(deal, show) {
     show.composition?.logistics != null ? 'Logística informada: ' + money(show.composition.logistics) : '',
     deal.terms ? 'Condições negociadas: ' + deal.terms : '',
     ...(deal.installments ?? []).map(item => 'Parcela acordada: ' + paymentText(item)),
+    ...Object.entries(SPECIAL_FIELDS).flatMap(([key, label]) => {
+      const value = deal.specialConditions?.[key];
+      return value ? [(deal.shows.length > 1 ? 'Condição do acordo (alcance conforme termos) · ' : 'Condição do Show · ') +
+        label + ': ' + (isDate(value) ? formatDate(value) : value)] : [];
+    }),
   ].filter(Boolean).join('\n');
   const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
@@ -542,7 +602,16 @@ app.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action } = button.dataset;
-  if (['view', 'day', 'today', 'period'].includes(action)) {
+  if (action === 'pick-date') {
+    openDatePicker(button, ui.day);
+  } else if (action === 'quick-summary') {
+    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const id = button.hash.split('/')[1];
+    const show = summary(state, id, ui.role);
+    if (!show) return;
+    event.preventDefault();
+    openOverlay(button, 'quick-modal', 'quick-summary-title', quickSummary(state, ui, show, findShow(state, id).deal, visibleShows()));
+  } else if (['view', 'day', 'today', 'period'].includes(action)) {
     ui.flash = '';
     changeCalendar(action, button);
     if (action === 'day' && event.pointerType === 'touch') {
@@ -552,6 +621,13 @@ app.addEventListener('click', event => {
     }
   } else if (action === 'create-catalog') {
     if (button.closest('#new-form') || canRead(ui.role, currentShow()?.deal ?? {})) createCatalogEntry(button);
+  } else if (action === 'reuse-venue-contact') {
+    const venue = state.venues.find(item => item.id === button.form.elements.namedItem(button.dataset.prefix + 'venueId').value);
+    if (!venue) return;
+    button.form.elements.namedItem(button.dataset.prefix + 'venueTelephone').value = venue.telephone || '';
+    button.form.elements.namedItem(button.dataset.prefix + 'venueEmail').value = venue.email || '';
+    live.textContent = 'Contato operacional do local reaproveitado.';
+    syncDraft();
   } else if (action === 'add-installment' || action === 'remove-installment') {
     updateInstallments(action, button);
   } else if (action === 'toggle-filters') {
@@ -582,7 +658,7 @@ app.addEventListener('click', event => {
       ui.draft.shows.push({ ...blankShow(), artist: ui.draft.shows[0].artist,
         contact: client?.contact || '', contactSourceClientId: client?.contact ? client.id : null });
     } else {
-      ui.draft.shows.splice(Number(button.dataset.index), 1);
+      ui.draft.shows = ui.draft.shows.filter(show => show.id !== button.dataset.id);
     }
     render(action === 'add-show' ? '[name="s' + (ui.draft.shows.length - 1) + '-artist"]' : '.add-show');
   } else {
@@ -599,6 +675,7 @@ app.addEventListener('submit', event => {
   if (!errorBox) return;
   errorBox.hidden = true;
   try {
+    for (const field of form.querySelectorAll('[data-mask="time"]')) finalizeTime(field);
     if (form.id === 'new-form') {
       if (!ui.draft || form !== app.querySelector('#new-form')) return;
       syncDraft();
@@ -662,7 +739,8 @@ app.addEventListener('submit', event => {
     }
     errorBox.textContent = error.message;
     errorBox.hidden = false;
-    const firstRequired = form.id === 'new-form' && form.querySelector('[required]:invalid');
+    const firstRequired = form.querySelector('[data-mask="time"][aria-invalid="true"]') ||
+      (form.id === 'new-form' && form.querySelector('[required]:invalid'));
     if (firstRequired) {
       firstRequired.focus({ preventScroll: true });
       firstRequired.scrollIntoView({ block: 'center' });

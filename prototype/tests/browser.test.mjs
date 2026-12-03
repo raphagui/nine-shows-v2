@@ -36,7 +36,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
       await page.getByLabel('Local compartilhado', { exact: true }).selectOption('estacao');
       assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Praça Inventada/);
-      await page.getByLabel('Data comercial').fill('31/12/2026');
+      await page.getByLabel('Data comercial', { exact: true }).fill('31/12/2026');
       await page.getByLabel('Horário da apresentação').fill('00:00');
       assert.equal(await page.getByLabel('Madrugada seguinte').isChecked(), false);
       assert.match(await page.locator('[data-night]').innerText(), /marque Madrugada seguinte/);
@@ -53,7 +53,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       await interact(signal.getByRole('button', { name: 'Registrar sinal' }));
       assert.match(await signal.locator('.form-error').innerText(), /data do pagamento/);
       assert.equal(await signal.getByLabel('Valor do sinal ocorrido').inputValue(), '500,50');
-      await signal.getByLabel('Data do pagamento').fill('02/12/2026');
+      await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
       await interact(signal.getByRole('button', { name: 'Registrar sinal' }));
       assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
       assert.match(await page.locator('.evidence-list').innerText(), /Aguardando conferência · sem baixa de caixa/);
@@ -229,14 +229,14 @@ test('S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cance
     await page.getByRole('button', { name: 'Adicionar outra apresentação' }).click();
     assert.equal(await page.getByLabel('Nome do evento').first().inputValue(), 'Festival Solo A');
     await page.getByLabel('Nome do evento').last().fill('Festival Solo B');
-    await page.getByLabel('Data comercial').last().fill('07/12/2026');
+    await page.getByLabel('Data comercial', { exact: true }).last().fill('07/12/2026');
     await page.getByLabel('Valor global negociado').fill('21000');
     await page.getByRole('button', { name: 'Salvar negociação' }).click();
     await page.getByRole('button', { name: 'Informar sinal' }).click();
     const signal = page.locator('[data-form="signal"]');
     await signal.getByRole('button', { name: 'Selecionar todas as ativas' }).click();
     await signal.getByLabel('Valor do sinal ocorrido').fill('3000');
-    await signal.getByLabel('Data do pagamento').fill('02/12/2026');
+    await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
     await signal.getByRole('button', { name: 'Registrar sinal' }).click();
     assert.deepEqual(await page.locator('.siblings .badge').allTextContents(), ['Confirmado', 'Confirmado']);
     assert.equal(await page.locator('.evidence-list li').count(), 1);
@@ -253,7 +253,7 @@ test('R01/R06 · lista padrão por carteira, expiração, data histórica e recu
     await page.getByRole('link', { name: 'Mostra de Novembro' }).click();
     await page.getByText('Recuperar negociação', { exact: true }).click();
     const recovery = page.locator('[data-form="phase"]');
-    await recovery.getByLabel('Data comercial').fill('28/11/2026');
+    await recovery.getByLabel('Data comercial', { exact: true }).fill('28/11/2026');
     await recovery.getByRole('button', { name: 'Salvar recuperação' }).click();
     assert.match(await recovery.locator('.form-error').innerText(), /fechamento histórico/);
     await page.getByRole('button', { name: 'Registrar fechamento histórico' }).click();
@@ -293,7 +293,7 @@ test('R02/R07 · celular reagenda e corrige com preservação dos fatos e do cat
     const phase = page.locator('[data-form="phase"]');
     await phase.getByRole('button', { name: 'Salvar reagendamento' }).tap();
     assert.match(await phase.locator('.form-error').innerText(), /data acordada/);
-    await phase.getByLabel('Data comercial').fill('20/12/2026');
+    await phase.getByLabel('Data comercial', { exact: true }).fill('20/12/2026');
     await phase.getByLabel('Horário da apresentação').fill('18:30');
     await phase.getByRole('button', { name: 'Salvar reagendamento' }).tap();
     assert.match(await page.locator('.titleline').innerText(), /Confirmado/);
@@ -330,7 +330,7 @@ test('R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação inco
     await dec06.click();
     await page.locator('.restriction').getByText('Luna Vale · Indisponível').waitFor();
     await page.getByRole('link', { name: 'Nova negociação' }).click();
-    const date = page.getByLabel('Data comercial');
+    const date = page.getByLabel('Data comercial', { exact: true });
     assert.equal(await date.inputValue(), '06/12/2026');
     await page.getByLabel('Nome do evento').fill('Apresentação de teste S82');
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
@@ -344,12 +344,12 @@ test('R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação inco
     const time = page.getByLabel('Horário da apresentação');
     await time.pressSequentially('1830');
     assert.equal(await time.inputValue(), '18:30');
-    await page.getByLabel('Duração em minutos').fill('60');
+    await page.getByLabel('Tempo de palco (minutos)').fill('60');
     await page.getByRole('button', { name: 'Salvar negociação' }).click();
     await page.getByRole('button', { name: 'Informar sinal' }).click();
     const signal = page.locator('[data-form="signal"]');
     await signal.getByLabel('Valor do sinal ocorrido').fill('500');
-    await signal.getByLabel('Data do pagamento').fill('02/12/2026');
+    await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
     await signal.getByRole('button', { name: 'Registrar sinal' }).click();
     assert.match(await signal.locator('.form-error').innerText(), /indisponível em 06\/12\/2026/);
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Em negociação');
@@ -375,7 +375,7 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
   });
   page.on('pageerror', error => errors.push(error.message));
   try {
-    const path = resolve('offline/nine-shows-p01-r3.html');
+    const path = resolve('offline/nine-shows-p01-r4.html');
     const content = await readFile(path, 'utf8');
     assert.doesNotMatch(content, /src="\.\/src\/app\.mjs"|href="\.\/src\/styles\.css"/);
     try {
@@ -390,12 +390,17 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
     }
     await page.getByRole('link', { name: 'Nova negociação' }).click();
     await page.getByLabel('Nome do evento').fill('Sessão Offline');
+    await page.getByRole('button', { name: 'Abrir calendário: data comercial', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '11/12/2026', exact: true }).click();
+    const offlineTime = page.getByLabel('Horário da apresentação');
+    await offlineTime.fill('05');
+    await offlineTime.press('Tab');
+    assert.equal(await offlineTime.inputValue(), '05:00');
     await page.getByLabel('Artista', { exact: true }).selectOption('Duo Maré');
     await page.getByText('Novo cliente', { exact: true }).click();
-    await page.getByLabel('Nome do cliente sintético').fill('Carteira Offline');
+    await page.getByLabel('Nome ou razão social do cliente sintético').fill('Carteira Offline');
     await page.getByRole('button', { name: 'Criar e usar cliente' }).click();
     await page.getByLabel('Valor negociado').fill('5000');
-    await page.getByText('Parcelas acordadas', { exact: true }).click();
     await page.getByRole('button', { name: 'Adicionar parcela' }).click();
     await page.getByLabel('Valor da parcela').fill('2000');
     await page.getByText('Salvar e confirmar', { exact: true }).click();
@@ -426,7 +431,7 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
     await page.goto(base + '/#show/virada');
     await page.getByText('Editar data e horário', { exact: true }).click();
     const schedule = page.locator('[data-form="schedule"]');
-    await schedule.getByLabel('Data comercial').fill('06/12/2026');
+    await schedule.getByLabel('Data comercial', { exact: true }).fill('06/12/2026');
     await schedule.getByLabel('Horário da apresentação').fill('18:00');
     await schedule.getByLabel('Madrugada seguinte').uncheck();
     await schedule.getByRole('button', { name: 'Salvar horário' }).click();
@@ -437,20 +442,20 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
     await page.getByRole('button', { name: 'Confirmar adiamento' }).click();
     await page.getByText('Reagendar apresentação', { exact: true }).click();
     const phase = page.locator('[data-form="phase"]');
-    await phase.getByLabel('Data comercial').fill('06/12/2026');
+    await phase.getByLabel('Data comercial', { exact: true }).fill('06/12/2026');
     await phase.getByLabel('Horário da apresentação').fill('18:00');
     await phase.getByRole('button', { name: 'Salvar reagendamento' }).click();
     assert.match(await phase.locator('.form-error').innerText(), /indisponível/);
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Adiado');
-    await phase.getByLabel('Data comercial').fill('07/12/2026');
+    await phase.getByLabel('Data comercial', { exact: true }).fill('07/12/2026');
     await phase.getByRole('button', { name: 'Salvar reagendamento' }).click();
     await page.getByText('Editar data e horário', { exact: true }).click();
-    await schedule.getByLabel('Data comercial').fill('28/11/2026');
+    await schedule.getByLabel('Data comercial', { exact: true }).fill('28/11/2026');
     await schedule.getByRole('button', { name: 'Salvar horário' }).click();
     assert.match(await schedule.locator('.form-error').innerText(), /correção histórica/);
     await page.getByText('Corrigir data de fato ocorrido', { exact: true }).click();
     const historical = page.locator('[data-form="historical-schedule"]');
-    await historical.getByLabel('Data comercial').fill('28/11/2026');
+    await historical.getByLabel('Data comercial', { exact: true }).fill('28/11/2026');
     await historical.getByRole('button', { name: 'Registrar correção histórica' }).click();
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Fechamento histórico');
     assert.equal(await page.locator('.evidence-list li').count(), 1);
@@ -471,8 +476,8 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     await page.getByRole('button', { name: 'Criar e usar local' }).click();
     assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Travessa do Protótipo/);
     await page.getByText('Novo cliente', { exact: true }).click();
-    await page.getByLabel('Nome do cliente sintético').fill('Contratante Azimute');
-    await page.getByLabel('Contato comercial privado').fill('azimute@example.test');
+    await page.getByLabel('Nome ou razão social do cliente sintético').fill('Contratante Azimute');
+    await page.getByLabel('E-mail comercial privado').fill('azimute@example.test');
     await page.getByRole('button', { name: 'Criar e usar cliente' }).click();
     await page.getByText('Buscar cliente', { exact: true }).click();
     await page.getByLabel('Buscar cliente na carteira').fill('azimute');
@@ -483,10 +488,9 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     assert.equal(await page.getByLabel('Nome do evento').inputValue(), 'Mostra Comercial Sintética');
     assert.match(await page.locator('[data-client-contact]').innerText(), /azimute@example.test/);
     await page.getByLabel('Valor negociado').fill('5.000,00');
-    await page.getByText('Parcelas acordadas', { exact: true }).click();
     await page.getByRole('button', { name: 'Adicionar parcela' }).click();
     await page.getByLabel('Valor da parcela').fill('2.000,00');
-    await page.getByLabel('Data da parcela').fill('02/12/2026');
+    await page.getByLabel('Data da parcela', { exact: true }).fill('02/12/2026');
     await page.getByRole('button', { name: 'Adicionar parcela' }).click();
     await page.getByLabel('Valor da parcela').last().fill('3.000,00');
     await page.getByText('Salvar e confirmar', { exact: true }).click();
@@ -494,12 +498,12 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     const signal = page.locator('[data-form="signal"]');
     assert.equal(await signal.isVisible(), true);
     await signal.getByLabel('Valor do sinal ocorrido').fill('500,00');
-    await signal.getByLabel('Data do pagamento').fill('02/12/2026');
+    await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
     await signal.getByRole('button', { name: 'Registrar sinal' }).click();
     assert.match(await signal.locator('.form-error').innerText(), /data comercial/);
     await page.getByRole('button', { name: 'Informar data comercial' }).click();
     const schedule = page.locator('[data-form="schedule"]');
-    await schedule.getByLabel('Data comercial').fill('11/12/2026');
+    await schedule.getByLabel('Data comercial', { exact: true }).fill('11/12/2026');
     await schedule.getByRole('button', { name: 'Salvar horário' }).click();
     assert.equal(await signal.getByLabel('Valor do sinal ocorrido').inputValue(), '500,00');
     await signal.getByRole('button', { name: 'Registrar sinal' }).click();
@@ -535,7 +539,6 @@ test('D04/S12/S72 · mobile compõe valores, preserva divergência e confirma po
     await page.getByLabel('Nome do evento').fill('Evento de composição sintética');
     await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByText('Detalhar cachê e logística', { exact: true }).tap();
     await page.getByLabel('Como foi negociado').selectOption('breakdown');
     await page.getByLabel('Cachê acordado').fill('7.000,00');
     await page.getByLabel('Logística acordada').fill('3.000,00');
@@ -647,7 +650,7 @@ for (const [name, device, evidence] of [
         await interact(page.getByRole('button', { name: 'Informar sinal', exact: true }));
         const signal = page.locator('[data-form="signal"]');
         await signal.getByLabel('Valor do sinal ocorrido').fill('365,20');
-        await signal.getByLabel('Data do pagamento').fill('02/12/2026');
+        await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
         await interact(signal.getByRole('button', { name: 'Registrar sinal' }));
       } else {
         await interact(page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }));
@@ -663,8 +666,8 @@ for (const [name, device, evidence] of [
       await interact(page.getByRole('button', { name: 'Trocar cliente' }));
       assert.match(await clientEdit.locator('.client-impact').innerText(), /documento, o pagador e as obrigações/);
       await interact(clientEdit.getByText('Novo cliente', { exact: true }));
-      await clientEdit.getByLabel('Nome do cliente sintético').fill('Projeto Jardim Sonoro');
-      await clientEdit.getByLabel('Contato comercial privado').fill('homonimo@example.test');
+      await clientEdit.getByLabel('Nome ou razão social do cliente sintético').fill('Projeto Jardim Sonoro');
+      await clientEdit.getByLabel('E-mail comercial privado').fill('homonimo@example.test');
       await interact(clientEdit.getByRole('button', { name: 'Criar e usar cliente' }));
       await interact(clientEdit.getByText('Buscar cliente', { exact: true }));
       await clientEdit.getByRole('searchbox').fill('Jardim Sonoro');
@@ -714,14 +717,12 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
     await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await page.getByLabel('Nome do evento').fill('Ensaio de condições sintéticas');
-    await page.getByText('Condições especiais', { exact: false }).first().tap();
     await page.getByLabel('Exclusividade combinada').fill('Condição livre para revisão');
     await page.getByLabel('Rider de referência').fill('Rider de teste');
-    await page.getByLabel('Passagem de som ou ensaio').fill('Ensaio opcional de teste');
+    await page.getByLabel('Contexto do ensaio').fill('Ensaio opcional de teste');
     await fits(page);
     await page.getByRole('button', { name: 'Salvar negociação' }).tap();
     assert.match(await page.locator('.schedule-summary').innerText(), /Horário a definir/);
-    await page.locator('.special-summary summary').tap();
     assert.match(await page.locator('.special-summary').innerText(), /Condição livre para revisão.*Rider de teste.*Ensaio opcional de teste/s);
     await page.getByRole('button', { name: 'Trocar cliente' }).tap();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
@@ -750,7 +751,7 @@ for (const [dimensions, device] of [
       await act(form.getByRole('button', { name: 'Adicionar outra apresentação' }));
       await act(form.getByRole('button', { name: 'Remover', exact: true }));
       await act(disclosure('Novo cliente'));
-      await fill({ 'Nome do cliente sintético': 'Carteira de Ensaio', 'Contato comercial privado (opcional)': 'cliente-ensaio@example.test' });
+      await fill({ 'Nome ou razão social do cliente sintético': 'Carteira de Ensaio', 'E-mail comercial privado': 'cliente-ensaio@example.test' });
       await act(form.getByRole('button', { name: 'Criar e usar cliente' }));
       await act(disclosure('Buscar cliente'));
       await form.getByRole('searchbox', { name: 'Buscar cliente na carteira' }).fill('Coletivo');
@@ -758,12 +759,13 @@ for (const [dimensions, device] of [
       assert.equal(await form.getByLabel('Contato deste Show').inputValue(), 'agenda-prisma@example.test');
       await fill({ 'Contato deste Show': 'contato-show@example.test', 'Valor negociado (R$)': '0,00' });
 
-      await act(disclosure('Detalhar cachê e logística'));
       await form.getByLabel('Como foi negociado').selectOption('breakdown');
-      await act(disclosure('Informar valor do artista'));
+      await form.getByLabel('Logística por conta do contratante', { exact: true }).check();
+      assert.equal(await form.getByLabel('Como foi negociado').inputValue(), 'client');
+      await form.getByLabel('Logística por conta do contratante', { exact: true }).uncheck();
+      assert.equal(await form.getByLabel('Como foi negociado').inputValue(), 'breakdown');
       await fill({ 'Cachê acordado (R$)': '10,10', 'Logística acordada (R$)': '20,10', 'Valor autorizado do artista (R$)': '10,10',
         'Condições negociadas': 'Termo de ensaio' });
-      await act(disclosure('Parcelas acordadas'));
       await act(form.getByRole('button', { name: 'Adicionar parcela' }));
       await act(form.getByRole('button', { name: 'Remover parcela 1' }));
       await act(form.getByRole('button', { name: 'Adicionar parcela' }));
@@ -776,12 +778,11 @@ for (const [dimensions, device] of [
       await act(disclosure('Buscar local'));
       await form.getByRole('searchbox', { name: 'Buscar local compartilhado' }).fill('Auditoria');
       await fill({ 'Nome do evento': 'Mostra de Auditoria', 'Data comercial': '12/12/2026', 'Cidade': 'Campinas · SP',
-        'Endereço deste Show': 'Palco Sintético, 23', 'Horário da apresentação': '01:30', 'Duração em minutos': '50' });
+        'Endereço deste Show': 'Palco Sintético, 23', 'Horário da apresentação': '01:30', 'Tempo de palco (minutos)': '50' });
       await act(form.getByLabel('Madrugada seguinte'));
       assert.match(await form.locator('[data-night]').innerText(), /13\/12\/2026/);
-      await act(form.locator('.special-editor summary'));
       await fill({ 'Exclusividade combinada': 'Observação de teste', 'Rider de referência': 'Rider de teste',
-        'Passagem de som ou ensaio': 'Ensaio de teste' });
+        'Contexto do ensaio': 'Ensaio de teste' });
       await fits(page);
 
       await act(form.getByRole('button', { name: 'Salvar negociação' }));
@@ -796,6 +797,183 @@ for (const [dimensions, device] of [
       assert.match(await page.locator(value).innerText(), /R\$\s*0,00/);
       assert.match(await page.locator('.deal-panel').innerText(), /30,20/);
       assert.match(await page.locator('.timeline').innerText(), /cliente-norte.*cliente-jardim/s);
+      await fits(page);
+    });
+  });
+}
+
+test('S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados', async () => {
+  await session(desktop, async (page, base) => {
+    await page.goto(base + '/#novo/2026-12-02');
+    const newForm = page.locator('#new-form');
+    await newForm.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
+    const add = newForm.getByRole('button', { name: 'Adicionar outra apresentação' });
+    await add.click();
+    await add.click();
+    await newForm.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+    await newForm.getByLabel('Nome do evento').nth(0).fill('Acústico de Teste');
+    await newForm.getByLabel('Nome do evento').nth(2).fill('Horizonte de Teste');
+    await newForm.getByLabel('Valor negociado').nth(0).fill('12,31');
+    await newForm.getByLabel('Valor negociado').nth(2).fill('53,28');
+    await newForm.getByLabel('Contato deste Show').nth(2).fill('palco-s91@example.test');
+    await newForm.getByLabel('Data comercial', { exact: true }).nth(2).fill('02/12/2026');
+    await newForm.getByLabel('Horário da apresentação').nth(2).fill('03:15');
+    await newForm.getByLabel('Madrugada seguinte').nth(2).check();
+    const third = newForm.getByLabel('Artista da apresentação 3');
+    const stable = await newForm.locator('[data-editor]').nth(2).getAttribute('data-editor');
+    const labels = newForm.locator('[data-show-label="' + stable + '"]');
+    await third.focus();
+    await third.selectOption('Luna Vale');
+    assert.equal(await third.evaluate(element => element === document.activeElement), true);
+    assert.deepEqual(await labels.allTextContents(), Array(4).fill('Apresentação 3 · Luna Vale'));
+    assert.match(await newForm.locator('[data-editor="' + stable + '"]').innerText(), /Possível sobreposição/);
+    await third.selectOption('Banda Horizonte');
+    assert.deepEqual(await labels.allTextContents(), Array(4).fill('Apresentação 3 · Banda Horizonte'));
+    assert.doesNotMatch(await newForm.locator('[data-editor="' + stable + '"]').innerText(), /Possível sobreposição/);
+    await newForm.getByRole('button', { name: 'Remover', exact: true }).first().click();
+    assert.deepEqual(await labels.allTextContents(), Array(4).fill('Apresentação 2 · Banda Horizonte'));
+    assert.equal(await newForm.getByLabel('Contato deste Show').last().inputValue(), 'palco-s91@example.test');
+    assert.equal(await newForm.getByLabel('Valor negociado').last().inputValue(), '53,28');
+    await newForm.getByRole('button', { name: 'Salvar negociação' }).click();
+    assert.match(await page.locator('.detail-intro').innerText(), /Caio Nuvem/);
+    const sibling = page.getByRole('link', { name: /Horizonte de Teste/ });
+    assert.equal(await sibling.getAttribute('href'), '#show/' + stable);
+    await sibling.click();
+    await page.getByRole('heading', { name: 'Horizonte de Teste' }).waitFor();
+    assert.match(await page.locator('.detail-intro').innerText(), /Banda Horizonte/);
+    assert.match(await page.locator('.deal-panel').innerText(), /53,28/);
+    await page.goto(base + '/#agenda');
+    assert.match(await page.locator('.agenda-card').filter({ hasText: 'Horizonte de Teste' }).innerText(), /Banda Horizonte/);
+  });
+});
+
+test('S88 · dados internacionais de cliente e local, reaproveitamento e privacidade', async () => {
+  await session(mobile, async (page, base) => {
+    await page.goto(base + '/#novo/2026-12-11');
+    const form = page.locator('#new-form');
+    await form.getByLabel('Artista', { exact: true }).selectOption('Duo Maré');
+    await form.getByLabel('Nome do evento').fill('Mostra de Intercâmbio');
+    await form.getByText('Novo cliente', { exact: true }).tap();
+    const client = form.locator('[data-catalog="client"]');
+    await client.getByLabel('Nome ou razão social do cliente sintético').fill('Carteira Ônix');
+    await client.getByLabel('País', { exact: true }).fill('Brasil');
+    assert.equal(await client.getByLabel('CEP', { exact: true }).isVisible(), true);
+    await client.getByLabel('País', { exact: true }).fill('Canadá');
+    await client.getByLabel('Código postal', { exact: true }).fill('A0A 0A0');
+    await client.getByLabel('Telefone comercial com código do país').fill('+1 (202) 555-0142');
+    await client.getByLabel('Tipo de documento').fill('Registro estrangeiro');
+    await client.getByLabel('Número do documento').fill('00-SINT-CA');
+    await client.getByLabel('País emissor do documento').fill('Canadá');
+    await client.getByRole('button', { name: 'Criar e usar cliente' }).tap();
+    assert.match(await client.locator('[data-client-contact]').innerText(), /00-SINT-CA.*A0A 0A0/s);
+    assert.match(await form.getByLabel('Contato deste Show').inputValue(), /\+1 \(202\) 555-0142/);
+    await form.getByText('Novo local', { exact: true }).tap();
+    const venue = form.locator('[data-catalog="venue"]');
+    await venue.getByLabel('Nome do local sintético').fill('Palco Montréal de Teste');
+    await venue.getByLabel('País', { exact: true }).fill('Canadá');
+    await venue.getByLabel('Cidade do local').fill('Montréal');
+    await venue.getByLabel('Estado ou região').fill('Québec');
+    await venue.getByLabel('Código postal').fill('H0H 0H0');
+    await venue.getByLabel('Endereço do local').fill('Rue Synthétique');
+    await venue.getByLabel('Número do endereço').fill('003B');
+    await venue.getByLabel('Telefone operacional com código do país').fill('+1 (202) 555-0143');
+    await venue.getByRole('button', { name: 'Criar e usar local' }).tap();
+    assert.match(await form.getByLabel('Endereço deste Show').inputValue(), /003B.*H0H 0H0/);
+    assert.equal(await form.getByLabel('Telefone operacional deste Show').inputValue(), '');
+    await form.getByRole('button', { name: 'Usar contato operacional do local' }).tap();
+    assert.equal(await form.getByLabel('Telefone operacional deste Show').inputValue(), '+1 (202) 555-0143');
+    await form.getByText('Novo local', { exact: true }).tap();
+    await venue.getByLabel('Nome do local sintético').fill('Outro local sem endereço');
+    await venue.getByRole('button', { name: 'Criar e usar local' }).tap();
+    assert.match(await form.getByLabel('Endereço deste Show').inputValue(), /003B.*H0H 0H0/);
+    assert.equal(await form.getByLabel('Nome do evento').inputValue(), 'Mostra de Intercâmbio');
+    await form.getByRole('button', { name: 'Salvar negociação' }).tap();
+    assert.match(await page.locator('.detail-body').innerText(), /\+1 \(202\) 555-0142.*\+1 \(202\) 555-0143/s);
+    const id = page.url().split('/').at(-1);
+    await role(page, 'bruno');
+    await page.goto(base + '/#resumo/' + id);
+    assert.doesNotMatch(await page.locator('.summary-detail').innerText(), /Carteira Ônix|SINT-CA|H0H|555|Rue/);
+    await page.goto(base + '/#show/' + id);
+    assert.equal(await page.getByRole('heading', { name: 'Acesso restrito' }).isVisible(), true);
+  });
+});
+
+test('S89 · calendário com teclado, data inválida, hora inteligente e virada D+1', async () => {
+  await session(desktop, async (page, base) => {
+    await page.goto(base + '/#novo/2026-12-11');
+    const form = page.locator('#new-form');
+    const date = form.getByLabel('Data comercial', { exact: true });
+    const trigger = form.getByRole('button', { name: 'Abrir calendário: data comercial', exact: true });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const picker = page.getByRole('dialog', { name: 'Selecionar data' });
+    await picker.getByLabel('Ano do calendário').fill('2028');
+    await picker.getByLabel('Ano do calendário').press('Tab');
+    await picker.getByLabel('Mês do calendário').selectOption('2');
+    assert.equal(await picker.getByRole('button', { name: '29/02/2028' }).count(), 1);
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'detached' });
+    assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
+    assert.equal(await date.inputValue(), '11/12/2026');
+    await date.fill('30/12/2026');
+    await trigger.click();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    assert.equal(await date.inputValue(), '31/12/2026');
+    const time = form.getByLabel('Horário da apresentação');
+    await time.fill('1');
+    await time.press('Tab');
+    assert.equal(await time.inputValue(), '01:00');
+    await time.fill('25:70');
+    await time.press('Tab');
+    assert.equal(await time.inputValue(), '25:70');
+    assert.equal(await time.getAttribute('aria-invalid'), 'true');
+    await form.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+    await form.getByLabel('Nome do evento').fill('Virada do Calendário');
+    await form.getByRole('button', { name: 'Salvar negociação' }).click();
+    assert.match(await form.locator('.form-error').innerText(), /horário válido/);
+    await time.fill('00:00');
+    assert.equal(await form.getByLabel('Madrugada seguinte').isChecked(), false);
+    assert.equal(await form.locator('.night-relevant').isVisible(), true);
+    await form.getByLabel('Madrugada seguinte').check();
+    assert.match(await form.locator('[data-night]').innerText(), /01\/01\/2027.*31\/12\/2026/);
+    await form.getByRole('button', { name: 'Salvar negociação' }).click();
+    assert.match(await page.locator('.schedule-summary').innerText(), /01\/01\/2027/);
+  });
+});
+
+for (const device of [desktop, mobile]) {
+  test('S90 · popup preserva dia, filtro, scroll e foco em ' + device.viewport.width + ' px', async () => {
+    await session(device, async (page) => {
+      const act = locator => device.hasTouch ? locator.tap() : locator.click();
+      const view = page.getByRole('button', { name: 'Dia', exact: true });
+      const agenda = page.getByRole('link', { name: 'Festival Aurora' });
+      const dialog = page.getByRole('dialog', { name: 'Festival Aurora' });
+      const filter = page.getByLabel('Filtrar situação na Agenda', { exact: true });
+      for (const profile of ['ana', 'bruno', 'artist', 'admin', 'manager']) {
+        if (profile !== 'ana') await role(page, profile);
+        await act(view);
+        if (!await filter.isVisible()) await act(page.locator('[data-filters="agenda"]'));
+        await filter.selectOption('confirmed');
+        await agenda.scrollIntoViewIfNeeded();
+        const scroll = await page.evaluate(() => scrollY);
+        await act(agenda);
+        await dialog.waitFor();
+        assert.match(await dialog.innerText(), /Luna Vale.*Confirmado/s);
+        assert.equal(await dialog.getByRole('link', { name: 'Abrir ficha comercial' }).count(), Number(['ana', 'admin'].includes(profile)));
+        assert.equal((await dialog.innerText()).includes('Meu valor autorizado'), profile === 'artist');
+        assert.doesNotMatch(await dialog.innerText(), /Coletivo Prisma|example\.test|12\.500,00/);
+        assert.equal(await dialog.evaluate(node => node.contains(document.activeElement)), true);
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest('.quick-modal'))), true);
+        if (device.hasTouch) await act(dialog.getByRole('button', { name: 'Fechar resumo' }));
+        else await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        assert.equal(await agenda.evaluate(node => node === document.activeElement), true);
+        assert.equal(await filter.inputValue(), 'confirmed');
+        assert.equal(await page.evaluate(() => scrollY), scroll);
+      }
       await fits(page);
     });
   });
