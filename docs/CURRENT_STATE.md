@@ -1,15 +1,17 @@
-# CURRENT STATE | Nine Shows 2.0
+# CURRENT STATE | Nine Shows 2.0 · P02
 
-**03/12/2026 · PRÉ-PRODUÇÃO E5 · P01-R4.3 implementada no laboratório.** Seguem revisão pelo ChatGPT e avaliação focal com operador e vendedor.
+Atualizado em 03/12/2026. E5 experimental. P02 implementada para avaliação. E4 permanece aberto.
 
 ## Estado verificável
 
-- Repositório privado `raphagui/nine-shows-v2`. Entrega exclusiva em `prototype/e5-commercial-agenda-r4-3`. Base R4.2 `00b2855a24595cc830e7c2cb7b89881a5e600cc2`, fundação verificada `818b5f6a559575bc20661ea7b3c768577b53a351`. Código, testes e evidências em `883aed19d1c1ff424a8a050f24022adfaece9ee4`. O HEAD inclui relatório e checkpoint. [Missão](https://github.com/raphagui/nine-shows-v2/blob/818b5f6a559575bc20661ea7b3c768577b53a351/reviews/PROTOTYPE_P01_R4_3_MISSION.md) · [PR de fundação](https://github.com/raphagui/nine-shows-v2/pull/1)
-- **S97/D04/D05.2.** Cálculo imediato em ambas as direções, teto exato na gravação de novos planos conhecidos, saldo parcial permitido, composição pendente explícita, base global para pacotes e ficha com participação percentual. Divergências existentes seguem visíveis, passíveis de correção e independentes de fatos já ocorridos.
-- **S98/S101/S102.** Entradas numéricas tratam letras e colagem inválida. Cliente/local têm CEP de teste offline com UF e cidade, edição manual e opção internacional. Agenda mostra artista antes de evento, com identidade C e permissões preservadas. Mantidas correções R4.2.
-- **Validação.** Node.js v24.22.3 e npm 11.19.1. Domínio 33/33, navegador 42/42, 52 verificações axe sem violações automatizadas, conferência complementar e 13 capturas. Validação offline dos mesmos bytes em memória. Abertura direta em aparelho físico segue para avaliação.
-- A rodada usou dados sintéticos. E4/RF-04 mantém conciliação definitiva e obrigações em aberto. Dados reais de CEP, migração, arquitetura e Hostinger ficam em E6/D08. Fundação e main `9b99f04eb30b12ae07ab43750d5ba652643a6a49` permanecem como referências. [Relatório](../reviews/PROTOTYPE_P01_R4_3_RESULT.md) · [Log e checksum](../reviews/evidence/p01-r4-3/verificacoes.log) · [HTML](../prototype/offline/nine-shows-p01-r4-3.html)
+- Repositório privado `raphagui/nine-shows-v2`, branch experimental `prototype/e5-p02-production-handoff`. Base de código P01-R4.3 `02bfc30b484f8387bf360bc5c7eaa0a9f5a9a2a2`. Implementação e HTML em `bdfadbda97ff1ac2761c5e135b5dd6c59feca134`. Consulte o HEAD remoto da branch para o checkpoint e as evidências da entrega.
+- Autoridade lida em `docs/preproduction-foundation` no SHA `bff3db563cf6750007e5ef11d5990ea6c7080018`. A [fundação e seu índice modular](https://github.com/raphagui/nine-shows-v2/blob/bff3db563cf6750007e5ef11d5990ea6c7080018/docs/INDEX.md) contêm os aceites e pendências vigentes. A branch P02 registra somente seu checkpoint e referências à autoridade. A [PR #1](https://github.com/raphagui/nine-shows-v2/pull/1) permanece aberta, com `main` em `9b99f04eb30b12ae07ab43750d5ba652643a6a49`.
+- [Missão](../reviews/PROTOTYPE_P02_MISSION.md) e [proposta](../reviews/PROTOTYPE_P02_PROPOSAL.md) com aceite do operador em 03/12/2026. O recorte autorizado inclui Produção vinculada e Financeiro mínimo sobre o Show da R4.3, com direção C. Os HTMLs anteriores seguem disponíveis no histórico e em `prototype/offline/`.
+- [HTML autônomo](../prototype/offline/nine-shows-p02.html) e [roteiro por papel/reset](../prototype/README.md). A Produção registra equipe, despesas, ressarcimentos e prestação. O Financeiro consulta os mesmos registros, mantém a entrega original, complementa custos e registra fatos simulados. Já é possível avaliar acesso contextual a partir da Agenda e da ficha.
+- [Resultado técnico](../reviews/PROTOTYPE_P02_RESULT.md) e [log](../reviews/evidence/p02/verificacoes.log) registram execução em Node.js 24, regressões, acessibilidade Chromium, comparação visual, reprodução do HTML e hash. O navegador Cloud bloqueia `file://`. A execução dos bytes em memória com rede desativada cobre a jornada offline em laboratório. Abertura física e homologação continuam pendentes.
 
-## Próxima ação concreta
+## Próxima ação
 
-ChatGPT revisa diff, limite em centavos, evidências históricas, digitação e comportamento offline. Operador e vendedor abrem o HTML em desktop e celular e validam o roteiro, incluindo popup e preenchimento manual. Registrar retorno antes de retomar por RESUME. A reorganização documental e a P02 dependem de ciclo próprio. [Roteiro](../prototype/README.md) · [Retomada](RESUME.md)
+1. Revisão independente ChatGPT do diff P01-R4.3 → P02, dos cenários, dos limites de acesso e das capturas comparáveis. Confirmar no GitHub o HEAD e a integridade do HTML antes de entregar ao operador.
+2. Operador, Produção e Financeiro abrem o HTML local e executam o roteiro do README. Registrar separadamente aceite visual, achados de uso e validação financeira. Validar em celular físico a jornada de anexar comprovante, foco/toque, entrada de valores e persistência.
+3. RF-04 aguarda Financeiro para déficit/zero, excedente e alteração de destino/Pix. As alçadas finas, os critérios reais de confirmação de destino e a comparação com Excel anonimizado permanecem em aberto. D08 e migração permanecem para etapa autorizada. Nenhum novo ciclo P03/E6 foi iniciado.
