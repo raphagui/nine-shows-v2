@@ -19,6 +19,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Missão de revisão adversarial](../reviews/ADVERSARIAL_MISSION.md) | Escopo, critérios e formato do parecer independente da etapa 4 |
 | [Contraparecer da revisão independente](../reviews/ADVERSARIAL_REVIEW.md) | Triagem ADV-01–12, propostas e limitações; não é aceite de negócio |
 | [Proposta P02 integrada](../reviews/PROTOTYPE_P02_PROPOSAL.md) | Escopo aceito Produção e handoff Comercial/Financeiro |
+| [Revisão P02](../reviews/PROTOTYPE_P02_REVIEW.md) | Revisão focal, A1/A2, evidência, roteiro humano e limites |
 | [Missão P02](../reviews/PROTOTYPE_P02_MISSION.md) | Execução experimental autorizada, baseline, continuidade visual C, testes e limites |
 | [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
