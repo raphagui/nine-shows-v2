@@ -18,6 +18,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão retificada da descoberta](../discovery/DISCOVERY_REVIEW.md) | Evidências E/R/INV, proveniência, calibração, retificações e limites |
 | [Missão de revisão adversarial](../reviews/ADVERSARIAL_MISSION.md) | Escopo, critérios e formato do parecer independente da etapa 4 |
 | [Contraparecer da revisão independente](../reviews/ADVERSARIAL_REVIEW.md) | Triagem ADV-01–12, propostas e limitações; não é aceite de negócio |
+| [Proposta P02 integrada](../reviews/PROTOTYPE_P02_PROPOSAL.md) | Escopo candidato Produção e handoff Comercial/Financeiro; execução pendente de autorização |
 | [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
 | [Missão P01-R](../reviews/PROTOTYPE_P01_R_MISSION.md) | Correção funcional e aplicação da direção C; autorizada em 03/12/2026, escopo limitado |
