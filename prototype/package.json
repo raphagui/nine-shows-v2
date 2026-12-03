@@ -1,0 +1,13 @@
+{
+  "name": "nine-shows-p01",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/domain.test.mjs",
+    "test:browser": "node --test tests/browser.test.mjs",
+    "evidence": "node tests/capture.mjs"
+  },
+  "devDependencies": { "playwright": "1.58.2" }
+}
