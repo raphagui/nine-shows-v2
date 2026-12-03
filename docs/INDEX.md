@@ -10,6 +10,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [DECISIONS](DECISIONS.md) | Diretrizes, decisões, motivos, alternativas e questões abertas |
 | [Complemento D01: disponibilidade](decisions/D01-DISPONIBILIDADE.md) | Aceite de indisponibilidade, limites, evidência focal 1.x e pendências; posterior ao baseline P01 |
 | [Complemento D01: condições especiais](decisions/D01-CONDICOES-ESPECIAIS.md) | Exclusividade, rider comercial, passagem/ensaio, contrato; posterior à partida P01-R2 |
+| [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
 | [SCENARIOS](SCENARIOS.md) | Casos, provas, critérios e status de validação |
 | [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
 | [RESUME](RESUME.md) | Comando estável de entrada para novas conversas |

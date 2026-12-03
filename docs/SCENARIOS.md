@@ -191,3 +191,12 @@ S86 (candidato D01/D03/D09; cliente obrigatório aceito após R2): artista segui
 
 
 S87 (candidato D01/D03/D09, aceite explícito de troca de vínculo): vendedor selecionou cliente sintético A por engano, salva e confirma por sinal ou contrato; identifica erro, escolhe cliente B da própria carteira, salva sem cancelar/recriar Show, mantém ID, status, data de venda, evidência/documento original e histórico automático de A→B. Não renomear A, não permitir vazio ou carteira alheia. Testar correção antes/depois da confirmação, contato herdado, pacote com cliente comum e aviso de escopo, efeitos materiais a revisar sem aprovação universal; alçadas/regularização jurídica/financeira não congeladas. Não executado após novo aceite.
+
+
+S88 (candidato D03/D09): cliente nacional/estrangeiro com telefone internacional, e-mail opcional, documento de tipo/país variados e endereço estruturado; local nacional/estrangeiro com país, código postal, região/cidade e endereço; preservar zeros/letras, sem exigir CPF/CEP/UF de estrangeiro, editar sem perder rascunho, respeitar carteira e distinção contato comercial/operacional. Validações/obrigatoriedade finas abertas. Não executado.
+
+S89 (candidato D01/D09): escolher data em calendário ou digitar; digitar 01 e sair resulta 01:00, 0130→01:30, vazio permanece desconhecido, inválido mantém erro contextual; madrugada destacada com D+1 explícito, radar atualizado e virada mês/ano preservada. Fuso internacional a validar. Não executado.
+
+S90 (candidato D03/D09): clique em Show no painel diário abre resumo contextual, voltar preserva dia/filtros, teclado/foco/toque; vendedor responsável/ADMIN acessam ficha, outro vendedor não vê cliente/valor privado; artista vê valor próprio autorizado, demais projeções vigentes. Sem duplicar dados; teste link direto. Não executado.
+
+S91 (candidato D02/D09, achado R3-P1): adicionar segunda apresentação, trocar artista da segunda, verificar títulos de contato/negociação/evento/horário e radar imediatamente coerentes com seleção, preservar campos e foco; salvar e comparar identidade por ID, sem copiar preço ou estado de irmão. Print R3 mostra rótulo desatualizado, código inspecionado; teste browser ainda não executado.

@@ -44,3 +44,7 @@ Operador responde “Gostei bastante” à apresentação de Agenda, Comercial e
 
 ## Feedback da P01-R no aparelho do operador (03/12/2026)
 Operador conseguiu abrir HTML no celular e descreveu visual agradável, observação sobre traços sem indicação inequívoca de excesso de grossura; não teve computador para avaliar desktop. Não homologou todos os fluxos. Autorizou rodada focal de aprimoramento, mantendo direção C. Revisar densidade e hierarquia, não redesenhar identidade; [P01-R2](../../reviews/PROTOTYPE_P01_R2_MISSION.md) delimita ajustes e lacunas de cadastro. Sem aprovação de logo/fonte/paleta final.
+
+
+## Avaliação desktop R3 (03/12/2026)
+Operador gostou do visual, fontes e edição. Não reabrir direção C. Prefere campos comerciais/condições visíveis, harmonicamente agrupados, cadastro contextual mais robusto e internacional, calendário/hora mais naturais, destaque madrugada e resumo pop-up Agenda. Detalhes e limites no [complemento D03/D09](../decisions/D03-D09-CADASTROS-E-UX.md), evidência humana em revisão R3. Não implica layout final ou homologação completa.
