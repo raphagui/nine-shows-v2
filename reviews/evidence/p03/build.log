@@ -1,0 +1,18 @@
+a1b3ded206e524029c68530f6a775932f3007309
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+4.11.1
+1.58.2
+
+> build:offline
+> node scripts/build-offline.mjs
+
+/workspace/nine-shows-v2/prototype/offline/nine-shows-p03.html
+/tmp/p03-entrega.html
+cmp: arquivos byte a byte idênticos
+474000 offline/nine-shows-p03.html
+016adc10332378406dc8012429336382084acb39d3b5a4fc6e3903eee40e902b  offline/nine-shows-p03.html
+016adc10332378406dc8012429336382084acb39d3b5a4fc6e3903eee40e902b  /tmp/p03-entrega.html
+07c5f199ddc8dc072935883358997de860ec44815268f7f79e4ff8f433b19bb3  ../reviews/evidence/p03/demonstrativo-artista.pdf
+a212ae16e1cacbff989356ad6aa73bf1d17504030b05ab01fdef5a34fe8fd699  ../reviews/evidence/p03/demonstrativo-longo.pdf

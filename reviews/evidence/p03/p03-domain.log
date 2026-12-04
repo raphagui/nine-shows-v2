@@ -1,0 +1,80 @@
+
+> test
+> node --test --test-isolation=none tests/domain.test.mjs tests/production.test.mjs tests/settlement.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (112.79789ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (0.995749ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (45.678148ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.448245ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (10.174095ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (0.548985ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (7.995711ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (7.597499ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (11.561926ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (46.707075ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (4.690855ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.336489ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (0.205506ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (15.031517ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (4.685476ms)
+✔ R1-A: impede edição retroativa como nova alocação e permite correção factual auditável (2.735942ms)
+✔ R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12 (8.232423ms)
+✔ S68 · catálogo contextual autoriza carteira própria e local comum (10.979211ms)
+✔ D04/S12 · composição comercial e centavos preservam fatos independentes (2.598308ms)
+✔ S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato (48.593536ms)
+✔ S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via (1.367801ms)
+✔ S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos (14.607468ms)
+✔ S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos (0.901559ms)
+✔ S88 · cadastro sintético mantém zeros, caracteres e canais separados (1.318137ms)
+✔ S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida (7.978445ms)
+✔ S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior (2.012859ms)
+✔ S94 · edição sem artistValue conserva o valor e a projeção autorizada (0.874238ms)
+✔ S97 · parcelas em centavos, resíduo na última calculada e casos parciais (1.153834ms)
+✔ S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados (11.878115ms)
+✔ S98 · inteiros, formatos pt-BR, limites e telefone internacional (5.951667ms)
+✔ S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote (2.157062ms)
+✔ S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo (3.885158ms)
+✔ S99 · composição preserva divergência, parciais e valor global na ficha anterior (0.342779ms)
+✔ S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original (65.750129ms)
+✔ S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação (5.32835ms)
+✔ S58 · equipe parcial, valores só por escolha, histórico e zero preservados (4.691666ms)
+✔ S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo (4.21611ms)
+✔ S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica (9.206709ms)
+✔ S47/D06.5 · custo comum anterior preservado, sem criar nova alocação (1.27952ms)
+✔ S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna (0.499772ms)
+✔ A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos (2.058336ms)
+✔ S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção (7.05215ms)
+✔ B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destino alterado e ausência de Pix (6.146125ms)
+✔ B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo (37.931847ms)
+✔ B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migração repetível (5.183806ms)
+✔ B10 · ADMIN mantém titularidade, responsável e entrega, com autoria nas três áreas (2.911593ms)
+✔ B10 · sem responsável, histórico e custo Nine pontual em gestão externa; sem entrega artificial (2.275989ms)
+✔ B11 · precedência do vínculo ativo, revisões R2, legado e inconsistência sem duplicar entrada (0.935459ms)
+✔ A · identidades reutilizadas, cinco participantes, fração de 100%, vigência e registro tardio S45 (8.007739ms)
+✔ B · S42, S41, S44, base original, sobra, déficit e pagamento sem dupla dedução (2.058266ms)
+✔ B · S43 cachê integral, logística do cliente, global desconhecido, histórico pago e dados incompletos (1.452467ms)
+✔ B · S50 maior resto, empate por identidade, 1 centavo e estabilidade de permutação (25.664714ms)
+✔ C · RF-04 −400, zero e custo tardio, direitos e fatos independentes da prévia (8.12249ms)
+✔ C · Pix alterado, ação obsoleta, fato pré-constituição, parcial, correção e retirada específicas (41.922817ms)
+✔ D · fechamento, excesso, bloqueios, PDF próprio e revisão material versionada (27.452523ms)
+✔ D · sinal pendente, pagador/credor idênticos, externo e cancelado sem fechamento inferido (4.406893ms)
+✔ E · S49 preço e depósito independentes, pacote parcial e fechamento individual (14.189427ms)
+✔ E · sinal parcial B11 e migração idempotente preservam origem e escopo (1.103819ms)
+✔ C/D · titular efetivo ausente ou externo bloqueia conclusão sem apagar o depósito (1.420138ms)
+✔ C/D · fato econômico anterior à composição, pagamento sem vínculo e beneficiário substituído (5.196144ms)
+✔ D/E · alteração comum reabre só o Show afetado e PDFs de artista alheio ficam inacessíveis (4.342056ms)
+✔ S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento antecipado, correção e quitação (4.460402ms)
+✔ RF-04 · resultado zero admite quitação comprovada de todos os débitos da amostra (1.490383ms)
+ℹ tests 63
+ℹ suites 0
+ℹ pass 63
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1097.86572
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
