@@ -71,3 +71,6 @@ Operador reprova UX/visual Financeiro P03, percebe retorno à complexidade 1.x. 
 
 ## Estudo integrado pós-P03 (04/12/2026)
 [Estudo de jornada Artistas/Financeiro](../../reviews/PROTOTYPE_P03_UX_STUDY.md) incorpora feedback humano sobre perfil, responsabilidades externas, Fee/comissão e sinal/parcelas. Propostas de composição e interação, não aceite de layout final. Próximo portão: demonstrar jornada normal e exceções em estudo visual coerente desktop/mobile antes de nova missão, preservar direção C e simplicidade R3.
+
+## Aceite visual UX-01 e referência UX-01-A (04/12/2026)
+Operador aprovou estética e experiência do estudo Financeiro e Artistas, solicitando somente Recebimentos/sinal como primeira aba e inicial e Fee/comissão como primeiro grupo de Pagamentos. [UX-01-A](NINE_UX_STUDY_01_A.html) incorpora o ajuste, referência obrigatória para P03-R1; original preservado. [Registro do aceite, testes e limites](../../reviews/PROTOTYPE_P03_UX_STUDY.md). Não redesenhar livremente nem interpretar aceite como homologação de domínio. Diferenças necessárias por regras, acessibilidade ou segurança justificadas e revisadas visualmente. Gestão externa e integração geral são próximos desafios, não autorização de escopo irrestrito.
