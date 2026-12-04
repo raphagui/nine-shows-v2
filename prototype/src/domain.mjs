@@ -32,6 +32,7 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 export function money(value) {
   if (value == null) return 'Total a definir';
   const exact = BigInt(value);
+  if (exact < 0n) return '−' + money(-exact);
   const fraction = String(exact % 100n).padStart(2, '0');
   return brl.formatToParts(exact / 100n).map(part => part.type === 'fraction' ? fraction : part.value).join('');
 }

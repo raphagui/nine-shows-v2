@@ -6,7 +6,7 @@ import { seed } from '../src/seed.mjs';
 import { deliver, sampleProof, saveEntry, savePayment } from '../src/production.mjs';
 import { reviewSignal, saveReceipt } from '../src/receipts.mjs';
 
-const storage = 'nine-shows-p02-r3-state-v1';
+const storage = 'nine-shows-p03-state-v1';
 let runtime;
 before(async () => { runtime = await setup(); });
 after(async () => { await runtime?.close(); });
@@ -260,7 +260,7 @@ test('HTML autônomo, sem rede, com navegação e persistência após recarregar
     const requests = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => requests.push(request.url()));
-    const path = new URL('../offline/nine-shows-p02-r3.html', import.meta.url);
+    const path = new URL('../offline/nine-shows-p03.html', import.meta.url);
     const html = await readFile(path, 'utf8');
     assert.doesNotMatch(html, /src="\.\/src\/app\.mjs"|href="\.\/src\/styles\.css"/);
     const virtualUrl = 'http://nine-p02-offline.invalid/';
@@ -456,7 +456,7 @@ test('A1 · quota, reset desatualizado e recuperação do popup sem perda de ras
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'nine-shows-p02-r3-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
+        if (key === 'nine-shows-p03-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
         return write.call(this, key, value);
       };
     });
@@ -590,7 +590,7 @@ test('B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento 
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'nine-shows-p02-r3-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
+        if (key === 'nine-shows-p03-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
         return write.call(this, key, value);
       };
     });

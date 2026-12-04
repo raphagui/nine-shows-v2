@@ -115,7 +115,7 @@ try {
     await page.getByRole('button', { name: 'Recebimentos', exact: true }).click();
     await page.getByRole('button', { name: 'Registrar recebimento', exact: true }).click();
     await audit('financeiro · registro contextual');
-    await page.evaluate(value => localStorage.setItem('nine-shows-p02-r3-state-v1', JSON.stringify(value)), paymentState);
+    await page.evaluate(value => localStorage.setItem('nine-shows-p03-state-v1', JSON.stringify(value)), paymentState);
     await page.reload();
     await page.addScriptTag({ content: axe.source });
     await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();

@@ -1,0 +1,133 @@
+import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
+import { financeAccess, peopleCatalog, person } from './production.mjs';
+import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
+import { position } from './settlement.mjs';
+import { receiptKey } from './receipts.mjs';
+import { check, esc, fact, field, heading, input, localToday, option, select } from './views.mjs';
+
+const button = (title,action,id='',item='',cls='secondary') => '<button type="button" class="button '+cls+'" data-action="'+action+'" data-id="'+esc(id)+'" data-item="'+esc(item)+'">'+esc(title)+'</button>';
+const modal = (title,cmd,id='',item='') => '<button type="button" class="button secondary" data-action="p03-dialog" data-command="'+cmd+'" data-id="'+esc(id)+'" data-item="'+esc(item)+'">'+esc(title)+'</button>';
+const fmt = n => n == null ? 'A definir' : money(n);
+const percent = u => u == null ? 'A definir' : percentText(u)+'%';
+const hidden = (key,value) => input(key,value,'type="hidden"');
+const textField = (title,name,value='',attrs='') => field(title,input(name,value,attrs));
+const amountField = (title,name,value) => textField(title,name,amountInput(value),'inputmode="decimal"');
+const choice = (title,name,items,selected) => field(title,select(name,items.map(([k,v]) => option(k,v,selected)).join('')));
+const people = (state,title,name,selected) => choice(title,name,[['','A definir'],...peopleCatalog(state).map(p => [p.id,p.name])],selected);
+const note = (title='Motivo ou referência do acordo') => textField(title,'reason');
+const actions = content => '<div class="actions p03-actions">'+content+'</div>';
+const clock = at => new Date(at).toLocaleString('pt-BR');
+const author = by => ROLES[by]?.name ?? by;
+const history = (title,items) => items.length ? '<details class="p03-history"><summary>'+esc(title)+'</summary><ul>'+items.join('')+'</ul></details>' : '';
+const event = (e,detail) => '<li><strong>'+esc(detail)+'</strong><br><small>'+esc(clock(e.at)+' · '+author(e.by))+'</small></li>';
+const pdfButtons = (show) => (show.closures ?? []).map(s => button('PDF '+(closed(show) && s === last(show.closures) ? 'definitivo' : 'histórico')+' · v'+s.version,'p03-pdf',show.id,s.version)).join('');
+export function artistsPage(state,role) {
+  const admin = financeAccess(role), own = ROLES[role]?.artist;
+  const content = ARTISTS.filter(a => admin || own === a).map(artist => {
+    const list = versions(state,artist), v = last(list), key = String(ARTISTS.indexOf(artist));
+    const shows = state.deals.flatMap(d => d.shows.filter(s => s.artist === artist && (admin || s.confirmedWith)).map(s => ({s,d})));
+    const rows = v?.shares.filter(s => admin || s.personId === v.artistPayee).map(s => '<li><span>'+esc(person(state,s.personId)?.name)+'</span><strong>'+percent(s.units)+'</strong></li>').join('');
+    return '<section class="panel edit-section p03-card"><header><div><h2>'+esc(artist)+'</h2><p>'+(v ? 'Vigência '+formatDate(v.effective)+' · v'+list.length : 'Participação a configurar')+'</p></div>'+
+      (admin ? modal('Nova versão','version',key) : '')+'</header>'+(rows ? '<ul class="p03-list">'+rows+'</ul>' : '')+
+      (admin && v ? '<p class="help">'+percent(Number(sum(v.shares.map(s => s.units))))+' configurado</p>'+history('Versões da carreira',list.map((v,i) => event(v,'v'+(i+1)+' · '+formatDate(v.effective)+' · '+v.shares.map(s => person(state,s.personId).name+' '+percent(s.units)).join(', ')))) : '')+
+      '<details><summary>Shows e demonstrativos</summary><ul class="p03-list">'+shows.map(({s,d}) => '<li><span>'+esc(s.title)+'<br><small>'+fmt(individual(d,s))+(s.financialReview ? ' · Em revisão' : '')+'</small></span>'+actions((admin && s.confirmedWith ? '<a href="#financeiro/'+esc(s.id)+'">Ficha financeira</a>' : '')+pdfButtons(s))+'</li>').join('')+'</ul></details></section>';
+  }).join('');
+  const packages = state.deals.filter(d => d.shows.length>1);
+  return heading('Artistas',role === 'manager' ? 'Atribuição econômica dos acordos com múltiplos Shows.' : 'Participações por artista e demonstrativos individuais.')+
+    (admin ? actions(modal('Cadastrar pessoa ou empresa','party')+modal('Atualizar destino','destination')+
+      (!state.deals.some(d => d.id === 'p03-encontro') ? modal('Carregar exemplos P03','examples') : '')) : '')+
+    '<div class="r1-stack">'+content+((admin || role === 'manager') && packages.length ? '<section class="panel edit-section"><h2>Acordos com múltiplos Shows</h2>'+packages.map(d => '<p>'+esc(d.shows[0].title)+' · '+fmt(d.total)+' '+modal('Atribuir preço','prices',d.shows[0].id)+'</p>').join('')+'</section>' : '')+'</div>';
+}
+function economicRow(r,show,editable) {
+  const destination = r.payee.destination;
+  const direct = editable && r.quote ? '<button class="button secondary" data-action="p03-paid" data-id="'+esc(r.line)+'" data-request="'+uid()+'" data-quote="'+esc(r.quote)+'">Marcar como pago</button>' : '';
+  return '<li class="p03-obligation" data-entry="'+esc(r.line)+'"><div><h3>'+esc(r.payee.name)+'</h3><small>'+label[r.kind]+'</small></div><div class="r2-destination">'+
+    (destination ? '<span>'+ (r.payee.destinationType === 'other' ? 'Destino' : 'Pix') +'</span><span class="r2-key" tabindex="0">'+esc(destination)+'</span>'+button('Copiar','copy-destination','','','quiet')+'<small data-copy-feedback role="status" hidden></small>' : '<span>Destino a informar</span>')+'</div>'+
+    '<dl class="facts">'+fact('Prévia',fmt(r.forecast?.amount))+fact('Direito',fmt(r.right?.amount))+fact('Pago',fmt(r.paid))+fact('Saldo',fmt(r.remaining))+'</dl>'+
+    (r.difference && r.right ? '<p class="notice">Diferença da prévia para o direito: '+fmt(BigInt(r.forecast?.amount ?? 0)-BigInt(r.right.amount))+'</p>' : '')+
+    actions(direct+modal('Detalhes e histórico','facts',show.id,r.line)+(editable && (!r.right || r.remaining !== 0n) ? modal('Registrar com outros dados','payment',show.id,r.line) : ''))+'</li>';
+}
+export function settlementPanel(state,show,role,tab) {
+  const p = position(state,show.id), snap = closed(show) && last(show.closures);
+  const canEdit = !snap && show.phase !== 'canceled';
+  const title = snap ? 'Fechamento definitivo · v'+snap.version : show.financialReview ? 'Em revisão · v'+show.financialReview.version : 'Apuração do Show';
+  const terms = p.terms, deal = p.deal;
+  return '<section class="panel edit-section p03-card"><header><div><p class="eyebrow">Financeiro</p><h2 id="p03-heading" tabindex="-1">'+title+'</h2><p>'+esc(snap ? 'Concluído em '+clock(snap.at)+' · '+author(snap.by) : 'Prévia conforme os termos e custos registrados.')+'</p></div><div class="p03-result"><small>Resultado da carreira</small><strong>'+fmt(snap ? snap.result : p.result)+'</strong></div></header>'+
+    '<dl class="facts p03-metrics">'+fact('Valor individual',fmt(snap ? snap.gross : p.gross))+fact('Cachê original',fmt(snap ? snap.base : p.base))+
+    fact('Custo efetivo',fmt(snap ? snap.cost : p.cost))+fact('Entrada atribuída',fmt(snap ? snap.received : p.received))+'</dl>'+
+    '<details><summary>Composição e divisão da carreira</summary><dl class="facts">'+fact('Verba logística',fmt(p.budget))+fact('Custo logístico',fmt(p.travel))+
+    (p.budget != null ? fact('Diferença logística',fmt(BigInt(p.budget)-p.travel)) : '')+['fee','commission'].map(k => fact(label[k]+' · '+percent(terms[k]?.units),fmt(p.deductions[k]))).join('')+'</dl>'+
+    '<p>Pagador: '+esc(person(state,terms.payer)?.name || 'A definir')+' · Venda: '+(terms.sold ? formatDate(terms.sold) : 'A definir')+'</p>'+
+    '<ul class="p03-list">'+p.lines.filter(l => l.kind === 'share').map(l => '<li><span>'+esc(person(state,l.personId)?.name)+' · '+percent(l.units)+'</span><strong>'+fmt(l.amount)+'</strong></li>').join('')+'</ul></details>'+
+    (!snap ? '<details '+(terms.id ? '' : 'open')+'><summary>Pendências de fechamento ('+p.issues.length+')</summary><ul>'+p.issues.map(s => '<li>'+esc(s)+'</li>').join('')+'</ul></details>' : '')+
+    actions(pdfButtons(show)+(snap ? modal('Revisar fechamento','review',show.id) : canEdit ?
+      modal('Editar termos','terms',show.id)+(p.costs.length ? modal('Classificar custo','classify',show.id) : '')+
+      (terms.scope === 'internal' ? modal(p.rights ? 'Revisar direitos' : 'Registrar direitos acordados','rights',show.id) : '')+
+      (!p.issues.length ? modal('Fechar Show','close',show.id) : '') : ''))+
+    history('Histórico econômico',[...(show.economicTerms ?? []).map(t => event(t,(t.reason || 'Termos registrados')+' · Fee '+percent(t.fee.units)+' · Comissão '+percent(t.commission.units))),...(show.rights ?? []).map(r => event(r,r.reason))])+'</section>'+
+    (deal.shows.length > 1 ? '<section class="panel edit-section"><h2>Atribuições do pacote</h2>'+actions(modal('Atribuir preço','prices',show.id)+
+      (deal.receipts ?? []).filter(r => !r.voided).map(r => modal('Atribuir entrada de '+fmt(r.amount)+' · '+formatDate(r.date),'attribute',show.id,receiptKey(r))).join(''))+'</section>' : '')+
+    (tab !== 'receipts' && p.rows.length ? '<section class="panel edit-section"><h2>Pagamentos de Fee, comissão e carreira</h2><ul class="p03-list">'+p.rows.map(r => economicRow(r,show,canEdit)).join('')+'</ul></section>' : '');
+}
+const form = (cmd,id,item,body,submit) => '<form class="context-form p02-form" data-operation="p03-'+cmd+'">'+hidden('target',id)+hidden('item',item)+hidden('requestId',uid())+body+'<p class="form-error notice" role="alert" hidden></p>'+actions('<button class="button primary">'+esc(submit)+'</button>')+'</form>';
+export const shareFields = (state,s={}) => '<div class="p03-share">'+people(state,'Beneficiário','member',s.personId)+textField('Participação (%)','percent',percentText(s.units),'inputmode="decimal"')+'</div>';
+export function economicDialog(state,role,cmd,id,item) {
+  const d = state.deals.find(d => d.shows.some(s => s.id===id)), show = d?.shows.find(s => s.id===id);
+  const can = financeAccess(role);
+  if (!can && !(role === 'manager' && cmd==='prices')) return [];
+  const p = show && position(state,id), t = p?.terms || {};
+  let title,body,submit='Salvar';
+  if (cmd === 'examples') {
+    title='Carregar exemplos P03';body='<p>Adicionar Noite de Veredas e Circuito Cedro com termos fictícios à base local.</p>';submit='Carregar exemplos';
+  } else if (['party','destination'].includes(cmd)) {
+    title=cmd==='party' ? 'Cadastrar pessoa ou empresa' : 'Atualizar destino';
+    body=(cmd==='party' ? textField('Nome','name') : people(state,'Pessoa ou empresa','personId'))+choice('Meio de recebimento','destinationType',[['pix','Pix'],['other','Outro meio']],'pix')+textField('Destino de recebimento','destination');
+  } else if (cmd === 'version') {
+    const artist=ARTISTS[Number(id)], v=last(versions(state,artist));
+    title='Nova versão · '+artist;
+    body=textField('Início da vigência','effective','','type="date"')+'<div data-members>'+ (v?.shares.length ? v.shares : [{}]).map(s => shareFields(state,s)).join('')+'</div>'+button('Adicionar participante','p03-add')+people(state,'Identidade do artista na divisão','artistPayee',v?.artistPayee)+'<p class="help">Até quatro casas decimais. Uma versão incompleta pode ser salva.</p>';
+  } else if (cmd==='prices' || cmd==='attribute') {
+    const receipt = d.receipts?.find(r => receiptKey(r)===item);
+    title=cmd==='prices' ? 'Atribuição econômica do pacote' : 'Atribuição do depósito';
+    body='<p>'+fmt(cmd==='prices' ? d.total : receipt?.amount)+' · '+(cmd==='prices' ? 'Preço negociado' : 'Recebimento único')+'</p>'+d.shows.map(s => amountField(esc(s.title),'value-'+s.id,cmd==='prices' ? individual(d,s) : last(receipt?.attributions)?.values[s.id])).join('')+note();
+  } else if (cmd==='terms') {
+    title='Termos financeiros do Show';
+    const c=t.composition ?? show.composition ?? {}, vs=versions(state,show.artist);
+    body=choice('Responsabilidade financeira','scope',[['unknown','A definir'],['internal','Gestão interna acordada'],['external','Gestão externa'],['none','Não aplicável']],t.scope)+textField('Data real da venda','sold',t.sold,'type="date"')+
+      choice('Versão da carreira','versionId',[['','Vigente na venda'],...vs.map((v,i)=>[v.id,'v'+(i+1)+' · '+formatDate(v.effective)])],t.versionId)+
+      people(state,'Titular pagador','payer',t.payer)+choice('Composição individual','mode',[['','Usar termos comerciais'],['global','Global a discriminar'],['fee','Cachê integral'],['client','Logística por conta do cliente'],['breakdown','Cachê e logística separados']],t.composition?.mode)+amountField('Cachê original','base',c.fee)+amountField('Verba logística','logistics',c.logistics)+
+      ['fee','commission'].map(k => textField(label[k]+' (%)',k,percentText(t[k]?.units),'inputmode="decimal"')+people(state,'Credor · '+label[k],k+'Person',t[k]?.personId)).join('')+note()+'<output data-terms-preview aria-live="polite"></output>';
+  } else if (cmd==='classify') {
+    title='Finalidade do custo';body=choice('Lançamento','entryId',p.costs.map(c=>[c.id,c.name+' · '+fmt(c.amount)]))+choice('Finalidade','category',Object.entries(costClasses))+note();
+  } else if (cmd==='rights') {
+    title=p.rights ? 'Revisar direitos acordados' : 'Registrar direitos acordados';
+    body='<p>Registre a constituição conforme o acordo efetivo com os titulares.</p><ul>'+p.lines.map(l=>'<li>'+esc(person(state,l.personId).name)+' · '+label[l.kind]+' · '+fmt(l.amount)+'</li>').join('')+'</ul>'+note()+(p.rights ? check('reagreed',false,'Os titulares acordaram expressamente esta revisão.') : '');
+  } else if (cmd==='close' || cmd==='review') {
+    title=cmd==='close' ? 'Fechar este Show?' : 'Abrir revisão financeira';
+    body=cmd==='close' ? '<p>A versão definitiva de '+esc(show.title)+' registrará a quitação integral e disponibilizará o PDF próprio ao artista.</p>' : note('Erro ou fato novo');submit=cmd==='close' ? 'Confirmar fechamento' : 'Abrir revisão';
+  } else {
+    const [line,paymentId] = item.split('|'), row=p.rows.find(r=>r.line===line);
+    if (!row) return [];
+    const prior=row.facts.find(f=>f.id===paymentId);
+    if (cmd==='facts') {
+      title='Histórico · '+row.payee.name;
+      body=row.facts.map(f=>'<div class="p03-fact"><strong>'+fmt(f.amount)+' · '+formatDate(f.date)+'</strong><p>'+esc(f.recipient)+' · '+esc(f.destination)+' · '+esc(author(f.by))+(f.voided ? ' · Registro desfeito: '+esc(f.voided.reason) : '')+'</p>'+
+        history('Revisões do registro',paymentVersions(f))+
+        (closed(show) || f.voided ? '' : actions(modal('Corrigir registro','payment',id,line+'|'+f.id)+modal('Desfazer anotação','undo',id,line+'|'+f.id)))+'</div>').join('') || '<p>Nenhum pagamento registrado.</p>';
+      return [title,body];
+    }
+    if (cmd==='undo') {title='Desfazer anotação';body=note()+check('onlyWrongRecord',false,'Este pagamento específico não ocorreu.');}
+    else if (cmd==='payment') {
+      title=prior ? 'Corrigir pagamento' : 'Registrar pagamento ocorrido';
+      body=amountField('Valor pago','amount',prior?.amount ?? (row.remaining > 0n ? row.remaining : null))+textField('Data do pagamento','paidDate',prior?.date ?? localToday(),'type="date"')+
+        textField('Destinatário efetivo','recipient',prior?.recipient ?? row.payee.name)+textField('Destino efetivo','destination',prior?.destination ?? row.payee.destination)+choice('Meio','destinationType',[['pix','Pix'],['other','Outro meio']],prior?.destinationType ?? row.payee.destinationType ?? 'pix')+
+        (prior ? note() : '')+check('occurred',false,'Conferi o destinatário e os dados do pagamento realizado.');
+    } else return [];
+  }
+  return [title,form(cmd,id,item,body,submit)];
+}
+function paymentVersions(payment) {
+  const events=[];
+  for (let p=payment;p;p=p.previous) events.push(event(p,fmt(p.amount)+' · '+p.recipient+' · '+p.destination+' · '+(p.reason || 'Registro original')));
+  return events;
+}

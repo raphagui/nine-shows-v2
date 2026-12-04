@@ -1,3 +1,4 @@
+import { settlementPanel } from './settlement-views.mjs';
 import { ARTISTS, ROLES, SPECIAL_FIELDS, amountInput, commercialValue, effectiveDate, formatDate,
   findShow, installmentBase, money, paymentText, status, uid } from './domain.mjs';
 import { activeEntries, activePayments, balance, canDeliverProduction, canEditCosts, canOpenFinance, canOpenProduction,
@@ -557,8 +558,8 @@ function summaryAmounts(record, finance, deal, show) {
   return `<section class="panel edit-section p02-totals r1-totals" aria-label="Resumo de valores">
     <dl class="facts">
       ${fact('Custo conhecido', money(total.cost), true)}
-      ${finance ? fact('Pago registrado', money(total.paid + total.previouslyPaid), true) +
-        fact('Falta pagar conhecido', money(total.due), true) + fact(deal.shows.length > 1 ? 'Recebido no acordo' : 'Recebido confirmado', money(received), true) :
+      ${finance ? fact('Pago registrado em custos', money(total.paid + total.previouslyPaid), true) +
+        fact('Falta pagar conhecido em custos', money(total.due), true) + fact(deal.shows.length > 1 ? 'Recebido no acordo' : 'Recebido confirmado', money(received), true) :
         fact('Equipe', money(total.team)) + fact('Despesas', money(total.expenses))}
     </dl>
     ${finance && total.pending ? '<p class="notice">' + total.pending + ' item(ns) a conferir. Veja a situação em cada lançamento.</p>' :
@@ -626,6 +627,7 @@ export function operationDetail(state, ui, area, deal, show) {
         <button type="button" class="button quiet" data-action="finance-tab" data-tab="receipts" aria-pressed="${ui.financeTab === 'receipts'}">Recebimentos</button>
       </div>` + (ui.financeTab === 'receipts' ? receipts(state, deal, show, ui.role, editable) : financeLedger(state, show, record, editable)) + legacyPanel(state, show, record) :
         productionCosts(state, record, show, ui.role, 'team', editable) + productionCosts(state, record, show, ui.role, 'expense', editable)}
+      ${finance ? settlementPanel(state,show,ui.role,ui.financeTab) : ''}
       ${deliveryBlock(state, show, record, !finance && canDeliverProduction(state, show, ui.role), artist)}
       <div class="r1-show-info">${showContext(state, deal, show, ui.role, finance)}${finance ? negotiated(deal, show) : ''}</div>
       ${operationHistory(show, record, artist)}

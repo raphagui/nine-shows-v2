@@ -21,9 +21,14 @@ import {
 
 import { importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
 
-const STATE_KEY = 'nine-shows-p02-r3-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
-const ROLE_KEY = 'nine-shows-p02-r3-role-v1';
+import { artistsPage, economicDialog, shareFields } from './settlement-views.mjs';
+import { economicCommand, previewTerms } from './settlement-commands.mjs';
+import { auditClosedChanges, recordEconomicPayment, statement } from './settlement.mjs';
+import { artistPdf } from './artist-pdf.mjs';
+
+const STATE_KEY = 'nine-shows-p03-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
+const ROLE_KEY = 'nine-shows-p03-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
@@ -111,6 +116,7 @@ function saveChange(change, { reset = false, valid = () => true } = {}) {
     if (incompatible && !reset) throw new Error('O estado armazenado é incompatível. O registro original foi preservado.');
     const next = reset ? seed() : structuredClone(state);
     const result = change(next);
+    if (!reset) auditClosedChanges(state,next,ui.role);
     const serialized = JSON.stringify(next);
     if (!sameSnapshot(snapshot(), savedState)) {
       storageMessage = staleMessage;
@@ -146,7 +152,7 @@ window.addEventListener('storage', event => {
 
 function route() {
   const [area = '', id = ''] = location.hash.slice(1).split('/');
-  return { area: ['agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro'].includes(area) ? area : 'agenda', id };
+  return { area: ['agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro', 'artistas'].includes(area) ? area : 'agenda', id };
 }
 
 const visibleShows = () => allShows(state).filter(show => canSee(ui.role, show));
@@ -163,7 +169,9 @@ function render(focus = '') {
   const visible = visibleShows();
   const found = id && findShow(state, id);
   let content;
-  if (area === 'resumo') {
+  if (area === 'artistas' && (financeAccess(ui.role) || ui.role === 'manager' || ROLES[ui.role]?.artist)) {
+    content = artistsPage(state,ui.role);
+  } else if (area === 'resumo') {
     content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
   } else if (area === 'show') {
     content = found && canRead(ui.role, found.deal)
@@ -196,7 +204,7 @@ function render(focus = '') {
 }
 
 function operationDraftKey(form) {
-  const fields = ['id', 'kind', 'entryId', 'source', 'paymentId', 'already', 'partial', 'receiptId', 'draftInstallmentId', 'signalId'];
+  const fields = ['target', 'item', 'id', 'kind', 'entryId', 'source', 'paymentId', 'already', 'partial', 'receiptId', 'draftInstallmentId', 'signalId'];
   const values = fields.map(name => {
     const field = form.elements.namedItem(name);
     if (field?.type === 'hidden') return field.value;
@@ -659,7 +667,7 @@ function overlayKey(trigger) {
   const picker = trigger.closest('[data-person-picker]');
   const catalog = trigger.closest('[data-catalog]');
   return JSON.stringify([trigger.dataset.action, picker ? operationDraftKey(trigger.form) : catalog?.dataset.catalogFor ?? trigger.dataset.contextId ?? trigger.dataset.id,
-    picker ? personControl(picker).name : catalog?.dataset.catalog ?? trigger.dataset.command, trigger.hasAttribute('data-person-edit')]);
+    picker ? personControl(picker).name : catalog?.dataset.catalog ?? trigger.dataset.command, trigger.dataset.item, trigger.hasAttribute('data-person-edit')]);
 }
 
 function trackOverlay(dialog, trigger, open) {
@@ -1086,6 +1094,23 @@ function showOperation(trigger, selection = trigger.dataset) {
   dialog.querySelector('h2').focus();
 }
 
+function openEconomicDialog(trigger) {
+  const { command, id, item } = trigger.dataset;
+  const [title,body] = economicDialog(state,ui.role,command,id,item);
+  if (!title) return;
+  const dialog = openOverlay(trigger,'catalog-modal r2-operation-modal','economic-title',
+    operationMarkup(title,body).replace('id="operation-title"','id="economic-title"'));
+  trackOverlay(dialog,trigger,openEconomicDialog);
+  hydrateOperation(dialog);
+  const out = dialog.querySelector('[data-terms-preview]');
+  if (out) {
+    const preview = () => { out.textContent = previewTerms(state,ui.role,out.closest('form')); };
+    dialog.addEventListener('input',preview);
+    preview();
+  }
+  dialog.querySelector('h2').focus();
+}
+
 function replaceOperationPane(trigger) {
   const dialog = trigger.closest('dialog');
   const { command, id, item } = trigger.dataset;
@@ -1129,7 +1154,7 @@ async function markDirect(button, payment) {
   button.setAttribute('aria-busy', 'true');
   try {
     const input = { entryId: item, installmentId: item, quote, requestId: request, date: day };
-    await saveChange(next => payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
+    await saveChange(next => button.dataset.action === 'p03-paid' ? recordEconomicPayment(next,id,role,{...input,line:item,direct:true}) : payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
       { valid: () => button.isConnected && route().id === id && route().area === area && ui.role === role });
     update(payment ? 'Pagamento registrado.' : 'Recebimento registrado.');
     window.scrollTo(0, scroll);
@@ -1192,7 +1217,22 @@ app.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action } = button.dataset;
-  if (action === 'row-menu') {
+  if (action === 'p03-dialog') {
+    openEconomicDialog(button);
+  } else if (action === 'p03-add') {
+    button.form.querySelector('[data-members]').insertAdjacentHTML('beforeend',shareFields(state));
+    button.form.querySelector('[data-members] .p03-share:last-child select').focus();
+  } else if (action === 'p03-pdf') {
+    const doc = statement(state,button.dataset.id,ui.role,button.dataset.item);
+    const url = URL.createObjectURL(new Blob([artistPdf(doc)],{type:'application/pdf'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'nine-shows-'+doc.showId+'-v'+doc.version+'.pdf';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } else if (action === 'p03-paid') {
+    await markDirect(button,true);
+  } else if (action === 'row-menu') {
     toggleRowMenu(button);
   } else if (action === 'operation-dialog') {
     showOperation(button);
@@ -1309,6 +1349,13 @@ async function submitOperation(form) {
   const role = ui.role;
   const draftKey = operationDraftKey(form);
   const data = new FormData(form);
+  if (operation.startsWith('p03-')) {
+    await saveChange(next => economicCommand(next,role,operation.slice(4),data),
+      {valid: () => form.isConnected && ui.role === role && route().area === area && route().id === id});
+    operationDrafts.delete(draftKey);
+    update('Registro financeiro salvo.',area === 'financeiro' ? '#p03-heading' : 'h1');
+    return;
+  }
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
     entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
     onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof'), nineCost: data.has('nineCost') };

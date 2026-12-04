@@ -6,6 +6,7 @@ import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } fr
 import { signalConference, signalLabel } from './signals.mjs';
 
 const paths = {
+  artist: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   production: '<path d="M4 10h16v10H4zM8 10V5h8v5M4 15h16M10 15v2h4v-2"/>',
   finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h3m4 0h3"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
@@ -76,13 +77,14 @@ export function shell(content, route, role, flash) {
   const links = link('agenda', 'Agenda', 'calendar') +
     (canSell(role) ? link('comercial', 'Comercial', 'case') : '') +
     (productionAccess(role) ? link('producao', 'Produção', 'production') : '') +
-    (financeAccess(role) ? link('financeiro', 'Financeiro', 'finance') : '');
+    (financeAccess(role) ? link('financeiro', 'Financeiro', 'finance') : '') +
+    (financeAccess(role) || role === 'manager' || ROLES[role].artist ? link('artistas', 'Artistas', 'artist') : '');
   return `
     <header class="topbar">
       <a href="#agenda" class="brand" aria-label="Nine Shows, início"><span>nine<i>.</i></span><small>SHOWS</small></a>
       <nav class="top-nav" aria-label="Áreas de trabalho">${links}
         ${!productionAccess(role) ? '<span class="future-area">Produção</span>' : ''}${!financeAccess(role) ? '<span class="future-area">Financeiro</span>' : ''}
-        <span class="future-area" title="Área futura">Artistas</span><span class="future-area" title="Área futura">Gestão</span>
+        ${!financeAccess(role) && role !== 'manager' && !ROLES[role].artist ? '<span class="future-area" title="Área futura">Artistas</span>' : ''}<span class="future-area" title="Área futura">Gestão</span>
       </nav>
       <details class="profile">
         <summary aria-label="Opções do laboratório · ${ROLES[role].label}"><span class="avatar">${ROLES[role].initials}</span><span class="profile-name">${seller(role)} · ${ROLES[role].label}</span>${icon('down', 14)}</summary>
@@ -96,7 +98,7 @@ export function shell(content, route, role, flash) {
     <main id="main" class="wrap" tabindex="-1">
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P02-R3</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>NINE / Laboratório P03</span><span>Dados sintéticos · perfis simulados</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">

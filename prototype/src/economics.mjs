@@ -1,0 +1,154 @@
+import { ARTISTS, cents, commercialValue, componentTotal, findShow, isDate, percentUnits, uid } from './domain.mjs';
+import { activeEntries, canEditFinance, entryName, financeAccess, legacyShared, peopleCatalog, person, productionRecord } from './production.mjs';
+
+export const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
+export const stamp = role => ({ by: role, at: new Date().toISOString() });
+export const last = list => list?.at(-1);
+export const sum = amounts => amounts.reduce((result, amount) => result + BigInt(amount), 0n);
+export const label = { fee: 'Fee Nine Shows', commission: 'Comissão de venda', share: 'Participação na carreira' };
+const scale = 1000000n;
+export function checkedAmount(value) {
+  requireValue(value != null && Number.isSafeInteger(value) && value >= 0, 'Valor monetário inválido.');
+  return BigInt(value);
+}
+export function exactShares(total, shares) {
+  requireValue(total >= 0n && shares.length && new Set(shares.map(s => s.personId)).size === shares.length &&
+    shares.every(s => Number.isSafeInteger(s.units) && s.units > 0) && sum(shares.map(s => s.units)) === scale,
+    'A divisão exige destinos distintos e exatamente 100%.');
+  const rows = shares.map(s => {
+    const product = total * BigInt(s.units);
+    return { ...s, amount: product / scale, remainder: product % scale };
+  }).sort((a, b) => a.remainder === b.remainder ? (a.personId < b.personId ? -1 : 1) : a.remainder > b.remainder ? -1 : 1);
+  const residual = Number(total - sum(rows.map(s => s.amount)));
+  return rows.map(({ remainder, amount, ...row }, i) => ({ ...row, amount: amount + BigInt(i < residual) }));
+}
+export function versions(state, artist) { return state.artistRules?.[artist] ?? []; }
+export function versionAt(state, artist, date) {
+  return last(versions(state, artist).filter(v => v.effective <= date));
+}
+export function saveVersion(state, artist, role, input) {
+  requireValue(financeAccess(role) && ARTISTS.includes(artist), 'Configuração fora do seu escopo.');
+  const prior = versions(state, artist);
+  requireValue(isDate(input.effective) && (!prior.length || input.effective > last(prior).effective),
+    'Informe vigência posterior à última versão cadastrada.');
+  const shares = input.shares.map(s => ({ personId: s.personId, units: percentUnits(s.percent) }));
+  requireValue(shares.every(s => person(state, s.personId) && s.units > 0) &&
+    new Set(shares.map(s => s.personId)).size === shares.length && sum(shares.map(s => s.units)) <= scale,
+    'Confira beneficiários, percentuais positivos e o limite de 100%.');
+  requireValue(!input.artistPayee || shares.some(s => s.personId === input.artistPayee), 'O titular artista precisa participar da divisão.');
+  const rule = { id: uid(), effective: input.effective, shares, artistPayee: input.artistPayee || null, ...stamp(role) };
+  state.artistRules ??= {};
+  state.artistRules[artist] = [...prior, rule];
+  return rule;
+}
+export function saveParty(state, role, input) {
+  requireValue(financeAccess(role), 'Cadastro fora do seu escopo.');
+  const prior = input.personId && person(state, input.personId);
+  requireValue(!input.personId || prior, 'Pessoa indisponível.');
+  const name = prior?.name || input.name?.trim();
+  requireValue(name, 'Informe um nome.');
+  requireValue(prior || !peopleCatalog(state).some(p => p.name.toLocaleLowerCase() === name.toLocaleLowerCase()), 'Selecione a identidade já cadastrada.');
+  const destination = input.destination?.trim() || '';
+  requireValue(!destination || ['pix', 'other'].includes(input.destinationType), 'Informe o tipo do destino.');
+  const id = prior?.id ?? uid();
+  const changed = { destination, destinationType: destination ? input.destinationType : '', ...stamp(role) };
+  if (!prior) (state.receivers ??= {})[id] = { id, name, ...changed };
+  else (state.productionPeople ??= {})[id] = { ...changed, previous: structuredClone(prior) };
+  return id;
+}
+export function openAccount(state, id, role) {
+  const found = findShow(state, id);
+  requireValue(canEditFinance(role, found?.show), 'Show fora do escopo de edição financeira.');
+  requireValue(!closed(found.show), 'Abra uma revisão deste fechamento antes de editar.');
+  return found;
+}
+export const closed = show => last(show.closures) && !show.financialReview;
+export const termsOf = show => last(show.economicTerms) ?? {};
+export function saveTerms(state, id, role, input) {
+  const { show } = openAccount(state, id, role);
+  const previous = termsOf(show);
+  requireValue(['internal','external','none','unknown'].includes(input.scope), 'Identifique a responsabilidade financeira.');
+  requireValue(!input.sold || isDate(input.sold), 'Data real da venda inválida.');
+  const version = input.versionId ? versions(state, show.artist).find(v => v.id === input.versionId) :
+    previous.sold === input.sold && previous.artist === show.artist && previous.versionId ? versions(state, show.artist).find(v => v.id === previous.versionId) : versionAt(state, show.artist, input.sold);
+  requireValue(!input.versionId || version && input.sold, 'Confira a versão e a data real da venda.');
+  requireValue(!show.economicTerms?.length || input.reason?.trim(), 'Registre o acordo ou o motivo desta revisão.');
+  const terms = { id: uid(), artist: show.artist, scope: input.scope, sold: input.sold || null, versionId: version?.id ?? null,
+    payer: input.payer || null, reason: input.reason?.trim() || '', ...stamp(role) };
+  requireValue(!terms.payer || person(state, terms.payer), 'Titular pagador desconhecido.');
+  for (const key of ['fee','commission']) {
+    const units = percentUnits(input[key]);
+    const personId = input[key + 'Person'] || null;
+    requireValue((units == null || units <= 1000000) && (!personId || person(state, personId)), 'Confira taxa e credor.');
+    terms[key] = { units, personId };
+  }
+  if (input.mode) {
+    requireValue(['fee','client','breakdown','global'].includes(input.mode), 'Composição indisponível.');
+    terms.composition = { mode: input.mode, fee: cents(input.base), logistics: input.mode === 'breakdown' ? cents(input.logistics) : null };
+    terms.commercialAtRecord = JSON.stringify(show.composition);
+  }
+  (show.economicTerms ??= []).push(terms);
+}
+export const costClasses = { own: 'Custo próprio', logistics: 'Logística do Show', external: 'Pago diretamente pelo contratante' };
+export function classify(state, id, role, input) {
+  openAccount(state, id, role);
+  const entry = activeEntries(productionRecord(state, id)).find(e => e.id === input.entryId);
+  requireValue(entry && Object.hasOwn(costClasses, input.category), 'Confira o lançamento e a finalidade.');
+  requireValue(input.category !== 'external' || !entry.payments.some(p => !p.voided) && !['nine','refund'].includes(entry.funding),
+    'Há pagamento ou responsabilidade registrada. Confira o fato antes de classificar.');
+  requireValue(input.reason?.trim(), 'Identifique a finalidade conforme o acordo.');
+  (entry.classifications ??= []).push({ category: input.category, reason: input.reason.trim(), ...stamp(role) });
+}
+export const categoryOf = e => last(e.classifications)?.category ?? (e.kind === 'team' ? 'own' : null);
+export const individual = (deal, show) => last(deal.showPrices)?.values[show.id] ?? commercialValue(show);
+export function savePrices(state, id, role, input) {
+  const { deal, show } = findShow(state, id) ?? {};
+  requireValue(show && (role === 'manager' || canEditFinance(role, show)) && deal.shows.length > 1 && input.reason?.trim(),
+    'Informe o acordo que sustenta a atribuição por Show.');
+  const values = Object.fromEntries(deal.shows.map(s => [s.id, cents(input.values[s.id])]));
+  requireValue(deal.total != null && sum(deal.shows.map(s => values[s.id] ?? commercialValue(s) ?? 0)) <= checkedAmount(deal.total), 'Atribuição excede o total do acordo ou total desconhecido.');
+  (deal.showPrices ??= []).push({ values, reason: input.reason.trim(), ...stamp(role) });
+}
+export function economic(state, id) {
+  const { deal, show } = findShow(state, id);
+  const terms = termsOf(show);
+  const version = versions(state, show.artist).find(v => v.id === terms.versionId);
+  const issues = [];
+  const gross = individual(deal, show);
+  const comp = terms.composition ?? show.composition ?? {};
+  const base = comp.fee;
+  const costs = activeEntries(productionRecord(state,id)).map(entry => ({
+    id: entry.id, name: entryName(state,entry), amount: entry.amount, category: categoryOf(entry), entry,
+  }));
+  const relevant = costs.filter(c => c.category !== 'external');
+  const cost = sum(relevant.map(c => c.amount ?? 0));
+  const travel = sum(relevant.filter(c => c.category === 'logistics').map(c => c.amount ?? 0));
+  if (terms.scope !== 'internal') issues.push(terms.scope === 'external' || terms.scope === 'none' ? 'Gestão financeira externa ou não aplicável.' : 'Identifique a responsabilidade financeira.');
+  if (!terms.sold || !version) issues.push('Informe a venda real e a versão de carreira acordada.');
+  if (!terms.payer) issues.push('Identifique o titular pagador.');
+  if (terms.composition && terms.commercialAtRecord !== JSON.stringify(show.composition)) issues.push('A composição comercial mudou. Confira os termos financeiros.');
+  const known = gross != null && base != null && (componentTotal(comp) === gross ||
+    ['mixed','global'].includes(comp.mode) && comp.logistics != null && sum([base,comp.logistics]) === BigInt(gross));
+  if (!known) issues.push('Concilie cachê e logística com o valor individual acordado.');
+  if (deal.shows.length > 1 && (deal.total == null || deal.shows.some(s => individual(deal,s) == null) ||
+    sum(deal.shows.map(s => individual(deal,s) ?? 0)) !== BigInt(deal.total))) issues.push('Atribuição econômica do pacote incompleta.');
+  if (costs.some(c => !c.category)) issues.push('Classifique a finalidade dos custos na ficha.');
+  if (relevant.some(c => c.amount == null)) issues.push('Há custo com valor a definir.');
+  if (legacyShared(state,id).length) issues.push('Custo compartilhado histórico exige conciliação específica.');
+  const lines = [];
+  const deductions = {};
+  for (const key of ['fee','commission']) {
+    const rule = terms[key];
+    deductions[key] = terms.scope === 'internal' && known && rule?.units != null ?
+      (checkedAmount(base) * BigInt(rule.units) + scale/2n) / scale : null;
+    if (rule?.units == null || rule.units > 0 && !rule.personId) issues.push('Confira condição e credor de ' + label[key] + '.');
+    if (deductions[key] > 0n && rule.personId) lines.push({ key, kind: key, personId: rule.personId, units: rule.units, amount: deductions[key] });
+  }
+  const result = deductions.fee == null || deductions.commission == null ? null : checkedAmount(gross) - cost - deductions.fee - deductions.commission;
+  const complete = !!version && sum(version.shares.map(s => s.units)) === scale;
+  if (!complete) issues.push('Participações da carreira pendentes de 100%.');
+  if (result != null && result < 0n) issues.push('RF-04 · cobertura do déficit sem resolução registrada.');
+  if (result >= 0n && result != null && complete) for (const s of exactShares(result,version.shares)) lines.push({ ...s, key: 'share/' + s.personId, kind: 'share' });
+  return { deal, show, terms, version, gross, base, budget: known && !['fee','client'].includes(comp.mode) ? comp.logistics : null,
+    costs, cost, travel, deductions, result, lines, issues };
+}

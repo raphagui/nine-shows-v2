@@ -67,16 +67,20 @@ export const canEditCosts = (state, show, role, area) => area === 'financeiro' ?
   area === 'producao' && canEditProduction(state, show, role);
 
 export function person(state, id) {
-  if (id === 'nine-organization') return { id, name: 'Nine Shows' };
+  if (id === 'nine-organization') return { id, name: 'Nine Shows', ...state.productionPeople?.[id] };
   const original = state.receivers?.[id] ?? demoPeople.find(item => item.id === id);
   return original && { ...original, ...state.productionPeople?.[id] };
+}
+
+export function peopleCatalog(state) {
+  return [...demoPeople.map(item => item.id), ...Object.keys(state.receivers ?? {}), 'nine-organization']
+    .map(id => person(state, id)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
 export function peopleFor(state, id, role, area) {
   const show = findShow(state, id)?.show;
   if (!canEditCosts(state, show, role, area)) return [];
-  return [...demoPeople.map(item => item.id), ...Object.keys(state.receivers ?? {}), 'nine-organization']
-    .map(id => person(state, id)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return peopleCatalog(state);
 }
 
 export function registerPerson(state, id, role, area, input) {
@@ -107,7 +111,7 @@ function readDestination(value, type) {
 
 export const activeEntries = record => record.entries.filter(item => !item.removed);
 export const activePayments = entry => entry.payments.filter(payment => !payment.voided);
-export const externalDue = entry => !['nine', 'other'].includes(entry.funding);
+export const externalDue = entry => !['nine', 'other'].includes(entry.funding) && entry.classifications?.at(-1)?.category !== 'external';
 export const paid = entry => sum(activePayments(entry).map(payment => payment.amount));
 const settled = entry => sum(activePayments(entry).filter(payment => !payment.divergence).map(payment => payment.amount));
 export const balance = entry => entry.amount == null || !externalDue(entry) ? null : BigInt(entry.amount) - settled(entry);
@@ -117,7 +121,7 @@ function recordedReceiver(state, entry) {
   const payee = receiver(state, entry);
   return payee ? { name: payee.name, destination: text(payee.destination), destinationType: text(payee.destinationType) } : null;
 }
-export const knownPreviouslyPaid = entry => !externalDue(entry) ? entry.amount : null;
+export const knownPreviouslyPaid = entry => !externalDue(entry) && entry.classifications?.at(-1)?.category !== 'external' ? entry.amount : null;
 export const paymentDivergence = entry => activePayments(entry).some(payment => payment.divergence) || balance(entry) < 0n;
 
 export function totals(record) {
