@@ -1,8 +1,21 @@
-# Nine Shows 2.0 · laboratório P02-R3
+# Nine Shows 2.0 · laboratório P03
 
-Baixe [nine-shows-p02-r3.html](offline/nine-shows-p02-r3.html) pelo botão **Download raw file** do GitHub e abra o arquivo salvo no navegador. Use dados fictícios. O HTML contém código, estilos e fonte. O armazenamento local depende de como o navegador isola arquivos na abertura.
+Baixe o HTML com **Download raw file**, abra a cópia salva no navegador e selecione o perfil no canto superior direito. O laboratório inclui scripts, estilos, fonte e gerador de PDF. Use apenas identidades e comprovantes fictícios. [HTML autônomo P03](offline/nine-shows-p03.html)
 
-A R3 usa uma chave própria. Ela lê dados R2, R1, P02 ou P01 quando a origem do navegador dá acesso a eles. Para começar do zero sem afetar outra sessão, use um perfil de navegador separado. **Reiniciar dados sintéticos**, no menu de perfil, pede confirmação e restaura a demonstração da R3. Se outra aba salvar primeiro, use **Carregar dados atuais**, confira os campos preservados e repita a ação pretendida.
+A chave local P03 é isolada. Quando a origem permite, o primeiro acesso lê a R3 ou uma chave anterior e a primeira gravação salva uma cópia na P03. **Reiniciar dados sintéticos** pede confirmação e restaura apenas a demonstração P03. Em outro aparelho, navegador ou origem, o armazenamento pode ser diferente. Se outra aba gravar primeiro, use **Carregar dados atuais**, confira o rascunho e repita a ação desejada.
+
+## Homologação P03 com o operador e o Financeiro
+
+1. Entre como **Financeiro · Dani Lopes**, abra **Artistas** e escolha **Carregar exemplos P03**. Abra **Luna Vale → Shows e demonstrativos → Noite de Veredas → Ficha financeira** ou procure o Show na lista do Financeiro. Os exemplos acrescentam um Show individual e um pacote à sessão.
+2. Na ficha, use **Apuração e fechamento**. Confira o cachê de R$ 7.000, a verba logística de R$ 3.000, o transporte de R$ 2.500 e a equipe de R$ 800. Os dois percentuais ilustrativos de 10% valem R$ 700 cada. A carreira de R$ 5.300 divide-se em R$ 3.180, R$ 1.325 e R$ 795. Inspecione os valores antes de registrar qualquer movimentação.
+3. Use **Registrar direitos acordados** quando o acordo fictício efetivamente constituir esses direitos. Identifique o acordo. Nesta amostra, a Operadora Palco recebe o preço e paga os credores. Nine Shows recebe o Fee e Nine Music participa da carreira. A titularidade e os percentuais servem a este exemplo.
+4. Simule cada pagamento externo. Em **Pagamentos**, copie o destino e use **Marcar como pago** na linha correspondente. Há dois custos e cinco direitos. Para ensaiar pagamento parcial ou em outra data, abra **Mais ações → Registrar com outros dados**. Confira o histórico e complete o saldo. Para registrar um fato legítimo anterior à composição, use **Anotar fato independente** com os dados ocorridos.
+5. Em **Recebimentos**, confira a parcela e seu titular e marque o recebimento integral de R$ 10.000. Registre apenas o que ocorreu. Para um depósito diferente, use o registro contextual. A ficha lista o que ainda impede o fechamento. Ao quitar tudo, use **Fechar Show → Confirmar fechamento**. Como **Artista · Luna Vale**, abra a seção de demonstrativos em Artistas, baixe o PDF e confira o valor próprio, a data e a versão. [PDF sintético de referência](../reviews/evidence/p03/demonstrativo-artista.pdf)
+6. Como Financeiro, use **Revisar fechamento**, registre o motivo e acrescente um custo tardio. Compare a nova prévia com o direito e o pagamento originais. Abra o PDF histórico. Uma nova versão definitiva depende de fatos e quitação reconciliados. Corrigir uma anotação equivocada exige motivo. Estorno, renúncia, cobertura e devolução dependem dos fatos e do acordo.
+7. Em **Artistas**, cadastre uma pessoa sem Pix, reutilize-a numa nova versão e experimente cinco participantes. Salve uma divisão incompleta e confira a pendência no Show que usar essa versão. Altere um destino separadamente. Na ficha aberta, **Editar termos** permite informar a data real de venda ou aplicar outra versão por acordo explícito, com prévia e motivo. Compare com a versão usada em um fechamento anterior.
+8. No **Circuito Cedro**, use **Atribuir preço** para registrar R$ 3.500 na abertura e R$ 1.500 no encerramento, com a referência do acordo. Em cada Show, use **Editar termos → Cachê integral** para informar o cachê individual quando conhecido. Em Recebimentos, registre **um** depósito de R$ 5.000, depois **Atribuir entrada** com os valores sustentados por esse depósito. Quite os direitos da abertura e feche-a deixando o encerramento aberto. Com o perfil Artista, confira o escopo de Luna. O Gestor pode atribuir o preço em Artistas.
+9. Em sessões independentes, ensaie o déficit de R$ 400, o resultado zero, a entrada excedente, a mudança de Pix e a retirada de uma anotação específica. Confira quem consegue editar, o efeito na prévia, os registros preservados e os impedimentos localizados. Em gestão externa, confira apenas custos de responsabilidade pertinente. Registre a decisão humana sobre as questões RF-04 que o ensaio revelar.
+10. Em aparelho físico, ensaie abertura local, recarga, toque, clipboard, fonte grande, teclado, foco de retorno e download do PDF. Na revisão humana, registre Show, perfil, versão, resultado e esforço para cada desvio. A avaliação integrada R2/R3 continua no roteiro abaixo.
 
 ## Homologação local da R2 e da R3
 
@@ -16,16 +29,16 @@ Comprovantes de teste podem ser PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Os p
 
 ## Executar e verificar
 
-Na branch `prototype/e5-p02-production-handoff-r3`, entre em `prototype/` com Node.js 24 LTS. `npm start` inicia o laboratório em `http://127.0.0.1:4173`.
+Na branch `prototype/e5-p03-financial-settlement`, use Node.js 24 LTS em `prototype/`. Para executar os testes de PDF, disponibilize os utilitários Poppler. Com Chromium de sistema, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium`. Com Playwright gerenciando o navegador, instale o Chromium correspondente usando `npx playwright install chromium`.
 
 ```sh
 npm ci
-npx playwright install chromium
 npm run build:offline
 npm test
 npm run test:browser
 npm run test:a11y
 npm run evidence
+npm run test:pdf
 ```
 
-Com Chromium instalado, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium`. Para incluir os controles anteriores, use `NINE_R2_SERVER` com o caminho absoluto do `prototype/server.mjs` em um checkout isolado da R2 (`5a6fa61`). As capturas são gravadas em [reviews/evidence/p02-r3](../reviews/evidence/p02-r3/).
+`npm start` serve a versão modular localmente. O comando de evidências executa as auditorias específicas da P03, captura as quatro larguras e baixa o PDF pelo perfil Artista. Para repetir também os controles visuais da R3, use `npm run evidence -- /caminho/da/R3/prototype/server.mjs` com uma cópia de `544f226`. Os ensaios gravam em [reviews/evidence/p03](../reviews/evidence/p03/). [Relatório técnico](../reviews/PROTOTYPE_P03_RESULT.md)

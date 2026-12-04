@@ -1,6 +1,6 @@
 import {
   ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canRead, canSell, clock, clientsFor, effectiveDate,
-  defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
+  uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
 import { signalConference, signalLabel } from './signals.mjs';
@@ -901,4 +901,15 @@ export function detailView(state, deal, show, visible, role) {
         ${timeline(deal, show)}
       </aside>
     </div>`;
+}
+
+export function rowMenu(label, id, entries, action='operation-dialog', item='') {
+  const menuId = 'menu-' + uid();
+  return `<div class="r2-menu-host">
+    <button type="button" id="${menuId}-button" class="button quiet r2-icon-button" data-action="row-menu" data-context-id="${esc(item || id)}"
+      aria-label="Mais ações · ${esc(label)}" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    </button><div class="r2-menu" id="${menuId}" role="menu" aria-labelledby="${menuId}-button" popover>${entries.filter(Boolean).map(([text, command]) =>
+      `<button type="button" role="menuitem" data-action="${action}" data-item="${esc(item)}" data-command="${command}" data-id="${esc(id)}">${text}</button>`).join('')}</div>
+  </div>`;
 }

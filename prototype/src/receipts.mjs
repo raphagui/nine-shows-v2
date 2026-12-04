@@ -1,5 +1,5 @@
 import { amountInput, cents, findShow, installmentBase, isDate, uid } from './domain.mjs';
-import { canEditFinance } from './production.mjs';
+import { canEditFinance, person } from './production.mjs';
 import { showSignals } from './signals.mjs';
 
 const text = value => String(value ?? '').trim();
@@ -26,6 +26,14 @@ export function importLegacyReceipts(state) {
   return state;
 }
 
+export function receiptHolder(deal) {
+  const holders = deal.shows.map(s => {
+    const terms=s.economicTerms?.at(-1);
+    return terms?.scope === 'internal' ? terms.holder : null;
+  });
+  return holders[0] && holders.every(id => id === holders[0]) ? holders[0] : null;
+}
+
 export function accountReceipts(deal, show) {
   const plan = installmentIds(deal);
   const entries = active(deal);
@@ -42,7 +50,7 @@ export function accountReceipts(deal, show) {
       const allocated = sum(entries.filter(entry => entry.installmentId === item.id));
       const remaining = item.amount == null ? null : BigInt(item.amount) - allocated;
       const allowed = remaining > 0n && !pending && !links.length;
-      const quote = allowed ? JSON.stringify([item.id, item.amount, String(remaining), item.date, item.percent, total]) : '';
+      const quote = allowed ? JSON.stringify([item.id, item.amount, String(remaining), item.date, item.percent, total, receiptHolder(deal)]) : '';
       return { ...item, index, allocated, remaining, quote };
     }),
     shared,
@@ -74,7 +82,9 @@ export function saveReceipt(state, showId, role, input) {
   const id = prior?.id ?? (text(input.requestId) || uid());
   if (!prior && all(deal).some(entry => entry.id === id)) return;
   const fields = receiptFields(deal, input, prior);
-  const entry = { ...prior, id, ...fields, ...stamp(role), originShow: prior?.originShow ?? showId,
+  const holder = Object.hasOwn(input,'holder') ? input.holder || null : prior ? prior.holder : receiptHolder(deal);
+  if (holder && !person(state,holder)) fail('Titular de recebimento indisponível.');
+  const entry = { ...prior, id, ...fields, ...(holder || prior?.holder ? {holder} : {}), ...stamp(role), originShow: prior?.originShow ?? showId,
     ...(prior ? { previous: prior, reason: text(input.reason) } : {}) };
   deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
 }
@@ -123,7 +133,7 @@ export function reviewSignal(state, showId, role, input) {
       const fields = receiptFields(deal, {
         amount: amountInput(evidence.amount), date: evidence.paidAt, installmentId: input.installmentId,
       });
-      deal.receipts = [...all(deal), { id: uid(), ...fields, ...stamp(role), originShow: showId, signalId: evidence.id }];
+      deal.receipts = [...all(deal), { id: uid(), ...fields, ...(receiptHolder(deal) ? {holder:receiptHolder(deal)} : {}), ...stamp(role), originShow: showId, signalId: evidence.id }];
     }
   } else if (current.status === input.status) {
     return;

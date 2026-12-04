@@ -30,7 +30,7 @@ export function canOpenProduction(role, show) {
 }
 
 export const canOpenFinance = (role, show) => financeAccess(role) && Boolean(show && confirmed(show));
-export const canEditFinance = (role, show) => canOpenFinance(role, show) && status(show) !== 'canceled';
+export const canEditFinance = (role, show) => canOpenFinance(role, show) && status(show) !== 'canceled' && (!show.closures?.length || Boolean(show.financialReview));
 export const productionList = (state, role) => allShows(state).filter(show =>
   canOpenProduction(role, show) && (confirmed(show) || internal(show) || supervisors(role)));
 export const financeList = (state, role) => allShows(state).filter(show => canOpenFinance(role, show));
@@ -64,7 +64,7 @@ export const canDeliverProduction = (state, show, role) => canEditProduction(sta
   internal(show) && !productionRecord(state, show.id).delivery;
 
 export const canEditCosts = (state, show, role, area) => area === 'financeiro' ? canEditFinance(role, show) :
-  area === 'producao' && canEditProduction(state, show, role);
+  area === 'producao' && canEditProduction(state, show, role) && (!show.closures?.length || Boolean(show.financialReview));
 
 export function person(state, id) {
   if (id === 'nine-organization') return { id, name: 'Nine Shows', ...state.productionPeople?.[id] };
@@ -125,7 +125,7 @@ export const knownPreviouslyPaid = entry => !externalDue(entry) && entry.classif
 export const paymentDivergence = entry => activePayments(entry).some(payment => payment.divergence) || balance(entry) < 0n;
 
 export function totals(record) {
-  const entries = activeEntries(record);
+  const entries = activeEntries(record).filter(e => e.classifications?.at(-1)?.category !== 'external');
   const team = sum(entries.filter(item => item.kind === 'team').map(item => item.amount));
   const expenses = sum(entries.filter(item => item.kind === 'expense').map(item => item.amount));
   return {

@@ -27,7 +27,7 @@ import { auditClosedChanges, recordEconomicPayment, statement } from './settleme
 import { artistPdf } from './artist-pdf.mjs';
 
 const STATE_KEY = 'nine-shows-p03-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
+const PRIOR_STATE_KEYS = ['nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1', 'nine-shows-p01-r3-state-v1', 'nine-shows-p01-r2-state-v1'];
 const ROLE_KEY = 'nine-shows-p03-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
@@ -225,6 +225,11 @@ function rememberOperationDraft(form) {
 function restoreOperationDraft(form) {
   const draft = operationDrafts.get(operationDraftKey(form));
   if (!draft) return;
+  const members = form.querySelector('[data-members]');
+  if (members) {
+    const missing = draft.filter(field => field.name === 'member').length - members.children.length;
+    for (let i = 0; i < missing; i++) members.insertAdjacentHTML('beforeend',shareFields(state));
+  }
   const fields = Array.from(form.elements).filter(field => field.name);
   for (const [index, field] of fields.entries()) {
     const saved = draft[index];
@@ -671,7 +676,7 @@ function overlayKey(trigger) {
 }
 
 function trackOverlay(dialog, trigger, open) {
-  pendingOverlay = { dialog, action: trigger.dataset.action, key: overlayKey(trigger), open };
+  pendingOverlay = { dialog, trigger, action: trigger.dataset.action, key: overlayKey(trigger), open };
   dialog.addEventListener('close', () => { if (pendingOverlay?.dialog === dialog) pendingOverlay = null; }, { once: true });
 }
 
@@ -1094,14 +1099,28 @@ function showOperation(trigger, selection = trigger.dataset) {
   dialog.querySelector('h2').focus();
 }
 
-function openEconomicDialog(trigger) {
-  const { command, id, item } = trigger.dataset;
+function openEconomicDialog(trigger, selection = trigger.dataset) {
+  const { command, id, item } = selection;
   const [title,body] = economicDialog(state,ui.role,command,id,item);
   if (!title) return;
-  const dialog = openOverlay(trigger,'catalog-modal r2-operation-modal','economic-title',
+  const parent = trigger.closest('dialog');
+  const anchor = parent ? (pendingOverlay?.trigger || trigger) :
+    trigger.closest('[popover]')?.parentElement.querySelector('[data-action="row-menu"]') ?? trigger;
+  if (parent) parent.close();
+  const menu = trigger.closest('[popover]');
+  if (menu?.matches(':popover-open')) menu.hidePopover();
+  const dialog = openOverlay(anchor,'catalog-modal r2-operation-modal','economic-title',
     operationMarkup(title,body).replace('id="operation-title"','id="economic-title"'));
-  trackOverlay(dialog,trigger,openEconomicDialog);
+  trackOverlay(dialog,anchor,button => openEconomicDialog(button,selection));
   hydrateOperation(dialog);
+  if (command === 'destination') {
+    const form=dialog.querySelector('form'), picker=form.elements.personId;
+    picker.addEventListener('change',() => {
+      const selected=person(state,picker.value);
+      form.elements.destination.value=selected?.destination ?? '';
+      form.elements.destinationType.value=selected?.destinationType || 'pix';
+    });
+  }
   const out = dialog.querySelector('[data-terms-preview]');
   if (out) {
     const preview = () => { out.textContent = previewTerms(state,ui.role,out.closest('form')); };

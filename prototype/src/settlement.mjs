@@ -1,103 +1,244 @@
 import { amountInput, cents, findShow, isDate, ROLES, status, uid } from './domain.mjs';
 import { activePayments, balance, financeAccess, paymentDivergence, person, receiver } from './production.mjs';
 import { accountReceipts, receiptKey } from './receipts.mjs';
-import { closed, economic, label, last, openAccount, requireValue, stamp, sum, termsOf } from './economics.mjs';
+import {
+  closed,
+  economic,
+  individual,
+  label,
+  last,
+  openAccount,
+  requireValue,
+  stamp,
+  sum,
+  termsOf,
+} from './economics.mjs';
 
-const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
-const evidenceScope = (deal, entry) => deal.evidence.find(e => e.id === entry.signalId)?.scope ?? deal.shows.map(s => s.id);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const evidenceScope = (deal, entry) =>
+  deal.evidence.find((e) => e.id === entry.signalId)?.scope ?? deal.shows.map((s) => s.id);
 export function attributeReceipt(state, id, role, input) {
-  const { deal } = findShow(state,id) ?? {};
-  requireValue(deal && financeAccess(role) && deal.shows.length > 1 && input.reason?.trim(), 'Informe o fundamento da atribuição deste recebimento.');
-  const entry = deal.receipts?.find(e => !e.voided && receiptKey(e) === input.receiptId);
+  const { deal, show } = findShow(state, id) ?? {};
+  requireValue(
+    show?.confirmedWith &&
+      show.phase !== 'canceled' &&
+      financeAccess(role) &&
+      deal.shows.length > 1 &&
+      input.reason?.trim(),
+    'Informe o fundamento da atribuição deste recebimento.',
+  );
+  const entry = deal.receipts?.find((e) => !e.voided && receiptKey(e) === input.receiptId);
   requireValue(entry, 'Recebimento indisponível.');
-  const scope = evidenceScope(deal,entry);
-  const values = Object.fromEntries(deal.shows.map(s => [s.id, cents(input.values[s.id])]));
-  requireValue(deal.shows.every(s => !values[s.id] || scope.includes(s.id)), 'Respeite o escopo confirmado do sinal.');
-  requireValue(sum(Object.values(values).map(n => n ?? 0)) <= BigInt(entry.amount), 'Atribuições excedem o depósito efetivo.');
-  (entry.attributions ??= []).push({ values, reason: input.reason.trim(), ...stamp(role) });
+  const scope = evidenceScope(deal, entry);
+  const values = Object.fromEntries(deal.shows.map((s) => [s.id, cents(input.values[s.id])]));
+  requireValue(
+    deal.shows.every((s) => !values[s.id] || scope.includes(s.id)),
+    'Respeite o escopo confirmado do sinal.',
+  );
+  requireValue(
+    sum(Object.values(values).map((n) => n ?? 0)) <= BigInt(entry.amount),
+    'Atribuições excedem o depósito efetivo.',
+  );
+  const others = deal.receipts.filter((e) => e !== entry && !e.voided);
+  const byShow = deal.shows.map(
+    (s) => sum(others.map((e) => last(e.attributions)?.values[s.id] ?? 0)) + BigInt(values[s.id] ?? 0),
+  );
+  requireValue(
+    deal.total != null && sum(byShow) <= BigInt(deal.total),
+    'Atribuições excedem o total válido do acordo.',
+  );
+  requireValue(
+    deal.shows.every((s, i) => individual(deal, s) == null || byShow[i] <= BigInt(individual(deal, s))),
+    'Atribuição excede o valor individual conhecido.',
+  );
+  const before = deal.shows.map((s) => receiptPosition(deal, s));
+  (entry.attributions ??= []).push({ id:uid(), values, reason: input.reason.trim(), ...stamp(role) });
+  deal.shows.forEach((s, i) => {
+    if (!closed(s)) return;
+    const current = receiptPosition(deal, s);
+    if (!same(current.receipts, before[i].receipts) || !same(current.issues, before[i].issues)) {
+      s.financialReview = { version: last(s.closures).version, ...stamp(role), reason: input.reason.trim() };
+    }
+  });
 }
 export function receiptPosition(deal, show) {
-  const account = accountReceipts(deal,show);
+  const account = accountReceipts(deal, show);
   const issues = [];
   const receipts = [];
-  for (const e of account.entries.filter(e => !e.voided)) {
+  let unassigned = false;
+  for (const e of account.entries.filter((e) => !e.voided)) {
     const values = last(e.attributions)?.values ?? {};
-    const assigned = sum(Object.values(values).map(v => v ?? 0));
-    const applies = evidenceScope(deal,e).includes(show.id);
+    const assigned = sum(Object.values(values).map((v) => v ?? 0));
+    const applies = evidenceScope(deal, e).includes(show.id);
     const amount = account.shared ? values[show.id] : e.amount;
-    if (account.shared && ((assigned > BigInt(e.amount) && amount) || (assigned < BigInt(e.amount) && applies))) issues.push('Depósito do pacote com atribuição a conferir.');
-    if (amount) receipts.push({ id: receiptKey(e), amount, date: e.date, by: e.by, at: e.at });
+    if (account.shared && assigned > BigInt(e.amount) && amount)
+      issues.push('Depósito do pacote com atribuição a conferir.');
+    if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
+    if (amount && (!e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
+      issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
+    }
+    if (amount)
+      receipts.push({ id: receiptKey(e), holder: e.holder ?? null, amount, date: e.date, by: e.by, at: e.at });
   }
-  if (account.signals.some(s => s.evidence.scope.includes(show.id) && (s.status === 'pending' || s.incoherent))) issues.push('Confira o sinal informado neste escopo.');
-  if (deal.total != null && account.shared && account.received > BigInt(deal.total)) issues.push('RF-04 · entrada excedente no acordo.');
-  return { receipts, received: sum(receipts.map(e => e.amount)), issues };
+  if (account.signals.some((s) => s.evidence.scope.includes(show.id) && (s.status === 'pending' || s.incoherent)))
+    issues.push('Confira o sinal informado neste escopo.');
+  if (deal.total != null && account.shared && account.received > BigInt(deal.total))
+    issues.push('RF-04 · entrada excedente no acordo.');
+  const received = sum(receipts.map((e) => e.amount));
+  const gross = individual(deal, show);
+  if (unassigned && (gross == null || received < BigInt(gross)))
+    issues.push('Depósito do pacote com atribuição a conferir.');
+  return { receipts, received, issues };
 }
-const lineId = line => line.kind + ':' + line.personId;
+const lineId = (line) => line.kind + ':' + line.personId;
 export function position(state, id) {
-  const calc = economic(state,id);
+  const calc = economic(state, id);
   const { show, deal, terms } = calc;
   const rights = last(show.rights);
   const ledger = show.economicPayments ?? [];
-  const projections = calc.lines.map(l => ({ id: lineId(l), kind: l.kind, personId: l.personId, amount: String(l.amount), units: l.units }));
+  const projections = calc.lines.map((l) => ({
+    id: lineId(l),
+    kind: l.kind,
+    personId: l.personId,
+    amount: String(l.amount),
+    units: l.units,
+  }));
   const original = rights?.items ?? [];
-  const ids = new Set([...projections,...original,...ledger].map(row => row.lineId ?? row.id));
-  const rows = [...ids].map(line => {
-    const forecast = projections.find(l => l.id === line);
-    const right = original.find(l => l.id === line);
-    const facts = ledger.filter(p => p.lineId === line);
+  const ids = new Set([...projections, ...original, ...ledger].map((row) => row.lineId ?? row.id));
+  const rows = [...ids].map((line) => {
+    const forecast = projections.find((l) => l.id === line);
+    const right = original.find((l) => l.id === line);
+    const facts = ledger.filter((p) => p.lineId === line);
     const who = right ?? forecast ?? facts[0];
-    const payee = person(state,who.personId);
-    const paid = sum(facts.filter(p => !p.voided).map(p => p.amount));
+    const payee = person(state, who.personId);
+    const active = facts.filter((p) => !p.voided);
+    const paid = sum(active.map((p) => p.amount));
+    const matched = active.filter((p) => p.recipient === payee?.name && p.payer === rights?.payer);
     const difference = !same(forecast?.amount, right?.amount) || (!!right && terms.payer !== rights.payer);
-    const remaining = right ? BigInt(right.amount) - paid : null;
-    const divergence = facts.some(p => !p.voided && (p.recipient !== payee?.name || p.payer !== terms.payer));
-    const destinationChanged = !!right && !same([right.destination,right.destinationType], [payee?.destination || '',payee?.destinationType || 'pix']);
-    const quote = right && remaining > 0n && !difference && !divergence && !destinationChanged && payee?.destination && rights.payer !== who.personId && terms.scope === 'internal' ?
-      JSON.stringify([right.id, rights.id, terms.id, remaining.toString(), payee.name, payee.destination, payee.destinationType || 'pix']) : null;
-    return { line, kind: who.kind, personId: who.personId, forecast, right, payee, facts, paid, remaining, difference, divergence, quote };
+    const remaining = right ? BigInt(right.amount) - sum(matched.map((p) => p.amount)) : null;
+    const divergence = active.length > 0 && (!right || matched.length !== active.length);
+    const destinationChanged =
+      !!right &&
+      !same([right.destination, right.destinationType], [payee?.destination || '', payee?.destinationType || 'pix']);
+    const quote =
+      right &&
+      remaining > 0n &&
+      !difference &&
+      !divergence &&
+      !destinationChanged &&
+      payee?.destination &&
+      rights.payer !== who.personId &&
+      terms.scope === 'internal'
+        ? JSON.stringify([
+            right.id,
+            rights.id,
+            terms.id,
+            remaining.toString(),
+            payee.name,
+            payee.destination,
+            payee.destinationType || 'pix',
+          ])
+        : null;
+    return {
+      line,
+      kind: who.kind,
+      personId: who.personId,
+      forecast,
+      right,
+      payee,
+      facts,
+      paid,
+      remaining,
+      difference,
+      divergence,
+      quote,
+    };
   });
-  const intake = receiptPosition(deal,show);
-  const issues = [...calc.issues,...intake.issues];
-  if (!['confirmed','historical'].includes(status(show))) issues.push('Situação comercial fora do fechamento experimental.');
-  if (calc.gross == null || intake.received !== BigInt(calc.gross)) issues.push(intake.received > BigInt(calc.gross ?? 0) ? 'Entrada excedente ou valor individual a conferir.' : 'Recebimento individual ainda incompleto.');
-  for (const c of calc.costs.filter(c => c.category !== 'external')) {
-    if (c.amount == null || paymentDivergence(c.entry) || balance(c.entry) > 0n ||
-      balance(c.entry) != null && !receiver(state,c.entry)?.name) issues.push('Custo pendente · ' + c.name);
+  const intake = receiptPosition(deal, show);
+  const issues = [...calc.issues, ...intake.issues];
+  if (!['confirmed', 'historical'].includes(status(show)))
+    issues.push('Situação comercial fora do fechamento experimental.');
+  if (calc.gross == null || intake.received !== BigInt(calc.gross))
+    issues.push(
+      intake.received > BigInt(calc.gross ?? 0)
+        ? 'Entrada excedente ou valor individual a conferir.'
+        : 'Recebimento individual ainda incompleto.',
+    );
+  for (const c of calc.costs.filter((c) => c.category !== 'external')) {
+    if (
+      c.amount == null ||
+      paymentDivergence(c.entry) ||
+      balance(c.entry) > 0n ||
+      (balance(c.entry) != null && !receiver(state, c.entry)?.name)
+    )
+      issues.push('Custo pendente · ' + c.name);
   }
+  if (calc.version && !calc.version.artistPayee)
+    issues.push('Identifique a participação própria do artista para o demonstrativo.');
   if (!rights) issues.push('Os direitos acordados ainda não foram registrados.');
   for (const row of rows) {
-    if (row.difference || row.divergence || row.remaining < 0n) issues.push('Conferir prévia, direito e fatos · ' + row.payee.name);
+    if (row.right && row.personId === rights.payer && BigInt(row.right.amount) > 0n)
+      issues.push('RF-04 · credor e pagador são o mesmo titular em ' + label[row.kind] + '.');
+    if (row.difference || row.divergence || row.remaining < 0n)
+      issues.push('Conferir prévia, direito e fatos · ' + row.payee.name);
     else if (row.remaining > 0n) issues.push('Falta pagar · ' + row.payee.name);
   }
   return { ...calc, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
 }
-export function recordRights(state,id,role,input) {
-  openAccount(state,id,role);
-  const calc = economic(state,id);
+export function recordRights(state, id, role, input) {
+  openAccount(state, id, role);
+  const calc = economic(state, id);
   requireValue(calc.issues.length === 0, calc.issues.join(' '));
   requireValue(input.reason?.trim(), 'Identifique o acordo que constitui estes direitos.');
   const { show, terms } = calc;
-  const items = calc.lines.map(l => {
-    const p = person(state,l.personId);
-    return { id: lineId(l), personId: l.personId, kind: l.kind, amount: String(l.amount), units: l.units,
-      destination: p.destination || '', destinationType: p.destinationType || 'pix' };
+  const items = calc.lines.map((l) => {
+    const p = person(state, l.personId);
+    return {
+      id: lineId(l),
+      personId: l.personId,
+      kind: l.kind,
+      amount: String(l.amount),
+      units: l.units,
+      destination: p.destination || '',
+      destinationType: p.destinationType || 'pix',
+    };
   });
   const prior = last(show.rights);
-  if (prior && same(items,prior.items) && terms.payer === prior.payer && terms.id === prior.termsId) return;
+  if (prior && same(items, prior.items) && terms.payer === prior.payer && terms.id === prior.termsId) return;
   requireValue(!prior || input.reagreed === true, 'Identifique o novo acordo explícito dos titulares.');
-  (show.rights ??= []).push({ id: uid(), termsId: terms.id, versionId: calc.version.id, payer: terms.payer, items, ...stamp(role), reason: input.reason.trim() });
+  (show.rights ??= []).push({
+    id: uid(),
+    termsId: terms.id,
+    versionId: calc.version.id,
+    payer: terms.payer,
+    items,
+    ...stamp(role),
+    reason: input.reason.trim(),
+  });
 }
-export function recordEconomicPayment(state,id,role,input) {
-  const { show } = openAccount(state,id,role);
+export function recordEconomicPayment(state, id, role, input) {
+  const { show } = openAccount(state, id, role);
   const list = show.economicPayments ?? [];
-  if (input.requestId && list.some(p => p.id === input.requestId || p.requestId === input.requestId)) return;
-  const { rows,terms,rights } = position(state,id);
-  const row = rows.find(r => r.line === input.line);
-  requireValue(row && terms.scope === 'internal' && terms.payer, 'Identifique o direito ou a previsão e o titular pagador.');
-  const prior = input.paymentId && row.facts.find(p => p.id === input.paymentId && !p.voided);
-  requireValue(!input.paymentId || prior && input.reason?.trim(), 'Confira o fato e informe o motivo da correção.');
+  if (input.requestId && list.some((p) => p.id === input.requestId || p.requestId === input.requestId)) return;
+  const { rows, terms, rights } = position(state, id);
+  let row = rows.find((r) => r.line === input.line);
+  if (!row && !input.direct && !input.paymentId && input.occurred && Object.hasOwn(label, input.kind)) {
+    const payee = person(state, input.personId);
+    requireValue(payee && input.reason?.trim(), 'Identifique o titular e a origem do fato independente.');
+    const line = input.kind + ':' + payee.id;
+    row = rows.find((r) => r.line === line) ?? { line, kind: input.kind, personId: payee.id, payee, facts: [] };
+  }
+  requireValue(
+    row && terms.scope === 'internal' && terms.payer,
+    'Identifique o direito ou a previsão e o titular pagador.',
+  );
+  const prior = input.paymentId && row.facts.find((p) => p.id === input.paymentId && !p.voided);
+  requireValue(!input.paymentId || (prior && input.reason?.trim()), 'Confira o fato e informe o motivo da correção.');
   if (input.undo) {
-    requireValue(prior && input.onlyWrongRecord && !row.divergence, 'Confirme que este pagamento específico não aconteceu.');
+    requireValue(
+      prior && input.onlyWrongRecord && !row.divergence,
+      'Confirme que este pagamento específico não aconteceu.',
+    );
     prior.voided = { ...stamp(role), reason: input.reason.trim() };
     return;
   }
@@ -111,68 +252,187 @@ export function recordEconomicPayment(state,id,role,input) {
     destination = input.destination?.trim();
     recipient = input.recipient?.trim();
     destinationType = input.destinationType || 'other';
-    requireValue(input.occurred && amount > 0 && recipient && destination, 'Informe os dados efetivos e confirme o pagamento ocorrido.');
+    requireValue(
+      input.occurred && amount > 0 && recipient && destination,
+      'Informe os dados efetivos e confirme o pagamento ocorrido.',
+    );
   }
   requireValue(isDate(input.date), 'Informe a data real do pagamento.');
-  requireValue(person(state,terms.payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(), 'Quitação entre contas do mesmo titular exige definição financeira.');
-  const payment = { id: prior?.id || input.requestId || uid(), requestId: input.requestId, lineId: row.line, kind: row.kind, personId: row.personId, amount,
-    recipient,destination,destinationType,date:input.date,payer:terms.payer,termsId:terms.id,rightsId:rights?.id ?? null,
-    ...stamp(role),reason:input.reason?.trim() || '',previous:prior || null };
-  show.economicPayments = prior ? list.map(p => p === prior ? payment : p) : [...list,payment];
+  const payer = prior?.payer ?? terms.payer;
+  requireValue(
+    person(state, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
+    'Quitação entre contas do mesmo titular exige definição financeira.',
+  );
+  const payment = {
+    id: prior?.id || input.requestId || uid(),
+    requestId: input.requestId,
+    lineId: row.line,
+    kind: row.kind,
+    personId: row.personId,
+    amount,
+    recipient,
+    destination,
+    destinationType,
+    date: input.date,
+    payer,
+    termsId: prior?.termsId ?? terms.id,
+    rightsId: prior ? prior.rightsId : (rights?.id ?? null),
+    ...stamp(role),
+    reason: input.reason?.trim() || '',
+    previous: prior || null,
+  };
+  show.economicPayments = prior ? list.map((p) => (p === prior ? payment : p)) : [...list, payment];
 }
-export function beginReview(state,id,role,reason) {
-  const show = findShow(state,id)?.show;
-  requireValue(financeAccess(role) && closed(show) && reason?.trim(), 'Identifique o fechamento e o fato que motivou a revisão.');
+export function beginReview(state, id, role, reason) {
+  const show = findShow(state, id)?.show;
+  requireValue(
+    financeAccess(role) && closed(show) && reason?.trim(),
+    'Identifique o fechamento e o fato que motivou a revisão.',
+  );
   show.financialReview = { version: last(show.closures).version, ...stamp(role), reason: reason.trim() };
 }
-export function closeAccount(state,id,role) {
-  const found = findShow(state,id);
+export function closeAccount(state, id, role) {
+  const found = findShow(state, id);
   requireValue(found && financeAccess(role), 'Fechamento fora do seu escopo.');
   if (closed(found.show)) return last(found.show.closures);
-  const p = position(state,id);
-  requireValue(!p.issues.length,p.issues.join(' '));
+  const p = position(state, id);
+  requireValue(!p.issues.length, p.issues.join(' '));
   const { show, terms, version, rights } = p;
-  const costs = p.costs.filter(c => c.category !== 'external').map(c => ({ id:c.id,name:c.name,amount:c.amount,category:c.category,
-    funding:c.entry.funding,payments:structuredClone(activePayments(c.entry)) }));
-  const rows = p.rows.map(r => ({ personId:r.personId,name:r.payee.name,kind:r.kind,units:r.right.units,amount:r.right.amount,
-    payments:structuredClone(r.facts.filter(f => !f.voided)) }));
-  const snapshot = { id:uid(),showId:id,version:(show.closures?.length ?? 0)+1, ...stamp(role), title:show.title,
-    artist:show.artist, date:show.date, sold:terms.sold, payer:terms.payer,artistPayee:version.artistPayee,
-    terms:structuredClone(terms),career:structuredClone(version),rights:structuredClone(rights),review:show.financialReview || null,
-    gross:p.gross, base:p.base,budget:p.budget,travel:String(p.travel),cost:String(p.cost),fee:String(p.deductions.fee),
-    commission:String(p.deductions.commission),result:String(p.result),received:String(p.received),receipts:p.receipts,costs,rows };
+  const costs = p.costs
+    .filter((c) => c.category !== 'external')
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      amount: c.amount,
+      category: c.category,
+      funding: c.entry.funding,
+      receiverId: c.entry.receiverId || c.entry.personId || null,
+      receiverAtEntry: c.entry.receiverAtEntry,
+      payments: structuredClone(activePayments(c.entry)),
+    }));
+  const rows = p.rows.filter(r => r.right).map((r) => ({
+    personId: r.personId,
+    name: r.payee.name,
+    kind: r.kind,
+    units: r.right.units,
+    amount: r.right.amount,
+    payments: structuredClone(r.facts.filter((f) => !f.voided)),
+  }));
+  const snapshot = {
+    id: uid(),
+    showId: id,
+    version: (show.closures?.length ?? 0) + 1,
+    ...stamp(role),
+    title: show.title,
+    artist: show.artist,
+    date: show.date,
+    sold: terms.sold,
+    payer: terms.payer,
+    artistPayee: version.artistPayee,
+    terms: structuredClone(terms),
+    career: structuredClone(version),
+    rights: structuredClone(rights),
+    review: show.financialReview || null,
+    clientId: p.deal.clientId,
+    commercialTerms: p.deal.terms,
+    gross: p.gross,
+    base: p.base,
+    budget: p.budget,
+    travel: String(p.travel),
+    cost: String(p.cost),
+    fee: String(p.deductions.fee),
+    commission: String(p.deductions.commission),
+    result: String(p.result),
+    received: String(p.received),
+    priceAttributionId: last(p.deal.showPrices)?.id ?? null,
+    receipts: p.receipts.map(r => {
+      const entry = p.deal.receipts.find(e => receiptKey(e) === r.id);
+      return {...r, attributionId:last(entry.attributions)?.id ?? null, signalId:entry.signalId ?? null};
+    }),
+    costs,
+    rows,
+  };
   (show.closures ??= []).push(snapshot);
   show.financialReview = null;
   return snapshot;
 }
 // Only facts and terms that affect this individual settlement can start a review.
-export function financialInputs(state,id) {
-  const { show, deal } = findShow(state,id);
-  const p = economic(state,id);
-  const intake = receiptPosition(deal,show);
-  return JSON.stringify([show.title,show.artist,show.date,status(show),show.composition,p.gross,termsOf(show).id,
-    p.issues,intake.issues,intake.receipts,p.costs.map(c => [c.id,c.amount,c.name,c.category,c.entry.payments,c.entry.funding,c.entry.receiverId,c.entry.personId,c.entry.recipient]),
-    show.rights,show.economicPayments]);
+export function financialInputs(state, id) {
+  const { show, deal } = findShow(state, id);
+  const p = economic(state, id);
+  const intake = receiptPosition(deal, show);
+  return JSON.stringify([
+    show.title,
+    show.artist,
+    show.date,
+    status(show),
+    show.composition,
+    p.gross,
+    termsOf(show).id,
+    p.issues,
+    deal.clientId,
+    deal.terms,
+    show.artistValue,
+    intake.issues,
+    intake.receipts,
+    p.costs.map((c) => [
+      c.id,
+      c.amount,
+      c.name,
+      c.category,
+      c.entry.payments,
+      c.entry.funding,
+      c.entry.receiverId,
+      c.entry.personId,
+      c.entry.recipient,
+    ]),
+    show.rights,
+    show.economicPayments,
+  ]);
 }
-export function auditClosedChanges(before,after,role) {
-  for (const deal of before.deals) for (const show of deal.shows) {
-    if (!closed(show)) continue;
-    const next = findShow(after,show.id)?.show;
-    requireValue(next, 'Preserve o Show com fechamento registrado.');
-    if (closed(next) && financialInputs(before,show.id) !== financialInputs(after,show.id)) {
-      next.financialReview = { version:last(show.closures).version,...stamp(role),reason:'Alteração material dos fatos ou termos deste Show' };
+export function auditClosedChanges(before, after, role) {
+  for (const deal of before.deals)
+    for (const show of deal.shows) {
+      if (!closed(show)) continue;
+      const next = findShow(after, show.id)?.show;
+      requireValue(next, 'Preserve o Show com fechamento registrado.');
+      if (closed(next) && financialInputs(before, show.id) !== financialInputs(after, show.id)) {
+        next.financialReview = {
+          version: last(show.closures).version,
+          ...stamp(role),
+          reason: 'Alteração material dos fatos ou termos deste Show',
+        };
+      }
     }
-  }
 }
-export function statement(state,id,role,version) {
-  const show = findShow(state,id)?.show;
-  const snap = show?.closures?.find(s => s.version === Number(version));
-  requireValue(snap && (financeAccess(role) || ROLES[role]?.artist === snap.artist && show.artist === snap.artist), 'Demonstrativo fora do seu escopo.');
-  const own = snap.rows.filter(r => r.kind === 'share' && r.personId === snap.artistPayee);
-  return { id:snap.id,showId:id,version:snap.version,at:snap.at,title:snap.title,artist:snap.artist,date:snap.date,
-    gross:snap.gross,base:snap.base,budget:snap.budget,fee:snap.fee,commission:snap.commission,result:snap.result,
-    received:snap.received,cost:snap.cost,own:String(sum(own.map(r => r.amount))),share:own[0]?.units ?? null,
-    receipts:snap.receipts.map(({date,amount}) => ({date,amount})),
-    costs:snap.costs.map(({name,amount}) => ({name,amount})),
-    payments:own.flatMap(r => r.payments.map(({date,amount}) => ({date,amount}))) };
+export function statement(state, id, role, version) {
+  const show = findShow(state, id)?.show;
+  const snap = show?.closures?.find((s) => s.version === Number(version));
+  requireValue(
+    snap && (financeAccess(role) || (ROLES[role]?.artist === snap.artist && show.artist === snap.artist)),
+    'Demonstrativo fora do seu escopo.',
+  );
+  const own = snap.rows.filter((r) => r.kind === 'share' && r.personId === snap.artistPayee);
+  return {
+    id: snap.id,
+    showId: id,
+    version: snap.version,
+    at: snap.at,
+    title: snap.title,
+    artist: snap.artist,
+    date: snap.date,
+    gross: snap.gross,
+    base: snap.base,
+    budget: snap.budget,
+    fee: snap.fee,
+    commission: snap.commission,
+    result: snap.result,
+    received: snap.received,
+    cost: snap.cost,
+    own: String(sum(own.map((r) => r.amount))),
+    share: own[0]?.units ?? null,
+    receipts: snap.receipts.map(({ date, amount }) => ({ date, amount })),
+    costs: snap.costs.map(({ name, amount }) => ({ name, amount })),
+    payments: own.flatMap((r) => r.payments.map(({ date, amount }) => ({ date, amount }))),
+  };
 }
