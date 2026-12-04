@@ -64,3 +64,7 @@ Operador considera R1 visualmente melhor e fluxo mais intuitivo; rejeita “Mais
 
 ## R2 pré-execução: acabamento e baixa direta (03/12/2026)
 Operador solicita Pix/nome/valor à vista, baixa em um clique após pagamento externo, parcial/exceções em ações contextuais; reforça acabamento premium, espaçamento e coerência de formas/ênfase. Revisão focal de 13 PNGs R1 e capturas humanas anteriores pelo ChatGPT. B9 da [missão R2](../../reviews/PROTOTYPE_P02_R2_MISSION.md) exige revisão visual de todas as evidências R1 e anteriores pertinentes, alinhamento, densidade, gap, raios/alturas, hierarquia, estados e mobile; sem redesign C. P01 apenas ajustes compartilhados pontuais justificados antes/depois, sem mudar fluxos. [Revisão R1](../../reviews/PROTOTYPE_P02_R1_REVIEW.md). Não homologação final.
+
+
+## Avaliação P03 e portão de experiência (04/12/2026)
+Operador reprova UX/visual Financeiro P03, percebe retorno à complexidade 1.x. Não rejeita direção C. [Revisão P03 UX](../../reviews/PROTOTYPE_P03_UX_REVIEW.md) documenta desvio da jornada e visual. Proposta para próxima etapa: estudo de ficha financeira integrada e perfil Artistas, hierarquia e densidade por função, coerência de mesa R3, apuração/resumo e ações contextualizadas, antes de missão de implementação; incluir critério de esforço no caminho comum e visual comparativo, não só tokens/axe. Sem novo layout aprovado.
