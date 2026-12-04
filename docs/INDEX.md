@@ -21,6 +21,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Contraparecer da revisão independente](../reviews/ADVERSARIAL_REVIEW.md) | Triagem ADV-01–12, propostas e limitações; não é aceite de negócio |
 | [Proposta P02 integrada](../reviews/PROTOTYPE_P02_PROPOSAL.md) | Escopo aceito Produção e handoff Comercial/Financeiro |
 | [Revisão P02](../reviews/PROTOTYPE_P02_REVIEW.md) | Revisão focal, reprovação humana UX, A1–A8 e aceite de direção R1 |
+| [Revisão P02-R1](../reviews/PROTOTYPE_P02_R1_REVIEW.md) | Avaliação humana inicial e achados B1–B7; revisão focal e limites |
+| [Missão P02-R2](../reviews/PROTOTYPE_P02_R2_MISSION.md) | Refinamento autorizado no recorte delegado e Recebimentos do acordo; sem fechamento integral |
 | [Missão P02-R1](../reviews/PROTOTYPE_P02_R1_MISSION.md) | Execução experimental autorizada: simplificação, Pix/modal, autonomia/correção, A1–A8 e critérios de entrega |
 | [Missão P02](../reviews/PROTOTYPE_P02_MISSION.md) | Execução experimental autorizada, baseline, continuidade visual C, testes e limites |
 | [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
