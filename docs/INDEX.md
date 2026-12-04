@@ -24,7 +24,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão P02-R1](../reviews/PROTOTYPE_P02_R1_REVIEW.md) | Avaliação humana B1–B7, complemento B8/B9, revisão visual focal e limites |
 | [Revisão P02-R3](../reviews/PROTOTYPE_P02_R3_REVIEW.md) | Suficiência técnica focal B10/B11, limites e homologação pendente |
 | [Proposta P03](../reviews/PROTOTYPE_P03_PROPOSAL.md) | Recorte A–E aceito para execução experimental, sem homologação |
-| [UX-01-A navegável](design/NINE_UX_STUDY_01_A.html) | Referência visual/interativa aprovada com ordem ajustada; laboratório, não homologação financeira |
+| [Missão P03-R1](../reviews/PROTOTYPE_P03_R1_MISSION.md) | Autorizada: UX-01-A obrigatório, U1–U5, C1–C3, integração externa mínima e testes |
+| [UX-01-A navegável](design/NINE_UX_STUDY_01_A.html) | Referência visual/interativa aprovada pelo operador; laboratório, não homologação financeira |
 | [UX-01 original](design/NINE_UX_STUDY_01.html) | Versão avaliada e preservada, anterior ao ajuste de ordem |
 | [Estudo integrado pós-P03](../reviews/PROTOTYPE_P03_UX_STUDY.md) | Feedback humano e propostas de perfil Artistas, responsabilidades, mesa Financeiro, sinal/parcelas; aceite visual UX-01 e ajuste A, integração pendente |
 | [Revisão de Produto/UX P03](../reviews/PROTOTYPE_P03_UX_REVIEW.md) | Reprovação humana, divergências planejamento/execução e proposta de estudo antes de nova missão |

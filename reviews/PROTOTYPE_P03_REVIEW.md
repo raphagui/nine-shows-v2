@@ -22,3 +22,6 @@ Proponho P03-R1 focal em C1–C3, preservar branch P03, a identidade C, fluxo de
 
 ## Retificação do próximo portão após avaliação humana (04/12/2026)
 Operador reprova experiência Financeiro P03 e acabamento; 14 capturas desktop e relato. [Revisão de Produto/UX](PROTOTYPE_P03_UX_REVIEW.md) reconcilia decisões/missão/código. C1–C3 continuam pendentes, mas não encaminhar missão exclusivamente corretiva: primeiro redesenhar jornada e apresentar estudo concreto para aceite. Não homologação, sem autorização de nova implementação.
+
+## Novo portão após aceite UX-01-A (04/12/2026)
+Operador aprova estudo ajustado e autoriza avançar com correções. [Missão P03-R1](PROTOTYPE_P03_R1_MISSION.md) incorpora C1–C3 e U1–U5, preservando motor e design aprovado. Não missão exclusivamente corretiva antiga; não homologação da P03. Multiartistas/equipes ampliadas ficam para estudo posterior, matriz externa mínima e regressões de pacote nesta rodada.

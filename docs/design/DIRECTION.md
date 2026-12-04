@@ -74,3 +74,7 @@ Operador reprova UX/visual Financeiro P03, percebe retorno à complexidade 1.x. 
 
 ## Aceite visual UX-01 e referência UX-01-A (04/12/2026)
 Operador aprovou estética e experiência do estudo Financeiro e Artistas, solicitando somente Recebimentos/sinal como primeira aba e inicial e Fee/comissão como primeiro grupo de Pagamentos. [UX-01-A](NINE_UX_STUDY_01_A.html) incorpora o ajuste, referência obrigatória para P03-R1; original preservado. [Registro do aceite, testes e limites](../../reviews/PROTOTYPE_P03_UX_STUDY.md). Não redesenhar livremente nem interpretar aceite como homologação de domínio. Diferenças necessárias por regras, acessibilidade ou segurança justificadas e revisadas visualmente. Gestão externa e integração geral são próximos desafios, não autorização de escopo irrestrito.
+
+
+## Aceite UX-01-A (04/12/2026)
+Operador confirma aceite do HTML ajustado, destaca toda a linha clicável, alinhamento e fluidez unitária. Preservar referência visual imutável e acrescentar editar/excluir/corrigir por menu contextual (D05.3/S53). [Missão P03-R1](../../reviews/PROTOTYPE_P03_R1_MISSION.md) exige comparação de capturas equivalentes e critério de esforço, não interpretação livre. Não homologação da aplicação.
