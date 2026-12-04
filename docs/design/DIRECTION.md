@@ -68,3 +68,6 @@ Operador solicita Pix/nome/valor à vista, baixa em um clique após pagamento ex
 
 ## Avaliação P03 e portão de experiência (04/12/2026)
 Operador reprova UX/visual Financeiro P03, percebe retorno à complexidade 1.x. Não rejeita direção C. [Revisão P03 UX](../../reviews/PROTOTYPE_P03_UX_REVIEW.md) documenta desvio da jornada e visual. Proposta para próxima etapa: estudo de ficha financeira integrada e perfil Artistas, hierarquia e densidade por função, coerência de mesa R3, apuração/resumo e ações contextualizadas, antes de missão de implementação; incluir critério de esforço no caminho comum e visual comparativo, não só tokens/axe. Sem novo layout aprovado.
+
+## Estudo integrado pós-P03 (04/12/2026)
+[Estudo de jornada Artistas/Financeiro](../../reviews/PROTOTYPE_P03_UX_STUDY.md) incorpora feedback humano sobre perfil, responsabilidades externas, Fee/comissão e sinal/parcelas. Propostas de composição e interação, não aceite de layout final. Próximo portão: demonstrar jornada normal e exceções em estudo visual coerente desktop/mobile antes de nova missão, preservar direção C e simplicidade R3.
