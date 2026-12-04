@@ -1,3 +1,4 @@
+@layer foundation {
 @font-face {
   font-family: Inter;
   src: url("inter.woff2") format("woff2");
@@ -764,4 +765,6 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
 }
 @media(min-width:761px) {
   .p03-card .p03-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); padding-block:.8rem; border-block:1px solid var(--line); }
+}
+
 }

@@ -424,6 +424,15 @@ export function addDeal(state, role, input) {
     ...readShow(show, client),
     productionAssignment: ['Luna Vale', 'Banda Horizonte'].includes(show.artist) ? 'lia' : 'unassigned',
   }));
+  for (const show of shows) {
+    const profile = state.artistProfiles?.[show.artist]?.at(-1);
+    if (!profile) continue;
+    show.artistProfileVersion = profile.version;
+    show.riderOriginal = {name:profile.rider || '', file:profile.riderFile ?? null, version:profile.version};
+    show.minimumAgreedReference = profile.minimum;
+    show.financeScope = profile.finance ?? 'unknown';
+    if (['external','none'].includes(profile.production)) show.productionAssignment = profile.production;
+  }
   if (shows.some(show => show.venueId && !state.venues.some(venue => venue.id === show.venueId))) {
     throw new Error('Selecione um local compartilhado disponível.');
   }

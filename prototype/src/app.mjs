@@ -4,7 +4,10 @@ import {
   editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
-import { seed } from './seed.mjs';
+import { r1Seed as seed } from './r1-demo.mjs';
+import { financeIndex, financeShow } from './r1-finance.mjs';
+import { artistIndex, openProfileDialog, showSettings } from './r1-artists.mjs';
+import { payAgreed } from './r1-agreement.mjs';
 import { openDatePicker, openOverlay } from './overlays.mjs';
 import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
@@ -21,21 +24,21 @@ import {
 
 import { importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
 
-import { artistsPage, economicDialog, shareFields } from './settlement-views.mjs';
+import { economicDialog, shareFields } from './settlement-views.mjs';
 import { economicCommand, previewTerms } from './settlement-commands.mjs';
-import { auditClosedChanges, recordEconomicPayment, statement } from './settlement.mjs';
+import { auditClosedChanges, reviewImportedClosures, statement } from './settlement.mjs';
 import { artistPdf } from './artist-pdf.mjs';
 
-const STATE_KEY = 'nine-shows-p03-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1', 'nine-shows-p01-r3-state-v1', 'nine-shows-p01-r2-state-v1'];
-const ROLE_KEY = 'nine-shows-p03-role-v1';
+const STATE_KEY = 'nine-shows-p03-r1-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p03-state-v1', 'nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1', 'nine-shows-p01-r3-state-v1', 'nine-shows-p01-r2-state-v1'];
+const ROLE_KEY = 'nine-shows-p03-r1-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
-const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeTab: 'payments' };
+const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeMode:'', financeTab: 'receipts' };
 const operationDrafts = new Map();
 const commercialFilters = { query: '', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
@@ -70,7 +73,7 @@ function readState({ raw }) {
   try {
     const data = JSON.parse(raw);
     if (Array.isArray(data?.deals) && Array.isArray(data.clients) && Array.isArray(data.venues) &&
-      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return importLegacyReceipts(data);
+      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return reviewImportedClosures(importLegacyReceipts(data));
   } catch { /* Preserva a chave original para recuperação. */ }
   return null;
 }
@@ -81,9 +84,9 @@ let incompatible = !state;
 state ??= seed();
 let storageMessage = incompatible ? 'O navegador tem dados de teste incompatíveis. O conteúdo original foi preservado.' : '';
 const staleMessage = 'As informações foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.';
-const initialRole = stored(ROLE_KEY);
+const initialRole = stored(ROLE_KEY) ?? stored('nine-shows-p03-role-v1');
 const ui = {
-  role: Object.hasOwn(ROLES, initialRole) ? initialRole : 'ana',
+  role: Object.hasOwn(ROLES, initialRole) ? initialRole : document.documentElement.hasAttribute('data-offline') ? 'finance' : 'ana',
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
   ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
 };
@@ -170,7 +173,7 @@ function render(focus = '') {
   const found = id && findShow(state, id);
   let content;
   if (area === 'artistas' && (financeAccess(ui.role) || ui.role === 'manager' || ROLES[ui.role]?.artist)) {
-    content = artistsPage(state,ui.role);
+    content = artistIndex(state,ui.role,id);
   } else if (area === 'resumo') {
     content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
   } else if (area === 'show') {
@@ -186,7 +189,9 @@ function render(focus = '') {
     const finance = area === 'financeiro';
     const allowed = finance ? financeAccess(ui.role) : productionAccess(ui.role);
     const canOpen = finance ? canOpenFinance : canOpenProduction;
-    if (id && canOpen(ui.role, found?.show)) content = operationDetail(state, ui, area, found.deal, found.show);
+    if (finance && id && canOpen(ui.role,found?.show)) content = financeShow(state,ui,found.show);
+    else if (finance && !id && allowed) content = financeIndex(state,ui);
+    else if (id && canOpen(ui.role, found?.show)) content = operationDetail(state, ui, area, found.deal, found.show);
     else if (!id && allowed) content = operationList(state, ui, area);
     else content = deniedView('Esta área ou apresentação está fora do escopo deste perfil.', allowed ? area : 'agenda');
   } else if (area === 'agenda') {
@@ -195,7 +200,14 @@ function render(focus = '') {
     content = deniedView('Este perfil tem acesso à sua visão da Agenda.', 'agenda');
   }
   pendingOverlay = null;
+  const ux = area==='artistas' && (financeAccess(ui.role)||ui.role==='manager'||ROLES[ui.role]?.artist) || area==='financeiro' && financeAccess(ui.role);
+  if (found && ['producao','financeiro','resumo','show'].includes(area) &&
+      (ui.role==='admin'||ui.role==='manager'||area==='show'&&canRead(ui.role,found.deal))) content += showSettings(state,found.show,ui.role,area);
+  if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
   app.innerHTML = shell(content, area, ui.role, ui.flash);
+  document.body.classList.toggle('r1-shell',Boolean(ux));
+  if(ux) {app.querySelector('main').classList.add('r1-page');app.querySelector('.laboratory').remove();}
+  app.querySelector('h1')?.setAttribute('tabindex','-1');
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
   for (const form of app.querySelectorAll('#new-form, [data-form="agreement"]')) refreshInstallments(form);
   hydrateOperation(app);
@@ -962,6 +974,8 @@ async function downloadDraft(deal, show, valid) {
     show.composition?.fee != null ? 'Cachê informado: ' + money(show.composition.fee) : '',
     show.composition?.logistics != null ? 'Logística informada: ' + money(show.composition.logistics) : '',
     deal.terms ? 'Condições negociadas: ' + deal.terms : '',
+    show.riderOriginal?.name ? 'Rider do artista: ' + show.riderOriginal.name : '',
+    ...(show.riderChanges??[]).map(c=>'Adaptação do rider: '+(c.note||'')+' '+(c.file?.name||'')),
     ...(deal.installments ?? []).map(item => 'Parcela acordada: ' + paymentText(item)),
     ...Object.entries(SPECIAL_FIELDS).flatMap(([key, label]) => {
       const value = deal.specialConditions?.[key];
@@ -1109,8 +1123,14 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
   if (parent) parent.close();
   const menu = trigger.closest('[popover]');
   if (menu?.matches(':popover-open')) menu.hidePopover();
-  const dialog = openOverlay(anchor,'catalog-modal r2-operation-modal','economic-title',
-    operationMarkup(title,body).replace('id="operation-title"','id="economic-title"'));
+  const compact = command==='rate';
+  const markup = compact ? '<div class="row"><h2 id="economic-title" tabindex="-1">'+esc(title)+'</h2><button class="ghost small" aria-label="Fechar" data-action="close-overlay">×</button></div>'+body :
+    operationMarkup(title,body).replace('id="operation-title"','id="economic-title"');
+  const dialog = openOverlay(anchor,compact?'r1-modal':'catalog-modal r2-operation-modal','economic-title',markup);
+  if(compact) {
+    const foot=dialog.querySelector('form .actions');foot.className='modalfoot';
+    foot.insertAdjacentHTML('afterbegin','<button type="button" data-action="close-overlay">Cancelar</button>');
+  }
   trackOverlay(dialog,anchor,button => openEconomicDialog(button,selection));
   hydrateOperation(dialog);
   if (command === 'destination') {
@@ -1173,7 +1193,7 @@ async function markDirect(button, payment) {
   button.setAttribute('aria-busy', 'true');
   try {
     const input = { entryId: item, installmentId: item, quote, requestId: request, date: day };
-    await saveChange(next => button.dataset.action === 'p03-paid' ? recordEconomicPayment(next,id,role,{...input,line:item,direct:true}) : payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
+    await saveChange(next => button.dataset.action === 'p03-paid' ? payAgreed(next,id,role,{...input,line:item,direct:true}) : payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
       { valid: () => button.isConnected && route().id === id && route().area === area && ui.role === role });
     update(payment ? 'Pagamento registrado.' : 'Recebimento registrado.');
     window.scrollTo(0, scroll);
@@ -1236,7 +1256,12 @@ app.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action } = button.dataset;
-  if (action === 'p03-dialog') {
+  if (action === 'r1-link') {
+    if (button.dataset.hash.startsWith('#financeiro/')) ui.financeTab='receipts';
+    go(button.dataset.hash);
+  } else if(action==='r1-profile') {
+    openProfileDialog(button,state,ui.role,saveChange,update);
+  } else if (action === 'p03-dialog') {
     openEconomicDialog(button);
   } else if (action === 'p03-add') {
     button.form.querySelector('[data-members]').insertAdjacentHTML('beforeend',shareFields(state));
@@ -1530,8 +1555,10 @@ document.querySelector('.skip').addEventListener('click', event => {
 
 window.addEventListener('hashchange', () => {
   ui.flash = '';
+  ui.financeTab='receipts';
   render('h1');
   window.scrollTo(0, 0);
 });
 
+if (!location.hash && ui.role==='finance') history.replaceState(null,'','#financeiro');
 render();

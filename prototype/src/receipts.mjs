@@ -84,7 +84,9 @@ export function saveReceipt(state, showId, role, input) {
   const fields = receiptFields(deal, input, prior);
   const holder = Object.hasOwn(input,'holder') ? input.holder || null : prior ? prior.holder : receiptHolder(deal);
   if (holder && !person(state,holder)) fail('Titular de recebimento indisponível.');
-  const entry = { ...prior, id, ...fields, ...(holder || prior?.holder ? {holder} : {}), ...stamp(role), originShow: prior?.originShow ?? showId,
+  const origin = findShow(state,showId).show;
+  const book = prior?.book ?? (['external','none'].includes(origin.financeScope ?? origin.economicTerms?.at(-1)?.scope) ? 'external' : null);
+  const entry = { ...prior, id, ...fields, ...(book?{book}:{}), ...(holder || prior?.holder ? {holder} : {}), ...stamp(role), originShow: prior?.originShow ?? showId,
     ...(prior ? { previous: prior, reason: text(input.reason) } : {}) };
   deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
 }
@@ -112,6 +114,12 @@ export function undoReceipt(state, showId, role, input) {
   }
 }
 
+export function eligibleForSignal(entry, evidence) {
+  const values = entry.attributions?.at(-1)?.values ?? {};
+  return !entry.voided && !entry.signalId &&
+    Object.entries(values).every(([id, amount]) => !amount || evidence.scope.includes(id));
+}
+
 export function reviewSignal(state, showId, role, input) {
   const { deal, show } = accountFor(state, showId, role);
   const current = accountReceipts(deal, show).signals.find(item => item.evidence.id === input.signalId);
@@ -124,6 +132,7 @@ export function reviewSignal(state, showId, role, input) {
     if (input.existingId && !existing) fail('Recebimento indisponível para vínculo.');
     const { evidence } = current;
     if (existing) {
+      if (!eligibleForSignal(existing, evidence)) fail('O depósito já possui atribuição fora do escopo deste sinal.');
       const installmentId = text(input.installmentId) || existing.installmentId;
       if (installmentId && !installmentIds(deal).some(item => item.id === installmentId)) fail('Parcela indisponível.');
       const linked = { ...existing, installmentId, signalId: evidence.id, ...stamp(role),
@@ -133,7 +142,7 @@ export function reviewSignal(state, showId, role, input) {
       const fields = receiptFields(deal, {
         amount: amountInput(evidence.amount), date: evidence.paidAt, installmentId: input.installmentId,
       });
-      deal.receipts = [...all(deal), { id: uid(), ...fields, ...(receiptHolder(deal) ? {holder:receiptHolder(deal)} : {}), ...stamp(role), originShow: showId, signalId: evidence.id }];
+      deal.receipts = [...all(deal), { id: uid(), ...fields, ...(['external','none'].includes(show.financeScope ?? show.economicTerms?.at(-1)?.scope)?{book:'external'}:{}), ...(receiptHolder(deal) ? {holder:receiptHolder(deal)} : {}), ...stamp(role), originShow: showId, signalId: evidence.id }];
     }
   } else if (current.status === input.status) {
     return;

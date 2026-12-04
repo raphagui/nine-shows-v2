@@ -1,0 +1,101 @@
+import { signalLabel } from './signals.mjs';
+import { ARTISTS, findShow, formatDate, money, percentText, status, uid } from './domain.mjs';
+import { closed, sum } from './economics.mjs';
+import { balance, canEditFinance, directPaymentQuote, financeList, knownPreviouslyPaid, paid, receiver } from './production.mjs';
+import { legacyPanel } from './production-views.mjs';
+import { productionRecord } from './production.mjs';
+import { accountReceipts, receiptKey } from './receipts.mjs';
+import { position } from './settlement.mjs';
+import { agreedQuote } from './r1-agreement.mjs';
+import { esc, rowMenu } from './views.mjs';
+
+export const pill = (text,kind='') => '<span class="pill '+kind+'">'+esc(text)+'</span>';
+export const action = (name,label,attrs='',cls='small') => '<button type="button" class="'+cls+'" data-action="'+name+'" '+attrs+'>'+esc(label)+'</button>';
+export const link = (hash,label,cls='small') => action('r1-link',label,'data-hash="'+esc(hash)+'"',cls);
+const modal = (cmd,label,id,item='',kind='p03-dialog',cls='small') => action(kind,label,
+  'data-command="'+cmd+'" data-id="'+esc(id)+'" data-item="'+esc(item)+'"',cls);
+const op = (cmd,label,id='',item='',cls='small') => modal(cmd,label,id,item,'operation-dialog',cls);
+const fmt = x => x == null ? 'A definir' : money(x);
+const summary = rows => '<div class="summary">'+rows.map(([title,value,detail])=>
+  '<div class="metric"><small>'+title+'</small><strong>'+fmt(value)+'</strong><small>'+esc(detail)+'</small></div>').join('')+'</div>';
+const external = p => ['external','none'].includes(p.terms.scope);
+const difference = (a,b) => a==null || b==null ? null : BigInt(a)-BigInt(b);
+function balances(p) {
+  const costs=p.costs.filter(c=>c.category!=='external');
+  const costDue=costs.map(c=>balance(c.entry));
+  const repasses=p.rows.map(r=>r.right ? r.remaining : p.terms.agreed && !p.agreementIssues.length ? difference(r.forecast?.amount,r.paid) : null);
+  const unknown=costs.some(c=>c.amount==null) || repasses.some(x=>x==null) || (!external(p) && (!p.terms.agreed && !p.rights || p.agreementIssues.length));
+  return {due:unknown ? null : sum([...costDue,...repasses].map(x=>x>0n?x:0)), paid:sum([...costs.map(c=>paid(c.entry)+BigInt(knownPreviouslyPaid(c.entry)??0)),...p.rows.map(r=>r.paid)])};
+}
+export function financeIndex(state,ui) {
+  const order = id => id==='p03-palco'?0:id==='r1-mares'?1:2;
+  const shows=financeList(state,ui.role).sort((a,b)=>order(a.id)-order(b.id));
+  const all=shows.map(s=>position(state,s.id));
+  const q=(ui.operationQuery||'').trim().toLocaleLowerCase('pt-BR');
+  const visible=all.filter(p=>(p.show.title+' '+p.show.artist).toLocaleLowerCase('pt-BR').includes(q) &&
+    (!ui.financeMode || (external(p)?'external':'internal')===ui.financeMode));
+  const internal=visible.filter(p=>!external(p));
+  const gross=internal.every(p=>p.gross!=null)?sum(internal.map(p=>p.gross)):null;
+  const received=sum(internal.map(p=>p.received));
+  const dues=internal.map(p=>balances(p).due);
+  return '<div class="head"><div><div class="eyebrow">Operação financeira</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos e fechamento por Show.</p></div></div>'+
+    summary([['Valor contratado',gross,'Shows na seleção'],['Recebido',received,'Depósitos atribuídos'],['Falta receber',difference(gross,received),'Saldo individual'],['Falta pagar',dues.every(x=>x!=null)?sum(dues):null,'Valores da gestão interna']])+
+    '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="'+esc(ui.operationQuery)+'"><select data-filter name="financeMode" aria-label="Situação">'+[['','Todas as situações'],['internal','Gestão interna'],['external','Gestão externa']].map(([v,t])=>'<option value="'+v+'" '+(ui.financeMode===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
+    '<div class="panel">'+(visible.map(p=>'<button type="button" class="listrow" data-action="r1-link" data-hash="#financeiro/'+esc(p.show.id)+'"><div><b>'+esc(p.show.title)+'</b><br><small>'+esc(p.show.artist+' · '+p.show.city)+'</small></div><div><small>'+esc(formatDate(p.show.date))+'</small></div><div>'+(external(p)?'Gestão externa':fmt(balances(p).due)+'<br><small>Falta pagar</small>')+'</div><div>'+pill(external(p)?'Gestão externa':closed(p.show)?'Fechado':'Em andamento',external(p)?'':closed(p.show)?'ok':'warn')+'</div><span>›</span></button>').join('')||'<p class="empty">Nenhum Show nesta seleção.</p>')+'</div>';
+}
+function composition(p) {
+  const vals=[p.cost,p.deductions.fee,p.deductions.commission,p.result];
+  const colors=['#8c9d91','#9f94bd','#c6ac79','#b8d879'];
+  const labels=['Custos','Fee','Comissão','Carreira'];
+  const total=sum(vals.map(v=>v>0n?v:0));
+  return '<div class="panel composition"><div><div class="eyebrow">Resultado da carreira</div><h2 style="font-size:28px;color:'+(p.result<0n?'#88392d':'#315c40')+'">'+fmt(p.result)+'</h2><small>Cachê '+fmt(p.base)+' · Logística '+fmt(p.budget)+'</small></div><div><div class="row"><b>Composição financeira</b><small>Valores calculados automaticamente</small></div><div class="bar">'+vals.map((v,i)=>'<span style="background:'+colors[i]+';width:'+(total&&v>0n?Number(v*10000n/total)/100:0)+'%"></span>').join('')+'</div><div class="legend">'+vals.map((v,i)=>'<div><small><i class="dot" style="background:'+colors[i]+'"></i>'+labels[i]+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></div></div>';
+}
+const direct=(cmd,id,quote,label='Marcar pago')=>quote?action(cmd,label,'data-id="'+esc(id)+'" data-quote="'+esc(quote)+'" data-request="'+uid()+'"','pay small'):'';
+function payments(state,p,editable) {
+  const id=p.show.id;
+  const rows=p.rows.map(r=>{
+    const key=r.kind;
+    const rate=key!=='share' && editable?modal('rate',percentText(p.terms[key]?.units)+'% ✎',id,key,'p03-dialog','pct'):'';
+    return {group:key==='share'?2:0,id:r.line,name:r.payee?.name,why:key==='fee'?'Fee sobre cachê':key==='commission'?'Comissão de venda':'Carreira · '+percentText(r.right?.units??r.forecast?.units)+'%',
+      rate,value:r.right?.amount??r.forecast?.amount,paid:r.paid,left:r.remaining??difference(r.forecast?.amount,r.paid),warn:r.divergence||!!r.right&&r.difference,
+      payee:r.payee,pay:editable?direct('p03-paid',r.line,agreedQuote(p,r)):'',menu:rowMenu(r.payee?.name,id,[
+        editable&&['Registrar pagamento parcial ou com outros dados','payment'],['Histórico e correções','facts']
+      ],'p03-dialog',r.line)};
+  });
+  for(const c of p.costs) {
+    const e=c.entry, payee=receiver(state,e), quote=directPaymentQuote(state,e);
+    rows.push({group:1,id:c.id,name:payee?.name||c.name,why:e.description,value:e.amount,paid:paid(e),left:balance(e),
+      payee, warn:e.payments.some(f=>f.divergence&&!f.voided), external:c.category==='external',pay:editable&&quote?direct('mark-paid',c.id,JSON.stringify(quote)):'',
+      menu:rowMenu(c.name,c.id,[editable&&['Editar lançamento','cost-edit'],editable&&['Excluir lançamento','cost-remove'],editable&&balance(e)>0n&&['Registrar pagamento parcial','payment-partial'],editable&&[balance(e)===0n?'Registrar pagamento adicional ocorrido':'Registrar com outros dados','payment-new'],['Histórico de pagamentos','payments-history'],['Histórico do lançamento','cost-history']])});
+  }
+  const row=r=>{const pix=r.payee?.destination;return '<tr class="line" data-entry="'+esc(r.id)+'"><td><span class="person">'+esc(r.name)+'</span><small>'+esc(r.why)+' '+(r.rate||'')+'</small></td><td><div class="pix r2-destination"><small class="r2-key" tabindex="-1">'+esc(pix||'Não informado')+'</small>'+(pix?action('copy-destination','⧉','aria-label="Copiar '+(r.payee?.destinationType==='other'?'destino':'Pix')+' de '+esc(r.name)+'"','small ghost'):'')+'<small data-copy-feedback role="status" hidden></small></div></td><td class="num" data-label="Valor">'+fmt(r.value)+'</td><td class="num" data-label="Pago">'+fmt(r.paid)+'</td><td class="num" data-label="Saldo"><b>'+fmt(r.left)+'</b></td><td>'+pill(r.external?'Externo':r.warn||r.left<0n?'Conferir':r.left===0n?'Pago':r.paid?'Parcial':r.left==null?'A conferir':'A pagar',r.left===0n?'ok':r.warn?'warn':'')+'</td><td><div class="actions">'+r.pay+r.menu+'</div></td></tr>'};
+  return '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Marque como pago somente depois do pagamento externo.</p></div><div class="actions">'+(editable?op('cost-team','+ Profissional')+op('cost-expense','+ Despesa','','','primary small'):'')+'</div></div><table class="table"><colgroup>'+[25,19,11,11,11,9,14].map(n=>'<col style="width:'+n+'%">').join('')+'</colgroup><thead><tr>'+['Beneficiário / motivo','Pix de exemplo','Valor','Pago','Saldo','Situação','Ações'].map((v,i)=>'<th class="'+(i>=2&&i<=4?'num':'')+'">'+v+'</th>').join('')+'</tr></thead><tbody>'+['Fee e comissão','Equipe e despesas','Divisão da carreira'].map((title,i)=>{const group=rows.filter(r=>r.group===i);return '<tr class="group"><td colspan="7">'+title+'<b>'+fmt(group.length&&group.every(r=>r.value!=null)?sum(group.map(r=>r.value)):null)+'</b></td></tr>'+group.map(row).join('')}).join('')+'</tbody></table></div>';
+}
+function receipts(p,editable) {
+  const a=accountReceipts(p.deal,p.show);
+  const section=(title,detail,badge,amount,buttons,attrs='')=>'<div class="receipt r2-installment" '+attrs+'><div><h3>'+esc(title)+'</h3><small>'+esc(detail)+'</small><p>'+badge+'</p></div><div class="right"><strong>'+fmt(amount)+'</strong><br>'+buttons+'</div></div>';
+  const signalRow=s=>section('Sinal'+(s.evidence.installmentId?' · '+percentText(a.installments.find(i=>i.id===s.evidence.installmentId)?.percent)+'%':''),'Informado pelo Comercial · '+formatDate(s.evidence.paidAt),'<span data-signal-status="'+esc(s.evidence.id)+'">'+pill(signalLabel(s),s.confirmed?'ok':'warn')+'</span>',s.evidence.amount,
+    editable&&!s.confirmed?op('signal-confirm','Conferir sinal',s.evidence.id,'','primary small')+rowMenu('Sinal informado',s.evidence.id,[['Não localizado','signal-missing'],['Manter em conferência','signal-pending']]):'', 'data-signal-row="'+esc(s.evidence.id)+'"');
+  const entryMenu=e=>rowMenu('Recebimento '+fmt(e.amount),receiptKey(e),[['Histórico','receipt-history'],editable&&!e.voided&&['Corrigir recebimento','receipt-edit'],editable&&!e.voided&&['Desfazer anotação','receipt-undo']]);
+  return '<div class="panel"><div class="sectionhead"><div><h2>Recebimentos'+(a.shared?' do acordo':'')+'</h2><p class="muted">Parcelas trazidas do Comercial. Confirme somente depósitos ocorridos.</p></div>'+pill(a.remaining===0n?'Recebido integralmente':'A receber',a.remaining===0n?'ok':'warn')+'</div>'+
+   a.signals.map(signalRow).join('')+a.installments.filter(i=>!a.signals.some(s=>s.evidence.installmentId===i.id && (!s.confirmed||i.remaining===0n))).map((i,index)=>section(i.percent?'Parcela '+(index===0&&a.installments.length===2?'final':'')+' · '+percentText(i.percent)+'%':'Parcela '+(i.index+1),'Vencimento · '+formatDate(i.date),pill(i.remaining===0n?'Recebido':'A receber',i.remaining===0n?'ok':'warn'),i.remaining??i.amount,editable?(i.quote?direct('mark-received',i.id,i.quote,'Marcar recebido'):op('receipt-new','Registrar depósito',i.id)):'' )).join('')+
+   '<div class="pad"><div class="r2-receipt-summary">'+(a.shared?'Contratado no acordo '+fmt(a.total)+' · Recebido '+fmt(a.received):'')+'<div class="row"><span>Saldo a receber'+(a.shared?' no acordo':'')+'</span><b class="total">'+fmt(a.remaining)+'</b></div></div><div class="bar"><span style="background:#90b477;width:'+(a.total?Math.min(100,Number(a.received)*100/a.total):0)+'%"></span></div><div class="row"><small>O vínculo com a parcela preserva o depósito original.</small>'+(editable?op('receipt-new','Outro depósito'):'')+'</div>'+
+   a.entries.map(e=>'<div class="item" data-receipt="'+esc(receiptKey(e))+'"><span>'+fmt(e.amount)+' · '+esc(formatDate(e.date))+(e.voided?' · anotação desfeita':'')+'</span>'+entryMenu(e)+(a.shared&&editable&&!e.voided?modal('attribute','Atribuir depósito',p.show.id,receiptKey(e)):'')+'</div>').join('')+'</div></div>';
+}
+export function financeShow(state,ui,show) {
+  const p=position(state,show.id), editable=canEditFinance(ui.role,show), account=balances(p);
+  const frozen=closed(show), isExternal=external(p), id=show.id;
+  const profile=link('#artistas/'+ARTISTS.indexOf(show.artist),'Perfil do artista ↗');
+  const head=link('#financeiro','‹ Financeiro','back')+'<div class="head"><div><div class="eyebrow">Ficha financeira</div><div class="statusline"><h1>'+esc(show.title)+'</h1>'+pill(frozen?'Fechado':status(show)==='canceled'?'Cancelado':'Confirmado','ok')+'</div><p class="subtitle">'+esc(show.artist+' · '+formatDate(show.date)+' · '+show.city)+'</p></div>'+profile+'</div>';
+  const issues=p.issues.filter(t=>!(p.terms.agreed&&!p.rights&&!p.agreementIssues.length&&(/condições acordadas|prévia, direito/.test(t))));
+  const controls=editable?modal('terms','Conferir condições',id)+(p.deal.shows.length>1?modal('prices','Preços por Show',id):'')+
+    ((p.rights&&p.rows.some(r=>r.difference||!r.quote&&r.remaining>0n)||!p.rights&&!p.terms.agreed)&&!p.agreementIssues.length?modal('rights','Conciliar repasses acordados',id):'')+modal('fact','Pagamento avulso ocorrido',id):'';
+  const tabs='<div class="tabs" role="group" aria-label="Áreas da ficha">'+['receipts','payments'].map((v,i)=>action('finance-tab',i?'Pagamentos':'Recebimentos'+(accountReceipts(p.deal,show).pending?' · sinal a conferir':''),'aria-label="'+(i?'Pagamentos':'Recebimentos')+'" aria-pressed="'+(ui.financeTab===v)+'" data-tab="'+v+'"',ui.financeTab===v?'active':'')).join('')+'</div>';
+  const canClose=editable&&!p.issues.length;
+  return head+(isExternal?'<div class="panel pad"><h2>Financeiro sob responsabilidade externa</h2><p class="subtitle">Este Show não exige fechamento financeiro da Nine.</p></div>':
+    summary([['Contratado',p.gross,'Cachê + logística'],['Recebido',p.received,'Falta receber '+fmt(difference(p.gross,p.received))],['Pago registrado',account.paid,'Pagamentos externos'],['Falta pagar',account.due,p.agreementIssues.length?'Condições a conferir':'Condições acordadas']])+composition(p))+
+    (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obrigação específica</summary>'+tabs+(ui.financeTab==='payments'?payments(state,p,editable):receipts(p,editable))+'</details>' :
+    tabs+(ui.financeTab==='payments'?payments(state,p,editable):receipts(p,editable)))+
+    (!isExternal?'<div class="panel closing" style="margin-top:16px"><div><h2>'+(frozen?'Fechamento concluído':canClose?'Pronto para concluir':'Fechamento do Show')+'</h2><p class="muted">'+esc(frozen?'Demonstrativo disponível para consulta.':issues.slice(0,2).join(' · ')||'Confira os pagamentos e recebimentos.')+'</p></div>'+(frozen?action('p03-pdf','Ver demonstrativo PDF','data-id="'+esc(id)+'" data-item="'+show.closures.at(-1).version+'"','dark'):canClose?modal('close','Concluir fechamento',id,'','p03-dialog','primary'):'<button disabled>Concluir fechamento</button>')+'</div>':'')+
+    '<details class="note"><summary>Condições, pendências e histórico</summary><ul>'+issues.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul><div class="actions">'+controls+(frozen?modal('review','Abrir revisão',id):'')+(show.closures??[]).map(s=>action('p03-pdf','PDF v'+s.version,'data-id="'+esc(id)+'" data-item="'+s.version+'"')).join('')+'</div></details>'+legacyPanel(state,show,productionRecord(state,id));
+}

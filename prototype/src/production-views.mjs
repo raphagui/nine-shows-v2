@@ -9,7 +9,7 @@ import { activeEntries, activePayments, balance, canDeliverProduction, canEditCo
 import { badge, check, empty, esc, fact, field, heading, icon, input, localTime, localToday, normalize, option,
   rowMenu, select, seller } from './views.mjs';
 
-import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
+import { accountReceipts, eligibleForSignal, receiptHolder, receiptKey } from './receipts.mjs';
 import { showSignals, signalLabel } from './signals.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro' };
@@ -217,6 +217,9 @@ function costForm(state, kind, entry = {}, external = false) {
       <summary>Outra pessoa recebe este pagamento</summary>
       ${picker(state, 'receiverId', 'Nome de quem recebe', entry.receiverId, entry.personId ? entry.recipient : '', entry)}</details>` :
       picker(state, 'receiverId', 'Quem deve receber?', entry.receiverId, entry.recipient, entry)}
+    ${!team ? field('Finalidade no Show', select('costCategory', [
+      ['own','Despesa do Show'],['logistics','Logística do Show'],['unknown','A conferir'],['external','Pago diretamente pelo contratante']
+    ].map(([value,label]) => option(value,label,entry.classifications?.at(-1)?.category ?? (entry.id ? 'unknown' : 'own'))).join(''))) : ''}
     ${noteField('Observação (opcional)', entry.note)}
     ${external ? check('nineCost', false, 'A Nine é responsável por este custo específico.') : ''}
     ${!team ? field('Comprovante fictício (opcional)', '<input type="file" name="receiptFile" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt">') +
@@ -263,10 +266,10 @@ function paymentForm(state, entry, { prior, already = false, partial = false } =
     <div class="field-grid">
       ${price('Valor pago', 'amount', prior?.amount ?? suggestion)}
       ${dateControl('Data do pagamento', 'date', date(prior?.date || localToday()))}
-      ${prior ? '' : field('Quem recebeu o pagamento?', input('recipient', own ? '' : expected?.name, 'maxlength="120" autocomplete="off"'))}
-      ${prior ? '' : field('Meio usado', select('destinationType',
-        [option('pix', 'Pix', expected?.destinationType || 'pix'), option('other', 'Outro meio', expected?.destinationType)].join('')))}
-      ${prior ? '' : field('Pix ou destino usado (opcional)', input('destination', own ? '' : expected?.destination,
+      ${field('Quem recebeu o pagamento?', input('recipient', prior?.recipient ?? (own ? '' : expected?.name), 'maxlength="120" autocomplete="off"'))}
+      ${field('Meio usado', select('destinationType',
+        [option('pix', 'Pix', prior?.destinationType || expected?.destinationType || 'pix'), option('other', 'Outro meio', prior?.destinationType ?? expected?.destinationType)].join('')))}
+      ${field('Pix ou destino usado (opcional)', input('destination', prior?.destination ?? (own ? '' : expected?.destination),
         'maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false"'))}
     </div>
     ${prior ? noteField('Motivo da correção') :
@@ -434,14 +437,14 @@ function receiptHistory(state, entry) {
 }
 
 function signalForm(account, evidence) {
-  const eligible = account.entries.filter(entry => !entry.voided && !entry.signalId);
+  const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence));
   return form('signal-review', 'Confirmar recebimento do sinal', `
     ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
     <p><strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong></p>
     <p class="help">Confira o depósito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela já aparece no acordo, selecione-a.</p>
     ${eligible.length ? field('Recebimento existente', select('existingId', option('', 'Registrar a partir do sinal informado') +
       eligible.map(entry => option(receiptKey(entry), money(entry.amount) + ' · ' + date(entry.date) + (entry.note ? ' · ' + entry.note : ''))).join(''))) : ''}
-    ${field('Parcela (opcional)', select('installmentId', installmentOptions(account)))}
+    ${field('Parcela (opcional)', select('installmentId', installmentOptions(account,evidence.installmentId)))}
   `);
 }
 
@@ -510,6 +513,10 @@ export function operationDialog(state, found, role, area, command, id = '', item
   const editable = canEditCosts(state, show, role, area);
   const entry = activeEntries(productionRecord(state, show.id)).find(row => row.id === id);
   const payment = entry?.payments.find(row => row.id === item && !row.voided);
+  if (editable && ['cost-team', 'cost-expense'].includes(command)) return [
+    command === 'cost-team' ? 'Adicionar profissional' : 'Adicionar despesa',
+    costForm(state, command === 'cost-team' ? 'team' : 'expense', {}, externalProduction(show) || ['external','none'].includes(show.financeScope))
+  ];
   if (entry && ['cost-edit', 'cost-remove', 'cost-history'].includes(command)) {
     if (command === 'cost-history') return ['Histórico do lançamento', costHistory(state, entry)];
     if (!editable) return null;
@@ -598,7 +605,7 @@ function operationHistory(show, record, artist) {
     </ol>`)}</section>`;
 }
 
-function legacyPanel(state, show, record) {
+export function legacyPanel(state, show, record) {
   const shared = legacyShared(state, show.id);
   if (!shared.length && !record.resources.length) return '';
   return `<section class="panel edit-section"><h2>Conciliação de registros anteriores</h2>

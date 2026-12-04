@@ -161,7 +161,7 @@ export function saveEntry(state, id, role, area, input) {
   if (input.id && !old) fail('Lançamento indisponível.');
   const entryId = old?.id ?? identifier(input);
   if (!old && record.entries.some(item => item.id === entryId)) return;
-  if (!old && externalProduction(show) && input.nineCost !== true) {
+  if (!old && (externalProduction(show) || ['none','external'].includes(show.financeScope)) && input.nineCost !== true) {
     fail('Confirme a responsabilidade da Nine por este custo específico.');
   }
   const kind = old?.kind ?? input.kind;
@@ -190,13 +190,19 @@ export function saveEntry(state, id, role, area, input) {
   if (old?.shared && (kind !== 'expense' || amount !== old.amount)) {
     fail('Este custo tem divisão histórica. Preserve o valor para conciliação.');
   }
-  if (old && Object.keys(fields).every(key => same(fields[key], old[key]))) return;
+  const category = input.costCategory;
+  if (category && !['own','logistics','unknown','external'].includes(category)) fail('Finalidade inválida.');
+  if (category === 'external' && (old && activePayments(old).length || ['nine','refund'].includes(funding)))
+    fail('Confira o pagamento registrado antes de alterar a finalidade.');
+  const reclassified = category && category !== old?.classifications?.at(-1)?.category;
+  if (!reclassified && old && Object.keys(fields).every(key => same(fields[key], old[key]))) return;
   const entry = { ...old, ...fields, receiverAtEntry: recordedReceiver(state, fields), id: entryId, payments: old?.payments ?? [],
-    origin: old?.origin ?? { ...stamp(role), area, ...(externalProduction(show) ? { nineCost: true } : {}) },
+    origin: old?.origin ?? { ...stamp(role), area, ...(input.nineCost ? { nineCost: true } : {}) },
     revisions: old ? [...old.revisions, { ...stamp(role), area, previous: {
       ...Object.fromEntries(Object.keys(fields).map(key => [key, old[key]])), receiverAtEntry: old.receiverAtEntry,
     } }] : [],
   };
+  if (reclassified) entry.classifications = [...(old?.classifications ?? []), { category, ...stamp(role), reason: 'Finalidade informada no lançamento' }];
   if (old && (activePayments(old).length || !externalDue(old)) &&
     (receiver(state, entry)?.name !== receiver(state, old)?.name || personId !== text(old.personId) || receiverId !== text(old.receiverId))) {
     fail('Há pagamento registrado. Confira o pagamento no Financeiro antes de mudar quem recebe.');
@@ -308,14 +314,14 @@ export function savePayment(state, id, role, input) {
   if (!isDate(input.date)) fail('Informe a data em que o pagamento ocorreu.', 'date');
   if (prior && !text(input.note)) fail('Informe o motivo da correção do registro.');
   const expected = receiver(state, entry);
-  const recipient = prior?.recipient ?? (text(input.recipient) || expected?.name);
+  const recipient = text(input.recipient) || prior?.recipient || expected?.name;
   const already = prior ? prior.already : input.already === true;
   if (!recipient || isNine(recipient)) fail('Identifique quem recebeu efetivamente. A Nine não paga a si mesma.');
   if (!prior && isNine(expected?.name) && !already) fail('Para um custo bancado pela Nine, registre apenas o pagamento já realizado ao destinatário externo.');
-  const divergence = prior ? prior.divergence : Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
-  const destination = prior?.destination ?? text(input.destination);
+  const divergence = Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
+  const destination = input.destination == null ? prior?.destination ?? '' : text(input.destination);
   const payment = { id: paymentId, amount, date: input.date, recipient, destination,
-    destinationType: prior?.destinationType ?? text(input.destinationType),
+    destinationType: text(input.destinationType ?? prior?.destinationType),
     already, divergence, ...stamp(role), note: text(input.note), previous: prior || null };
   const payments = prior ? entry.payments.map(item => item === prior ? payment : item) : [...entry.payments, payment];
   writePayments(state, id, record, entry, payments, role,

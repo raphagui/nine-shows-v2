@@ -1,0 +1,99 @@
+import { ARTISTS, ROLES, amountInput, findShow, formatDate, money, percentText, percentUnits } from './domain.mjs';
+import { closed, versions, versionAt } from './economics.mjs';
+import { financeAccess, person, supervisors, productionModes } from './production.mjs';
+import { action, link, pill } from './r1-finance.mjs';
+import { adaptRider, changeScopes, profileOf, readProfileFile, saveProfile, saveShares, scopes } from './artist-profile.mjs';
+import { esc, localToday } from './views.mjs';
+import { openOverlay } from './overlays.mjs';
+const command=(section,label,target,cls='small')=>action('r1-profile',label,'data-section="'+section+'" data-target="'+esc(target)+'"',cls);
+const item=(left,right)=>'<div class="item"><div>'+left+'</div>'+right+'</div>';
+const select=(label,name,entries,v)=>'<label>'+esc(label)+'<select name="'+name+'">'+Object.entries(entries).map(([key,t])=>'<option value="'+esc(key)+'" '+(key===v?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
+const field=(label,name,value='',attrs='')=>'<label>'+esc(label)+'<input name="'+name+'" value="'+esc(value)+'" '+attrs+'></label>';
+const fileLink=f=>f?.data && /^data:(application\/pdf|text\/plain|image\/(png|jpeg));base64,[A-Za-z0-9+/=]+$/.test(f.data)?'<a download="'+esc(f.name)+'" href="'+esc(f.data)+'">'+esc(f.name)+'</a>':'';
+const current=(s,a)=>versionAt(s,a,localToday())??versions(s,a).at(-1);
+function portrait(a,p) {
+  const src=p.photo?.data;
+  return '<div class="portrait">'+(src&&/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(src)?'<img alt="Foto de '+esc(a)+'" src="'+src+'">':esc(a.split(/\s+/).slice(0,2).map(n=>n[0]).join('')))+'</div>';
+}
+export function artistIndex(state,role,id) {
+  const finance=financeAccess(role), own=ROLES[role]?.artist;
+  const allowed=ARTISTS.filter(a=>finance||supervisors(role)||own===a);
+  const artist=ARTISTS.find((a,i)=>String(i)===id&&allowed.includes(a));
+  if(!artist) return '<div class="head"><div><div class="eyebrow">Cadastros e carreira</div><h1>Artistas</h1><p class="subtitle">Informações que acompanham cada negociação e Show.</p></div></div><div class="catalog">'+allowed.map(a=>{
+    const p=profileOf(state,a), v=current(state,a);
+    return '<button class="artist-card panel" data-action="r1-link" data-hash="#artistas/'+ARTISTS.indexOf(a)+'">'+portrait(a,p)+'<div><h2>'+esc(p.name||a)+'</h2><p class="muted">'+(p.finance==='external'?'Financeiro externo':p.finance==='internal'&&p.production==='internal'?'Gestão Nine':'Responsabilidades por Show')+'</p></div><div class="row"><small>'+(v?'Carreira configurada':'Carreira não configurada')+'</small><span>Ver perfil ›</span></div></button>'}).join('')+'</div>'+ (finance?'<details class="note"><summary>Cadastros e exemplos</summary>'+action('p03-dialog','Cadastrar pessoa ou empresa','data-command="party" data-id="" data-item=""')+(!state.deals.some(d=>d.id==='p03-encontro')?action('p03-dialog','Carregar exemplos P03','data-command="examples" data-id="" data-item=""'):'')+'</details>':'');
+  const p=profileOf(state,artist),v=current(state,artist);
+  const btn=(key,text,cls)=>finance?command(key,text,id,cls):'';
+  const shows=state.deals.flatMap(d=>d.shows).filter(s=>s.artist===artist&&s.confirmedWith);
+  const scope=v=>scopes[v]||'A definir';
+  return link('#artistas','‹ Artistas','back')+'<div class="head"><div class="row">'+portrait(artist,p)+'<div><div class="eyebrow">Perfil do artista</div><h1>'+esc(p.name||artist)+'</h1><p class="subtitle">Configurações reutilizáveis</p></div></div>'+btn('identity','Editar perfil','primary')+'</div>'+
+    (!own?'<div class="artist-grid"><div class="panel pad"><div class="row"><h2>Comercial</h2>'+btn('minimum','Editar mínimo')+'</div>'+item('<small>Cachê mínimo</small><h2>'+money(p.minimum)+'</h2>',pill('Aviso, não bloqueio'))+
+    item('<h3>Rider padrão</h3><small>'+esc(p.rider||'Não cadastrado')+' '+fileLink(p.riderFile)+'</small>',btn('rider',p.rider?'Editar':'Cadastrar'))+'<p class="note">O rider pode ser adaptado por Show sem substituir a referência original.</p></div>'+
+    '<div class="panel pad"><div class="row"><h2>Responsabilidades</h2>'+(supervisors(role)?command('responsibility','Editar',id):'')+'</div>'+item('Produção',pill(scope(p.production),p.production==='internal'?'ok':''))+item('Financeiro',pill(scope(p.finance),p.finance==='internal'?'ok':''))+'<p class="note">Configuração para novas vendas. Equipes externas não geram prestações ou fechamentos internos obrigatórios.</p></div></div>':'')+
+    (finance?'<div class="panel pad" style="margin-top:16px"><div class="row"><div><h2>Divisão da carreira</h2><small>Beneficiários e participações em novas vendas</small></div>'+btn('shares','Editar participações')+'</div>'+
+    (v?'<div class="bar" style="height:13px;margin-top:18px">'+v.shares.map((s,i)=>'<span style="width:'+s.units/10000+'%;background:'+['#b8d879','#8c9d91','#9f94bd','#c6ac79'][i%4]+'"></span>').join('')+'</div>'+v.shares.map(s=>{const who=person(state,s.personId);return item('<b>'+esc(who.name)+'</b><br><small>'+esc(who.destination||'Pix não informado')+'</small>','<b class="total">'+percentText(s.units)+'%</b>')}).join(''):'<p class="empty">Nenhuma divisão configurada.</p>')+'</div>':'')+
+    '<div class="panel pad" style="margin-top:16px"><h2>Shows e demonstrativos</h2>'+shows.map(s=>item('<b>'+esc(s.title)+'</b><br><small>'+esc(formatDate(s.date))+' · '+(closed(s)?'Fechado':'Em andamento')+'</small>',(finance?link('#financeiro/'+s.id,'Ficha financeira ›'):'')+
+      (findShow(state,s.id).deal.shows.length>1 && (role==='manager'||finance)?action('p03-dialog','Atribuir preço','data-command="prices" data-id="'+esc(s.id)+'" data-item=""'):'')+
+      (own && findShow(state,s.id).deal.showPrices?.at(-1)?.values?.[s.id]!=null?'<small>Preço atribuído '+money(findShow(state,s.id).deal.showPrices.at(-1).values[s.id])+'</small>':'')+((finance||own)?(s.closures||[]).map(c=>action('p03-pdf','PDF v'+c.version,'data-id="'+esc(s.id)+'" data-item="'+c.version+'"')).join(''):''))).join('')+'</div>'+
+    (!own?'<details class="note"><summary>Histórico de configurações</summary>'+[...(state.artistProfiles?.[artist]||[]),...(finance?versions(state,artist):[])].map(e=>'<p>'+esc((e.effective?'Carreira vigente em '+formatDate(e.effective):'Perfil v'+e.version)+' · '+(ROLES[e.by]?.name||e.by)+' · '+e.at)+'</p>').join('')+'</details>':'');
+}
+
+export function showSettings(state,show,role,area) {
+  if(!show) return '';
+  const p=profileOf(state,show.artist), min=show.minimumAgreedReference??p.minimum;
+  const base=show.composition?.fee, warning=min!=null&&base!=null&&base<min;
+  const rider=show.riderOriginal, changes=show.riderChanges||[];
+  const commercial=area==='show';
+  return '<div class="r1-settings">'+(supervisors(role)?command('show-scope','Responsabilidades do Show',show.id):'')+
+    (commercial&&warning?'<p class="notice">Cachê de '+money(base)+' abaixo do mínimo de referência '+money(min)+'. A negociação pode prosseguir. '+(show.minimumSeen?.base===base&&show.minimumSeen.minimum===min?'Ciência ADMIN registrada.':role==='admin'?command('ack','Registrar ciência',show.id):'Para ciência de ADMIN.')+'</p>':'')+
+    (commercial?'<details><summary>Rider deste Show</summary><p>'+esc(rider?.name||'Sem referência vinculada')+' '+fileLink(rider?.file)+'</p>'+changes.map(c=>'<p>'+esc(c.note)+' '+fileLink(c.file)+'</p>').join('')+command('show-rider','Adaptar rider',show.id)+'</details>':'')+'</div>';
+}
+
+const sections={identity:'Editar identificação',minimum:'Cachê mínimo',rider:'Rider padrão',responsibility:'Responsabilidades',shares:'Editar participações','show-scope':'Responsabilidades do Show','show-rider':'Adaptar rider do Show',ack:'Ciência do mínimo'};
+export function openProfileDialog(trigger,state,role,saveChange,update) {
+  const {target,section}=trigger.dataset, artist=ARTISTS[Number(target)],p=profileOf(state,artist),show=findShow(state,target)?.show;
+  const profileFile=(photo=false)=>'<label>Arquivo sintético (opcional)<input type="file" name="file" accept="'+(photo?'image/png,image/jpeg':'application/pdf,text/plain,image/png,image/jpeg')+'"></label><small>Até 256 KB · '+(photo?'PNG ou JPEG':'PDF, TXT, PNG ou JPEG')+'</small>';
+  let body='';
+  switch(section) {
+    case 'identity':body=field('Nome artístico','name',p.name||artist,'required')+profileFile(true);break;
+    case 'minimum':body=field('Cachê mínimo (R$)','minimum',amountInput(p.minimum),'inputmode="decimal"')+'<p class="note">Referência para vendas futuras. Não bloqueia a negociação.</p>';break;
+    case 'rider':body=field('Nome ou referência do rider','rider',p.rider)+profileFile();break;
+    case 'responsibility':body=select('Produção','production',scopes,p.production)+select('Financeiro','finance',scopes,p.finance);break;
+    case 'show-scope':body=select('Produção','assignment',{...productionModes,lia:ROLES.lia.name,ivo:ROLES.ivo.name},show.productionAssignment)+select('Financeiro','finance',scopes,show.financeScope??show.economicTerms?.at(-1)?.scope);break;
+    case 'show-rider':body=field('Adaptação para este Show','note')+profileFile();break;
+    case 'ack':body='<p>Registrar ciência do cachê abaixo do mínimo para este Show?</p>';break;
+    case 'shares':body='<p class="subtitle">Configuração para vendas futuras. As vendas anteriores mantêm a versão acordada.</p><div data-shares></div><button type="button" class="small" data-add>+ Adicionar participante</button><p class="note" data-total aria-live="polite"></p>'+field('Vigência a partir de','effective',localToday(),'type="date" required');break;
+    default:return;
+  }
+  const dialog=openOverlay(trigger,'r1-modal','r1-title','<div class="row"><h2 id="r1-title">'+sections[section]+'</h2><button class="ghost small" data-action="close-overlay" aria-label="Fechar">×</button></div><form>'+body+'<p role="alert" hidden></p><div class="modalfoot"><button type="button" data-action="close-overlay">Cancelar</button><button class="primary">Salvar</button></div></form>');
+  const form=dialog.querySelector('form');
+  const rows=()=>[...form.querySelectorAll('[data-member]')].map(el=>({name:el.querySelector('[name=member]').value,percent:el.querySelector('[name=percent]').value,pix:el.querySelector('[name=pix]').value,own:el.querySelector('[name=own]').checked}));
+  if(section==='shares'){
+    const total=()=>{try{const units=rows().reduce((n,r)=>n+(percentUnits(r.percent)||0),0);form.querySelector('[data-total]').textContent='Total '+percentText(units)+'% · '+(units>1000000?'Excesso ':'Restante ')+percentText(Math.abs(1000000-units))+'%'}catch(e){form.querySelector('[data-total]').textContent=e.message}};
+    const add=(who={},share={},own=false)=>{
+      const el=document.createElement('div');el.dataset.member='';
+      el.innerHTML='<div class="editline"><input name="member" aria-label="Beneficiário" required value="'+esc(who.name)+'"><input name="percent" aria-label="Percentual" required inputmode="decimal" value="'+percentText(share.units)+'"><button type="button" aria-label="Remover participante">×</button></div><input name="pix" placeholder="Pix" aria-label="Pix do beneficiário" value="'+esc(who.destination)+'"><label><input type="radio" name="own" '+(own?'checked':'')+'> Participação própria do artista</label>';
+      form.querySelector('[data-shares]').append(el);el.querySelector('button').onclick=()=>{el.remove();total()};total();
+    };
+    const version=current(state,artist);for(const s of version?.shares||[])add(person(state,s.personId),s,s.personId===version.artistPayee);
+    form.querySelector('[data-add]').onclick=()=>add();form.oninput=total;total();
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const data=Object.fromEntries(new FormData(form));
+    try {
+      data.file=await readProfileFile(data.file,section==='identity');
+      await saveChange(next=>{
+        if(section==='shares') return saveShares(next,artist,role,rows(),data.effective);
+        if(section==='show-scope') return changeScopes(next,target,role,data);
+        if(section==='show-rider') return adaptRider(next,target,role,data.note,data.file);
+        if(section==='ack'){
+          if(role!=='admin')throw new Error('Ciência exclusiva de ADMIN.');
+          const s=findShow(next,target).show;s.minimumSeen={base:s.composition.fee,minimum:s.minimumAgreedReference??profileOf(next,s.artist).minimum,by:role,at:new Date().toISOString()};s.history.push({...s.minimumSeen,label:'Ciência do cachê abaixo do mínimo'});return;
+        }
+        saveProfile(next,artist,role,section,data);
+      },{valid:()=>form.isConnected&&trigger.isConnected});
+      dialog.close();update('Alteração registrada.');
+    }catch(e){const box=form.querySelector('[role=alert]');box.hidden=false;box.textContent=e.message}
+  };
+}

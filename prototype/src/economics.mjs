@@ -103,7 +103,7 @@ export function openAccount(state, id, role) {
   return found;
 }
 export const closed = (show) => Boolean(last(show?.closures) && !show.financialReview);
-export const termsOf = (show) => last(show.economicTerms) ?? {};
+export const termsOf = (show) => last(show.economicTerms) ?? {scope: show.financeScope};
 export function saveTerms(state, id, role, input) {
   const { show } = openAccount(state, id, role);
   const previous = termsOf(show);
@@ -126,6 +126,7 @@ export function saveTerms(state, id, role, input) {
     sold: input.sold || null,
     versionId: version?.id ?? null,
     explicitVersion: Boolean(input.versionId),
+    agreed: input.agreed === true,
     payer: input.payer || null,
     holder: input.holder || null,
     reason: input.reason?.trim() || '',
@@ -142,7 +143,7 @@ export function saveTerms(state, id, role, input) {
       (units == null || units <= 1000000) && (!personId || person(state, personId)),
       'Confira taxa e credor.',
     );
-    terms[key] = { units, personId };
+    terms[key] = { units, personId, specific: input.scope === 'external' && input[key+'Due'] === true };
   }
   if (input.mode) {
     requireValue(['fee', 'client', 'breakdown', 'global'].includes(input.mode), 'Composição indisponível.');
@@ -154,6 +155,7 @@ export function saveTerms(state, id, role, input) {
     terms.commercialAtRecord = JSON.stringify(show.composition);
   }
   (show.economicTerms ??= []).push(terms);
+  show.financeScope = terms.scope;
 }
 export const costClasses = {
   own: 'Custo próprio',
@@ -248,7 +250,7 @@ export function economic(state, id) {
       sum(deal.shows.map((s) => individual(deal, s) ?? 0)) !== BigInt(deal.total))
   )
     issues.push('Atribuição econômica do pacote incompleta.');
-  if (costs.some((c) => !c.category)) issues.push('Classifique a finalidade dos custos na ficha.');
+  if (costs.some((c) => !c.category || c.category === 'unknown')) issues.push('Classifique a finalidade dos custos na ficha.');
   if (relevant.some((c) => c.amount == null)) issues.push('Há custo com valor a definir.');
   if (legacyShared(state, id).length) issues.push('Custo compartilhado histórico exige conciliação específica.');
   const lines = [];
@@ -256,7 +258,7 @@ export function economic(state, id) {
   for (const key of ['fee', 'commission']) {
     const rule = terms[key];
     deductions[key] =
-      terms.scope === 'internal' && known && rule?.units != null
+      (terms.scope === 'internal' || terms.scope === 'external' && rule?.specific && terms.agreed) && known && rule?.units != null
         ? (checkedAmount(base) * BigInt(rule.units) + scale / 2n) / scale
         : null;
     if (rule?.units == null || (rule.units > 0 && !rule.personId))
@@ -265,7 +267,7 @@ export function economic(state, id) {
       lines.push({ key, kind: key, personId: rule.personId, units: rule.units, amount: deductions[key] });
   }
   const result =
-    deductions.fee == null || deductions.commission == null
+    terms.scope !== 'internal' || deductions.fee == null || deductions.commission == null
       ? null
       : checkedAmount(gross) - cost - deductions.fee - deductions.commission;
   const complete = !!version && sum(version.shares.map((s) => s.units)) === scale;

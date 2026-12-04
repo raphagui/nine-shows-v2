@@ -463,6 +463,13 @@ export function economicDialog(state, role, cmd, id, item) {
         )
         .join('') +
       note();
+  } else if (cmd === 'rate') {
+    if (!['fee','commission'].includes(item)) return [];
+    title = item === 'fee' ? 'Ajustar Fee' : 'Ajustar comissão';
+    body = '<p class="subtitle">Base: cachê original de '+fmt(p.base)+'. O cálculo da carreira será atualizado.</p>' +
+      hidden('kind',item)+hidden('termsId',t.id)+textField('Percentual (%)','percent',percentText(t[item]?.units),'inputmode="decimal" required')+
+      '<p class="note">Pagamentos já registrados permanecem no histórico. Uma diferença real exige conferência.</p>';
+    submit = 'Salvar ajuste';
   } else if (cmd === 'terms') {
     title = 'Termos financeiros do Show';
     const c = t.composition ?? show.composition ?? {},
@@ -509,7 +516,10 @@ export function economicDialog(state, role, cmd, id, item) {
             people(state, 'Credor · ' + label[k], k + 'Person', t[k]?.personId),
         )
         .join('') +
-      note() +
+      '<details><summary>Obrigações específicas em gestão externa</summary>'+
+      check('feeDue',t.fee?.specific,'Fee expressamente devido nesta operação externa')+
+      check('commissionDue',t.commission?.specific,'Comissão expressamente devida nesta operação externa')+'</details>'+
+      note() + check('agreed', t.agreed, 'Estas condições foram expressamente acordadas com os titulares.') +
       '<output data-terms-preview aria-live="polite"></output>';
   } else if (cmd === 'classify') {
     title = 'Finalidade do custo';

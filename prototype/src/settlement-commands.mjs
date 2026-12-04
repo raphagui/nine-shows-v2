@@ -1,3 +1,4 @@
+import { reviseRate } from './r1-agreement.mjs';
 import { ARTISTS, findShow, money, parseLocalDate } from './domain.mjs';
 import { classify, economic, saveParty, savePrices, saveTerms, saveVersion } from './economics.mjs';
 import { attributeReceipt, beginReview, closeAccount, recordEconomicPayment, recordRights } from './settlement.mjs';
@@ -23,8 +24,9 @@ export function economicCommand(state, role, cmd, data) {
         .filter((s) => s.personId || s.percent);
       return saveVersion(state, ARTISTS[Number(id)], role, { ...input, shares });
     }
+    case 'rate': return reviseRate(state,id,role,input);
     case 'terms':
-      return saveTerms(state, id, role, input);
+      return saveTerms(state, id, role, {...input, agreed:data.has('agreed'), feeDue:data.has('feeDue'),commissionDue:data.has('commissionDue')});
     case 'classify':
       return classify(state, id, role, input);
     case 'rights':

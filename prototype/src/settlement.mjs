@@ -16,7 +16,7 @@ import {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const evidenceScope = (deal, entry) =>
-  deal.evidence.find((e) => e.id === entry.signalId)?.scope ?? deal.shows.map((s) => s.id);
+  entry.signalId ? (deal.evidence.find((e) => e.id === entry.signalId)?.scope ?? []) : deal.shows.map((s) => s.id);
 export function attributeReceipt(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
   requireValue(
@@ -70,7 +70,8 @@ export function receiptPosition(deal, show) {
     const values = last(e.attributions)?.values ?? {};
     const assigned = sum(Object.values(values).map((v) => v ?? 0));
     const applies = evidenceScope(deal, e).includes(show.id);
-    const amount = account.shared ? values[show.id] : e.amount;
+    if (!applies && values[show.id]) issues.push('Atribuição histórica fora do escopo confirmado do sinal.');
+    const amount = !applies ? null : account.shared ? values[show.id] : e.amount;
     if (account.shared && assigned > BigInt(e.amount) && amount)
       issues.push('Depósito do pacote com atribuição a conferir.');
     if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
@@ -103,18 +104,27 @@ export function position(state, id) {
     amount: String(l.amount),
     units: l.units,
   }));
-  const original = rights?.items ?? [];
+  const original = [...(rights?.items ?? []), ...(show.specificRights ?? [])];
+  const priorTerms = show.economicTerms?.find(t => t.id === rights?.termsId);
+  const priorVersion = state.artistRules?.[show.artist]?.find(v => v.id === rights?.versionId);
+  const signature = t => [t?.scope, t?.holder, t?.payer, t?.fee?.units, t?.fee?.personId,
+    t?.commission?.units, t?.commission?.personId];
+  const changedAgreement = !!rights && (!same(signature(terms), signature(priorTerms)) ||
+    priorVersion?.artistPayee !== calc.version?.artistPayee ||
+    (rights.base !== undefined && rights.base !== calc.base));
   const ids = new Set([...projections, ...original, ...ledger].map((row) => row.lineId ?? row.id));
   const rows = [...ids].map((line) => {
     const forecast = projections.find((l) => l.id === line);
-    const right = original.find((l) => l.id === line);
+    const right = original.findLast((l) => l.id === line);
+    const payer = right?.payer ?? rights?.payer;
     const facts = ledger.filter((p) => p.lineId === line);
     const who = right ?? forecast ?? facts[0];
     const payee = person(state, who.personId);
     const active = facts.filter((p) => !p.voided);
     const paid = sum(active.map((p) => p.amount));
-    const matched = active.filter((p) => p.recipient === payee?.name && p.payer === rights?.payer);
-    const difference = !same(forecast?.amount, right?.amount) || (!!right && terms.payer !== rights.payer);
+    const matched = active.filter((p) => p.recipient === payee?.name && p.payer === payer);
+    const specificChanged = right?.termsId && (right.payer!==terms.payer || right.base!==calc.base);
+    const difference = !!specificChanged || changedAgreement || !same(forecast?.amount, right?.amount) || forecast?.units !== right?.units;
     const remaining = right ? BigInt(right.amount) - sum(matched.map((p) => p.amount)) : null;
     const divergence = active.length > 0 && (!right || matched.length !== active.length);
     const destinationChanged =
@@ -127,11 +137,11 @@ export function position(state, id) {
       !divergence &&
       !destinationChanged &&
       payee?.destination &&
-      rights.payer !== who.personId &&
-      terms.scope === 'internal'
+      payer !== who.personId &&
+      (terms.scope === 'internal' || terms.scope === 'external' && terms[who.kind]?.specific)
         ? JSON.stringify([
             right.id,
-            rights.id,
+            right.termsId ?? rights?.id,
             terms.id,
             remaining.toString(),
             payee.name,
@@ -175,15 +185,16 @@ export function position(state, id) {
   }
   if (calc.version && !calc.version.artistPayee)
     issues.push('Identifique a participação própria do artista para o demonstrativo.');
-  if (!rights) issues.push('Os direitos acordados ainda não foram registrados.');
+  if (!rights) issues.push('Confira as condições acordadas para os repasses.');
+  if (changedAgreement) issues.push('Concilie as condições alteradas com os repasses acordados.');
   for (const row of rows) {
-    if (row.right && row.personId === rights.payer && BigInt(row.right.amount) > 0n)
+    if (row.right && row.personId === (row.right.payer ?? rights?.payer) && BigInt(row.right.amount) > 0n)
       issues.push('RF-04 · credor e pagador são o mesmo titular em ' + label[row.kind] + '.');
     if (row.difference || row.divergence || row.remaining < 0n)
       issues.push('Conferir prévia, direito e fatos · ' + row.payee.name);
     else if (row.remaining > 0n) issues.push('Falta pagar · ' + row.payee.name);
   }
-  return { ...calc, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
+  return { ...calc, agreementIssues: calc.issues, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
 }
 export function recordRights(state, id, role, input) {
   openAccount(state, id, role);
@@ -209,6 +220,7 @@ export function recordRights(state, id, role, input) {
   (show.rights ??= []).push({
     id: uid(),
     termsId: terms.id,
+    base: calc.base,
     versionId: calc.version.id,
     payer: terms.payer,
     items,
@@ -229,14 +241,14 @@ export function recordEconomicPayment(state, id, role, input) {
     row = rows.find((r) => r.line === line) ?? { line, kind: input.kind, personId: payee.id, payee, facts: [] };
   }
   requireValue(
-    row && terms.scope === 'internal' && terms.payer,
+    row && (terms.scope === 'internal' || terms.scope === 'external' && (terms[row.kind]?.specific || input.paymentId)) && terms.payer,
     'Identifique o direito ou a previsão e o titular pagador.',
   );
   const prior = input.paymentId && row.facts.find((p) => p.id === input.paymentId && !p.voided);
   requireValue(!input.paymentId || (prior && input.reason?.trim()), 'Confira o fato e informe o motivo da correção.');
   if (input.undo) {
     requireValue(
-      prior && input.onlyWrongRecord && !row.divergence,
+      prior && input.onlyWrongRecord && prior.recipient === row.payee?.name,
       'Confirme que este pagamento específico não aconteceu.',
     );
     prior.voided = { ...stamp(role), reason: input.reason.trim() };
@@ -276,7 +288,7 @@ export function recordEconomicPayment(state, id, role, input) {
     date: input.date,
     payer,
     termsId: prior?.termsId ?? terms.id,
-    rightsId: prior ? prior.rightsId : (rights?.id ?? null),
+    rightsId: prior ? prior.rightsId : (row.right?.termsId ?? rights?.id ?? null),
     ...stamp(role),
     reason: input.reason?.trim() || '',
     previous: prior || null,
@@ -404,6 +416,17 @@ export function auditClosedChanges(before, after, role) {
         };
       }
     }
+}
+// A migração não reescreve a fonte nem o demonstrativo já emitido.
+export function reviewImportedClosures(state) {
+  for (const deal of state.deals) for (const show of deal.shows) {
+    if (!closed(show)) continue;
+    const p = position(state,show.id);
+    const material = p.issues.find(issue=>issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
+      (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');
+    if(material) show.financialReview={version:last(show.closures).version,...stamp('lab'),reason:material};
+  }
+  return state;
 }
 export function statement(state, id, role, version) {
   const show = findShow(state, id)?.show;
