@@ -3,7 +3,7 @@ import { financeAccess, peopleCatalog, person } from './production.mjs';
 import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
 import { position } from './settlement.mjs';
 import { receiptKey } from './receipts.mjs';
-import { check, esc, fact, field, heading, input, localToday, option, rowMenu, select } from './views.mjs';
+import { check, esc, fact, field, heading, icon, input, localToday, option, rowMenu, select } from './views.mjs';
 
 const button = (title, action, id = '', item = '', cls = 'secondary') =>
   '<button type="button" class="button ' +
@@ -31,6 +31,8 @@ const fmt = (n) => (n == null ? 'A definir' : money(n));
 const percent = (u) => (u == null ? 'A definir' : percentText(u) + '%');
 const hidden = (key, value) => input(key, value, 'type="hidden"');
 const textField = (title, name, value = '', attrs = '') => field(title, input(name, value, attrs));
+const dateField = (title,name,iso) => textField(title,name,iso ? formatDate(iso) : '',
+  'inputmode="numeric" data-mask="date" maxlength="10" autocomplete="off"');
 const amountField = (title, name, value) => textField(title, name, amountInput(value), 'inputmode="decimal"');
 const choice = (title, name, items, selected) =>
   field(title, select(name, items.map(([k, v]) => option(k, v, selected)).join('')));
@@ -190,7 +192,7 @@ function economicRow(r, show, editable) {
         '</span><span class="r2-key" tabindex="0">' +
         esc(destination) +
         '</span>' +
-        button('Copiar', 'copy-destination', '', '', 'quiet') +
+        '<button type="button" class="button quiet r2-icon-button" data-action="copy-destination" aria-label="Copiar destino de '+esc(r.payee.name)+'">'+icon('copy',17)+'</button>' +
         '<small data-copy-feedback role="status" hidden></small>'
       : '<span>Destino a informar</span>') +
     '</div>' +
@@ -426,7 +428,7 @@ export function economicDialog(state, role, cmd, id, item) {
       v = last(versions(state, artist));
     title = 'Nova versão · ' + artist;
     body =
-      textField('Início da vigência', 'effective', '', 'type="date"') +
+      dateField('Início da vigência', 'effective', '') +
       '<div data-members>' +
       (v?.shares.length ? v.shares : [{}]).map((s) => shareFields(state, s)).join('') +
       '</div>' +
@@ -477,7 +479,7 @@ export function economicDialog(state, role, cmd, id, item) {
         ],
         t.scope,
       ) +
-      textField('Data real da venda', 'sold', t.sold, 'type="date"') +
+      dateField('Data real da venda', 'sold', t.sold) +
       choice(
         'Versão da carreira',
         'versionId',
@@ -525,7 +527,7 @@ export function economicDialog(state, role, cmd, id, item) {
       choice('Origem econômica', 'kind', Object.entries(label)) +
       people(state, 'Titular do direito', 'personId') +
       amountField('Valor pago', 'amount') +
-      textField('Data do pagamento', 'paidDate', localToday(), 'type="date"') +
+      dateField('Data do pagamento', 'paidDate', localToday()) +
       textField('Destinatário efetivo', 'recipient') +
       textField('Destino efetivo', 'destination') +
       choice(
@@ -609,7 +611,7 @@ export function economicDialog(state, role, cmd, id, item) {
       title = prior ? 'Corrigir pagamento' : 'Registrar pagamento ocorrido';
       body =
         amountField('Valor pago', 'amount', prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) +
-        textField('Data do pagamento', 'paidDate', prior?.date ?? localToday(), 'type="date"') +
+        dateField('Data do pagamento', 'paidDate', prior?.date ?? localToday()) +
         textField('Destinatário efetivo', 'recipient', prior?.recipient ?? row.payee.name) +
         textField('Destino efetivo', 'destination', prior?.destination ?? row.payee.destination) +
         choice(

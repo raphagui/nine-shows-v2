@@ -6,6 +6,7 @@ import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } fr
 import { signalConference, signalLabel } from './signals.mjs';
 
 const paths = {
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   artist: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   production: '<path d="M4 10h16v10H4zM8 10V5h8v5M4 15h16M10 15v2h4v-2"/>',
   finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h3m4 0h3"/>',

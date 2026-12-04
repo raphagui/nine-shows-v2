@@ -1,10 +1,13 @@
-import { ARTISTS, findShow, money } from './domain.mjs';
+import { ARTISTS, findShow, money, parseLocalDate } from './domain.mjs';
 import { classify, economic, saveParty, savePrices, saveTerms, saveVersion } from './economics.mjs';
 import { attributeReceipt, beginReview, closeAccount, recordEconomicPayment, recordRights } from './settlement.mjs';
 import { installExamples } from './settlement-demo.mjs';
 
 export function economicCommand(state, role, cmd, data) {
   const input = Object.fromEntries(data);
+  for (const key of ['sold','effective','paidDate']) {
+    if (input[key]) input[key] = parseLocalDate(input[key]);
+  }
   const id = input.target;
   switch (cmd) {
     case 'examples':

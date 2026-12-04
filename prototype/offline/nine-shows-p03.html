@@ -2052,6 +2052,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   // src/views.mjs
   var paths = {
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     artist: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
     production: '<path d="M4 10h16v10H4zM8 10V5h8v5M4 15h16M10 15v2h4v-2"/>',
     finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h3m4 0h3"/>',
@@ -4033,6 +4034,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   var percent = (u) => u == null ? "A definir" : percentText(u) + "%";
   var hidden = (key, value) => input(key, value, 'type="hidden"');
   var textField = (title, name, value = "", attrs = "") => field(title, input(name, value, attrs));
+  var dateField2 = (title, name, iso) => textField(
+    title,
+    name,
+    iso ? formatDate(iso) : "",
+    'inputmode="numeric" data-mask="date" maxlength="10" autocomplete="off"'
+  );
   var amountField = (title, name, value) => textField(title, name, amountInput(value), 'inputmode="decimal"');
   var choice = (title, name, items, selected2) => field(title, select(name, items.map(([k, v]) => option(k, v, selected2)).join("")));
   var people = (state2, title, name, selected2) => choice(title, name, [["", "A definir"], ...peopleCatalog(state2).map((p) => [p.id, p.name])], selected2);
@@ -4087,7 +4094,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function economicRow(r, show, editable) {
     const destination = r.payee.destination;
     const direct = editable && r.quote ? '<button class="button secondary" data-action="p03-paid" data-id="' + esc(r.line) + '" data-request="' + uid() + '" data-quote="' + esc(r.quote) + '">Marcar como pago</button>' : "";
-    return '<li class="p03-obligation" data-entry="' + esc(r.line) + '"><div><h3>' + esc(r.payee.name) + "</h3><small>" + label[r.kind] + '</small></div><div class="r2-destination">' + (destination ? "<span>" + (r.payee.destinationType === "other" ? "Destino" : "Pix") + '</span><span class="r2-key" tabindex="0">' + esc(destination) + "</span>" + button("Copiar", "copy-destination", "", "", "quiet") + '<small data-copy-feedback role="status" hidden></small>' : "<span>Destino a informar</span>") + '</div><dl class="facts">' + fact("Pr\xE9via", fmt(r.forecast?.amount)) + fact("Direito", fmt(r.right?.amount)) + fact("Pago", fmt(r.paid)) + fact("Saldo", fmt(r.remaining)) + "</dl>" + (r.difference && r.right ? '<p class="notice">Diferen\xE7a da pr\xE9via para o direito: ' + fmt(BigInt(r.forecast?.amount ?? 0) - BigInt(r.right.amount)) + "</p>" : "") + actions(
+    return '<li class="p03-obligation" data-entry="' + esc(r.line) + '"><div><h3>' + esc(r.payee.name) + "</h3><small>" + label[r.kind] + '</small></div><div class="r2-destination">' + (destination ? "<span>" + (r.payee.destinationType === "other" ? "Destino" : "Pix") + '</span><span class="r2-key" tabindex="0">' + esc(destination) + '</span><button type="button" class="button quiet r2-icon-button" data-action="copy-destination" aria-label="Copiar destino de ' + esc(r.payee.name) + '">' + icon("copy", 17) + '</button><small data-copy-feedback role="status" hidden></small>' : "<span>Destino a informar</span>") + '</div><dl class="facts">' + fact("Pr\xE9via", fmt(r.forecast?.amount)) + fact("Direito", fmt(r.right?.amount)) + fact("Pago", fmt(r.paid)) + fact("Saldo", fmt(r.remaining)) + "</dl>" + (r.difference && r.right ? '<p class="notice">Diferen\xE7a da pr\xE9via para o direito: ' + fmt(BigInt(r.forecast?.amount ?? 0) - BigInt(r.right.amount)) + "</p>" : "") + actions(
       direct + (!direct && editable && (!r.right || r.remaining !== 0n) ? modal("Registrar com outros dados", "payment", show.id, r.line) : "") + rowMenu(
         r.payee.name,
         show.id,
@@ -4165,7 +4172,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else if (cmd === "version") {
       const artist = ARTISTS[Number(id)], v = last(versions(state2, artist));
       title = "Nova vers\xE3o \xB7 " + artist;
-      body = textField("In\xEDcio da vig\xEAncia", "effective", "", 'type="date"') + "<div data-members>" + (v?.shares.length ? v.shares : [{}]).map((s) => shareFields(state2, s)).join("") + "</div>" + button("Adicionar participante", "p03-add") + choice(
+      body = dateField2("In\xEDcio da vig\xEAncia", "effective", "") + "<div data-members>" + (v?.shares.length ? v.shares : [{}]).map((s) => shareFields(state2, s)).join("") + "</div>" + button("Adicionar participante", "p03-add") + choice(
         "Identidade do artista na divis\xE3o",
         "artistPayee",
         [
@@ -4198,7 +4205,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ["none", "N\xE3o aplic\xE1vel"]
         ],
         t.scope
-      ) + textField("Data real da venda", "sold", t.sold, 'type="date"') + choice(
+      ) + dateField2("Data real da venda", "sold", t.sold) + choice(
         "Vers\xE3o da carreira",
         "versionId",
         [["", "Vigente na venda"], ...vs.map((v, i) => [v.id, "v" + (i + 1) + " \xB7 " + formatDate(v.effective)])],
@@ -4226,7 +4233,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ) + choice("Finalidade", "category", Object.entries(costClasses)) + note();
     } else if (cmd === "fact") {
       title = "Anotar pagamento j\xE1 ocorrido";
-      body = choice("Origem econ\xF4mica", "kind", Object.entries(label)) + people(state2, "Titular do direito", "personId") + amountField("Valor pago", "amount") + textField("Data do pagamento", "paidDate", localToday(), 'type="date"') + textField("Destinat\xE1rio efetivo", "recipient") + textField("Destino efetivo", "destination") + choice(
+      body = choice("Origem econ\xF4mica", "kind", Object.entries(label)) + people(state2, "Titular do direito", "personId") + amountField("Valor pago", "amount") + dateField2("Data do pagamento", "paidDate", localToday()) + textField("Destinat\xE1rio efetivo", "recipient") + textField("Destino efetivo", "destination") + choice(
         "Meio",
         "destinationType",
         [
@@ -4265,7 +4272,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         body = note() + check("onlyWrongRecord", false, "Este pagamento espec\xEDfico n\xE3o ocorreu.");
       } else if (cmd === "payment") {
         title = prior ? "Corrigir pagamento" : "Registrar pagamento ocorrido";
-        body = amountField("Valor pago", "amount", prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) + textField("Data do pagamento", "paidDate", prior?.date ?? localToday(), 'type="date"') + textField("Destinat\xE1rio efetivo", "recipient", prior?.recipient ?? row.payee.name) + textField("Destino efetivo", "destination", prior?.destination ?? row.payee.destination) + choice(
+        body = amountField("Valor pago", "amount", prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) + dateField2("Data do pagamento", "paidDate", prior?.date ?? localToday()) + textField("Destinat\xE1rio efetivo", "recipient", prior?.recipient ?? row.payee.name) + textField("Destino efetivo", "destination", prior?.destination ?? row.payee.destination) + choice(
           "Meio",
           "destinationType",
           [
@@ -5008,6 +5015,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // src/settlement-commands.mjs
   function economicCommand(state2, role, cmd, data) {
     const input2 = Object.fromEntries(data);
+    for (const key of ["sold", "effective", "paidDate"]) {
+      if (input2[key]) input2[key] = parseLocalDate(input2[key]);
+    }
     const id = input2.target;
     switch (cmd) {
       case "examples":
