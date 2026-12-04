@@ -1,18 +1,19 @@
-# CURRENT STATE | Nine Shows 2.0 · P02-R1
+# CURRENT STATE | Nine Shows 2.0 · P02-R2
 
-E5 experimental. A reprovação humana da P02 original segue como pendência até nova avaliação e aceite. A direção de simplificação e a execução da R1 foram autorizadas. E4 permanece aberto.
+E5 experimental. O operador autorizou o refinamento R2 após avaliar a R1. A experiência da P02 original recebeu reprovação humana. A R2 ainda aguarda avaliação e aceite. E4 permanece aberto.
 
 ## Estado verificável
 
-- Repositório privado `raphagui/nine-shows-v2`. Branch da entrega `prototype/e5-p02-production-handoff-r1`. A fundação vigente foi lida em `58b133d30ae2d68344cde5ddf379c28d5b3e3114`. A [missão autorizada](https://github.com/raphagui/nine-shows-v2/blob/58b133d30ae2d68344cde5ddf379c28d5b3e3114/reviews/PROTOTYPE_P02_R1_MISSION.md) e a [D06.5 atualizada](https://github.com/raphagui/nine-shows-v2/blob/58b133d30ae2d68344cde5ddf379c28d5b3e3114/docs/DECISIONS-D06.md) prevalecem nos pontos alterados.
-- Base de código P02 `1da0f32396ceb96db2ec597b8cbc760d6b6fddb6`. Referência de Comercial, Agenda e direção C em P01-R4.3 `02bfc30b484f8387bf360bc5c7eaa0a9f5a9a2a2`. Código e HTML da R1 em `9c74524a4135d9f43ae1d7b4db66aeefe277129f`. O HEAD da branch reúne o relatório, as evidências e este checkpoint.
-- A Produção passou a lançar custos buscando pelo nome, com cadastro reutilizável de pessoa e Pix em pop-up. O Financeiro tem resumo e lista de pagamentos, corrige anotações, registra pagamentos ocorridos e complementa a prestação sem redigitação. A1–A8, verificação e limitações estão no [resultado da R1](../reviews/PROTOTYPE_P02_R1_RESULT.md).
-- Node.js 24.22.3, 42/42 domínio, 53/53 navegador, 84 auditorias axe sem violações e 45 PNGs. O HTML foi reproduzido byte a byte e validado com rede desativada em memória porque o Chromium Cloud bloqueou file://. Teste em aparelho físico é pendência da homologação.
-- A R1 importa P01/P02 quando a origem dá acesso ao estado local, preserva a chave fonte e permite atribuir Shows sem responsável. Divisão entre Shows foi retirada das operações. Registros experimentais anteriores com custo comum, recursos, pagamentos e prestação estão preservados para consulta autorizada.
-- [HTML autônomo](../prototype/offline/nine-shows-p02-r1.html) · [roteiro por papel e reset](../prototype/README.md) · [evidências e logs](../reviews/evidence/p02-r1/). A [PR #1](https://github.com/raphagui/nine-shows-v2/pull/1) segue aberta. Publicação restrita à branch R1.
+- Repositório privado `raphagui/nine-shows-v2`. Entrega exclusiva em `prototype/e5-p02-production-handoff-r2`, criada a partir da P02-R1 `47ec3bf3a4a0f3f0b7cb1e645fa6a5fb7568655c`. A [missão B1–B9](https://github.com/raphagui/nine-shows-v2/blob/4be1e53393505cf7457c0dd1ed6b23a3a5de9a6e/reviews/PROTOTYPE_P02_R2_MISSION.md) e a [decisão D06.5](https://github.com/raphagui/nine-shows-v2/blob/4be1e53393505cf7457c0dd1ed6b23a3a5de9a6e/docs/DECISIONS-D06.md) são da fundação `4be1e53393505cf7457c0dd1ed6b23a3a5de9a6e`. Controle de Agenda e Comercial em P01-R4.3 `02bfc30b484f8387bf360bc5c7eaa0a9f5a9a2a2`.
+- Código, testes e HTML da R2 em `a1a7bf8f169078a3e850add2db178293034f192d`. O HEAD da branch reúne também o resultado técnico, as capturas e este checkpoint. A [PR #1](https://github.com/raphagui/nine-shows-v2/pull/1) segue aberta na fundação.
+- Produção usa busca prefixada, menu compacto e cadastro por pop-up. Pode registrar um recebedor eventual com Pix no próprio custo. Financeiro vê o destino na linha, copia a chave e registra o saldo integral em um clique após o fato externo. Parcial, data ou destino distintos e correção continuam em ações contextuais. Correções preservam autoria e versões.
+- Os recebimentos são do acordo, com previsão, confirmação, associação de sinal ou depósito e correção. A R2 mantém chave própria e importa R1/P02/P01 quando o navegador permite leitura da origem. Preserva legados, inclusive a referência ao Show de origem, e não duplica o total em pacote.
+- Node.js 24.22.3, 45 testes de domínio, 56 de navegador, 96 auditorias axe sem violações reportadas e 66 imagens. HTML reproduzido byte a byte e verificado offline em memória. O Chromium Cloud bloqueou `file://`. A validação em aparelho físico fica para homologação.
+- A fundação chegou a `140d7f3` durante a execução com o achado B10 sobre autonomia ADMIN. A missão B1–B9 permanece idêntica. Foi reproduzida a restrição na Produção sem responsável ou com prestação entregue. O complemento financeiro como ADMIN passou no ensaio. A reconciliação de B10 fica para a revisão. [Registro B10](https://github.com/raphagui/nine-shows-v2/blob/140d7f3aaef27e3fe7fa31ad4a76eeef61aabb0c/reviews/PROTOTYPE_P02_R1_REVIEW.md)
+- [HTML](../prototype/offline/nine-shows-p02-r2.html) · [Roteiro](../prototype/README.md) · [Relatório](../reviews/PROTOTYPE_P02_R2_RESULT.md) · [Evidências](../reviews/evidence/p02-r2/).
 
-## Próxima ação
+## Próximo portão
 
-1. Fazer revisão independente do diff P02 → R1, conferindo A1–A8, privacidade, correções de pagamento, estado legado e reproduzibilidade do HTML.
-2. Operador, Produção e Financeiro avaliam o HTML local em desktop e celular. Executar cadastro/contexto de Pix, prestação, complemento, parcial, correção Lia/Rui e registro de pagamento já ocorrido. Registrar o aceite humano separadamente da execução técnica.
-3. RF-04 aguarda validação de déficit/zero, excedente, Pix e alçadas de dados de destino. Segurança real, migração, quitação, P03/E6 e integração inaugural seguem em seus portões próprios.
+1. Revisar o diff R1 → R2 independentemente com foco em B1–B9, concorrência, integridade das correções, escopo dos recebimentos e direção C.
+2. Operador, Produção e Financeiro homologam o HTML local conforme o roteiro, inclusive `file://`, armazenamento, toque e clipboard reais. Registrar a avaliação humana em separado.
+3. RF-04 segue aberta. P03, E6, integração inaugural e apuração de Fee, comissões, carreira, multi-Show e fechamento completo dependem dos seus portões e de autorização própria.
