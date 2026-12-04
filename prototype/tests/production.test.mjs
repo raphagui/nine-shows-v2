@@ -5,8 +5,10 @@ import { seed } from '../src/seed.mjs';
 import {
   activeEntries, activePayments, assignProduction, balance, canEditProduction,
   canOpenFinance, canOpenProduction, deliver, financeList, importTeam, person, productionList,
-  legacyShared, paid, paymentDivergence, peopleFor, productionRecord, receiver, registerPerson, removeEntry, sampleProof, saveCashNote, saveDestination, saveEntry, savePayment, totals, undoPayment,
+  legacyShared, directPaymentQuote, markPaid, paid, paymentDivergence, peopleFor, productionRecord, receiver, registerPerson, removeEntry, sampleProof, saveDestination, saveEntry, savePayment, totals, undoPayment,
 } from '../src/production.mjs';
+
+import { accountReceipts, importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from '../src/receipts.mjs';
 
 const entries = (state, id) => activeEntries(productionRecord(state, id));
 const expenses = (state, id, input, role = 'lia', area = 'producao') =>
@@ -98,7 +100,7 @@ test('S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo'
   assert.equal(totals(record).paid, 200000n);
   assert.equal(record.entries[0].payments.length, 1);
   assert.equal(balance(record.entries[0]), 0n);
-  assert.throws(() => saveCashNote(state, 'aurora', 'finance', { kind: 'resources' }), /Somente recebimentos/);
+  assert.equal(record.resources[0].amount, 10000);
 });
 
 test('S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica', () => {
@@ -106,7 +108,7 @@ test('S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e
   team(state, 'aurora', { requestId: 't1', personId: 'ivo', amount: '500', funding: 'due' });
   expenses(state, 'aurora', { description: 'Passagem', amount: '1500', funding: 'nine' });
   savePayment(state, 'aurora', 'finance', { requestId: 'p1', entryId: 't1', amount: '200', date: '2026-12-02', destination: person(state, 'ivo').destination });
-  saveCashNote(state, 'aurora', 'finance', { kind: 'receipts', date: '2026-12-02', amount: '500', note: 'Recebimento de teste' });
+  saveReceipt(state, 'aurora', 'finance', { date: '2026-12-02', amount: '500', note: 'Recebimento de teste' });
   assert.equal(balance(entries(state, 'aurora')[0]), 30000n);
   deliver(state, 'aurora', 'lia');
   const delivery = structuredClone(productionRecord(state, 'aurora').delivery);
@@ -220,4 +222,119 @@ test('S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impe
   assert.equal(paid(entries(state, 'aurora')[0]), 16000n);
   assert.equal(balance(entries(state, 'aurora')[0]), -1000n);
   assert.equal(paymentDivergence(entries(state, 'aurora')[0]), true);
+});
+
+test('B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destino alterado e ausência de Pix', () => {
+  const state = seed();
+  expenses(state, 'aurora', { requestId: 'effects', description: 'Efeitos', recipient: '', receiverIdQuery: 'Efeitos de Teste',
+    costDestination: 'PIX-LAB-001', costDestinationType: 'pix', amount: '500' });
+  let entry = entries(state, 'aurora')[0];
+  assert.equal(receiver(state, entry).name, 'Efeitos de Teste');
+  assert.equal(entry.receiverId, '');
+  assert.equal(state.receivers, undefined);
+  savePayment(state, 'aurora', 'finance', { requestId: 'partial', entryId: 'effects', amount: '200', date: '2026-12-01', destination: 'PIX-LAB-001' });
+  entry = entries(state, 'aurora')[0];
+  const quote = JSON.stringify(directPaymentQuote(state, entry));
+  expenses(state, 'aurora', { id: 'effects', description: 'Efeitos', receiverIdQuery: 'Efeitos de Teste',
+    costDestination: 'PIX-LAB-NOVO', costDestinationType: 'pix', amount: '500' });
+  const operation = { requestId: 'now', entryId: 'effects', quote, date: '2026-12-04' };
+  assert.throws(() => markPaid(state, 'aurora', 'finance', operation), /destino atual/);
+  assert.throws(() => markPaid(state, 'aurora', 'lia', operation), /escopo/);
+  operation.quote = JSON.stringify(directPaymentQuote(state, entries(state, 'aurora')[0]));
+  markPaid(state, 'aurora', 'finance', operation);
+  markPaid(state, 'aurora', 'finance', operation);
+  entry = entries(state, 'aurora')[0];
+  assert.deepEqual(entry.payments.map(p => [p.amount, p.date, p.by, p.destination]),
+    [[20000, '2026-12-01', 'finance', 'PIX-LAB-001'], [30000, '2026-12-04', 'finance', 'PIX-LAB-NOVO']]);
+  assert.equal(entry.revisions[0].previous.receiverAtEntry.destination, 'PIX-LAB-001');
+  assert.equal(balance(entry), 0n);
+  assert.equal(directPaymentQuote(state, entry), null);
+  undoPayment(state, 'aurora', 'finance', { ...operation, paymentId: 'now', note: 'Baixa em linha errada', onlyWrongRecord: true });
+  assert.equal(balance(entries(state, 'aurora')[0]), 30000n);
+  expenses(state, 'aurora', { requestId: 'no-pix', description: 'Sem Pix', receiverIdQuery: 'Fornecedor de teste', amount: '150' });
+  assert.equal(directPaymentQuote(state, entries(state, 'aurora')[1]), null);
+  savePayment(state, 'aurora', 'finance', { entryId: 'no-pix', date: '2026-12-03', amount: '150', recipient: 'Outro destinatário' });
+  assert.equal(paymentDivergence(entries(state, 'aurora')[1]), true);
+  assert.equal(balance(entries(state, 'aurora')[1]), 15000n);
+  expenses(state, 'aurora', { requestId: 'linked', description: 'Reuso', receiverId: 'ivo', amount: '80' });
+  const linked = entries(state, 'aurora')[2];
+  const original = receiver(state, linked).destination;
+  saveDestination(state, 'aurora', 'lia', 'producao', 'ivo', 'PIX-FICTICIO-ALTERADO');
+  assert.equal(linked.receiverAtEntry.destination, original);
+  assert.equal(directPaymentQuote(state, linked).destination, 'PIX-FICTICIO-ALTERADO');
+});
+
+test('B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo', () => {
+  const state = seed();
+  const { deal, show } = findShow(state, 'aurora');
+  deal.installments = [{ id: 'p1', amount: 500000, date: '2026-12-02' }, { id: 'p2', amount: 750000 }];
+  deal.evidence.push({ id: 'signal', type: 'signal', check: 'pending', scope: [show.id], amount: 200000, paidAt: '2026-12-01' });
+  const terms = JSON.stringify({ installments: deal.installments, evidence: deal.evidence, price: show.price });
+  let account = accountReceipts(deal, show);
+  assert.equal(account.received, 0n);
+  assert.equal(account.installments[0].quote, '');
+  const input = { signalId: 'signal', status: 'confirmed', installmentId: 'p1' };
+  reviewSignal(state, show.id, 'finance', input);
+  reviewSignal(state, show.id, 'finance', input);
+  account = accountReceipts(deal, show);
+  assert.equal(account.entries.length, 1);
+  assert.equal(account.received, 200000n);
+  assert.equal(account.installments[0].remaining, 300000n);
+  for (const installment of account.installments) {
+    const mark = { installmentId: installment.id, quote: installment.quote, requestId: 'r-' + installment.id, date: '2026-12-04' };
+    markReceived(state, show.id, 'finance', mark);
+    markReceived(state, show.id, 'finance', mark);
+  }
+  account = accountReceipts(deal, show);
+  assert.equal(account.received, 1250000n);
+  assert.equal(account.remaining, 0n);
+  assert.equal(account.entries.length, 3);
+  saveReceipt(state, show.id, 'finance', { requestId: 'extra', amount: '20', date: '2026-12-02' });
+  assert.equal(accountReceipts(deal, show).remaining, -2000n);
+  assert.equal(accountReceipts(deal, show).links.length, 1);
+  saveReceipt(state, show.id, 'finance', { receiptId: 'extra', amount: '25', date: '2026-12-03', reason: 'Digitação corrigida' });
+  assert.equal(accountReceipts(deal, show).entries.at(-1).previous.amount, 2000);
+  undoReceipt(state, show.id, 'finance', { receiptId: 'extra', onlyWrongRecord: true, reason: 'Sem crédito na conta' });
+  assert.equal(accountReceipts(deal, show).remaining, 0n);
+  assert.equal(JSON.stringify({ installments: deal.installments, evidence: deal.evidence, price: show.price }), terms);
+  assert.throws(() => saveReceipt(state, show.id, 'ana', { amount: '20', date: '2026-12-02' }), /escopo/);
+});
+
+test('B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migração repetível', () => {
+  const state = seed();
+  const { deal, show } = findShow(state, 'pacote-a');
+  const other = deal.shows.at(-1);
+  const signal = deal.evidence.find(entry => entry.type === 'signal');
+  other.confirmedWith = 'confirmação-separada';
+  deal.installments = [{ id: 'global', amount: deal.total }];
+  state.production = { [show.id]: { receipts: [{ id: 'mesmo', amount: signal.amount, date: signal.paidAt, by: 'finance' }] },
+    [other.id]: { receipts: [{ id: 'mesmo', amount: 2500, date: '2026-12-04', by: 'finance' }] } };
+  importLegacyReceipts(state);
+  importLegacyReceipts(state);
+  let account = accountReceipts(deal, other);
+  assert.equal(account.entries.length, 2);
+  assert.equal(account.links.length, 2);
+  const migrated = account.entries[0];
+  reviewSignal(state, other.id, 'finance', { signalId: signal.id, status: 'confirmed', installmentId: 'global', existingId: migrated.legacyKey });
+  account = accountReceipts(deal, show);
+  assert.deepEqual(accountReceipts(deal, other), account);
+  assert.equal(account.received, BigInt(signal.amount + 2500));
+  assert.equal(account.links.length, 1);
+  assert.equal(account.entries[0].originShow, show.id);
+  assert.deepEqual(signal.scope, [show.id]);
+  assert.equal(show.price, null);
+  assert.equal(other.confirmedWith, 'confirmação-separada');
+  assert.equal(state.production[show.id].receipts.length, 1);
+  undoReceipt(state, other.id, 'finance', { receiptId: migrated.legacyKey, onlyWrongRecord: true, reason: 'Crédito informado ainda não ocorreu' });
+  const pending = accountReceipts(deal, show);
+  assert.equal(pending.signals[0].status, 'pending');
+  assert.equal(pending.received, 2500n);
+  assert.equal(pending.installments[0].quote, '');
+  reviewSignal(state, show.id, 'finance', { signalId: signal.id, status: 'confirmed', installmentId: 'global' });
+  assert.equal(accountReceipts(deal, show).received, BigInt(signal.amount + 2500));
+  deal.total = null;
+  deal.installments = [{ id: 'global', percent: 300000 }];
+  saveReceipt(state, other.id, 'finance', { amount: '100', date: '2026-12-04' });
+  assert.equal(accountReceipts(deal, show).remaining, null);
+  assert.equal(accountReceipts(deal, show).installments[0].quote, '');
 });

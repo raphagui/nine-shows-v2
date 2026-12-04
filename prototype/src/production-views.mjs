@@ -1,11 +1,13 @@
 import { ARTISTS, ROLES, SPECIAL_FIELDS, amountInput, commercialValue, effectiveDate, formatDate,
   findShow, installmentBase, money, paymentText, status, uid } from './domain.mjs';
 import { activeEntries, activePayments, balance, canEditProduction, canOpenFinance, canOpenProduction,
-  entryName, externalDue, financeList, internal, knownPreviouslyPaid, legacyShared, paid, paymentDivergence,
+  directPaymentQuote, entryName, externalDue, financeList, internal, knownPreviouslyPaid, legacyShared, paid, paymentDivergence,
   person, priorShows, productionList, productionModes, productionName, productionRecord, receiver,
   supervisors, totals } from './production.mjs';
-import { badge, check, empty, esc, fact, field, heading, icon, input, localTime, normalize, option,
+import { badge, check, empty, esc, fact, field, heading, icon, input, localTime, localToday, normalize, option,
   select, seller } from './views.mjs';
+
+import { accountReceipts, receiptKey } from './receipts.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro' };
 const amount = value => value == null ? 'A definir' : money(value);
@@ -35,12 +37,14 @@ export function operationList(state, ui, area) {
     const record = productionRecord(state, show.id);
     if (finance) {
       const total = totals(record);
-      if (total.due || total.pending) return 'review';
-      return record.entries.length ? 'recorded' : 'empty';
+      if (!activeEntries(record).length) return 'empty';
+      if (total.pending) return 'review';
+      if (total.due) return total.paid ? 'partial' : 'due';
+      return total.paid || total.previouslyPaid ? 'paid' : 'zero';
     }
     return record.delivery ? 'delivered' : (internal(show) && status(show) === 'confirmed' ? 'open' : 'other');
   };
-  const phaseLabels = finance ? { review: 'A pagar ou a conferir', recorded: 'Com registros', empty: 'Sem lançamentos' } :
+  const phaseLabels = finance ? { due: 'A pagar', partial: 'Pago em parte', paid: 'Custos pagos', zero: 'Saldo zero conhecido', review: 'Dados a conferir', empty: 'Sem lançamentos' } :
     { open: 'Em produção', delivered: 'Entregue', other: 'Outras situações' };
   const query = normalize(ui.operationQuery.trim());
   const rows = scoped.filter(show =>
@@ -51,7 +55,7 @@ export function operationList(state, ui, area) {
   const artists = ARTISTS.filter(artist => scoped.some(show => show.artist === artist));
   return heading(labels[area], finance ? 'Confira pagamentos, recebimentos e pendências por Show.' :
     ROLES[ui.role].artist ? 'Produção dos seus Shows.' : 'Equipe, despesas e prestação dos Shows no seu escopo.') +
-    `<section class="panel commercial" aria-label="Shows de ${labels[area]}">
+    `<section class="panel commercial r2-shows" aria-label="Shows de ${labels[area]}">
       <div class="commercial-filters p02-filters">
         <label class="search">${icon('search')}<input name="operationQuery" value="${esc(ui.operationQuery)}" type="search"
           placeholder="Buscar" aria-label="Buscar Show, artista ou cidade" data-filter></label>
@@ -60,15 +64,15 @@ export function operationList(state, ui, area) {
           ${select('operationStatus', [['', 'Todas as situações'], ...Object.entries(phaseLabels)].map(([key, title]) => option(key, title, ui.operationStatus)).join(''), 'aria-label="Filtrar situação do setor" data-filter')}
         </div>
       </div>
-      ${rows.length ? `<table class="commercial-list"><thead><tr><th scope="col">Show / artista</th><th scope="col">Data do evento</th>
+      ${rows.length ? `<table class="commercial-list"><thead><tr><th scope="col">Artista / Show</th><th scope="col">Data do evento</th>
         <th scope="col">${finance ? 'Falta pagar' : 'Responsabilidade'}</th><th scope="col">Situação</th><th scope="col" class="row-arrow"><span class="sr-only">Abrir</span></th></tr></thead><tbody>
         ${rows.map(show => {
           const record = productionRecord(state, show.id);
           const total = totals(record);
           const url = '#'+area+'/'+esc(show.id);
-          return `<tr class="commercial-row"><td class="row-title"><a href="${url}">${esc(show.title)}</a><small>${esc(show.artist)}${show.city ? ' · ' + esc(show.city) : ''}</small></td>
+          return `<tr class="commercial-row"><td class="row-title"><small class="r2-artist">${esc(show.artist)}</small><a href="${url}">${esc(show.title)}</a>${show.city ? '<small>' + esc(show.city) + '</small>' : ''}</td>
             <td class="commercial-date">${date(show.date)}<small>${localTime(show)}</small></td>
-            <td class="${finance ? 'row-value' : 'row-client'}">${finance ? money(total.due) + (total.pending ? '<small>Há itens a conferir</small>' : '') : esc(productionName(show.productionAssignment))}</td>
+            <td class="${finance ? 'row-value' : 'row-client'}">${finance ? (operationState(show) === 'empty' ? '—' : money(total.due)) + (total.pending ? '<small>Saldo conhecido</small>' : '') : esc(productionName(show.productionAssignment))}</td>
             <td class="row-status">${finance ? tag(phaseLabels[operationState(show)]) : tag(...productionStatus(show, record))}</td>
             <td class="row-arrow"><a href="${url}" tabindex="-1" aria-hidden="true">${icon('right', 17)}</a></td></tr>`;
         }).join('')}</tbody></table>` : empty('Nenhum Show encontrado', !scoped.length && ROLES[ui.role].producer ?
@@ -81,7 +85,9 @@ export function operationList(state, ui, area) {
 function showContext(state, deal, show, role, finance) {
   const venue = state.venues.find(item => item.id === show.venueId);
   const evidence = deal.evidence.find(item => item.id === show.confirmedWith);
-  const signalMissing = deal.evidence.some(item => item.type === 'signal' && item.check === 'missing' && item.scope.includes(show.id));
+  const signalMissing = finance
+    ? accountReceipts(deal, show).signals.some(item => item.status === 'missing' && item.evidence.scope.includes(show.id))
+    : deal.evidence.some(item => item.type === 'signal' && item.check === 'missing' && item.scope.includes(show.id));
   const artist = ROLES[role].artist;
   const operationalContact = [show.venueTelephone || venue?.telephone, show.venueEmail || venue?.email,
     !show.contactSourceClientId && show.contact].filter(Boolean).join(' · ');
@@ -116,8 +122,8 @@ function negotiated(deal, show) {
     </dl>
     ${deal.installments?.length ? `<section class="agreed-payments"><h3>Parcelas acordadas</h3>
       <ul>${deal.installments.map(item => '<li>' + paymentText(item, installmentBase(deal, show)) + '</li>').join('')}</ul></section>` : ''}
-    ${deal.evidence.filter(item => item.type === 'signal' && item.scope.includes(show.id)).map(item =>
-      `<p class="help">Sinal informado de ${money(item.amount)} em ${date(item.paidAt)} · ${item.check === 'missing' ? 'não localizado' : 'aguardando conferência'}</p>`).join('')}
+    ${accountReceipts(deal, show).signals.filter(({ evidence }) => evidence.scope.includes(show.id)).map(({ evidence, status }) =>
+      `<p class="help">Sinal informado de ${money(evidence.amount)} em ${date(evidence.paidAt)} · ${{ missing: 'não localizado', pending: 'aguardando conferência', confirmed: 'recebimento confirmado' }[status] ?? 'a conferir'}</p>`).join('')}
   </section>`;
 }
 
@@ -133,21 +139,29 @@ function proofLink(proof) {
     ? `<a class="button quiet" href="${esc(proof.data)}" download="${esc(proof.name)}">${icon('file', 15)} ${esc(proof.name)}</a>` : noProof;
 }
 
-function picker(state, key, label, id, legacy = '') {
+function picker(state, key, label, id, legacy = '', entry = null) {
   const current = person(state, id);
-  return `<div data-person-picker class="r1-picker">
-    ${field(label, input(key + 'Query', current?.name || legacy, 'type="search" autocomplete="off" data-person-query'))}
+  const suggestions = 'suggestions-' + uid();
+  return `<div data-person-picker ${entry ? 'data-eventual' : ''} class="r1-picker">
+    ${field(label, input(key + 'Query', current?.name || legacy, 'type="search" autocomplete="off" data-person-query aria-controls="' + suggestions + '"'))}
     ${hidden(key, id)}
-    <div class="r1-matches" data-person-matches hidden></div>
+    <div class="r1-matches" id="${suggestions}" data-person-matches role="group" aria-label="Sugestões de nomes" hidden></div>
+    ${entry ? `<div class="field-grid r2-eventual"${current ? ' hidden' : ''}>
+      ${field('Meio de recebimento', select('costDestinationType', [
+        option('pix', 'Pix', entry.destinationType || 'pix'), option('other', 'Outro meio', entry.destinationType),
+      ].join('')))}
+      ${field('Pix ou dado de recebimento (opcional)', input('costDestination', entry.destination,
+        'autocomplete="off" maxlength="140" autocapitalize="off" spellcheck="false"'))}
+    </div>` : ''}
     <div class="r1-picker-actions">
       <p class="help" data-person-summary>${current ? 'Selecionado: ' + esc(current.name) : ''}</p>
-      <button type="button" class="button secondary" data-action="person-modal">Cadastrar novo profissional</button>
+      <button type="button" class="button secondary" data-action="person-modal" data-person-create${entry ? ' hidden' : ''}>${entry ? 'Salvar no cadastro' : 'Cadastrar novo profissional'}</button>
       <button type="button" class="button quiet" data-action="person-modal" data-person-edit hidden>Editar recebimento</button>
     </div>
   </div>`;
 }
 
-export function personDialog(profile, query = '') {
+export function personDialog(profile, query = '', suggestion = {}) {
   const title = profile ? 'Editar recebimento' : 'Cadastrar novo profissional';
   return `<header class="modal-heading">
     <div><h2 id="person-title">${title}</h2><p>Use dados fictícios. O cadastro pode ser reutilizado em outros Shows.</p></div>
@@ -159,8 +173,8 @@ export function personDialog(profile, query = '') {
       field('Nome da pessoa ou empresa', input('name', query, 'maxlength="100" autocomplete="off"'))}
     <div class="field-grid">
       ${field('Meio de recebimento', select('destinationType',
-        [['pix', 'Pix'], ['other', 'Outro meio']].map(([id, title]) => option(id, title, profile?.destinationType ?? 'pix')).join('')))}
-      ${field('Chave Pix ou dado de recebimento (opcional)', input('destination', profile?.destination, 'maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false"'))}
+        [['pix', 'Pix'], ['other', 'Outro meio']].map(([id, title]) => option(id, title, profile?.destinationType ?? suggestion.destinationType ?? 'pix')).join('')))}
+      ${field('Chave Pix ou dado de recebimento (opcional)', input('destination', profile?.destination ?? suggestion.destination, 'maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false"'))}
     </div>
     <p class="form-error" role="alert" hidden></p>
     <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
@@ -178,8 +192,10 @@ function costForm(state, kind, entry = {}) {
       ${team ? field('Função', input('description', entry.description, 'maxlength="120"')) : ''}
       ${price(team ? 'Remuneração' : 'Valor da despesa', 'amount', entry.amount)}
     </div>
-    ${team ? editor('Outra pessoa recebe este pagamento', picker(state, 'receiverId', 'Nome de quem recebe', entry.receiverId,
-      entry.personId ? entry.recipient : '')) : picker(state, 'receiverId', 'Quem deve receber?', entry.receiverId, entry.recipient)}
+    ${team ? `<details class="inline-edit"${entry.receiverId || (entry.personId && entry.recipient) ? ' open' : ''}>
+      <summary>Outra pessoa recebe este pagamento</summary>
+      ${picker(state, 'receiverId', 'Nome de quem recebe', entry.receiverId, entry.personId ? entry.recipient : '', entry)}</details>` :
+      picker(state, 'receiverId', 'Quem deve receber?', entry.receiverId, entry.recipient, entry)}
     ${noteField('Observação (opcional)', entry.note)}
     ${!team ? field('Comprovante fictício (opcional)', '<input type="file" name="receiptFile" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt">') +
       check('sampleProof', false, 'Usar recibo sintético de exemplo') +
@@ -213,23 +229,25 @@ function paymentStatus(state, entry) {
 
 const isNine = profile => profile?.id === 'nine-organization' || profile?.name.toLocaleLowerCase('pt-BR') === 'nine shows';
 
-function paymentForm(state, entry, { prior, already = false } = {}) {
+function paymentForm(state, entry, { prior, already = false, partial = false } = {}) {
   const expected = receiver(state, entry);
   const own = isNine(expected);
   const outstanding = balance(entry);
   const suggestion = outstanding > 0n ? outstanding : null;
   return form('payment', prior ? 'Salvar correção' : 'Confirmar registro', `
     ${hidden('entryId', entry.id)}${hidden('paymentId', prior?.id)}
-    ${hidden('already', already ? '1' : '')}
+    ${hidden('already', already ? '1' : '')}${hidden('partial', partial ? '1' : '')}
     <div class="field-grid">
       ${price('Valor pago', 'amount', prior?.amount ?? suggestion)}
-      ${dateControl('Data do pagamento', 'date', prior ? date(prior.date) : '')}
+      ${dateControl('Data do pagamento', 'date', date(prior?.date || localToday()))}
       ${prior ? '' : field('Quem recebeu o pagamento?', input('recipient', own ? '' : expected?.name, 'maxlength="120" autocomplete="off"'))}
+      ${prior ? '' : field('Meio usado', select('destinationType',
+        [option('pix', 'Pix', expected?.destinationType || 'pix'), option('other', 'Outro meio', expected?.destinationType)].join('')))}
       ${prior ? '' : field('Pix ou destino usado (opcional)', input('destination', own ? '' : expected?.destination,
         'maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false"'))}
     </div>
     ${prior ? noteField('Motivo da correção') :
-      '<p class="help">Confirme o valor, a data e quem recebeu. Registre aqui somente um pagamento que ocorreu.</p>'}
+      noteField('Observação (opcional)') + '<p class="help">Registre um pagamento feito fora do sistema.</p>'}
     ${!prior && expected?.previous && suggestion ? '<p class="notice">Os dados de recebimento mudaram. Confira o destino utilizado.</p>' : ''}
   `);
 }
@@ -241,44 +259,62 @@ function paymentVersion(payment) {
     <small>${esc(seller(payment.by))} · ${when(payment.at)}${payment.note ? ' · ' + esc(payment.note) : ''}</small>`;
 }
 
+function modalAction(label, command, id, item = '', mode = 'operation-dialog') {
+  return `<button type="button" class="button secondary" data-action="${mode}" data-command="${command}"
+    data-id="${esc(id)}" data-item="${esc(item)}">${label}</button>`;
+}
+
+function rowMenu(label, id, entries) {
+  const menuId = 'menu-' + uid();
+  return `<div class="r2-menu-host">
+    <button type="button" id="${menuId}-button" class="button quiet r2-icon-button" data-action="row-menu" data-context-id="${esc(id)}"
+      aria-label="Mais ações · ${esc(label)}" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    </button><div class="r2-menu" id="${menuId}" role="menu" aria-labelledby="${menuId}-button" popover>${entries.filter(Boolean).map(([text, command]) =>
+      `<button type="button" role="menuitem" data-action="operation-dialog" data-command="${command}" data-id="${esc(id)}">${text}</button>`).join('')}</div>
+  </div>`;
+}
+
 function paymentHistory(state, entry) {
-  const name = receiver(state, entry)?.name;
-  return editor('Histórico de pagamentos', '<ol class="timeline">' + entry.payments.map(payment => {
+  return '<ol class="timeline">' + entry.payments.map(payment => {
     const previous = [];
     for (let version = payment.previous; version; version = version.previous) previous.push('<li>' + paymentVersion(version) + '</li>');
     return `<li>${paymentVersion(payment)}
       ${previous.length ? editor('Versões anteriores', '<ol class="timeline">' + previous.join('') + '</ol>') : ''}
       ${payment.voided ? '<p class="notice">Anotação desfeita · ' + esc(seller(payment.voided.by)) + ' · ' + when(payment.voided.at) + ' · ' + esc(payment.voided.note) + '</p>' :
-        (payment.divergence ? '<p class="notice">Pagamento a outro destinatário. O valor devido a ' + esc(name || 'quem deve receber') + ' continua em aberto.</p>' : '') +
-        editor('Corrigir pagamento', paymentForm(state, entry, { prior: payment })) +
-        (!payment.divergence ? editor('Desfazer registro', form('payment-undo', 'Desfazer apenas a anotação',
-          hidden('entryId', entry.id) + hidden('paymentId', payment.id) + noteField('Motivo') +
-          check('onlyWrongRecord', false, 'Este pagamento não ocorreu para esta pessoa neste item. Estou corrigindo somente a anotação.'))) : '')}
+        (payment.divergence ? '<p class="notice">Pagamento a outro destinatário. O saldo de ' + esc(receiver(state, entry)?.name || 'quem deve receber') + ' continua em aberto.</p>' : '') +
+        '<div class="r2-inline-actions">' + modalAction('Corrigir pagamento', 'payment-edit', entry.id, payment.id, 'operation-pane') +
+        (!payment.divergence ? modalAction('Desfazer registro', 'payment-undo', entry.id, payment.id, 'operation-pane') : '') + '</div>'}
     </li>`;
-  }).join('') + '</ol>');
+  }).join('') + '</ol>';
 }
 
 function costHistory(state, entry) {
-  return editor('Histórico do lançamento', `<ol class="timeline">
+  const atRecord = version => {
+    const { name, destination, destinationType } = version.receiverAtEntry ??
+      { name: version.recipient, destination: version.destination, destinationType: version.destinationType };
+    return name || destination ? '<p>' + esc([name, destination && ((destinationType === 'other' ? 'Outro meio · ' : 'Pix · ') + destination)].filter(Boolean).join(' · ')) + '</p>' : '';
+  };
+  const current = atRecord(entry);
+  return `${current ? '<p><strong>Dados de recebimento registrados no custo</strong></p>' + current : ''}<ol class="timeline">
     <li><strong>${labels[entry.origin.area]}</strong><small>${esc(seller(entry.origin.by))} · ${when(entry.origin.at)}</small>
       ${entry.origin.fromShow ? '<p>Equipe reaproveitada</p>' : ''}</li>
     ${entry.revisions.map(item => `<li><strong>Versão anterior</strong><small>${esc(seller(item.by))} · ${when(item.at)}</small>
-      <p>${esc(entryName(state, { ...entry, ...item.previous }))} · ${amount(item.previous.amount)}${item.previous.note ? ' · ' + esc(item.previous.note) : ''}</p></li>`).join('')}
-    </ol>${entry.note ? '<p>' + esc(entry.note) + '</p>' : ''}${entry.proof ? proofLink(entry.proof) : ''}`);
+      <p>${esc(entryName(state, { ...entry, ...item.previous }))} · ${amount(item.previous.amount)}${item.previous.note ? ' · ' + esc(item.previous.note) : ''}</p>
+      ${atRecord(item.previous)}</li>`).join('')}
+    </ol>${entry.note ? '<p>' + esc(entry.note) + '</p>' : ''}${entry.proof ? proofLink(entry.proof) : ''}`;
 }
 
 function rowTools(state, entry, editable, finance) {
-  return `<details class="r1-row-tools">
-    <summary class="button quiet" aria-label="Mais ações · ${esc(entryName(state, entry) || 'Lançamento')}">Mais ações ${icon('down', 13)}</summary>
-    <div class="r1-tool-panel">
-      ${editable ? editor('Editar', costForm(state, entry.kind, entry)) : ''}
-      ${editable && externalDue(entry) && !entry.shared && entry.funding !== 'refund' && !activePayments(entry).length ?
-        editor('Excluir lançamento', form('remove', 'Excluir lançamento', hidden('entryId', entry.id) + noteField('Motivo da exclusão'))) : ''}
-      ${finance && externalDue(entry) && !isNine(receiver(state, entry)) ? editor('Registrar pagamento já realizado', paymentForm(state, entry, { already: true })) : ''}
-      ${finance && entry.payments.length ? paymentHistory(state, entry) : ''}
-      ${costHistory(state, entry)}
-    </div>
-  </details>`;
+  const due = balance(entry);
+  return rowMenu(entryName(state, entry), entry.id, [
+    editable && ['Editar', 'cost-edit'],
+    editable && externalDue(entry) && !entry.shared && entry.funding !== 'refund' && !activePayments(entry).length && ['Excluir lançamento', 'cost-remove'],
+    finance && externalDue(entry) && due > 0n && !isNine(receiver(state, entry)) && ['Registrar pagamento parcial', 'payment-partial'],
+    finance && externalDue(entry) && [due <= 0n && due != null ? 'Registrar pagamento adicional ocorrido' : 'Registrar pagamento com outros dados', 'payment-new'],
+    finance && entry.payments.length && ['Histórico de pagamentos', 'payments-history'],
+    ['Histórico do lançamento', 'cost-history'],
+  ]);
 }
 
 function productionCosts(state, record, show, role, kind, editable) {
@@ -309,43 +345,187 @@ function productionCosts(state, record, show, role, kind, editable) {
 
 function financeLedger(state, record) {
   const rows = activeEntries(record);
-  return `<section class="panel edit-section r1-costs">
+  return `<section class="panel edit-section r1-costs r2-ledger">
     <div class="section-head r1-section-head"><div><h2 id="p02-payments" tabindex="-1">Pagamentos e reembolsos</h2>
-      <p>Registre pagamentos ocorridos e confira o saldo de cada item.</p></div>
+      <p>Marque como pago depois de efetuar o pagamento fora do sistema.</p></div>
       <div class="r1-add-actions">${editor('Adicionar profissional', costForm(state, 'team'), 'secondary')}
         ${editor('Adicionar despesa', costForm(state, 'expense'), 'secondary')}</div></div>
-    ${rows.length ? `<div class="r1-ledger-heading" aria-hidden="true"><span>Quem recebe / motivo</span><span>Valor</span><span>Pago</span><span>Falta pagar</span><span>Situação e ações</span></div>
+    ${rows.length ? `<div class="r2-ledger-heading" aria-hidden="true"><span>Beneficiário / motivo</span><span>Destino</span><span>Valor</span><span>Pago</span><span>Saldo</span><span>Situação</span><span>Ações</span></div>
       <ul class="r1-cost-list" aria-label="Pagamentos por lançamento">${rows.map(entry => {
         const who = receiver(state, entry);
         const due = balance(entry);
         const itemPaid = externalDue(entry) ? paid(entry) : knownPreviouslyPaid(entry);
         const entryBalance = due == null ? (externalDue(entry) ? 'A definir' : money(0)) : money(due > 0n ? due : 0n);
         const reason = entry.kind === 'team' ? [entry.description || 'Equipe', who?.name !== entryName(state, entry) ? entryName(state, entry) : ''].filter(Boolean).join(' · ') : entry.description;
-        return `<li class="p02-entry r1-ledger-row" data-entry="${esc(entry.id)}">
-          <div class="r1-recipient"><h3>${esc(who?.name || 'Quem recebe a definir')}</h3><p class="help">${esc(reason)}</p>
-            ${who?.destination ? '' : who && externalDue(entry) ? '<p class="help">Dados de recebimento a confirmar</p>' : ''}</div>
-          <dl class="r1-amounts"><div><dt>Valor</dt><dd>${amount(entry.amount)}</dd></div>
-            <div><dt>Pago</dt><dd>${amount(itemPaid)}</dd></div><div><dt>Falta pagar</dt><dd>${entryBalance}</dd></div></dl>
-          <div class="r1-payment-actions">${tag(...paymentStatus(state, entry))}
-            ${due < 0n ? '<p class="help">Excedente ' + money(-due) + '</p>' : ''}
-            ${externalDue(entry) && due !== 0n && !(due < 0n) ?
-              editor(isNine(who) ? 'Registrar pagamento já realizado' : 'Registrar pagamento', paymentForm(state, entry, { already: isNine(who) }), 'primary') : ''}
-            ${rowTools(state, entry, true, true)}
+        const quote = directPaymentQuote(state, entry);
+        return `<li class="p02-entry r2-ledger-row" data-entry="${esc(entry.id)}">
+          <div class="r1-recipient"><h3>${esc(who?.name || 'Quem recebe a definir')}</h3><p class="help">${esc(reason)}</p></div>
+          <div class="r2-destination">${who?.destination ? `<span>${who.destinationType === 'other' ? 'Outro meio' : 'Pix'}</span>
+            <span class="r2-key" tabindex="0">${esc(who.destination)}</span>
+            <button type="button" class="button quiet r2-icon-button" data-action="copy-destination" aria-label="${who.destinationType === 'other' ? 'Copiar destino' : 'Copiar Pix'} de ${esc(who.name)}">
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+            </button><small data-copy-feedback role="status" hidden></small>` : '<span class="help">Destino a informar</span>'}
           </div>
+          <dl class="r1-amounts"><div><dt>Valor</dt><dd>${amount(entry.amount)}</dd></div>
+            <div><dt>Pago</dt><dd>${amount(itemPaid)}</dd></div><div><dt>Saldo</dt><dd>${entryBalance}</dd></div></dl>
+          <div class="r2-row-status">${tag(...paymentStatus(state, entry))}
+            ${due < 0n ? '<p class="help">Excedente ' + money(-due) + '</p>' : ''}</div>
+          <div class="r2-row-actions">${quote ? `<button type="button" class="button secondary r2-register" data-action="mark-paid"
+            data-id="${esc(entry.id)}" data-quote="${esc(JSON.stringify(quote))}" data-request="${uid()}">Marcar como pago</button>` :
+            externalDue(entry) && (due == null || due > 0n) ? modalAction(isNine(who) ? 'Registrar pagamento já realizado' : 'Registrar com outros dados', 'payment-new', entry.id) : ''}
+            ${rowTools(state, entry, true, true)}</div>
         </li>`;
       }).join('')}</ul>` : '<p class="help">Os lançamentos de Produção aparecem aqui. Você também pode adicionar um custo nesta ficha.</p>'}
   </section>`;
 }
 
-function receipts(record) {
-  return `<section class="panel edit-section"><div class="section-head r1-section-head"><div><h2 id="p02-receipts" tabindex="-1">Recebimentos</h2>
-    <p>Dinheiro recebido no cenário de teste. Sinais informados seguem na conferência comercial.</p></div>
-    ${editor('Registrar recebimento', form('cash-note', 'Salvar recebimento', `
-      ${hidden('kind', 'receipts')}<div class="field-grid">${price('Valor', 'amount')}${dateControl('Data do fato', 'date')}</div>
-      ${noteField('Descrição do fato')}`), 'secondary')}</div>
-    ${record.receipts.length ? '<ul class="timeline">' + record.receipts.map(item => `<li><strong>${money(item.amount)} · ${date(item.date)}</strong>
-      <p>${esc(item.note)} · ${esc(seller(item.by))}</p></li>`).join('') + '</ul>' : ''}
+function receiptOrigin(state, id) {
+  const show = findShow(state, id)?.show;
+  return canOpenFinance('finance', show) ? show.title : 'Show fora da visão financeira';
+}
+const forecastLabel = item => 'Parcela ' + (item.index + 1);
+const installmentOptions = (account, current = '') => option('', 'Sem vínculo com parcela', current || '') +
+  (current && !account.installments.some(item => item.id === current) ? option(current, 'Parcela anterior · conferir vínculo', current) : '') +
+  account.installments.map(item => option(item.id, forecastLabel(item) + ' · ' + amount(item.amount), current)).join('');
+
+function receiptForm(account, installment, prior) {
+  return form('receipt', prior ? 'Salvar correção' : 'Salvar recebimento', `
+    ${hidden('receiptId', prior ? receiptKey(prior) : '')}${hidden('draftInstallmentId', installment?.id)}
+    <div class="field-grid">
+      ${price('Valor recebido', 'amount', prior?.amount ?? (installment?.remaining > 0n ? installment.remaining : null))}
+      ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
+      ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
+    </div>
+    ${noteField('Observação (opcional)', prior?.note)}
+    ${prior ? field('Motivo da correção', input('reason', '', 'maxlength="240"')) : ''}
+  `);
+}
+
+function receiptDescription(state, entry) {
+  return `<strong>${money(entry.amount)} · ${date(entry.date)}</strong>
+    <p>${esc(seller(entry.by))}${entry.at ? ' · ' + when(entry.at) : ''}
+      ${entry.originShow ? ' · Origem: ' + esc(receiptOrigin(state, entry.originShow)) : ''}</p>
+    ${entry.note ? '<p>' + esc(entry.note) + '</p>' : ''}
+    ${entry.reason ? '<p>' + esc(entry.reason) + '</p>' : ''}`;
+}
+
+function receiptHistory(state, entry) {
+  const prior = [];
+  for (let version = entry.previous; version; version = version.previous) prior.push('<li>' + receiptDescription(state, version) + '</li>');
+  return `<div class="r2-history">${receiptDescription(state, entry)}
+    ${entry.voided ? '<p class="notice">Anotação desfeita · ' + esc(entry.voided.note) + ' · ' + esc(seller(entry.voided.by)) + ' · ' + when(entry.voided.at) + '</p>' : ''}
+    ${prior.length ? editor('Versões anteriores', '<ol class="timeline">' + prior.join('') + '</ol>') : ''}</div>`;
+}
+
+function signalForm(account, evidence) {
+  const eligible = account.entries.filter(entry => !entry.voided && !entry.signalId);
+  return form('signal-review', 'Confirmar recebimento do sinal', `
+    ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
+    <p><strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong></p>
+    <p class="help">Confira o mesmo depósito. Se ele já aparece no acordo, selecione o registro existente.</p>
+    ${eligible.length ? field('Recebimento existente', select('existingId', option('', 'Registrar a partir do sinal informado') +
+      eligible.map(entry => option(receiptKey(entry), money(entry.amount) + ' · ' + date(entry.date) + (entry.note ? ' · ' + entry.note : ''))).join(''))) : ''}
+    ${field('Parcela (opcional)', select('installmentId', installmentOptions(account)))}
+  `);
+}
+
+function receipts(state, deal, show, role) {
+  const account = accountReceipts(deal, show);
+  const labels = { pending: 'A conferir', missing: 'Não localizado', confirmed: 'Confirmado' };
+  const scopedTitles = ids => deal.shows.filter(item => ids.includes(item.id) && canOpenFinance(role, item)).map(item => item.title).join(' · ');
+  return `<section class="panel edit-section r2-receipts"><div class="section-head r1-section-head"><div>
+    <h2 id="p02-receipts" tabindex="-1">${account.shared ? 'Recebimentos do acordo' : 'Recebimentos'}</h2>
+    <p>${account.shared ? 'Valores globais do acordo · ' + esc(scopedTitles(deal.shows.map(item => item.id))) : 'Entradas conferidas e parcelas negociadas.'}</p></div>
+    ${modalAction('Registrar recebimento', 'receipt-new', '')}</div>
+    <dl class="facts r2-receipt-summary">
+      ${fact(account.shared ? 'Valor global negociado' : 'Valor acordado', amount(account.total), true)}
+      ${fact('Recebido confirmado', money(account.received), true)}
+      ${fact(account.remaining < 0n ? 'Acima do acordado' : 'Falta receber',
+        account.remaining == null ? 'A conferir' : money(account.remaining < 0n ? -account.remaining : account.remaining), true)}
+    </dl>
+    ${account.signals.length ? `<section class="r2-receipt-section"><h3>Sinais informados</h3>
+      <ul class="r1-cost-list">${account.signals.map(({ evidence, status: signalStatus, review }) => `<li class="r2-receipt-row r2-signal-row" data-context-id="${esc(evidence.id)}"><div>
+        <strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong><p class="help">${esc(scopedTitles(evidence.scope) || 'Escopo informado no Comercial')}</p>
+        ${review ? '<small>Conferência: ' + esc(seller(review.by)) + ' · ' + when(review.at) + '</small>' : ''}</div>
+        <div class="r2-inline-actions">${tag(labels[signalStatus], signalStatus === 'confirmed' ? 'confirmed' : 'attention')}
+          ${signalStatus !== 'confirmed' ? modalAction('Conferir sinal', 'signal-confirm', evidence.id) +
+            rowMenu('Sinal informado', evidence.id, [signalStatus !== 'missing' && ['Não localizado', 'signal-missing'],
+              signalStatus !== 'pending' && ['Manter em conferência', 'signal-pending']]) : ''}
+        </div></li>`).join('')}</ul></section>` : ''}
+    <section class="r2-receipt-section"><h3>Parcelas negociadas</h3>
+      ${account.installments.length ? `<ul class="r1-cost-list">${account.installments.map(item => `<li class="r2-receipt-row r2-installment" data-context-id="${esc(item.id)}">
+        <div><strong>${forecastLabel(item)}</strong><p class="help">${paymentText(item, account.total)}</p></div>
+        <div><small>Recebido na parcela</small><strong>${money(item.allocated)}</strong></div>
+        <div><small>Saldo previsto</small><strong>${amount(item.remaining == null ? null : item.remaining > 0n ? item.remaining : 0n)}</strong></div>
+        <div class="r2-row-actions">${tag(item.allocated === 0n ? 'Prevista' : item.remaining === 0n ? 'Recebida' :
+          item.remaining < 0n ? 'Acima da previsão' : item.remaining == null ? 'Recebimento registrado' : 'Recebida em parte')}
+          ${item.quote ? `<button type="button" class="button secondary r2-register" data-action="mark-received"
+          data-id="${esc(item.id)}" data-quote="${esc(item.quote)}" data-request="${uid()}">Marcar como recebido</button>` : ''}
+          ${rowMenu(forecastLabel(item), item.id, [['Registrar valor ou data diferente', 'receipt-new']])}</div>
+      </li>`).join('')}</ul>` : '<p class="help">O acordo ainda não tem parcelas registradas.</p>'}
+      ${account.pending || account.links.length ? '<p class="notice">Confira os sinais ou os recebimentos sem vínculo antes de marcar uma parcela como recebida.</p>' : ''}
+    </section>
+    <section class="r2-receipt-section"><h3>Registros de recebimento</h3>
+      ${account.entries.length ? `<ul class="r1-cost-list">${account.entries.map(entry => {
+        const linked = account.installments.find(item => item.id === entry.installmentId);
+        return `<li class="r2-receipt-row" data-context-id="${esc(receiptKey(entry))}"><div>${receiptDescription(state, entry)}
+          <p class="help">${entry.voided ? 'Anotação desfeita' : linked ? forecastLabel(linked) : 'Vínculo a conferir'}${entry.signalId ? ' · Sinal conferido' : ''}</p></div>
+          ${rowMenu('Recebimento de ' + money(entry.amount), receiptKey(entry), [
+            !entry.voided && ['Corrigir recebimento', 'receipt-edit'], !entry.voided && ['Desfazer registro', 'receipt-undo'],
+            ['Histórico do recebimento', 'receipt-history'],
+          ])}</li>`;
+      }).join('')}</ul>` : '<p class="help">Nenhuma entrada confirmada.</p>'}
+    </section>
   </section>`;
+}
+
+export function operationDialog(state, found, role, area, command, id = '', item = '') {
+  if (!found) return null;
+  const { deal, show } = found;
+  const finance = area === 'financeiro' && canOpenFinance(role, show);
+  const production = area === 'producao' && canOpenProduction(role, show) && !ROLES[role]?.artist;
+  if (!finance && !production) return null;
+  const editable = finance || canEditProduction(state, show, role);
+  const entry = activeEntries(productionRecord(state, show.id)).find(row => row.id === id);
+  const payment = entry?.payments.find(row => row.id === item && !row.voided);
+  if (entry && ['cost-edit', 'cost-remove', 'cost-history'].includes(command)) {
+    if (command === 'cost-history') return ['Histórico do lançamento', costHistory(state, entry)];
+    if (!editable) return null;
+    return command === 'cost-edit' ? ['Editar lançamento', costForm(state, entry.kind, entry)] :
+      ['Excluir lançamento', form('remove', 'Excluir lançamento', hidden('entryId', id) + noteField('Motivo da exclusão'))];
+  }
+  if (!finance) return null;
+  if (entry && command === 'payments-history') return ['Histórico de pagamentos', paymentHistory(state, entry)];
+  if (entry && externalDue(entry)) {
+    if (command === 'payment-new' || command === 'payment-partial') {
+      const due = balance(entry);
+      const title = command === 'payment-partial' ? 'Registrar pagamento parcial' :
+        due > 0n || due == null ? 'Registrar pagamento com outros dados' : 'Registrar pagamento adicional ocorrido';
+      return [title, paymentForm(state, entry, { already: true, partial: command === 'payment-partial' })];
+    }
+    if (payment && command === 'payment-edit') return ['Corrigir pagamento', paymentForm(state, entry, { prior: payment })];
+    if (payment && !payment.divergence && command === 'payment-undo') return ['Desfazer registro de pagamento',
+      form('payment-undo', 'Desfazer apenas a anotação', hidden('entryId', id) + hidden('paymentId', payment.id) + noteField('Motivo') +
+        check('onlyWrongRecord', false, 'Este pagamento não ocorreu para esta pessoa neste item. Estou corrigindo somente a anotação.'))];
+  }
+  const account = accountReceipts(deal, show);
+  const installment = account.installments.find(row => row.id === id);
+  const receipt = account.entries.find(row => receiptKey(row) === id);
+  const signal = account.signals.find(row => row.evidence.id === id);
+  if (command === 'receipt-new') return ['Registrar recebimento', receiptForm(account, installment)];
+  if (receipt && command === 'receipt-history') return ['Histórico do recebimento', receiptHistory(state, receipt)];
+  if (receipt && !receipt.voided && command === 'receipt-edit') return ['Corrigir recebimento', receiptForm(account, null, receipt)];
+  if (receipt && !receipt.voided && command === 'receipt-undo') return ['Desfazer registro de recebimento',
+    form('receipt-undo', 'Desfazer apenas a anotação', hidden('receiptId', id) +
+      field('Motivo', input('reason', '', 'maxlength="240"')) + check('onlyWrongRecord', false, 'O recebimento anotado neste registro não ocorreu.'))];
+  if (signal && command === 'signal-confirm') return ['Conferir sinal', signalForm(account, signal.evidence)];
+  if (signal && ['signal-missing', 'signal-pending'].includes(command)) {
+    const missing = command === 'signal-missing';
+    return [missing ? 'Sinal não localizado' : 'Manter sinal em conferência',
+      form('signal-review', 'Salvar conferência', hidden('signalId', id) + hidden('status', missing ? 'missing' : 'pending') +
+        '<p>Atualize a conferência deste sinal informado.</p>')];
+  }
+  return null;
 }
 
 function deliveryBlock(state, show, record, editable, artist) {
@@ -362,14 +542,14 @@ function deliveryBlock(state, show, record, editable, artist) {
   </section>`;
 }
 
-function summaryAmounts(record, finance) {
+function summaryAmounts(record, finance, deal, show) {
   const total = totals(record);
-  const received = record.receipts.reduce((sum, item) => sum + BigInt(item.amount), 0n);
+  const received = finance ? accountReceipts(deal, show).received : 0n;
   return `<section class="panel edit-section p02-totals r1-totals" aria-label="Resumo de valores">
     <dl class="facts">
       ${fact('Custo conhecido', money(total.cost), true)}
       ${finance ? fact('Pago registrado', money(total.paid + total.previouslyPaid), true) +
-        fact('Falta pagar conhecido', money(total.due), true) + fact('Recebido registrado', money(received), true) :
+        fact('Falta pagar conhecido', money(total.due), true) + fact(deal.shows.length > 1 ? 'Recebido no acordo' : 'Recebido confirmado', money(received), true) :
         fact('Equipe', money(total.team)) + fact('Despesas', money(total.expenses))}
     </dl>
     ${finance && total.pending ? '<p class="notice">' + total.pending + ' item(ns) a conferir. Veja a situação em cada lançamento.</p>' :
@@ -415,24 +595,26 @@ export function operationDetail(state, ui, area, deal, show) {
   const record = productionRecord(state, show.id);
   const editable = canEditProduction(state, show, ui.role);
   return `<a href="#${area}" class="back-link">${icon('left', 16)} ${labels[area]}</a>
-    <header class="page-heading detail-intro"><div><div class="titleline"><h1 tabindex="-1">${esc(show.title)}</h1>${badge(status(show))}</div>
+    <header class="page-heading detail-intro r2-intro"><div><div class="titleline"><h1 tabindex="-1">${esc(show.title)}</h1>${badge(status(show))}</div>
       <p>${esc(show.artist)} · ${date(show.date)} · ${localTime(show)} · ${esc(productionName(show.productionAssignment))}</p></div>
       <div class="detail-actions"><a class="button secondary" href="#resumo/${esc(show.id)}">Ver resumo na Agenda</a>
         ${finance && canOpenProduction(ui.role, show) ? '<a class="button secondary" href="#producao/' + esc(show.id) + '">Abrir Produção</a>' : ''}
         ${!finance && canOpenFinance(ui.role, show) ? '<a class="button secondary" href="#financeiro/' + esc(show.id) + '">Abrir Financeiro</a>' : ''}</div>
     </header>
-    <div class="r1-stack">
-      ${!artist ? summaryAmounts(record, finance) : ''}
+    <div class="r1-stack r2-ficha">
+      ${!artist ? summaryAmounts(record, finance, deal, show) : ''}
       <nav class="r1-section-links" aria-label="Seções desta ficha">
         <button type="button" class="button quiet" data-action="operation-jump" data-section="p02-context">Dados do Show</button>
-        ${finance ? '<button type="button" class="button quiet" data-action="operation-jump" data-section="p02-terms">Acordo comercial</button>' +
-          '<button type="button" class="button quiet" data-action="operation-jump" data-section="p02-receipts">Ir para recebimentos</button>' : ''}
+        ${finance ? '<button type="button" class="button quiet" data-action="operation-jump" data-section="p02-terms">Acordo comercial</button>' : ''}
         <button type="button" class="button quiet" data-action="operation-jump" data-section="p02-delivery">Ir para prestação</button>
       </nav>
       ${!finance && supervisors(ui.role) ? `<section class="panel edit-section">
         ${show.productionAssignment == null || show.productionAssignment === 'unassigned' ? '<p class="notice">Produção sem responsável. Defina o vínculo para disponibilizar o Show à equipe.</p>' : ''}
         ${assignment(show)}</section>` : ''}
-      ${finance ? financeLedger(state, record) + receipts(record) + legacyPanel(state, show, record) :
+      ${finance ? `<div class="r2-section-tabs" role="group" aria-label="Mesa financeira">
+        <button type="button" class="button quiet" data-action="finance-tab" data-tab="payments" aria-pressed="${ui.financeTab !== 'receipts'}">Pagamentos</button>
+        <button type="button" class="button quiet" data-action="finance-tab" data-tab="receipts" aria-pressed="${ui.financeTab === 'receipts'}">Recebimentos</button>
+      </div>` + (ui.financeTab === 'receipts' ? receipts(state, deal, show, ui.role) : financeLedger(state, record)) + legacyPanel(state, show, record) :
         productionCosts(state, record, show, ui.role, 'team', editable) + productionCosts(state, record, show, ui.role, 'expense', editable)}
       ${deliveryBlock(state, show, record, !finance && editable, artist)}
       <div class="r1-show-info">${showContext(state, deal, show, ui.role, finance)}${finance ? negotiated(deal, show) : ''}</div>

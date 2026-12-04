@@ -3,9 +3,9 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 import { seed } from '../src/seed.mjs';
-import { sampleProof } from '../src/production.mjs';
+import { sampleProof, saveEntry, savePayment } from '../src/production.mjs';
 
-const storage = 'nine-shows-p02-r1-state-v1';
+const storage = 'nine-shows-p02-r2-state-v1';
 let runtime;
 before(async () => { runtime = await setup(); });
 after(async () => { await runtime?.close(); });
@@ -23,8 +23,14 @@ const openForm = async (owner, label, key) => {
   return operation(owner, key);
 };
 const submit = async (page, form, name, message) => {
+  const submitted = message ? await form.elementHandle() : null;
   await form.getByRole('button', { name, exact: true }).click();
-  if (message) await page.locator('.flash').getByText(message, { exact: true }).waitFor();
+  if (submitted) {
+    try {
+      await page.waitForFunction(el => !el.isConnected, submitted);
+      await page.locator('.flash').getByText(message, { exact: true }).waitFor();
+    } finally { await submitted.dispose(); }
+  }
 };
 const snapshot = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), storage);
 const matchMoney = (text, amount) => assert.ok(text.replace(/\s/g, '').includes('R$' + amount), text);
@@ -49,11 +55,19 @@ function costRow(page, name) {
   return page.locator('.p02-entry').filter({ has: page.getByRole('heading', { name, exact: true }) });
 }
 
+async function menuAction(row, name) {
+  await row.getByRole('button', { name: /Mais ações/ }).click();
+  await row.getByRole('menuitem', { name, exact: true }).click();
+}
+
+const activeDialog = page => page.getByRole('dialog');
+
 async function payment(page, row, value, options = {}) {
-  if (options.already && !await row.getByText('Registrar pagamento já realizado', { exact: true }).isVisible()) {
-    await row.getByText('Mais ações', { exact: true }).click();
-  }
-  const editor = await openForm(row, options.already ? 'Registrar pagamento já realizado' : 'Registrar pagamento', 'payment');
+  const primary = row.getByRole('button', { name: 'Registrar pagamento já realizado', exact: true });
+  const action = await primary.count() ? primary : row.getByRole('button', { name: 'Registrar com outros dados', exact: true });
+  if (await action.count()) await action.click();
+  else await menuAction(row, 'Registrar pagamento com outros dados');
+  const editor = operation(activeDialog(page), 'payment');
   if (value != null) await editor.getByLabel('Valor pago').fill(value);
   if (options.recipient) await editor.getByLabel('Quem recebeu o pagamento?').fill(options.recipient);
   await editor.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
@@ -142,8 +156,7 @@ test('S72 · emulação touch, comprovante, validação contextual, foco e rascu
     await page.locator('.flash').getByText('Lançamento salvo.', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'p02-expense');
     const row = costRow(page, 'Uber de teste');
-    await row.getByText('Mais ações', { exact: true }).tap();
-    await row.getByText('Histórico do lançamento', { exact: true }).tap();
+    await menuAction(row, 'Histórico do lançamento');
     const receipt = page.getByRole('link', { name: 'recibo-teste.txt' });
     assert.match(await receipt.getAttribute('href'), /^data:text\/plain;base64,/);
     await fits(page);
@@ -246,7 +259,7 @@ test('HTML autônomo, sem rede, com navegação e persistência após recarregar
     const requests = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => requests.push(request.url()));
-    const path = new URL('../offline/nine-shows-p02-r1.html', import.meta.url);
+    const path = new URL('../offline/nine-shows-p02-r2.html', import.meta.url);
     const html = await readFile(path, 'utf8');
     assert.doesNotMatch(html, /src="\.\/src\/app\.mjs"|href="\.\/src\/styles\.css"/);
     const virtualUrl = 'http://nine-p02-offline.invalid/';
@@ -283,7 +296,7 @@ test('A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutiliza
     await form.getByLabel('Nome do profissional').fill('Dara Fictícia');
     await form.getByLabel('Função', { exact: true }).fill('Luz');
     await form.getByLabel('Remuneração').fill('150');
-    const trigger = form.getByRole('button', { name: 'Cadastrar novo profissional', exact: true }).first();
+    const trigger = form.getByRole('button', { name: 'Cadastrar Dara Fictícia', exact: true }).first();
     await trigger.tap();
     let dialog = page.getByRole('dialog', { name: 'Cadastrar novo profissional' });
     await dialog.getByLabel('Chave Pix ou dado de recebimento (opcional)').fill('PIX-DEMO-DARA');
@@ -299,7 +312,7 @@ test('A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutiliza
     await fits(page);
     await dialog.getByRole('button', { name: 'Salvar e selecionar' }).tap();
     await dialog.waitFor({ state: 'hidden' });
-    assert.match(await form.locator('[data-person-summary]').first().innerText(), /Selecionado: Dara Fictícia.*PIX-DEMO-DARA/);
+    assert.match(await form.locator('[data-person-summary]').first().innerText(), /Dara Fictícia.*PIX-DEMO-DARA/);
     await submit(page, form, 'Salvar profissional', 'Lançamento salvo.');
     await addTeam(page, 'Ivo Luz', '150');
     await addTeam(page, 'Teo Lima', '150');
@@ -335,21 +348,22 @@ test('A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino hi
     await addTeam(page, 'Rui Cena', '150');
     await payment(page, costRow(page, 'Rui Cena'), null);
     const rui = costRow(page, 'Rui Cena');
-    await rui.getByText('Mais ações', { exact: true }).click();
-    await rui.getByText('Histórico de pagamentos', { exact: true }).click();
-    const undo = await openForm(rui, 'Desfazer registro', 'payment-undo');
+    await menuAction(rui, 'Histórico de pagamentos');
+    await activeDialog(page).getByRole('button', { name: 'Desfazer registro' }).click();
+    const undo = operation(activeDialog(page), 'payment-undo');
     await undo.getByLabel('Motivo', { exact: true }).fill('O pagamento efetivo foi para Lia');
     await undo.getByLabel('Este pagamento não ocorreu', { exact: false }).check();
     await submit(page, undo, 'Desfazer apenas a anotação', 'Anotação desfeita. Confira o saldo do item.');
     const lia = costRow(page, 'Lia Nascimento');
     await payment(page, lia, null);
-    await lia.getByText('Mais ações', { exact: true }).click();
-    const edit = await openForm(lia, 'Editar', 'entry');
+    await menuAction(lia, 'Editar');
+    const edit = operation(activeDialog(page), 'entry');
     await edit.getByRole('button', { name: 'Editar recebimento', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Editar recebimento' });
     await dialog.getByLabel('Chave Pix ou dado de recebimento (opcional)').fill('PIX-NOVO-DEMO');
     await dialog.getByRole('button', { name: 'Salvar recebimento' }).click();
     await dialog.waitFor({ state: 'hidden' });
+    await activeDialog(page).getByRole('button', { name: 'Fechar', exact: true }).click();
     await page.reload();
     assert.match(await rui.innerText(), /A pagar/);
     assert.match(await lia.innerText(), /Pago/);
@@ -360,10 +374,9 @@ test('A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino hi
     assert.equal(await page.locator('.p02-totals dd').nth(1).innerText().then(x => x.replace(/\s/g, '')), 'R$150,00');
     await payment(page, rui, '50', { recipient: 'Outro Recebedor Fictício' });
     assert.match(await rui.innerText(), /Diferença a conferir/);
-    await rui.getByText('Mais ações', { exact: true }).click();
-    await rui.getByText('Histórico de pagamentos', { exact: true }).click();
-    assert.equal(await rui.getByText('Desfazer registro', { exact: true }).count(), 0);
-    assert.match(await rui.innerText(), /continua em aberto/);
+    await menuAction(rui, 'Histórico de pagamentos');
+    assert.equal(await activeDialog(page).getByText('Desfazer registro', { exact: true }).count(), 0);
+    assert.match(await activeDialog(page).innerText(), /continua em aberto/);
   });
 });
 
@@ -436,7 +449,7 @@ test('A1 · quota, reset desatualizado e recuperação do popup sem perda de ras
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'nine-shows-p02-r1-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
+        if (key === 'nine-shows-p02-r2-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
         return write.call(this, key, value);
       };
     });
@@ -490,5 +503,178 @@ test('A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e par
     await page.getByText('Ver registros da P02', { exact: true }).click();
     assert.match(await page.locator('main').innerText(), /Transporte anterior/);
     assert.equal((await snapshot(page)).production.virada, undefined);
+  });
+});
+
+test('B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cópia e pagamento em um clique', async () => {
+  await session(desktop, async (page, context) => {
+    await role(page, 'lia');
+    await goto(page, 'producao/aurora', 'Festival Aurora');
+    const team = await openForm(page, 'Adicionar profissional', 'entry');
+    const query = team.getByLabel('Nome do profissional', { exact: true });
+    await query.fill('z');
+    await team.locator('[data-person-matches]:visible').getByText('Nenhum nome encontrado.', { exact: true }).waitFor();
+    await query.fill('luz');
+    await query.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Ivo Luz');
+    await page.keyboard.press('Enter');
+    assert.equal(await query.inputValue(), 'Ivo Luz');
+    await team.getByLabel('Remuneração').fill('150');
+    await submit(page, team, 'Salvar profissional', 'Lançamento salvo.');
+    const expense = await openForm(page, 'Adicionar despesa', 'entry');
+    await expense.getByLabel('Descrição da despesa').fill('Efeitos');
+    await expense.getByLabel('Valor da despesa').fill('500');
+    await expense.getByLabel('Quem deve receber?', { exact: true }).fill('Fornecedor eventual fictício');
+    const key = 'PIX-DEMO-CHAVE-PROPOSITALMENTE-LONGA-123456789';
+    await expense.getByLabel('Pix ou dado de recebimento (opcional)').fill(key);
+    await submit(page, expense, 'Salvar despesa', 'Lançamento salvo.');
+    const expenseState = await snapshot(page);
+    assert.equal(expenseState.receivers, undefined);
+    assert.equal(expenseState.production.aurora.entries[1]?.destination, key);
+    await role(page, 'finance');
+    await goto(page, 'financeiro/aurora', 'Festival Aurora');
+    await page.clock.setFixedTime(new Date('2026-12-05T01:30:00Z'));
+    const row = costRow(page, 'Fornecedor eventual fictício');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await row.getByRole('button', { name: 'Copiar Pix de Fornecedor eventual fictício' }).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), key);
+    await row.getByText('Copiado.', { exact: true }).waitFor();
+    assert.equal((await snapshot(page)).production.aurora.entries[1].payments.length, 0);
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true, value: () => Promise.reject(new Error('Clipboard indisponível no cenário')),
+    }));
+    await row.getByRole('button', { name: 'Copiar Pix de Fornecedor eventual fictício' }).click();
+    await row.getByText('Texto selecionado.', { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => getSelection().toString()), key);
+    const trigger = row.getByRole('button', { name: /Mais ações/ });
+    await trigger.focus();
+    await trigger.press('Enter');
+    await row.getByRole('menuitem', { name: 'Editar' }).waitFor();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Escape');
+    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+    await row.getByRole('button', { name: 'Marcar como pago' }).evaluate(button => { button.click(); button.click(); });
+    await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    const history = (await snapshot(page)).production.aurora.entries[1].payments;
+    assert.deepEqual(history.map(p => [p.amount, p.date, p.by, p.recipient, p.destination]),
+      [[50000, '2026-12-04', 'finance', 'Fornecedor eventual fictício', key]]);
+    assert.equal(await row.getByRole('button', { name: 'Marcar como pago' }).count(), 0);
+    await trigger.click();
+    assert.equal(await row.getByRole('menuitem', { name: 'Registrar pagamento adicional ocorrido' }).count(), 1);
+    assert.equal(await row.getByRole('menuitem', { name: 'Registrar pagamento com outros dados' }).count(), 0);
+    await page.keyboard.press('Escape');
+    await role(page, 'artist');
+    await goto(page, 'producao/aurora', 'Festival Aurora');
+    assert.doesNotMatch(await page.locator('main').innerHTML(), /PIX-DEMO-CHAVE/);
+  });
+});
+
+test('B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento de saldo restante', async () => {
+  await session(desktop, async (page, context) => {
+    const initial = seed();
+    saveEntry(initial, 'aurora', 'lia', 'producao', { requestId: 'cost', kind: 'team', personId: 'lia', amount: '500' });
+    savePayment(initial, 'aurora', 'finance', { requestId: 'partial', entryId: 'cost', amount: '200', date: '2026-12-02' });
+    await page.evaluate(({ storage, initial }) => localStorage.setItem(storage, JSON.stringify(initial)), { storage, initial });
+    await page.reload();
+    await role(page, 'finance');
+    await goto(page, 'financeiro/aurora', 'Festival Aurora');
+    const row = costRow(page, 'Lia Nascimento');
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'nine-shows-p02-r2-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
+        return write.call(this, key, value);
+      };
+    });
+    await row.getByRole('button', { name: 'Marcar como pago' }).click();
+    await row.getByRole('alert').getByText('O navegador não gravou', { exact: false }).waitFor();
+    assert.equal((await snapshot(page)).production.aurora.entries[0].payments.length, 1);
+    assert.match(await row.innerText(), /Pago em parte/);
+    await page.reload();
+    const another = await context.newPage();
+    await goto(another, 'financeiro/aurora', 'Festival Aurora');
+    await another.evaluate(key => {
+      const data = JSON.parse(localStorage.getItem(key));
+      data.productionPeople = { lia: { destination: 'PIX-LAB-TROCADO', destinationType: 'pix' } };
+      localStorage.setItem(key, JSON.stringify(data));
+    }, storage);
+    await row.getByRole('button', { name: 'Marcar como pago' }).click();
+    await row.getByRole('alert').getByText('salvas em outra aba', { exact: false }).waitFor();
+    assert.equal((await snapshot(page)).production.aurora.entries[0].payments.length, 1);
+    await page.locator('#storage-notice').getByRole('button', { name: 'Carregar dados atuais' }).click();
+    await row.getByText('PIX-LAB-TROCADO', { exact: true }).waitFor();
+    await row.getByRole('button', { name: 'Marcar como pago' }).click();
+    await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
+    const latest = (await snapshot(page)).production.aurora.entries[0].payments.at(-1);
+    assert.equal(latest.amount, 30000);
+    assert.equal(latest.destination, 'PIX-LAB-TROCADO');
+  });
+});
+
+test('B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acordo multi-Show com total único', async () => {
+  await session(narrow, async page => {
+    const data = seed();
+    const festival = data.deals.find(deal => deal.shows.some(item => item.id === 'aurora'));
+    festival.installments = [{ id: 'first', amount: 500000 }, { id: 'second', amount: 750000, date: '2026-12-15' }];
+    festival.evidence.push({ id: 'aurora-sign', type: 'signal', check: 'pending', scope: ['aurora'],
+      amount: 200000, paidAt: '2026-12-01', by: 'ana' });
+    for (const personId of ['lia', 'ivo', 'bia']) saveEntry(data, 'aurora', 'lia', 'producao', { kind: 'team', personId, description: 'Equipe', amount: '150' });
+    for (const [index, amount] of ['37,89', '57,99', '500'].entries()) saveEntry(data, 'aurora', 'lia', 'producao', {
+      kind: 'expense', description: 'Despesa ' + (index + 1), receiverIdQuery: 'Fornecedor fictício ' + index,
+      costDestination: 'PIX-FICTICIO-' + index, costDestinationType: 'pix', amount,
+    });
+    const record = data.production.aurora;
+    record.delivery = { cost: '104588', by: 'lia', at: '2026-12-03T12:00:00Z', entries: structuredClone(record.entries), unknown: 0 };
+    const priorDelivery = structuredClone(record.delivery);
+    const packet = data.deals.find(deal => deal.id === 'acordo-brisa');
+    packet.installments = [{ id: 'global', amount: packet.total }];
+    const other = packet.shows.at(-1);
+    other.confirmedWith = 'outro-fato-separado';
+    await page.evaluate(({ storage, data }) => localStorage.setItem(storage, JSON.stringify(data)), { storage, data });
+    await page.reload();
+    await role(page, 'finance');
+    await goto(page, 'financeiro/aurora', 'Festival Aurora');
+    matchMoney(await page.locator('.p02-totals').innerText(), '1.045,88');
+    for (let i = 0; i < 6; i++) {
+      const mark = page.getByRole('button', { name: 'Marcar como pago', exact: true }).first();
+      await mark.tap();
+      await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
+    }
+    const paidData = await snapshot(page);
+    assert.equal(paidData.production.aurora.entries.reduce((total, entry) => total + entry.payments[0].amount, 0), 104588);
+    assert.deepEqual(paidData.production.aurora.delivery, priorDelivery);
+    assert.equal(await page.getByRole('button', { name: 'Marcar como pago', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Recebimentos', exact: true }).tap();
+    assert.equal(await page.getByRole('button', { name: 'Marcar como recebido' }).count(), 0);
+    await page.getByRole('button', { name: 'Conferir sinal', exact: true }).tap();
+    let form = operation(activeDialog(page), 'signal-review');
+    await form.getByLabel('Parcela (opcional)', { exact: true }).selectOption('first');
+    await submit(page, form, 'Confirmar recebimento do sinal', 'Conferência do sinal registrada.');
+    await page.getByRole('button', { name: 'Marcar como recebido', exact: true }).first().tap();
+    await page.locator('.flash').getByText('Recebimento registrado.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Marcar como recebido', exact: true }).tap();
+    await page.locator('.flash').getByText('Recebimento registrado.', { exact: true }).waitFor();
+    const account = (await snapshot(page)).deals.find(deal => deal.id === festival.id);
+    assert.deepEqual(account.receipts.map(row => row.amount), [200000, 300000, 750000]);
+    assert.equal(account.receipts.filter(row => row.signalId === 'aurora-sign').length, 1);
+    assert.deepEqual(account.installments, festival.installments);
+    assert.equal(await page.getByRole('heading', { name: /fechado/i }).count(), 0);
+    await fits(page);
+    await goto(page, 'financeiro/pacote-a', packet.shows[0].title);
+    await page.getByRole('heading', { name: 'Recebimentos do acordo', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Conferir sinal' }).tap();
+    form = operation(activeDialog(page), 'signal-review');
+    await form.getByLabel('Parcela (opcional)', { exact: true }).selectOption('global');
+    await submit(page, form, 'Confirmar recebimento do sinal', 'Conferência do sinal registrada.');
+    const first = await page.locator('.r2-receipt-summary').innerText();
+    matchMoney(first, '21.000,00');
+    await goto(page, 'financeiro/' + other.id, other.title);
+    assert.equal(await page.locator('.r2-receipt-summary').innerText(), first);
+    const latest = (await snapshot(page)).deals.find(deal => deal.id === packet.id);
+    assert.equal(latest.receipts.length, 1);
+    assert.deepEqual(latest.evidence[0].scope, packet.evidence[0].scope);
+    assert.equal(latest.shows.find(show => show.id === other.id).confirmedWith, 'outro-fato-separado');
+    await fits(page);
   });
 });

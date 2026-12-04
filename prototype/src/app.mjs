@@ -10,25 +10,27 @@ import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
   agendaView, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, radarContent, quickSummary, icon,
-  shell, summaryView, esc,
+  shell, summaryView, esc, localToday,
 } from './views.mjs';
 
-import { operationDetail, operationList, personDialog } from './production-views.mjs';
+import { operationDetail, operationDialog, operationList, personDialog } from './production-views.mjs';
 import {
   assignProduction, canEditProduction, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
-  peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveCashNote, saveEntry, savePayment, undoPayment,
+  markPaid, peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveEntry, savePayment, undoPayment,
 } from './production.mjs';
 
-const STATE_KEY = 'nine-shows-p02-r1-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
-const ROLE_KEY = 'nine-shows-p02-r1-role-v1';
+import { importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
+
+const STATE_KEY = 'nine-shows-p02-r2-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
+const ROLE_KEY = 'nine-shows-p02-r2-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
-const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '' };
+const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeTab: 'payments' };
 const operationDrafts = new Map();
 const commercialFilters = { query: '', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
@@ -63,7 +65,7 @@ function readState({ raw }) {
   try {
     const data = JSON.parse(raw);
     if (Array.isArray(data?.deals) && Array.isArray(data.clients) && Array.isArray(data.venues) &&
-      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return data;
+      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return importLegacyReceipts(data);
   } catch { /* Preserva a chave original para recuperação. */ }
   return null;
 }
@@ -184,17 +186,17 @@ function render(focus = '') {
   } else {
     content = deniedView('Este perfil tem acesso à sua visão da Agenda.', 'agenda');
   }
+  pendingOverlay = null;
   app.innerHTML = shell(content, area, ui.role, ui.flash);
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
   for (const form of app.querySelectorAll('#new-form, [data-form="agreement"]')) refreshInstallments(form);
-  for (const form of app.querySelectorAll('[data-operation]')) restoreOperationDraft(form);
-  for (const picker of app.querySelectorAll('[data-person-picker]')) syncPersonPicker(picker);
+  hydrateOperation(app);
   storageNotice();
   if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
 }
 
 function operationDraftKey(form) {
-  const fields = ['id', 'kind', 'entryId', 'source', 'paymentId', 'already'];
+  const fields = ['id', 'kind', 'entryId', 'source', 'paymentId', 'already', 'partial', 'receiptId', 'draftInstallmentId', 'signalId'];
   const values = fields.map(name => {
     const field = form.elements.namedItem(name);
     if (field?.type === 'hidden') return field.value;
@@ -544,22 +546,39 @@ function personControl(picker) {
   return picker.querySelector('input[type="hidden"]');
 }
 
+function hydrateOperation(root) {
+  for (const form of root.querySelectorAll('[data-operation]')) restoreOperationDraft(form);
+  for (const picker of root.querySelectorAll('[data-person-picker]')) syncPersonPicker(picker);
+}
+
 function syncPersonPicker(picker, search = false) {
   const box = picker.querySelector('[data-person-query]');
   const id = personControl(picker).value;
   const current = person(state, id);
-  const query = normalize(box.value.trim());
+  const label = box.value.trim();
+  const query = normalize(label);
+  const eventual = picker.hasAttribute('data-eventual');
   const available = search && query ? peopleFor(state, route().id, ui.role, route().area) : [];
-  const results = available.filter(profile => normalize(profile.name).includes(query));
+  const ranked = available.filter(profile => {
+    const words = normalize(profile.name).split(/\s+/);
+    return query.split(/\s+/).every(fragment => words.some(word => word.startsWith(fragment)));
+  }).sort((a, b) => Number(normalize(b.name).startsWith(query)) - Number(normalize(a.name).startsWith(query)));
   const choices = picker.querySelector('[data-person-matches]');
-  const duplicate = profile => available.some(other => other.id !== profile.id && other.name === profile.name);
-  choices.innerHTML = results.length ? results.map(profile => `<button type="button" class="button quiet" data-action="person-select"
+  const create = picker.querySelector('[data-person-create]');
+  const duplicate = profile => available.some(other => other.id !== profile.id && normalize(other.name) === normalize(profile.name));
+  choices.innerHTML = ranked.length ? ranked.slice(0, 6).map(profile => `<button type="button" class="button quiet" data-action="person-select"
     data-person-id="${esc(profile.id)}">${esc(profile.name)}${duplicate(profile) ? ' · ' + esc(profile.id.slice(0, 8)) : ''}</button>`).join('') :
     '<p class="help">Nenhum nome encontrado.</p>';
-  choices.hidden = !search || !query;
-  picker.querySelector('[data-person-summary]').textContent = current ?
-    'Selecionado: ' + current.name + (current.destination ? ' · ' + (current.destinationType === 'other' ? 'Recebimento: ' : 'Pix: ') + current.destination :
-      current.id === 'nine-organization' ? '' : ' · Pix ou outro meio a informar') : '';
+  choices.hidden = !search || !query || (eventual && !ranked.length);
+  const ephemeral = picker.querySelector('.r2-eventual');
+  if (ephemeral) ephemeral.hidden = Boolean(current);
+  (choices.hidden ? picker.querySelector('.r1-picker-actions') : choices).append(create);
+  create.textContent = eventual ? 'Salvar no cadastro' :
+    (label && !current ? 'Cadastrar ' + label : 'Cadastrar novo profissional');
+  create.hidden = Boolean(current) || (eventual && !label);
+  picker.querySelector('[data-person-summary]').textContent = current ? current.name +
+    (current.destination ? ' · ' + (current.destinationType === 'other' ? 'Outro meio: ' : 'Pix: ') + current.destination :
+      current.id === 'nine-organization' ? '' : ' · Recebimento a informar') : '';
   picker.querySelector('[data-person-edit]').hidden = !current || current.id === 'nine-organization';
 }
 
@@ -578,11 +597,37 @@ function openPerson(trigger) {
   if (!(area === 'financeiro' ? canOpenFinance(role, show) : canEditProduction(state, show, role))) return;
   const current = trigger.hasAttribute('data-person-edit') ? person(state, personControl(picker).value) : null;
   const control = picker.querySelector('[data-person-query]');
-  const dialog = openOverlay(trigger, 'catalog-modal', 'person-title', personDialog(current, control.value.trim()));
+  const suggestion = Object.fromEntries([...picker.querySelectorAll('.r2-eventual input, .r2-eventual select')].map(field => [
+    field.name === 'costDestinationType' ? 'destinationType' : 'destination', field.value,
+  ]));
+  const parent = trigger.closest('dialog');
+  const markup = personDialog(current, control.value.trim(), suggestion);
+  const dialog = parent || openOverlay(trigger, 'catalog-modal', 'person-title', markup);
+  let returnToForm;
+  if (parent) {
+    const pane = [...dialog.childNodes];
+    const labelled = dialog.getAttribute('aria-labelledby');
+    dialog.innerHTML = markup;
+    dialog.setAttribute('aria-labelledby', 'person-title');
+    for (const button of dialog.querySelectorAll('[data-action="close-overlay"]')) button.dataset.action = 'person-back';
+    function back(event) {
+      if (event.type === 'click' && !event.target.closest('[data-action="person-back"]')) return;
+      event.preventDefault();
+      returnToForm();
+    }
+    returnToForm = () => {
+      dialog.removeEventListener('click', back);
+      dialog.removeEventListener('cancel', back);
+      dialog.replaceChildren(...pane);
+      dialog.setAttribute('aria-labelledby', labelled);
+      trigger.focus({ preventScroll: true });
+    };
+    dialog.addEventListener('click', back);
+    dialog.addEventListener('cancel', back);
+  } else trackOverlay(dialog, trigger, openPerson);
   const form = dialog.querySelector('form');
   const error = form.querySelector('.form-error');
   (form.elements.name ?? form.elements.destination).focus();
-  trackOverlay(dialog, trigger, openPerson);
   let pending = false;
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -591,11 +636,14 @@ function openPerson(trigger) {
     try {
       const values = Object.fromEntries(new FormData(form));
       const profile = await saveChange(next => registerPerson(next, id, role, area, { ...values, personId: current?.id }),
-        { valid: () => dialog.open && picker.isConnected && ui.role === role && route().id === id });
+        { valid: () => dialog.open && form.isConnected && ui.role === role && route().id === id });
+      returnToForm?.();
       selectPerson(picker, profile);
       live.textContent = current ? 'Dados de recebimento salvos.' : 'Cadastro salvo e selecionado.';
-      pendingOverlay = null;
-      dialog.close();
+      if (!parent) {
+        pendingOverlay = null;
+        dialog.close();
+      }
     } catch (problem) {
       error.textContent = problem.message;
       error.hidden = false;
@@ -610,8 +658,8 @@ let pendingOverlay = null;
 function overlayKey(trigger) {
   const picker = trigger.closest('[data-person-picker]');
   const catalog = trigger.closest('[data-catalog]');
-  return JSON.stringify([trigger.dataset.action, picker ? operationDraftKey(trigger.form) : catalog?.dataset.catalogFor,
-    picker ? personControl(picker).name : catalog?.dataset.catalog, trigger.hasAttribute('data-person-edit')]);
+  return JSON.stringify([trigger.dataset.action, picker ? operationDraftKey(trigger.form) : catalog?.dataset.catalogFor ?? trigger.dataset.contextId ?? trigger.dataset.id,
+    picker ? personControl(picker).name : catalog?.dataset.catalog ?? trigger.dataset.command, trigger.hasAttribute('data-person-edit')]);
 }
 
 function trackOverlay(dialog, trigger, open) {
@@ -620,7 +668,7 @@ function trackOverlay(dialog, trigger, open) {
 }
 
 function controlsIn(form) {
-  return [...form.elements].filter(field => (field.name || field.dataset.catalogKey) && field.tagName !== 'BUTTON');
+  return [...(form?.elements ?? [])].filter(field => (field.name || field.dataset.catalogKey) && field.tagName !== 'BUTTON');
 }
 
 function readControl(field) {
@@ -834,6 +882,14 @@ app.addEventListener('focusout', event => {
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
+document.addEventListener('click', event => {
+  if (event.target.closest('dialog')) return;
+  for (const choices of app.querySelectorAll('[data-person-matches]:not([hidden])')) {
+    const picker = choices.closest('[data-person-picker]');
+    if (!picker.contains(event.target)) syncPersonPicker(picker);
+  }
+});
+
 app.addEventListener('change', event => {
   const field = event.target;
   rememberOperationDraft(field.form);
@@ -997,11 +1053,165 @@ app.addEventListener('keydown', event => {
   render('[data-date="' + ui.day + '"]');
 });
 
+function toggleRowMenu(button) {
+  const menu = document.getElementById(button.getAttribute('aria-controls'));
+  if (!menu) return;
+  if (menu.matches(':popover-open')) {
+    menu.hidePopover();
+    return;
+  }
+  menu.showPopover();
+  const anchor = button.getBoundingClientRect();
+  const box = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(anchor.right - box.width, innerWidth - box.width - 8)) + 'px';
+  menu.style.top = (anchor.bottom + box.height + 8 <= innerHeight ?
+    anchor.bottom + 4 : Math.max(8, anchor.top - box.height - 4)) + 'px';
+  button.setAttribute('aria-expanded', 'true');
+  menu.addEventListener('beforetoggle', () => button.setAttribute('aria-expanded', 'false'), { once: true });
+  menu.querySelector('[role="menuitem"]')?.focus();
+}
+
+function operationMarkup(title, body, back) {
+  return `<header class="modal-heading"><h2 id="operation-title" tabindex="-1">${esc(title)}</h2>
+    <button type="button" class="button quiet modal-close" aria-label="Fechar" data-action="close-overlay">${icon('close')}</button>
+    </header><div class="r2-modal-body">${back ? `<button type="button" class="button quiet" data-action="operation-pane"
+      data-command="payments-history" data-id="${esc(back)}">Voltar ao histórico</button>` : ''}
+    ${body}</div>`;
+}
+
+function showOperation(trigger, selection = trigger.dataset) {
+  const [title, body] = operationDialog(state, currentShow(), ui.role, route().area, selection.command, selection.id, selection.item) ?? [];
+  if (!title) return;
+  const menu = trigger.closest('[popover]');
+  const anchor = menu ? menu.parentElement.querySelector('[data-action="row-menu"]') : trigger;
+  if (menu?.matches(':popover-open')) menu.hidePopover();
+  const dialog = openOverlay(anchor, 'catalog-modal r2-operation-modal', 'operation-title', operationMarkup(title, body));
+  trackOverlay(dialog, anchor, button => showOperation(button, selection));
+  hydrateOperation(dialog);
+  dialog.querySelector('h2').focus();
+}
+
+function replaceOperationPane(trigger) {
+  const dialog = trigger.closest('dialog');
+  const { command, id, item } = trigger.dataset;
+  const [title, body] = operationDialog(state, currentShow(), ui.role, route().area, command, id, item) ?? [];
+  if (!title || !dialog) return;
+  dialog.innerHTML = operationMarkup(title, body, command === 'payments-history' ? '' : id);
+  hydrateOperation(dialog);
+  dialog.querySelector('h2').focus();
+}
+
+async function copyDestination(button) {
+  const group = button.closest('.r2-destination');
+  const key = group.querySelector('.r2-key');
+  const feedback = group.querySelector('[data-copy-feedback]');
+  try {
+    await navigator.clipboard.writeText(key.textContent);
+    feedback.textContent = 'Copiado.';
+  } catch {
+    key.focus();
+    const range = document.createRange();
+    range.selectNodeContents(key);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    feedback.textContent = 'Texto selecionado. Use o comando Copiar do navegador.';
+  }
+  feedback.hidden = false;
+}
+
+async function markDirect(button, payment) {
+  const { area, id } = route();
+  const role = ui.role;
+  if (area !== 'financeiro' || button.disabled) return;
+  const { id: item, quote, request } = button.dataset;
+  const day = localToday();
+  const context = button.closest('[data-entry], .r2-installment');
+  const scroll = window.scrollY;
+  ui.flash = '';
+  app.querySelector('.flash')?.remove();
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const input = { entryId: item, installmentId: item, quote, requestId: request, date: day };
+    await saveChange(next => payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
+      { valid: () => button.isConnected && route().id === id && route().area === area && ui.role === role });
+    update(payment ? 'Pagamento registrado.' : 'Recebimento registrado.');
+    window.scrollTo(0, scroll);
+    const key = payment ? 'data-entry' : 'data-context-id';
+    const row = app.querySelector('[' + key + '="' + CSS.escape(item) + '"]');
+    const heading = row?.querySelector('h3, strong');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus({ preventScroll: true });
+  } catch (error) {
+    if (!context?.isConnected) return;
+    let notice = context.querySelector('[data-direct-error]');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.className = 'notice';
+      notice.dataset.directError = '';
+      notice.setAttribute('role', 'alert');
+      context.append(notice);
+    }
+    notice.textContent = error.message;
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+}
+
+app.addEventListener('keydown', event => {
+  const menu = event.target.closest('.r2-menu');
+  const picker = event.target.closest('[data-person-picker]');
+  const list = menu || picker?.querySelector('[data-person-matches]:not([hidden])');
+  if (!list) return;
+  if (picker && event.key === 'Tab') {
+    requestAnimationFrame(() => {
+      if (picker.isConnected && !picker.contains(document.activeElement)) syncPersonPicker(picker);
+    });
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (menu) {
+      menu.hidePopover();
+      menu.parentElement.querySelector('[data-action="row-menu"]').focus();
+    } else {
+      syncPersonPicker(picker);
+      picker.querySelector('[data-person-query]').focus();
+    }
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  const controls = [...list.querySelectorAll('button')];
+  if (!controls.length) return;
+  if (!menu && ['Home', 'End'].includes(event.key) && event.target.matches('input')) return;
+  event.preventDefault();
+  const current = controls.indexOf(document.activeElement);
+  const offset = event.key === 'ArrowUp' ? -1 : 1;
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 :
+    (current < 0 ? (offset < 0 ? controls.length - 1 : 0) : (current + offset + controls.length) % controls.length);
+  controls[index].focus();
+});
+
 app.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action } = button.dataset;
-  if (action === 'refresh-state') {
+  if (action === 'row-menu') {
+    toggleRowMenu(button);
+  } else if (action === 'operation-dialog') {
+    showOperation(button);
+  } else if (action === 'operation-pane') {
+    replaceOperationPane(button);
+  } else if (action === 'finance-tab') {
+    ui.financeTab = button.dataset.tab;
+    ui.flash = '';
+    render('[data-tab="' + ui.financeTab + '"]');
+  } else if (action === 'copy-destination') {
+    await copyDestination(button);
+  } else if (action === 'mark-paid' || action === 'mark-received') {
+    await markDirect(button, action === 'mark-paid');
+  } else if (action === 'refresh-state') {
     refreshStoredState();
   } else if (action === 'operation-jump') {
     const title = document.getElementById(button.dataset.section);
@@ -1098,12 +1308,14 @@ async function operationProof(file) {
 
 async function submitOperation(form) {
   const { area, id } = route();
+  ui.flash = '';
+  app.querySelector('.flash')?.remove();
   const operation = form.dataset.operation;
   const role = ui.role;
   const draftKey = operationDraftKey(form);
   const data = new FormData(form);
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
-    entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1',
+    entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
     onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof') };
   const costSection = area === 'financeiro' ? 'payments' : values.kind;
   const operations = {
@@ -1114,7 +1326,9 @@ async function submitOperation(form) {
     delivery: [next => deliver(next, id, role), 'Prestação entregue ao Financeiro.', 'delivery'],
     payment: [next => savePayment(next, id, role, values), 'Pagamento registrado.', 'payments'],
     'payment-undo': [next => undoPayment(next, id, role, values), 'Anotação desfeita. Confira o saldo do item.', 'payments'],
-    'cash-note': [next => saveCashNote(next, id, role, values), 'Recebimento salvo.', 'receipts'],
+    receipt: [next => saveReceipt(next, id, role, values), 'Recebimento registrado.', 'receipts'],
+    'receipt-undo': [next => undoReceipt(next, id, role, values), 'Anotação desfeita. Confira o recebimento.', 'receipts'],
+    'signal-review': [next => reviewSignal(next, id, role, values), 'Conferência do sinal registrada.', 'receipts'],
   };
   if (!Object.hasOwn(operations, operation)) return;
   if (operation === 'entry') values.proof = data.has('sampleProof') ? sampleProof : await operationProof(data.get('receiptFile'));
@@ -1173,11 +1387,17 @@ function editCommercial(state, id, role, form, data) {
 
 app.addEventListener('submit', async event => {
   const form = event.target;
-  if (form.closest('dialog')) return;
+  if (form.closest('dialog') && !form.dataset.operation) return;
   event.preventDefault();
   const errorBox = form.querySelector(':scope > .form-error');
   if (!errorBox) return;
   errorBox.hidden = true;
+  if (form.dataset.operation) {
+    for (const error of form.querySelectorAll('[data-field-error]')) {
+      error.parentElement.querySelector('input')?.removeAttribute('aria-invalid');
+      error.remove();
+    }
+  }
   try {
     if (!checkNumericInputs(form)) return;
     if (form.dataset.operation) {
@@ -1213,6 +1433,18 @@ app.addEventListener('submit', async event => {
       clientField.setAttribute('aria-invalid', 'true');
       clientField.focus({ preventScroll: true });
       clientField.scrollIntoView({ block: 'center' });
+      return;
+    }
+    const invalid = form.dataset.operation && form.elements.namedItem(error.field);
+    if (invalid?.closest('.field')) {
+      const hint = document.createElement('small');
+      hint.dataset.fieldError = '';
+      hint.className = 'time-error';
+      hint.setAttribute('role', 'alert');
+      hint.textContent = error.message;
+      invalid.setAttribute('aria-invalid', 'true');
+      invalid.closest('.field').append(hint);
+      invalid.focus();
       return;
     }
     errorBox.textContent = error.message;

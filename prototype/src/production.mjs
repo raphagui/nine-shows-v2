@@ -1,4 +1,4 @@
-import { ROLES, allShows, cents, effectiveDate, findShow, isDate, status, uid } from './domain.mjs';
+import { ROLES, allShows, amountInput, cents, effectiveDate, findShow, isDate, status, uid } from './domain.mjs';
 
 const demoPeople = [
   { id: 'lia', name: 'Lia Nascimento', contact: 'lia@example.test', destination: 'LIA-TESTE' },
@@ -19,7 +19,7 @@ const confirmed = show => Boolean(show.confirmedWith);
 const openShow = show => ['confirmed', 'historical'].includes(status(show));
 const text = value => String(value ?? '').trim();
 const stamp = by => ({ by, at: new Date().toISOString() });
-const fail = message => { throw new Error(message); };
+const fail = (message, field) => { throw Object.assign(new Error(message), { field }); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sum = values => values.reduce((total, value) => total + BigInt(value ?? 0), 0n);
 
@@ -105,7 +105,11 @@ export const paid = entry => sum(activePayments(entry).map(payment => payment.am
 const settled = entry => sum(activePayments(entry).filter(payment => !payment.divergence).map(payment => payment.amount));
 export const balance = entry => entry.amount == null || !externalDue(entry) ? null : BigInt(entry.amount) - settled(entry);
 export const receiver = (state, entry) => person(state, entry.receiverId) ??
-  (entry.recipient ? { name: entry.recipient } : person(state, entry.personId));
+  (entry.recipient ? { name: entry.recipient, destination: entry.destination, destinationType: entry.destinationType } : person(state, entry.personId));
+function recordedReceiver(state, entry) {
+  const payee = receiver(state, entry);
+  return payee ? { name: payee.name, destination: text(payee.destination), destinationType: text(payee.destinationType) } : null;
+}
 export const knownPreviouslyPaid = entry => !externalDue(entry) ? entry.amount : null;
 export const paymentDivergence = entry => activePayments(entry).some(payment => payment.divergence) || balance(entry) < 0n;
 
@@ -152,10 +156,13 @@ export function saveEntry(state, id, role, area, input) {
   const receiverId = text(input.receiverId);
   if (receiverId && !person(state, receiverId)) fail('Selecione quem deve receber.');
   if (kind === 'team' && personId === 'nine-organization') fail('Selecione a pessoa que participou da equipe.');
-  const recipient = kind === 'team' && !old?.personId && personId ? '' : old?.recipient ?? '';
+  const previousName = kind === 'team' && !old?.personId && personId ? '' : old?.recipient ?? '';
+  const recipient = receiverId ? '' :
+    input.receiverIdQuery == null || (kind === 'team' && !personId) ? previousName : text(input.receiverIdQuery);
+  const destinationData = receiverId ? { destination: '', destinationType: '' } :
+    readDestination(input.costDestination ?? old?.destination, input.costDestinationType ?? old?.destinationType ?? 'pix');
   const description = text(input.description);
-  if ((!personId && text(input.personIdQuery) && text(input.personIdQuery) !== recipient) ||
-    (!receiverId && text(input.receiverIdQuery) && text(input.receiverIdQuery) !== recipient)) {
+  if (!personId && text(input.personIdQuery) && text(input.personIdQuery) !== previousName) {
     fail('Selecione o nome encontrado ou cadastre a pessoa antes de salvar.');
   }
   if (kind === 'team' && !personId && !recipient) fail('Informe o profissional.');
@@ -164,14 +171,16 @@ export function saveEntry(state, id, role, area, input) {
   const note = text(input.note);
   const funding = old?.funding ?? 'due';
   const proof = input.clearProof ? '' : input.proof || old?.proof || '';
-  const fields = { kind, personId, receiverId, recipient, description, amount, funding, note, proof };
+  const fields = { kind, personId, receiverId, recipient, ...destinationData, description, amount, funding, note, proof };
   if (old?.shared && (kind !== 'expense' || amount !== old.amount)) {
     fail('Este custo tem divisão histórica. Preserve o valor para conciliação.');
   }
   if (old && Object.keys(fields).every(key => same(fields[key], old[key]))) return;
-  const entry = { ...old, ...fields, id: entryId, payments: old?.payments ?? [],
+  const entry = { ...old, ...fields, receiverAtEntry: recordedReceiver(state, fields), id: entryId, payments: old?.payments ?? [],
     origin: old?.origin ?? { ...stamp(role), area },
-    revisions: old ? [...old.revisions, { ...stamp(role), area, previous: Object.fromEntries(Object.keys(fields).map(key => [key, old[key]])) }] : [],
+    revisions: old ? [...old.revisions, { ...stamp(role), area, previous: {
+      ...Object.fromEntries(Object.keys(fields).map(key => [key, old[key]])), receiverAtEntry: old.receiverAtEntry,
+    } }] : [],
   };
   if (old && (activePayments(old).length || !externalDue(old)) &&
     (receiver(state, entry)?.name !== receiver(state, old)?.name || personId !== text(old.personId) || receiverId !== text(old.receiverId))) {
@@ -228,11 +237,14 @@ export function importTeam(state, id, role, input) {
   if (selected.length !== entryIds.size) fail('Seleção de equipe indisponível.');
   const record = productionRecord(state, id);
   const occupied = new Set(activeEntries(record).filter(item => item.kind === 'team').map(item => item.personId || item.recipient));
-  const additions = selected.filter(item => !occupied.has(item.personId || item.recipient)).map(item => ({
-    id: uid(), kind: 'team', personId: item.personId, recipient: item.personId ? '' : item.recipient, description: item.description,
-    amount: input.copyAmounts ? item.amount : null, funding: 'due', note: '', proof: '', payments: [],
-    origin: { ...stamp(role), area: 'producao', fromShow: input.source, fromEntry: item.id }, revisions: [],
-  }));
+  const additions = selected.filter(item => !occupied.has(item.personId || item.recipient)).map(item => {
+    const entry = {
+      id: uid(), kind: 'team', personId: item.personId, recipient: item.personId ? '' : item.recipient, description: item.description,
+      amount: input.copyAmounts ? item.amount : null, funding: 'due', note: '', proof: '', payments: [],
+      origin: { ...stamp(role), area: 'producao', fromShow: input.source, fromEntry: item.id }, revisions: [],
+    };
+    return { ...entry, receiverAtEntry: recordedReceiver(state, entry) };
+  });
   if (!additions.length) fail('As pessoas selecionadas já estão nesta equipe.');
   write(state, id, { entries: [...record.entries, ...additions], history: withHistory(record.history, role, 'Pessoas reaproveitadas da equipe anterior') });
 }
@@ -272,7 +284,9 @@ export function savePayment(state, id, role, input) {
   const paymentId = prior?.id ?? identifier(input);
   if (!prior && entry.payments.some(item => item.id === paymentId)) return;
   const amount = cents(input.amount);
-  if (!(amount > 0) || !isDate(input.date)) fail('Informe o valor positivo e a data do pagamento ocorrido.');
+  if (!(amount > 0)) fail('Informe um valor pago maior que zero.', 'amount');
+  if (input.partial && !(BigInt(amount) < balance(entry))) fail('Para pagamento parcial, informe um valor menor que o saldo.', 'amount');
+  if (!isDate(input.date)) fail('Informe a data em que o pagamento ocorreu.', 'date');
   if (prior && !text(input.note)) fail('Informe o motivo da correção do registro.');
   const expected = receiver(state, entry);
   const recipient = prior?.recipient ?? (text(input.recipient) || expected?.name);
@@ -282,6 +296,7 @@ export function savePayment(state, id, role, input) {
   const divergence = prior ? prior.divergence : Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
   const destination = prior?.destination ?? text(input.destination);
   const payment = { id: paymentId, amount, date: input.date, recipient, destination,
+    destinationType: prior?.destinationType ?? text(input.destinationType),
     already, divergence, ...stamp(role), note: text(input.note), previous: prior || null };
   const payments = prior ? entry.payments.map(item => item === prior ? payment : item) : [...entry.payments, payment];
   writePayments(state, id, record, entry, payments, role,
@@ -298,17 +313,20 @@ export function undoPayment(state, id, role, input) {
   writePayments(state, id, record, entry, payments, role, 'Anotação de pagamento desfeita', payment.recipient + ' · ' + text(input.note));
 }
 
-export function saveCashNote(state, id, role, input) {
-  if (input.kind !== 'receipts') fail('Somente recebimentos podem ser adicionados aqui.');
-  requireFinance(state, id, role);
-  const field = 'receipts';
-  const record = productionRecord(state, id);
-  const noteId = identifier(input);
-  if (record[field].some(item => item.id === noteId)) return;
-  const amount = cents(input.amount);
-  if (!(amount > 0) || !text(input.note) || !isDate(input.date)) fail('Informe valor positivo, data e descrição do fato.');
-  write(state, id, { [field]: [...record[field], { id: noteId, amount, date: input.date, note: text(input.note), ...stamp(role) }],
-    history: withHistory(record.history, role, 'Recebimento registrado') });
+export function directPaymentQuote(state, entry) {
+  const profile = receiver(state, entry);
+  const remaining = balance(entry);
+  if (!profile?.name || isNine(profile.name) || !profile.destination || remaining == null || remaining <= 0n || paymentDivergence(entry)) return null;
+  return { amount: String(remaining), recipient: profile.name, destination: profile.destination,
+    destinationType: profile.destinationType || 'pix' };
+}
+
+export function markPaid(state, id, role, input) {
+  const { entry } = paymentEntry(state, id, role, input.entryId);
+  if (input.requestId && entry.payments.some(item => item.id === input.requestId)) return;
+  const quote = directPaymentQuote(state, entry);
+  if (!quote || JSON.stringify(quote) !== input.quote) fail('Confira o saldo, o destinatário e o destino atual antes de registrar.');
+  savePayment(state, id, role, { ...input, ...quote, amount: amountInput(quote.amount) });
 }
 
 export function legacyShared(state, id) {

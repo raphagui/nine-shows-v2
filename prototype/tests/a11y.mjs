@@ -97,7 +97,11 @@ try {
     await page.getByText('Adicionar despesa', { exact: true }).click();
     await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Salvar despesa' }).click();
     await audit('produção · edição e erro');
-    await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Cadastrar novo profissional' }).click();
+    await page.getByText('Adicionar profissional', { exact: true }).click();
+    const team = page.locator('form[data-operation="entry"]:visible').filter({ has: page.getByLabel('Nome do profissional') });
+    await team.getByLabel('Nome do profissional').fill('L');
+    await audit('produção · sugestões por nome');
+    await team.getByRole('button', { name: 'Cadastrar L', exact: true }).click();
     await audit('produção · popup de profissional');
     await page.keyboard.press('Escape');
     await role(page, 'finance');
@@ -106,13 +110,17 @@ try {
       await page.addScriptTag({ content: axe.source });
       await audit(route);
     }
-    await page.getByText('Registrar recebimento', { exact: true }).click();
+    await page.getByRole('button', { name: 'Recebimentos', exact: true }).click();
+    await page.getByRole('button', { name: 'Registrar recebimento', exact: true }).click();
     await audit('financeiro · registro contextual');
-    await page.evaluate(value => localStorage.setItem('nine-shows-p02-r1-state-v1', JSON.stringify(value)), paymentState);
+    await page.evaluate(value => localStorage.setItem('nine-shows-p02-r2-state-v1', JSON.stringify(value)), paymentState);
     await page.reload();
     await page.addScriptTag({ content: axe.source });
-    await page.getByText('Mais ações', { exact: true }).click();
-    await page.getByText('Histórico de pagamentos', { exact: true }).click();
+    await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
+    await audit('financeiro · lista com Pix e baixa direta');
+    await page.getByRole('button', { name: /Mais ações/ }).click();
+    await audit('financeiro · menu contextual');
+    await page.getByRole('menuitem', { name: 'Histórico de pagamentos', exact: true }).click();
     await page.getByText('Desfazer registro', { exact: true }).click();
     await audit('financeiro · correção de pagamento');
     check();

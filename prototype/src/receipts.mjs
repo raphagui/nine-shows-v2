@@ -1,0 +1,136 @@
+import { amountInput, cents, findShow, installmentBase, isDate, uid } from './domain.mjs';
+import { canOpenFinance } from './production.mjs';
+
+const text = value => String(value ?? '').trim();
+const stamp = by => ({ by, at: new Date().toISOString() });
+const sum = entries => entries.reduce((total, entry) => total + BigInt(entry.amount ?? 0), 0n);
+const fail = (message, field) => { throw Object.assign(new Error(message), { field }); };
+export const receiptKey = entry => entry.legacyKey ?? entry.id;
+const all = deal => deal.receipts ?? [];
+const active = deal => all(deal).filter(entry => !entry.voided);
+const installmentIds = deal => (deal.installments ?? []).map((item, index) => ({ ...item, id: item.id || 'anterior-' + (index + 1) }));
+
+export function importLegacyReceipts(state) {
+  for (const [showId, record] of Object.entries(state.production ?? {})) {
+    const deal = findShow(state, showId)?.deal;
+    if (!deal || !record.receipts?.length) continue;
+    deal.receipts ??= [];
+    for (const entry of record.receipts) {
+      const legacyKey = JSON.stringify([showId, entry.id]);
+      if (!deal.receipts.some(item => item.legacyKey === legacyKey)) {
+        deal.receipts.push({ ...entry, legacyKey, originShow: showId, installmentId: null });
+      }
+    }
+  }
+  return state;
+}
+
+export function accountReceipts(deal, show) {
+  const plan = installmentIds(deal);
+  const entries = active(deal);
+  const total = installmentBase(deal, show);
+  const received = sum(entries);
+  const links = entries.filter(entry => !plan.some(item => item.id === entry.installmentId));
+  const signals = deal.evidence.filter(evidence => evidence.type === 'signal').map(evidence => {
+    const confirmed = entries.find(entry => entry.signalId === evidence.id);
+    const review = deal.receiptReviews?.filter(item => item.signalId === evidence.id).at(-1);
+    const status = confirmed ? 'confirmed' : (review?.status ?? evidence.check ?? 'pending');
+    return { evidence, confirmed, review, status };
+  });
+  const pending = signals.some(item => item.status === 'pending');
+  const shared = deal.shows.length > 1;
+  return {
+    total, received, remaining: total == null ? null : BigInt(total) - received,
+    entries: all(deal), links, signals, pending,
+    installments: plan.map((item, index) => {
+      const allocated = sum(entries.filter(entry => entry.installmentId === item.id));
+      const remaining = item.amount == null ? null : BigInt(item.amount) - allocated;
+      const allowed = remaining > 0n && !pending && !links.length;
+      const quote = allowed ? JSON.stringify([item.id, item.amount, String(remaining), item.date, item.percent, total]) : '';
+      return { ...item, index, allocated, remaining, quote };
+    }),
+    shared,
+  };
+}
+
+function accountFor(state, showId, role) {
+  const found = findShow(state, showId);
+  if (!canOpenFinance(role, found?.show)) fail('Recebimentos fora do seu escopo.');
+  return found;
+}
+
+function receiptFields(deal, input, prior) {
+  const amount = cents(input.amount);
+  if (!(amount > 0)) fail('Informe um valor recebido maior que zero.', 'amount');
+  if (!isDate(input.date)) fail('Informe a data em que o dinheiro foi recebido.', 'date');
+  const installmentId = text(input.installmentId);
+  if (installmentId && !installmentIds(deal).some(item => item.id === installmentId) && installmentId !== prior?.installmentId) {
+    fail('A parcela mudou. Confira o acordo antes de salvar.');
+  }
+  return { amount, date: input.date, note: text(input.note), installmentId: installmentId || null };
+}
+
+export function saveReceipt(state, showId, role, input) {
+  const { deal } = accountFor(state, showId, role);
+  const prior = input.receiptId ? active(deal).find(entry => receiptKey(entry) === input.receiptId) : undefined;
+  if (input.receiptId && !prior) fail('Registro de recebimento indisponível.');
+  if (prior && !text(input.reason)) fail('Informe o motivo da correção.');
+  const id = prior?.id ?? (text(input.requestId) || uid());
+  if (!prior && all(deal).some(entry => entry.id === id)) return;
+  const fields = receiptFields(deal, input, prior);
+  const entry = { ...prior, id, ...fields, ...stamp(role), originShow: prior?.originShow ?? showId,
+    ...(prior ? { previous: prior, reason: text(input.reason) } : {}) };
+  deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
+}
+
+export function markReceived(state, showId, role, input) {
+  const { deal, show } = accountFor(state, showId, role);
+  if (input.requestId && all(deal).some(entry => entry.id === input.requestId)) return;
+  const installment = accountReceipts(deal, show).installments.find(item => item.id === input.installmentId);
+  if (!installment?.quote || installment.quote !== input.quote) {
+    fail('Confira o saldo da parcela e os sinais ou vínculos pendentes antes de registrar.');
+  }
+  saveReceipt(state, showId, role, { ...input, amount: amountInput(installment.remaining) });
+}
+
+export function undoReceipt(state, showId, role, input) {
+  const { deal } = accountFor(state, showId, role);
+  const entry = active(deal).find(item => receiptKey(item) === input.receiptId);
+  if (!entry || !input.onlyWrongRecord || !text(input.reason)) {
+    fail('Confirme que o recebimento anotado não ocorreu e informe o motivo.');
+  }
+  const event = stamp(role);
+  deal.receipts = all(deal).map(item => item === entry ? { ...item, voided: { ...event, note: text(input.reason) } } : item);
+  if (entry.signalId) {
+    deal.receiptReviews = [...(deal.receiptReviews ?? []), { ...event, signalId: entry.signalId, status: 'pending' }];
+  }
+}
+
+export function reviewSignal(state, showId, role, input) {
+  const { deal, show } = accountFor(state, showId, role);
+  const current = accountReceipts(deal, show).signals.find(item => item.evidence.id === input.signalId);
+  if (!current) fail('Sinal fora do acordo.');
+  if (current.confirmed) return;
+  if (!['confirmed', 'missing', 'pending'].includes(input.status)) fail('Escolha o resultado da conferência.');
+  if (input.status === 'confirmed') {
+    const existing = input.existingId && active(deal).find(item => receiptKey(item) === input.existingId && !item.signalId);
+    if (input.existingId && !existing) fail('Recebimento indisponível para vínculo.');
+    const { evidence } = current;
+    if (existing) {
+      const installmentId = text(input.installmentId) || existing.installmentId;
+      if (installmentId && !installmentIds(deal).some(item => item.id === installmentId)) fail('Parcela indisponível.');
+      const linked = { ...existing, installmentId, signalId: evidence.id, ...stamp(role),
+        previous: existing, reason: 'Vínculo confirmado na conferência do sinal' };
+      deal.receipts = all(deal).map(item => item === existing ? linked : item);
+    } else {
+      const fields = receiptFields(deal, {
+        amount: amountInput(evidence.amount), date: evidence.paidAt, installmentId: input.installmentId,
+      });
+      deal.receipts = [...all(deal), { id: uid(), ...fields, ...stamp(role), originShow: showId, signalId: evidence.id }];
+    }
+  } else if (current.status === input.status) {
+    return;
+  }
+  deal.receiptReviews = [...(deal.receiptReviews ?? []),
+    { ...stamp(role), signalId: input.signalId, status: input.status }];
+}
