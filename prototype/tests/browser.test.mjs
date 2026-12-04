@@ -12,6 +12,8 @@ after(async () => { await environment?.close(); });
 
 async function afterWrite(page, action) {
   await action;
+  // Allow the submit event and its result to reach the DOM before reading it.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   await page.locator('html:not([data-saving])').waitFor({ state: 'attached' });
 }
 
@@ -53,7 +55,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       await page.getByRole('heading', { name: 'Mostra Celeste P01' }).waitFor();
       const detailURL = page.url();
       assert.equal(await page.locator('.titleline .badge').innerText(), 'Em negociação');
-      await interact(page.getByRole('button', { name: 'Informar sinal', exact: true }));
+      await afterWrite(page, interact(page.getByRole('button', { name: 'Informar sinal', exact: true })));
       const signal = page.locator('[data-form="signal"]');
       await signal.getByLabel('Valor do sinal ocorrido').fill('500,50');
       await afterWrite(page, interact(signal.getByRole('button', { name: 'Registrar sinal' })));
@@ -430,7 +432,7 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
     assert.match(await page.locator('.form-error').innerText(), /0,01/);
     await page.getByLabel('Percentual da parcela').fill('40');
     await afterWrite(page, page.getByText('Salvar e confirmar', { exact: true }).click());
-    await page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).click();
+    await afterWrite(page, page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).click());
     const contract = page.locator('[data-form="contract"]');
     await contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }).click();
     await afterWrite(page, contract.getByRole('button', { name: 'Vincular contrato' }).click());
@@ -520,7 +522,7 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     await page.getByRole('button', { name: 'Adicionar parcela' }).click();
     await page.getByLabel('Valor da parcela').last().fill('3.000,00');
     await afterWrite(page, page.getByText('Salvar e confirmar', { exact: true }).click());
-    await page.getByRole('button', { name: 'Informar sinal', exact: true }).click();
+    await afterWrite(page, page.getByRole('button', { name: 'Informar sinal', exact: true }).click());
     const signal = page.locator('[data-form="signal"]');
     assert.equal(await signal.isVisible(), true);
     await signal.getByLabel('Valor do sinal ocorrido').fill('500,00');
@@ -571,7 +573,7 @@ test('D04/S12/S72 · mobile compõe valores, calcula o total e confirma por cont
     assert.match(await page.locator('[data-pricing-total]').innerText(), /R\$\s*10\.000,00/);
     assert.equal(await page.getByLabel('Valor negociado').isVisible(), false);
     await afterWrite(page, page.getByText('Salvar e confirmar', { exact: true }).tap());
-    await page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).tap();
+    await afterWrite(page, page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).tap());
     const contract = page.locator('[data-form="contract"]');
     assert.equal(await contract.isVisible(), true);
     await contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }).tap();
@@ -647,7 +649,7 @@ for (const [name, device, evidence] of [
       await afterWrite(page, interact(form.getByRole('button', { name: 'Salvar negociação' })));
       await afterWrite(page, interact(form.getByText('Salvar e confirmar', { exact: true })));
       for (const label of ['Informar sinal', 'Anexar contrato assinado']) {
-        await interact(form.getByRole('button', { name: label, exact: true }));
+        await afterWrite(page, interact(form.getByRole('button', { name: label, exact: true })));
         assert.equal(await form.locator('[data-client-error]').isVisible(), true);
         assert.equal(await form.locator(':focus').getAttribute('name'), 'clientId');
         assert.equal(await form.getByLabel('Nome do evento').inputValue(), event);
@@ -673,13 +675,13 @@ for (const [name, device, evidence] of [
       assert.equal(await page.locator('.client-detail-name').innerText(), 'Projeto Jardim Sonoro');
 
       if (evidence === 'signal') {
-        await interact(page.getByRole('button', { name: 'Informar sinal', exact: true }));
+        await afterWrite(page, interact(page.getByRole('button', { name: 'Informar sinal', exact: true })));
         const signal = page.locator('[data-form="signal"]');
         await signal.getByLabel('Valor do sinal ocorrido').fill('365,20');
         await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
         await afterWrite(page, interact(signal.getByRole('button', { name: 'Registrar sinal' })));
       } else {
-        await interact(page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }));
+        await afterWrite(page, interact(page.getByRole('button', { name: 'Anexar contrato assinado', exact: true })));
         const contract = page.locator('[data-form="contract"]');
         await interact(contract.getByRole('button', { name: 'Usar arquivo assinado de exemplo' }));
         await afterWrite(page, interact(contract.getByRole('button', { name: 'Vincular contrato' })));
@@ -1400,7 +1402,7 @@ test('S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro 
     assert.equal(await amount.first().evaluate(field => field === document.activeElement), true);
     await logistics.fill('0');
     await afterWrite(page, form.getByText('Salvar e confirmar', { exact: true }).click());
-    await form.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).click();
+    await afterWrite(page, form.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).click());
     assert.match(await form.locator('.form-error').innerText(), /ultrapassam.*1\.000,01/);
     assert.match(page.url(), /#novo/);
     await logistics.fill('1000');
@@ -1466,7 +1468,7 @@ test('S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do tot
     await page.getByRole('button', { name: 'Trocar cliente' }).click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
-    await page.getByRole('button', { name: 'Informar sinal', exact: true }).click();
+    await afterWrite(page, page.getByRole('button', { name: 'Informar sinal', exact: true }).click());
     const signal = page.locator('[data-form="signal"]');
     const value = signal.getByLabel('Valor do sinal ocorrido');
     await value.pressSequentially('7z000');
