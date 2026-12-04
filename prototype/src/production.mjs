@@ -15,6 +15,7 @@ export const financeAccess = role => role === 'admin' || Boolean(ROLES[role]?.fi
 export const productionAccess = role => supervisors(role) || Boolean(ROLES[role]?.producer || ROLES[role]?.artist);
 export const productionName = assignment => productionModes[assignment ?? 'unassigned'] ?? ROLES[assignment]?.name;
 export const internal = show => Boolean(ROLES[show.productionAssignment]?.producer);
+export const externalProduction = show => ['external', 'none'].includes(show.productionAssignment);
 const confirmed = show => Boolean(show.confirmedWith);
 const openShow = show => ['confirmed', 'historical'].includes(status(show));
 const text = value => String(value ?? '').trim();
@@ -29,6 +30,7 @@ export function canOpenProduction(role, show) {
 }
 
 export const canOpenFinance = (role, show) => financeAccess(role) && Boolean(show && confirmed(show));
+export const canEditFinance = (role, show) => canOpenFinance(role, show) && status(show) !== 'canceled';
 export const productionList = (state, role) => allShows(state).filter(show =>
   canOpenProduction(role, show) && (confirmed(show) || internal(show) || supervisors(role)));
 export const financeList = (state, role) => allShows(state).filter(show => canOpenFinance(role, show));
@@ -54,9 +56,15 @@ export function assignProduction(state, id, role, assignment) {
 }
 
 export function canEditProduction(state, show, role) {
-  return Boolean(show && internal(show) && openShow(show) && !productionRecord(state, show.id).delivery &&
-    (show.productionAssignment === role || role === 'admin'));
+  if (!show || !confirmed(show) || !openShow(show)) return false;
+  return role === 'admin' || (internal(show) && show.productionAssignment === role && !productionRecord(state, show.id).delivery);
 }
+
+export const canDeliverProduction = (state, show, role) => canEditProduction(state, show, role) &&
+  internal(show) && !productionRecord(state, show.id).delivery;
+
+export const canEditCosts = (state, show, role, area) => area === 'financeiro' ? canEditFinance(role, show) :
+  area === 'producao' && canEditProduction(state, show, role);
 
 export function person(state, id) {
   if (id === 'nine-organization') return { id, name: 'Nine Shows' };
@@ -66,8 +74,7 @@ export function person(state, id) {
 
 export function peopleFor(state, id, role, area) {
   const show = findShow(state, id)?.show;
-  const allowed = area === 'financeiro' ? canOpenFinance(role, show) : canEditProduction(state, show, role);
-  if (!allowed) return [];
+  if (!canEditCosts(state, show, role, area)) return [];
   return [...demoPeople.map(item => item.id), ...Object.keys(state.receivers ?? {}), 'nine-organization']
     .map(id => person(state, id)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
@@ -127,14 +134,15 @@ export function totals(record) {
 }
 
 function requireFinance(state, id, role) {
-  if (!canOpenFinance(role, findShow(state, id)?.show)) fail('Show fora do seu escopo financeiro.');
+  if (!canEditFinance(role, findShow(state, id)?.show)) fail('Show fora do seu escopo financeiro de edição.');
 }
 
 function requireEditor(state, id, role, area) {
-  if (area === 'financeiro') return requireFinance(state, id, role);
-  if (area !== 'producao' || !canEditProduction(state, findShow(state, id)?.show, role)) {
+  const show = findShow(state, id)?.show;
+  if (!canEditCosts(state, show, role, area)) {
     fail('A edição está fora do seu escopo ou a prestação já foi entregue.');
   }
+  return show;
 }
 
 const identifier = input => text(input.requestId) || uid();
@@ -143,12 +151,15 @@ export const entryName = (state, entry) => entry.kind === 'team'
   ? person(state, entry.personId)?.name ?? entry.recipient : entry.description;
 
 export function saveEntry(state, id, role, area, input) {
-  requireEditor(state, id, role, area);
+  const show = requireEditor(state, id, role, area);
   const record = productionRecord(state, id);
   const old = input.id ? activeEntries(record).find(item => item.id === input.id) : undefined;
   if (input.id && !old) fail('Lançamento indisponível.');
   const entryId = old?.id ?? identifier(input);
   if (!old && record.entries.some(item => item.id === entryId)) return;
+  if (!old && externalProduction(show) && input.nineCost !== true) {
+    fail('Confirme a responsabilidade da Nine por este custo específico.');
+  }
   const kind = old?.kind ?? input.kind;
   if (!['team', 'expense'].includes(kind)) fail('Escolha o tipo de lançamento.');
   const personId = text(input.personId);
@@ -177,7 +188,7 @@ export function saveEntry(state, id, role, area, input) {
   }
   if (old && Object.keys(fields).every(key => same(fields[key], old[key]))) return;
   const entry = { ...old, ...fields, receiverAtEntry: recordedReceiver(state, fields), id: entryId, payments: old?.payments ?? [],
-    origin: old?.origin ?? { ...stamp(role), area },
+    origin: old?.origin ?? { ...stamp(role), area, ...(externalProduction(show) ? { nineCost: true } : {}) },
     revisions: old ? [...old.revisions, { ...stamp(role), area, previous: {
       ...Object.fromEntries(Object.keys(fields).map(key => [key, old[key]])), receiverAtEntry: old.receiverAtEntry,
     } }] : [],
@@ -186,9 +197,11 @@ export function saveEntry(state, id, role, area, input) {
     (receiver(state, entry)?.name !== receiver(state, old)?.name || personId !== text(old.personId) || receiverId !== text(old.receiverId))) {
     fail('Há pagamento registrado. Confira o pagamento no Financeiro antes de mudar quem recebe.');
   }
+  const label = role === 'admin' && record.delivery
+    ? (old ? 'Custo corrigido após a entrega' : 'Complemento após a entrega') : (old ? 'Custo corrigido' : 'Custo registrado');
   write(state, id, {
     entries: old ? record.entries.map(item => item === old ? entry : item) : [...record.entries, entry],
-    history: withHistory(record.history, role, old ? 'Custo corrigido' : 'Custo registrado', entryName(state, entry)),
+    history: withHistory(record.history, role, label, entryName(state, entry)),
   });
 }
 
@@ -200,9 +213,10 @@ export function removeEntry(state, id, role, area, entryId, note) {
     fail('Há um fato de pagamento informado ou o custo já foi retirado. Use a correção contextual.');
   }
   if (!text(note)) fail('Informe o motivo da retirada da apuração.');
+  const label = role === 'admin' && record.delivery ? 'Custo retirado após a entrega' : 'Custo retirado da apuração';
   write(state, id, {
     entries: record.entries.map(item => item === entry ? { ...item, removed: { ...stamp(role), note: text(note) } } : item),
-    history: withHistory(record.history, role, 'Custo retirado da apuração', entryName(state, entry) + ' · ' + text(note)),
+    history: withHistory(record.history, role, label, entryName(state, entry) + ' · ' + text(note)),
   });
 }
 
@@ -210,7 +224,7 @@ export function deliver(state, id, role) {
   const show = findShow(state, id)?.show;
   const record = productionRecord(state, id);
   if (record.delivery && (show?.productionAssignment === role || role === 'admin')) return;
-  requireEditor(state, id, role, 'producao');
+  if (!canDeliverProduction(state, show, role)) fail('A entrega exige Produção interna, Show confirmado e perfil autorizado.');
   const total = totals(record);
   write(state, id, {
     delivery: { ...stamp(role), cost: String(total.cost), unknown: total.unknown,
@@ -228,8 +242,8 @@ export function priorShows(state, show, role) {
 }
 
 export function importTeam(state, id, role, input) {
-  const show = findShow(state, id)?.show;
-  requireEditor(state, id, role, 'producao');
+  const show = requireEditor(state, id, role, 'producao');
+  if (externalProduction(show)) fail('Registre individualmente o custo de responsabilidade da Nine.');
   if (!priorShows(state, show, role).some(source => source.id === input.source)) fail('Equipe anterior indisponível neste escopo.');
   const entryIds = new Set(input.entries);
   if (!entryIds.size) fail('Selecione pelo menos uma pessoa.');
@@ -246,7 +260,8 @@ export function importTeam(state, id, role, input) {
     return { ...entry, receiverAtEntry: recordedReceiver(state, entry) };
   });
   if (!additions.length) fail('As pessoas selecionadas já estão nesta equipe.');
-  write(state, id, { entries: [...record.entries, ...additions], history: withHistory(record.history, role, 'Pessoas reaproveitadas da equipe anterior') });
+  const label = role === 'admin' && record.delivery ? 'Equipe complementada após a entrega' : 'Pessoas reaproveitadas da equipe anterior';
+  write(state, id, { entries: [...record.entries, ...additions], history: withHistory(record.history, role, label) });
 }
 
 export function saveDestination(state, id, role, area, personId, value, type = 'pix') {

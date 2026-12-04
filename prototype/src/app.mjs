@@ -1,7 +1,7 @@
 import {
   DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, markSignal, money, normalizeTime, suggestsOvernight,
+  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { seed } from './seed.mjs';
@@ -15,15 +15,15 @@ import {
 
 import { operationDetail, operationDialog, operationList, personDialog } from './production-views.mjs';
 import {
-  assignProduction, canEditProduction, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
+  assignProduction, canEditCosts, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
   markPaid, peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveEntry, savePayment, undoPayment,
 } from './production.mjs';
 
 import { importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
 
-const STATE_KEY = 'nine-shows-p02-r2-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
-const ROLE_KEY = 'nine-shows-p02-r2-role-v1';
+const STATE_KEY = 'nine-shows-p02-r3-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
+const ROLE_KEY = 'nine-shows-p02-r3-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
@@ -594,7 +594,7 @@ function openPerson(trigger) {
   const { area, id } = route();
   const role = ui.role;
   const show = currentShow()?.show;
-  if (!(area === 'financeiro' ? canOpenFinance(role, show) : canEditProduction(state, show, role))) return;
+  if (!canEditCosts(state, show, role, area)) return;
   const current = trigger.hasAttribute('data-person-edit') ? person(state, personControl(picker).value) : null;
   const control = picker.querySelector('[data-person-query]');
   const suggestion = Object.fromEntries([...picker.querySelectorAll('.r2-eventual input, .r2-eventual select')].map(field => [
@@ -999,11 +999,6 @@ async function contextAction(action, button, found) {
   }
   const valid = () => button.isConnected && route().id === show.id;
   if (action === 'draft-contract') await downloadDraft(deal, show, valid);
-  if (action === 'signal-check') {
-    const role = ui.role;
-    await saveChange(next => markSignal(findShow(next, show.id).deal, role, button.dataset.id, button.dataset.next), { valid });
-    update('Conferência simulada atualizada. A situação da apresentação foi preservada.', '#confirmation h2', true);
-  }
   if (action === 'evidence-panel') openEvidence(button.dataset.panel);
   if (action === 'jump-agreement') {
     const editor = app.querySelector('[data-agreement-editor]');
@@ -1316,7 +1311,7 @@ async function submitOperation(form) {
   const data = new FormData(form);
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
     entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
-    onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof') };
+    onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof'), nineCost: data.has('nineCost') };
   const costSection = area === 'financeiro' ? 'payments' : values.kind;
   const operations = {
     assignment: [next => assignProduction(next, id, role, values.assignment), 'Responsabilidade salva.', 'context'],

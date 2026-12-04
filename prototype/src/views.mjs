@@ -3,6 +3,7 @@ import {
   defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
+import { signalConference, signalLabel } from './signals.mjs';
 
 const paths = {
   production: '<path d="M4 10h16v10H4zM8 10V5h8v5M4 15h16M10 15v2h4v-2"/>',
@@ -95,7 +96,7 @@ export function shell(content, route, role, flash) {
     <main id="main" class="wrap" tabindex="-1">
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P02-R2</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>NINE / Laboratório P02-R3</span><span>Dados sintéticos · perfis simulados</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">
@@ -644,16 +645,18 @@ function evidenceView(deal, show, currentClient) {
       <p>${historical ? 'Registre um fato ocorrido na data histórica. A apresentação fica fora da Agenda ativa.' : 'Sinal ocorrido ou contrato assinado são as duas vias de confirmação.'}</p>
       ${!currentClient ? '<p>Selecione um cliente da carteira para registrar uma evidência.</p><button type="button" class="button quiet" data-action="jump-client">Selecionar cliente</button>' : ''}
       ${!show.date && show.phase === 'active' ? '<p>Para confirmar, informe a data do evento. O horário pode ficar a definir.</p><button type="button" class="button quiet" data-action="jump-schedule">Informar data do evento</button>' : ''}
-      ${deal.evidence.length ? '<ul class="evidence-list">' + deal.evidence.map(entry => `
+      ${deal.evidence.length ? '<ul class="evidence-list">' + deal.evidence.map(entry => {
+        const conference = entry.type === 'signal' ? signalConference(deal, entry) : null;
+        return `
         <li><div class="evidence-summary"><span class="evidence-icon">${icon(entry.type === 'signal' ? 'check' : 'file')}</span><div><strong>${entry.type === 'signal' ? 'Sinal informado · ' + money(entry.amount) : 'Contrato assinado · simulado'}</strong>
           <p>${entry.type === 'signal' ? formatDate(entry.paidAt) : esc(entry.file)} · ${seller(entry.by)} · ${esc(new Date(entry.at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}</p>
           <p>Abrange ${esc(labels(entry.scope))}${entry.historical ? ' · registro histórico' : ''}</p>
           <p data-evidence-client>${entry.clientAtRecord ? 'Cliente no registro · ' + esc(entry.clientAtRecord.name) : 'Cliente original indisponível neste registro'}</p>
           ${entry.note ? '<p>' + esc(entry.note) + '</p>' : ''}
           ${entry.type === 'signal' && entry.file ? '<p>Anexo de teste · ' + esc(entry.file) + '</p>' : ''}
-          ${entry.type === 'signal' ? `<p class="${entry.check === 'missing' ? 'attention-text' : ''}">${entry.check === 'missing' ? 'Sinal não localizado · compromisso preservado' : 'Aguardando conferência'} · sem baixa de caixa</p>
-          <button type="button" class="button quiet" data-action="signal-check" data-id="${entry.id}" data-next="${entry.check === 'missing' ? 'pending' : 'missing'}">${entry.check === 'missing' ? 'Simular nova conferência' : 'Simular sinal não localizado'}</button>` : ''}
-        </div></div></li>`).join('') + '</ul>' : '<p class="help">Nenhuma evidência registrada.</p>'}
+          ${conference ? `<p data-signal-status="${esc(entry.id)}" class="${conference.status === 'missing' || conference.incoherent ? 'attention-text' : ''}">${signalLabel(conference)}${conference.status === 'missing' ? ' · compromisso preservado' : ''}</p>` : ''}
+        </div></div></li>`;
+      }).join('') + '</ul>' : '<p class="help">Nenhuma evidência registrada.</p>'}
       <div class="actions evidence-actions">
         ${allowSignal ? '<button class="button primary" type="button" data-action="evidence-panel" data-panel="signal">Informar sinal</button>' : ''}
         ${activeShows.length ? '<button class="button secondary" type="button" data-action="evidence-panel" data-panel="contract">Anexar contrato assinado</button>' : ''}

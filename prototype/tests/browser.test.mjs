@@ -64,8 +64,19 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       await signal.getByLabel('Data do pagamento', { exact: true }).fill('02/12/2026');
       await afterWrite(page, interact(signal.getByRole('button', { name: 'Registrar sinal' })));
       assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
-      assert.match(await page.locator('.evidence-list').innerText(), /Aguardando conferência · sem baixa de caixa/);
-      await afterWrite(page, interact(page.getByRole('button', { name: 'Simular sinal não localizado' })));
+      assert.match(await page.locator('.evidence-list').innerText(), /Aguardando conferência/);
+      assert.equal(await page.locator('[data-action="signal-check"]').count(), 0);
+      const showId = detailURL.split('#show/')[1];
+      await role(page, 'finance');
+      await page.goto(base + '/#financeiro/' + showId);
+      await interact(page.getByRole('button', { name: 'Recebimentos', exact: true }));
+      await interact(page.getByRole('button', { name: /Mais ações · Sinal informado/ }));
+      await interact(page.getByRole('menuitem', { name: 'Não localizado', exact: true }));
+      await interact(page.getByRole('button', { name: 'Salvar conferência', exact: true }));
+      await page.getByText('Conferência do sinal registrada.', { exact: true }).first().waitFor();
+      await role(page, 'ana');
+      await page.goto(detailURL);
+      await page.locator('[data-signal-status]').waitFor();
       assert.match(await page.locator('.evidence-list').innerText(), /Sinal não localizado/);
       assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
       await interact(page.getByText('Editar local e contato', { exact: true }));
@@ -537,8 +548,13 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     await afterWrite(page, signal.getByRole('button', { name: 'Registrar sinal' }).click());
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
     assert.match(await page.locator('.agreed-payments').innerText(), /2\.000,00.*3\.000,00/s);
-    assert.match(await page.locator('.evidence-list').innerText(), /500,00.*sem baixa de caixa/s);
+    assert.match(await page.locator('.evidence-list').innerText(), /500,00.*Aguardando conferência/s);
     const showHash = new URL(page.url()).hash;
+    const showId = showHash.split('/')[1];
+    assert.equal(await page.evaluate(id => {
+      const saved = JSON.parse(localStorage.getItem('nine-shows-p02-r3-state-v1'));
+      return saved.deals.find(deal => deal.shows.some(show => show.id === id)).receipts?.length ?? 0;
+    }, showId), 0);
 
     const [download] = await Promise.all([
       page.waitForEvent('download'), page.getByRole('button', { name: 'Gerar rascunho de teste' }).click(),
@@ -1086,7 +1102,7 @@ for (const [profile, device] of [['ana', desktop], ['admin', mobile]]) {
 
 test('S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial', async () => {
   await session(desktop, async (page, base) => {
-    const stateKey = 'nine-shows-p02-r2-state-v1';
+    const stateKey = 'nine-shows-p02-r3-state-v1';
     const baseline = seed();
     const oldShow = baseline.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora');
     oldShow.artistValue = 745012;
@@ -1139,6 +1155,7 @@ for (const device of [desktop, mobile]) {
       const trigger = page.getByRole('button', { name: 'Abrir calendário: data do evento', exact: true });
       const act = locator => device.hasTouch ? locator.tap() : locator.click();
       const picker = page.getByRole('dialog', { name: 'Selecionar data' });
+      const pickerClosed = () => page.locator('dialog.date-picker').waitFor({ state: 'detached' });
       const today = picker.getByRole('button', { name: '03/12/2026', exact: true });
       const year = picker.getByLabel('Ano do calendário');
       const month = picker.getByLabel('Mês do calendário');
@@ -1147,7 +1164,7 @@ for (const device of [desktop, mobile]) {
       assert.equal(await today.getAttribute('aria-pressed'), 'false');
       assert.equal(await today.evaluate(element => element === document.activeElement), true);
       await page.keyboard.press('Escape');
-      await picker.waitFor({ state: 'detached' });
+      await pickerClosed();
       assert.equal(await date.inputValue(), '');
       assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
 
@@ -1163,12 +1180,14 @@ for (const device of [desktop, mobile]) {
       assert.equal(await date.inputValue(), '01/01/2027');
       assert.equal(await today.getAttribute('aria-pressed'), 'false');
       await act(picker.getByRole('button', { name: 'Limpar data' }));
+      await pickerClosed();
       assert.equal(await date.inputValue(), '');
 
       await date.fill('31/02/2027');
       await act(trigger);
       assert.equal(await today.getAttribute('aria-current'), 'date');
       await act(picker.getByRole('button', { name: 'Fechar calendário' }));
+      await pickerClosed();
       assert.equal(await date.inputValue(), '31/02/2027');
       await date.fill('03/12/2026');
       await act(trigger);
@@ -1254,7 +1273,7 @@ test('S96 · edição mantém contatos manuais e antigos, troca atualiza apenas 
     await page.getByRole('button', { name: 'Trocar cliente' }).click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
-    const persisted = await page.evaluate(id => JSON.parse(localStorage.getItem('nine-shows-p02-r2-state-v1')).deals.find(deal => deal.id === id), packet.id);
+    const persisted = await page.evaluate(id => JSON.parse(localStorage.getItem('nine-shows-p02-r3-state-v1')).deals.find(deal => deal.id === id), packet.id);
     assert.equal(persisted.shows[0].contact, first.contact);
     assert.equal(persisted.shows[0].venueTelephone, first.venueTelephone);
     assert.equal(persisted.shows[0].venueEmail, first.venueEmail);
@@ -1354,7 +1373,7 @@ test('S99 · modos adaptativos, rascunho preservado e revisão de divergência a
     const state = seed();
     const show = state.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora');
     Object.assign(show, { price: 999999, composition: { mode: 'breakdown', fee: 700000, logistics: 300000 } });
-    await page.evaluate(state => localStorage.setItem('nine-shows-p02-r2-state-v1', JSON.stringify(state)), state);
+    await page.evaluate(state => localStorage.setItem('nine-shows-p02-r3-state-v1', JSON.stringify(state)), state);
     await page.goto(base + '/#show/aurora');
     await page.reload();
     await page.getByText('Editar acordo', { exact: true }).click();
@@ -1619,7 +1638,7 @@ test('S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 32
     const state = seed();
     const show = state.deals.flatMap(deal => deal.shows).find(item => item.id === 'aurora');
     show.title = 'Festival de Inverno Internacional de Música Independente da Serra';
-    await page.evaluate(data => localStorage.setItem('nine-shows-p02-r2-state-v1', JSON.stringify(data)), state);
+    await page.evaluate(data => localStorage.setItem('nine-shows-p02-r3-state-v1', JSON.stringify(data)), state);
     await page.reload();
     await role(page, 'bruno');
     await page.goto(base + '/#agenda');

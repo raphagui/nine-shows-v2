@@ -1,21 +1,22 @@
-# Nine Shows 2.0 · laboratório P02-R2
+# Nine Shows 2.0 · laboratório P02-R3
 
-Baixe [nine-shows-p02-r2.html](offline/nine-shows-p02-r2.html) pelo botão **Download raw file** do GitHub e abra o arquivo salvo no navegador. Use apenas dados fictícios. O HTML inclui o código, os estilos e a fonte. Os dados ficam no navegador e a disponibilidade ao reabrir o arquivo depende de como ele isola arquivos locais.
+Baixe [nine-shows-p02-r3.html](offline/nine-shows-p02-r3.html) pelo botão **Download raw file** do GitHub e abra o arquivo salvo no navegador. Use dados fictícios. O HTML contém código, estilos e fonte. O armazenamento local depende de como o navegador isola arquivos na abertura.
 
-A R2 tem uma chave própria e importa o estado R1, P02 ou P01 se a origem conseguir lê-lo. Para testar do zero sem afetar sua sessão, abra em um perfil separado. **Reiniciar dados sintéticos**, no menu de perfil, pede confirmação e restaura a demonstração da R2. Se receber um aviso sobre outra aba, use **Carregar dados atuais** e confira novamente os dados antes de salvar.
+A R3 usa uma chave própria. Ela lê dados R2, R1, P02 ou P01 quando a origem do navegador dá acesso a eles. Para começar do zero sem afetar outra sessão, use um perfil de navegador separado. **Reiniciar dados sintéticos**, no menu de perfil, pede confirmação e restaura a demonstração da R3. Se outra aba salvar primeiro, use **Carregar dados atuais**, confira os campos preservados e repita a ação pretendida.
 
-## Homologação local
+## Homologação local da R2 e da R3
 
-1. **Produção · Lia Nascimento.** Em **Festival Aurora**, adicione equipe pelo nome e use **Cadastrar [nome]** se a pessoa faltar. Confirme que o pop-up conserva função, valor e observação ao voltar. Adicione uma despesa de R$ 500 com nome e Pix fictícios em texto livre. Depois adicione outra despesa escolhendo um profissional já cadastrado. Teste também entregar a prestação com um Pix pendente e confira a entrega original no Financeiro.
-2. **Financeiro · Dani Lopes.** Na lista de **Pagamentos**, confira quem recebe, motivo, valor, saldo e Pix. Copie a chave fictícia, confira o texto colado e clique uma vez em **Marcar como pago**, simulando um pagamento já efetuado externamente. Confira o saldo e o histórico. Em outro item, use **Mais ações** para anotar um parcial com data anterior e, em seguida, marque o saldo restante como pago. No histórico de um item pago, corrija ou desfaça somente o registro de teste equivocado e confira a versão anterior.
-3. **Financeiro · Recebimentos.** Em um acordo de R$ 12.500 com parcelas de R$ 5.000 e R$ 7.500 e sinal informado de R$ 2.000, confira o sinal, vincule-o à primeira parcela e marque os saldos de R$ 3.000 e R$ 7.500 como recebidos. Se o sinal já estiver registrado, escolha o recebimento existente. Confira que a previsão só vira entrada após o registro explícito. Em um acordo de dois Shows confirmados, confira o mesmo total global ao abrir cada ficha e observe o escopo do sinal. A [evidência automatizada](../reviews/PROTOTYPE_P02_R2_RESULT.md) traz os dados exatos desse cenário.
-4. **Acesso e celular.** Verifique que Artista e Comercial ficam sem Pix e sem edição financeira. Em celular, confira busca, foco, menu e pop-up, inclusive na última linha. Feche e reabra o HTML para checar a persistência no seu navegador. Anote o papel, a ação e o resultado observado sem copiar dados pessoais.
+1. **Comercial e ADMIN.** Abra **Palco Amanhecer** com ADMIN, ajuste o nome e confira que Bruno continua responsável pelo acordo. Para ensaiar um Show sem produtor, crie uma negociação de teste e confirme por contrato sintético assinado ou por sinal. Abra-a na Produção com ADMIN e inclua um custo sem atribuir produtor. Confira a autoria no histórico.
+2. **Produção.** Em **Festival Aurora**, use a busca por nome e o pop-up de cadastro. Registre uma despesa de R$ 500 com recebedor e Pix fictícios no próprio lançamento, depois reutilize um contato existente em outra despesa. Conclua a prestação no perfil autorizado. Com ADMIN, complemente ou corrija um custo pela Produção e confira **Ver entrega original**. Em **Encontro da Serra**, teste o registro de um custo pontual da Nine com Produção externa e confira que a responsabilidade do Show continua externa.
+3. **Financeiro.** Com Dani ou ADMIN, confira quem recebe, motivo, valor, saldo e Pix na linha. Copie a chave fictícia e clique uma vez em **Marcar como pago**, simulando pagamento externo já efetuado. Use **Mais ações** para registrar um parcial em data anterior, depois quite o saldo restante. Em **Histórico de pagamentos**, confira a autoria e corrija ou desfaça somente uma anotação equivocada.
+4. **Sinal e parcelas.** Informe um sinal em **Sessão Horizonte** pelo Comercial. No Financeiro, marque o sinal como não localizado e confira o mesmo estado de volta no Comercial, com o Show confirmado. Retorne à conferência e confirme a entrada, ou vincule a entrada já registrada. Confira no Comercial o estado **Recebimento confirmado**. Em um pacote, veja o escopo do sinal e o total global único. O cenário de regressão de **Festival Aurora**, com R$ 2.000 de sinal e saldos de R$ 3.000 e R$ 7.500 nas parcelas, está no [relatório da R3](../reviews/PROTOTYPE_P02_R3_RESULT.md).
+5. **Papéis e aparelho.** Compare Artista, Vendedor, Gestor e Produtor com ADMIN. Confira a ausência de Pix para Artista e Comercial e de edição pelo Produtor alheio ou após a entrega. No celular, teste menu, foco, pop-up, clipboard e reabertura do HTML. Anote papel, Show, ação e resultado observado.
 
-Os comprovantes de teste podem ser PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Os perfis são uma simulação local de acesso.
+Comprovantes de teste podem ser PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Os perfis e os registros financeiros são simulados no navegador.
 
 ## Executar e verificar
 
-Na branch `prototype/e5-p02-production-handoff-r2`, entre em `prototype/` com Node.js 24 LTS. `npm start` abre um servidor local em `http://127.0.0.1:4173`.
+Na branch `prototype/e5-p02-production-handoff-r3`, entre em `prototype/` com Node.js 24 LTS. `npm start` inicia o laboratório em `http://127.0.0.1:4173`.
 
 ```sh
 npm ci
@@ -27,4 +28,4 @@ npm run test:a11y
 npm run evidence
 ```
 
-Com Chromium já instalado, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium`. Para reproduzir também os controles históricos e a contagem de ações, use `NINE_P01_SERVER` e `NINE_R1_SERVER` com os caminhos absolutos de `prototype/server.mjs` em checkouts da P01-R4.3 (`02bfc30`) e da P02-R1 (`47ec3bf`). As imagens são gravadas em [reviews/evidence/p02-r2](../reviews/evidence/p02-r2/).
+Com Chromium instalado, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium`. Para incluir os controles anteriores, use `NINE_R2_SERVER` com o caminho absoluto do `prototype/server.mjs` em um checkout isolado da R2 (`5a6fa61`). As capturas são gravadas em [reviews/evidence/p02-r3](../reviews/evidence/p02-r3/).

@@ -2,6 +2,7 @@ import axe from 'axe-core';
 import assert from 'node:assert/strict';
 import { seed } from '../src/seed.mjs';
 import { saveEntry, savePayment } from '../src/production.mjs';
+import { reviewSignal } from '../src/receipts.mjs';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
 const devices = [
@@ -14,6 +15,7 @@ const routes = ['agenda', 'comercial', 'novo/2026-12-02', 'show/virada', 'resumo
 const paymentState = seed();
 saveEntry(paymentState, 'aurora', 'lia', 'producao', { requestId: 't1', kind: 'team', personId: 'ivo', description: 'Luz', amount: '150' });
 savePayment(paymentState, 'aurora', 'finance', { entryId: 't1', amount: '80', date: '2026-12-02', destination: 'IVO-TESTE' });
+reviewSignal(paymentState, 'virada', 'finance', { signalId: 'sinal-virada', status: 'confirmed' });
 const { browser, base, close } = await setup();
 try {
   for (const [name, device] of devices) {
@@ -113,7 +115,7 @@ try {
     await page.getByRole('button', { name: 'Recebimentos', exact: true }).click();
     await page.getByRole('button', { name: 'Registrar recebimento', exact: true }).click();
     await audit('financeiro · registro contextual');
-    await page.evaluate(value => localStorage.setItem('nine-shows-p02-r2-state-v1', JSON.stringify(value)), paymentState);
+    await page.evaluate(value => localStorage.setItem('nine-shows-p02-r3-state-v1', JSON.stringify(value)), paymentState);
     await page.reload();
     await page.addScriptTag({ content: axe.source });
     await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
@@ -123,6 +125,14 @@ try {
     await page.getByRole('menuitem', { name: 'Histórico de pagamentos', exact: true }).click();
     await page.getByText('Desfazer registro', { exact: true }).click();
     await audit('financeiro · correção de pagamento');
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await role(page, 'admin');
+    await page.goto(base + '/#producao/serra');
+    await page.getByText('Adicionar despesa', { exact: true }).click();
+    await audit('produção · custo pontual da Nine por ADMIN');
+    await page.goto(base + '/#show/virada');
+    await page.locator('[data-signal-status="sinal-virada"]').getByText('Recebimento confirmado').waitFor();
+    await audit('comercial · sinal conferido');
     check();
     await context.close();
   }

@@ -1,5 +1,6 @@
 import { amountInput, cents, findShow, installmentBase, isDate, uid } from './domain.mjs';
-import { canOpenFinance } from './production.mjs';
+import { canEditFinance } from './production.mjs';
+import { showSignals } from './signals.mjs';
 
 const text = value => String(value ?? '').trim();
 const stamp = by => ({ by, at: new Date().toISOString() });
@@ -31,12 +32,7 @@ export function accountReceipts(deal, show) {
   const total = installmentBase(deal, show);
   const received = sum(entries);
   const links = entries.filter(entry => !plan.some(item => item.id === entry.installmentId));
-  const signals = deal.evidence.filter(evidence => evidence.type === 'signal').map(evidence => {
-    const confirmed = entries.find(entry => entry.signalId === evidence.id);
-    const review = deal.receiptReviews?.filter(item => item.signalId === evidence.id).at(-1);
-    const status = confirmed ? 'confirmed' : (review?.status ?? evidence.check ?? 'pending');
-    return { evidence, confirmed, review, status };
-  });
+  const signals = showSignals(deal);
   const pending = signals.some(item => item.status === 'pending');
   const shared = deal.shows.length > 1;
   return {
@@ -55,7 +51,7 @@ export function accountReceipts(deal, show) {
 
 function accountFor(state, showId, role) {
   const found = findShow(state, showId);
-  if (!canOpenFinance(role, found?.show)) fail('Recebimentos fora do seu escopo.');
+  if (!canEditFinance(role, found?.show)) fail('Recebimentos fora do seu escopo de edição.');
   return found;
 }
 
@@ -111,6 +107,7 @@ export function reviewSignal(state, showId, role, input) {
   const current = accountReceipts(deal, show).signals.find(item => item.evidence.id === input.signalId);
   if (!current) fail('Sinal fora do acordo.');
   if (current.confirmed) return;
+  if (current.incoherent) fail('Confira os recebimentos vinculados a este sinal antes de registrar a conferência.');
   if (!['confirmed', 'missing', 'pending'].includes(input.status)) fail('Escolha o resultado da conferência.');
   if (input.status === 'confirmed') {
     const existing = input.existingId && active(deal).find(item => receiptKey(item) === input.existingId && !item.signalId);

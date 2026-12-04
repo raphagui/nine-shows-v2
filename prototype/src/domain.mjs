@@ -700,15 +700,6 @@ export function addEvidence(state, deal, role, input) {
   return entry;
 }
 
-export function markSignal(deal, role, id, next) {
-  assertCommercial(deal, role);
-  const signal = deal.evidence.find(entry => entry.id === id && entry.type === 'signal');
-  if (!signal || !['missing', 'pending'].includes(next) || signal.check === next) return;
-  signal.check = next;
-  const label = next === 'missing' ? 'Sinal não localizado (simulação)' : 'Sinal encaminhado para nova conferência (simulação)';
-  for (const show of deal.shows.filter(item => signal.scope.includes(item.id))) record(show, role, label);
-}
-
 export function attachDraft(deal, role, name, client) {
   assertCommercial(deal, role);
   record(deal, role, 'Rascunho sintético gerado', client ? name + ' · Cliente: ' + client.name + ' [' + client.id + ']' : name);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addEvidence, editLocation, editSchedule, findShow, markSignal, summary } from '../src/domain.mjs';
+import { addEvidence, changePhase, editIdentity, editLocation, editSchedule, findShow, summary } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
 import {
   activeEntries, activePayments, assignProduction, balance, canEditProduction,
@@ -9,6 +9,7 @@ import {
 } from '../src/production.mjs';
 
 import { accountReceipts, importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from '../src/receipts.mjs';
+import { signalConference } from '../src/signals.mjs';
 
 const entries = (state, id) => activeEntries(productionRecord(state, id));
 const expenses = (state, id, input, role = 'lia', area = 'producao') =>
@@ -27,7 +28,7 @@ test('S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem n
     assert.equal(productionList(state, 'lia').find(item => item.id === id).confirmedWith, evidence.id);
     assert.equal(financeList(state, 'finance').find(item => item.id === id).dealId, deal.id);
     if (type === 'signal') {
-      markSignal(deal, 'ana', evidence.id, 'missing');
+      reviewSignal(state, id, 'finance', { signalId: evidence.id, status: 'missing' });
       assert.equal(productionRecord(state, id).receipts.length, 0);
     }
     expenses(state, id, { requestId: 'ops', description: 'Táxi', amount: '15', funding: 'unknown' });
@@ -337,4 +338,132 @@ test('B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migraç
   saveReceipt(state, other.id, 'finance', { amount: '100', date: '2026-12-04' });
   assert.equal(accountReceipts(deal, show).remaining, null);
   assert.equal(accountReceipts(deal, show).installments[0].quote, '');
+});
+
+test('B10 · ADMIN mantém titularidade, responsável e entrega, com autoria nas três áreas', () => {
+  const state = seed();
+  const { deal, show } = findShow(state, 'amanhecer');
+  const confirmation = show.confirmedWith;
+  const cost = { requestId: 'admin-tecnico', kind: 'team', personId: 'ivo', amount: '150', description: 'Luz' };
+  editIdentity(deal, show, 'admin', 'Palco Amanhecer · ajuste');
+  assert.equal(deal.owner, 'bruno');
+  assert.equal(show.history.at(-1).by, 'admin');
+  assert.equal(show.confirmedWith, confirmation);
+  saveEntry(state, show.id, 'admin', 'producao', cost);
+  assert.equal(show.productionAssignment, 'ivo');
+  savePayment(state, show.id, 'admin', { requestId: 'admin-parcial', entryId: cost.requestId, date: '2026-12-02', amount: '50' });
+  saveReceipt(state, show.id, 'admin', { requestId: 'admin-entrada', date: '2026-12-02', amount: '80' });
+  assert.equal(deal.receipts[0].by, 'admin');
+  deliver(state, show.id, 'admin');
+  const original = structuredClone(productionRecord(state, show.id).delivery);
+  assert.equal(original.by, 'admin');
+  assert.equal(original.cost, '15000');
+  assert.equal(original.entries[0].origin.by, 'admin');
+  const late = { requestId: 'admin-despesa', description: 'Despesa eventual', amount: '40,50', receiverIdQuery: 'Fornecedor de teste',
+    costDestination: 'CHAVE-TESTE', costDestinationType: 'pix' };
+  for (const area of ['producao', 'financeiro']) {
+    expenses(state, show.id, { ...late, requestId: late.requestId + area }, 'admin', area);
+    assert.equal(productionRecord(state, show.id).history.at(-1).label, 'Complemento após a entrega');
+  }
+  expenses(state, show.id, { ...late, id: late.requestId + 'producao', amount: '41' }, 'admin');
+  assert.equal(productionRecord(state, show.id).history.at(-1).label, 'Custo corrigido após a entrega');
+  removeEntry(state, show.id, 'admin', 'financeiro', late.requestId + 'financeiro', 'Duplicata de teste');
+  assert.equal(productionRecord(state, show.id).history.at(-1).label, 'Custo retirado após a entrega');
+  assert.throws(() => removeEntry(state, show.id, 'admin', 'producao', cost.requestId, 'Não pode apagar fato'), /pagamento/);
+  assert.throws(() => saveEntry(state, show.id, 'admin', 'producao', { ...cost, id: cost.requestId, personId: 'rui' }), /pagamento/);
+  const quote = JSON.stringify(directPaymentQuote(state, entries(state, show.id)[0]));
+  markPaid(state, show.id, 'admin', { requestId: 'admin-baixa', entryId: cost.requestId, quote, date: '2026-12-03' });
+  savePayment(state, show.id, 'admin', { entryId: cost.requestId, paymentId: 'admin-parcial', amount: '50', date: '2026-12-01', note: 'Data corrigida' });
+  assert.deepEqual(entries(state, show.id)[0].payments.map(p => [p.by, p.amount]), [['admin', 5000], ['admin', 10000]]);
+  assert.equal(entries(state, show.id)[0].payments[0].previous.date, '2026-12-02');
+  assert.equal(balance(entries(state, show.id)[0]), 0n);
+  deliver(state, show.id, 'admin');
+  deliver(state, show.id, 'ivo');
+  assert.deepEqual(productionRecord(state, show.id).delivery, original);
+  assert.equal(show.productionAssignment, 'ivo');
+  for (const role of ['lia', 'ivo', 'manager', 'artist', 'ana', 'finance']) {
+    assert.throws(() => saveEntry(state, show.id, role, 'producao', { ...cost, requestId: 'blocked' }), /escopo/);
+  }
+  for (const role of ['lia', 'ivo', 'manager', 'artist', 'ana']) {
+    assert.throws(() => saveEntry(state, show.id, role, 'financeiro', cost), /escopo/);
+  }
+});
+
+test('B10 · sem responsável, histórico e custo Nine pontual em gestão externa; sem entrega artificial', () => {
+  const state = seed();
+  const { show } = findShow(state, 'aurora');
+  delete show.productionAssignment;
+  const profile = registerPerson(state, show.id, 'admin', 'producao', { name: 'Fornecedor B10', destination: 'PIX-B10', destinationType: 'pix' });
+  assert.equal(profile.by, 'admin');
+  const cost = { description: 'Custo pontual', amount: '50', receiverId: profile.id };
+  expenses(state, show.id, cost, 'admin');
+  assert.throws(() => deliver(state, show.id, 'admin'), /Produção interna/);
+  assert.equal(show.productionAssignment, undefined);
+  for (const id of ['serra', 'lua']) {
+    const external = findShow(state, id).show;
+    const assignment = external.productionAssignment;
+    assert.throws(() => expenses(state, id, cost, 'admin'), /responsabilidade da Nine/);
+    assert.throws(() => expenses(state, id, cost, 'admin', 'financeiro'), /responsabilidade da Nine/);
+    expenses(state, id, { ...cost, nineCost: true }, 'admin', id === 'serra' ? 'producao' : 'financeiro');
+    assert.equal(entries(state, id)[0].origin.nineCost, true);
+    assert.equal(entries(state, id)[0].receiverAtEntry.destination, 'PIX-B10');
+    assert.throws(() => deliver(state, id, 'admin'), /Produção interna/);
+    assert.throws(() => importTeam(state, id, 'admin', { source: 'aurora', entries: [] }), /individualmente/);
+    assert.equal(external.productionAssignment, assignment);
+    assert.equal(productionRecord(state, id).delivery, null);
+    assert.equal(entries(state, id)[0].payments.length, 0);
+  }
+  const historical = findShow(state, 'expirada');
+  addEvidence(state, historical.deal, 'admin', { type: 'contract', scope: [historical.show.id], historical: true, signed: true, file: 'amostra.txt' });
+  expenses(state, historical.show.id, cost, 'admin');
+  const negotiation = findShow(state, 'sessao');
+  assert.throws(() => expenses(state, negotiation.show.id, cost, 'admin'), /escopo/);
+  assert.throws(() => addEvidence(state, negotiation.deal, 'admin', { type: 'contract', scope: [negotiation.show.id], signed: false }), /Anexe/);
+  assert.equal(negotiation.show.confirmedWith, null);
+  const canceled = findShow(state, 'virada');
+  changePhase(state, canceled.deal, canceled.show, 'admin', 'canceled', 'Cancelamento fictício');
+  assert.equal(canOpenFinance('admin', canceled.show), true);
+  assert.throws(() => expenses(state, canceled.show.id, cost, 'admin'), /escopo/);
+  assert.throws(() => expenses(state, canceled.show.id, cost, 'admin', 'financeiro'), /escopo/);
+  assert.throws(() => saveReceipt(state, canceled.show.id, 'admin', { amount: '50', date: '2026-12-02' }), /escopo/);
+});
+
+test('B11 · precedência do vínculo ativo, revisões R2, legado e inconsistência sem duplicar entrada', () => {
+  const state = seed();
+  const { deal, show } = findShow(state, 'virada');
+  const evidence = deal.evidence[0];
+  evidence.check = 'missing';
+  const original = structuredClone(evidence);
+  const conference = () => signalConference(deal, evidence);
+  const request = status => ({ signalId: evidence.id, status });
+  assert.equal(conference().status, 'missing');
+  assert.throws(() => reviewSignal(state, show.id, 'ana', request('pending')), /escopo/);
+  reviewSignal(state, show.id, 'finance', request('pending'));
+  assert.equal(conference().status, 'pending');
+  assert.equal(deal.receipts, undefined);
+  saveReceipt(state, show.id, 'finance', { requestId: 'real', amount: '490', date: '2026-11-27' });
+  reviewSignal(state, show.id, 'admin', { ...request('confirmed'), existingId: 'real' });
+  reviewSignal(state, show.id, 'finance', request('confirmed'));
+  assert.equal(deal.receipts.length, 1);
+  assert.equal(conference().confirmed.amount, 49000);
+  assert.equal(conference().confirmed.date, '2026-11-27');
+  const linked = structuredClone(deal.receipts[0]);
+  deal.receipts.push({ ...linked, id: 'outro' });
+  assert.equal(conference().incoherent, true);
+  assert.equal(conference().status, 'pending');
+  assert.throws(() => reviewSignal(state, show.id, 'finance', request('confirmed')), /vinculados/);
+  assert.equal(deal.receipts.length, 2);
+  deal.receipts.pop();
+  undoReceipt(state, show.id, 'admin', { receiptId: 'real', reason: 'Crédito anotado por engano', onlyWrongRecord: true });
+  assert.equal(conference().returned, true);
+  assert.equal(accountReceipts(deal, show).received, 0n);
+  reviewSignal(state, show.id, 'finance', request('confirmed'));
+  assert.equal(conference().status, 'confirmed');
+  const confirmed = conference().confirmed;
+  saveReceipt(state, show.id, 'finance', { receiptId: confirmed.id, amount: '505', date: '2026-11-28', reason: 'Ajustar para o fato real' });
+  assert.equal(conference().confirmed.previous.amount, original.amount);
+  assert.equal(conference().confirmed.amount, 50500);
+  assert.equal(accountReceipts(deal, show).received, 50500n);
+  assert.deepEqual(deal.evidence[0], original);
+  assert.equal(show.confirmedWith, evidence.id);
 });

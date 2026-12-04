@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDeal, addEvidence, allShows, amountInput, calculateInstallments, attachDraft, availability, blankShow, cents, changePhase, clientsFor, commercialValue, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, markSignal, parseLocalDate, radar, readQuote, replaceClient, status, suggestsOvernight, summary,
+  editAgreement, editIdentity, editLocation, editSchedule, effectiveDate, findShow, isDate, parseLocalDate, radar, readQuote, replaceClient, status, suggestsOvernight, summary,
 } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
+import { reviewSignal } from '../src/receipts.mjs';
+import { signalConference } from '../src/signals.mjs';
 
 const fixture = (state, id) => findShow(state, id);
 const signed = scope => ({ type: 'contract', scope, file: 'contrato-assinado-sintetico.txt', signed: true });
@@ -53,14 +55,18 @@ test('S05/S26: sinal não localizado preserva compromisso, evidência e horário
   const state = seed();
   const { deal, show } = fixture(state, 'virada');
   editSchedule(state, deal, show, 'ana', { date: show.date, time: '', duration: '', overnight: true });
-  markSignal(deal, 'ana', 'sinal-virada', 'missing');
-  assert.equal(deal.evidence[0].check, 'missing');
+  const evidence = structuredClone(deal.evidence[0]);
+  reviewSignal(state, show.id, 'finance', { signalId: evidence.id, status: 'missing' });
+  assert.equal(signalConference(deal, evidence).status, 'missing');
+  assert.deepEqual(deal.evidence[0], evidence);
   assert.equal(status(show), 'confirmed');
   assert.equal(show.confirmedWith, 'sinal-virada');
   assert.equal(show.time, '');
   assert.equal(show.overnight, false);
-  markSignal(deal, 'ana', 'sinal-virada', 'pending');
-  assert.ok(show.history.some(item => /não localizado/.test(item.label)));
+  reviewSignal(state, show.id, 'finance', { signalId: evidence.id, status: 'pending' });
+  assert.equal(signalConference(deal, evidence).status, 'pending');
+  assert.ok(deal.receiptReviews.some(item => item.status === 'missing' && item.by === 'finance'));
+  assert.equal(deal.receipts, undefined);
 });
 
 test('S80: limites da sugestão, opção explícita, virada civil de mês e ano', () => {
