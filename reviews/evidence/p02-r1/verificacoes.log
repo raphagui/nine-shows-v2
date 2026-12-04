@@ -1,0 +1,568 @@
+Nine Shows 2.0 · P02-R1
+Fundação 58b133d30ae2d68344cde5ddf379c28d5b3e3114
+Baseline 1da0f32396ceb96db2ec597b8cbc760d6b6fddb6
+Código 9c74524a4135d9f43ae1d7b4db66aeefe277129f
+Sincronização de regressões c7a36f1f071c58522d92696238b46b5eeba7b2a8
+
+Baseline · verificação em checkout isolado da P02
+
+$ node -v; npm -v; chromium --version
+
+$ npm_config_cache=/tmp/nine-shows-npm npm ci; npm test; npm run build:offline
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+
+added 5 packages in 2s
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+
+> test
+> node --test tests/domain.test.mjs tests/production.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (21.413472ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (0.992111ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (1.430636ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.396437ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (2.74555ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (1.280168ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (1.102699ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (1.483927ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (1.151719ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (1.145981ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (1.268631ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.215128ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (0.443235ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (4.445568ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (1.345629ms)
+✔ R1-A: impede edição retroativa como nova alocação e permite correção factual auditável (1.465636ms)
+✔ R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12 (1.32586ms)
+✔ S68 · catálogo contextual autoriza carteira própria e local comum (0.941973ms)
+✔ D04/S12 · composição comercial e centavos preservam fatos independentes (0.988647ms)
+✔ S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato (2.547226ms)
+✔ S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via (0.52341ms)
+✔ S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos (1.679721ms)
+✔ S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos (0.825127ms)
+✔ S88 · cadastro sintético mantém zeros, caracteres e canais separados (1.027923ms)
+✔ S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida (1.671599ms)
+✔ S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior (1.100287ms)
+✔ S94 · edição sem artistValue conserva o valor e a projeção autorizada (1.046522ms)
+✔ S97 · parcelas em centavos, resíduo na última calculada e casos parciais (1.087112ms)
+✔ S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados (1.720238ms)
+✔ S98 · inteiros, formatos pt-BR, limites e telefone internacional (0.560209ms)
+✔ S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote (1.797581ms)
+✔ S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo (2.798022ms)
+✔ S99 · composição preserva divergência, parciais e valor global na ficha anterior (0.256901ms)
+✔ S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original (19.40435ms)
+✔ S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação (2.903496ms)
+✔ S58 · equipe parcial, valores só por escolha, histórico e zero preservados (1.694751ms)
+✔ S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo (0.568416ms)
+✔ S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica (1.299201ms)
+✔ S47 · custo comum único, alocação pendente ou 60/40 explícita, sem segundo pagamento (0.957192ms)
+✔ S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna (0.907599ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 324.141814
+
+> build:offline
+> node scripts/build-offline.mjs
+
+/workspace/scratch/nine-r1/base/prototype/offline/nine-shows-p02.html
+
+$ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:browser
+
+> test:browser
+> node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (3767.323255ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (1937.501383ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (2666.40329ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (2699.597344ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (1980.723392ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (1982.886238ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (1810.036457ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (1781.907447ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (1651.547554ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (4445.280671ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+✔ R1-A/B · edição e reagendamento, proteção focal e correção de fato (1604.629262ms)
+✔ S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas (2462.053597ms)
+✔ D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato (1440.535175ms)
+✔ C · filtros compactos e nomes longos com foco em 320 e 1024 px (2479.875668ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900 (2429.494228ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque (2622.417966ms)
+✔ S87/C · pacote e condições experimentais em 1024 e 320 px (2447.087764ms)
+✔ A/B/C · preenchimento e edição em 1440×900 (2649.678064ms)
+✔ A/B/C · preenchimento e edição em 1024×900 (2473.191818ms)
+✔ A/B/C · preenchimento e edição em 390×844 (2441.932657ms)
+✔ A/B/C · preenchimento e edição em 320×740 (2517.55845ms)
+✔ S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados (1814.158109ms)
+✔ S88 · dados internacionais de cliente e local, reaproveitamento e privacidade (1828.405774ms)
+✔ S89 · calendário com teclado, data inválida, hora inteligente e virada D+1 (1376.123738ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 1440 px (2182.080487ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 390 px (2861.602501ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — ana (1807.315503ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — admin (1978.211384ms)
+✔ S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial (2088.340151ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px (1590.855351ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1789.037198ms)
+✔ S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar (2060.265505ms)
+✔ S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança (1694.457235ms)
+✔ S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores (2082.636695ms)
+✔ S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior (2100.386913ms)
+✔ S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação (1944.895149ms)
+✔ S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto (1794.417886ms)
+✔ S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total (1971.492407ms)
+✔ S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido (1532.904054ms)
+✔ S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show (1938.498067ms)
+✔ S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px (1204.783903ms)
+✔ S97 R4.3 · percentual pendente permanece sem valor até ação explícita (1590.439042ms)
+✔ S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos (3481.793295ms)
+✔ S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa (1365.222695ms)
+✔ S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px (2816.850275ms)
+✔ dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado (1675.349264ms)
+✔ Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada (2055.378548ms)
+✔ HTML autônomo, sem rede, com navegação e persistência após recarregar (1599.173823ms)
+ℹ file:// bloqueado pela política do Chromium Cloud. Verificação com os bytes do HTML em memória e rede desativada.
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 104323.717627
+
+$ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:a11y
+
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1440×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1440×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1440×900 novo · calendário {"violations":[],"incomplete":[]}
+1440×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1440×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+1440×900 producao {"violations":[],"incomplete":[]}
+1440×900 producao/aurora {"violations":[],"incomplete":[]}
+1440×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1440×900 financeiro {"violations":[],"incomplete":[]}
+1440×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1440×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+390×844 novo · cadastro contextual {"violations":[],"incomplete":[]}
+390×844 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+390×844 novo · calendário {"violations":[],"incomplete":[]}
+390×844 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 show · troca de cliente {"violations":[],"incomplete":[]}
+390×844 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 producao {"violations":[],"incomplete":[]}
+390×844 producao/aurora {"violations":[],"incomplete":[]}
+390×844 produção · edição e erro {"violations":[],"incomplete":[]}
+390×844 financeiro {"violations":[],"incomplete":[]}
+390×844 financeiro/aurora {"violations":[],"incomplete":[]}
+390×844 financeiro · registro contextual {"violations":[],"incomplete":[]}
+320×740 agenda {"violations":[],"incomplete":[]}
+320×740 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div:nth-child(2) > dt"],["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+320×740 comercial {"violations":[],"incomplete":[]}
+320×740 novo/2026-12-02 {"violations":[],"incomplete":[]}
+320×740 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+320×740 novo · cadastro contextual {"violations":[],"incomplete":[]}
+320×740 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+320×740 novo · calendário {"violations":[],"incomplete":[]}
+320×740 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+320×740 show/virada {"violations":[],"incomplete":[]}
+320×740 show · troca de cliente {"violations":[],"incomplete":[]}
+320×740 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+320×740 resumo/aurora {"violations":[],"incomplete":[]}
+320×740 producao {"violations":[],"incomplete":[]}
+320×740 producao/aurora {"violations":[],"incomplete":[]}
+320×740 produção · edição e erro {"violations":[],"incomplete":[]}
+320×740 financeiro {"violations":[],"incomplete":[]}
+320×740 financeiro/aurora {"violations":[],"incomplete":[]}
+320×740 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1024×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1024×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1024×900 novo · calendário {"violations":[],"incomplete":[]}
+1024×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1024×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 producao {"violations":[],"incomplete":[]}
+1024×900 producao/aurora {"violations":[],"incomplete":[]}
+1024×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1024×900 financeiro {"violations":[],"incomplete":[]}
+1024×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1024×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+
+Baseline · reprodução A1 com duas abas Playwright
+A1 reproduzida na P02: Financeiro gravou 1 custo; salvar nome do evento na aba Comercial mais antiga deixou 0 custos armazenados.
+
+R1 · instalação e reprodução
+
+$ npm_config_cache=/tmp/nine-shows-npm npm ci
+
+5 pacotes instalados; aviso de allowScripts no esbuild; lockfile preservado.
+
+$ node -v; npm -v; chromium --version
+
+$ npm run build:offline; npm run build:offline -- <arquivo-temporário>
+
+$ cmp entre os arquivos e sha256sum
+
+$ npm test
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+
+> build:offline
+> node scripts/build-offline.mjs /workspace/scratch/nine-r1/log/reproducao.html
+
+/workspace/scratch/nine-r1/log/reproducao.html
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+20be4280bfeb46a503ce0ac16ed3651d3a4d51b92e58076833b068adcc88ca49  offline/nine-shows-p02-r1.html
+20be4280bfeb46a503ce0ac16ed3651d3a4d51b92e58076833b068adcc88ca49  /workspace/scratch/nine-r1/log/reproducao.html
+
+> test
+> node --test tests/domain.test.mjs tests/production.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (111.579414ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (5.630062ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (38.79499ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.48241ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (3.540296ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (11.799469ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (5.734718ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (1.890847ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (13.315091ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (12.168263ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (4.91444ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.444249ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (1.695418ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (44.097335ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (8.088435ms)
+✔ R1-A: impede edição retroativa como nova alocação e permite correção factual auditável (2.281533ms)
+✔ R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12 (6.008646ms)
+✔ S68 · catálogo contextual autoriza carteira própria e local comum (1.640725ms)
+✔ D04/S12 · composição comercial e centavos preservam fatos independentes (4.728531ms)
+✔ S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato (7.358698ms)
+✔ S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via (0.670781ms)
+✔ S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos (2.52796ms)
+✔ S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos (3.220996ms)
+✔ S88 · cadastro sintético mantém zeros, caracteres e canais separados (1.972702ms)
+✔ S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida (9.397438ms)
+✔ S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior (1.607072ms)
+✔ S94 · edição sem artistValue conserva o valor e a projeção autorizada (6.897723ms)
+✔ S97 · parcelas em centavos, resíduo na última calculada e casos parciais (36.774971ms)
+✔ S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados (1.980006ms)
+✔ S98 · inteiros, formatos pt-BR, limites e telefone internacional (0.986018ms)
+✔ S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote (8.561603ms)
+✔ S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo (3.738607ms)
+✔ S99 · composição preserva divergência, parciais e valor global na ficha anterior (3.931261ms)
+✔ S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original (53.236784ms)
+✔ S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação (2.181517ms)
+✔ S58 · equipe parcial, valores só por escolha, histórico e zero preservados (2.230911ms)
+✔ S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo (1.901832ms)
+✔ S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica (1.572694ms)
+✔ S47/D06.5 · custo comum anterior preservado, sem criar nova alocação (1.549456ms)
+✔ S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna (0.681459ms)
+✔ A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos (5.334613ms)
+✔ S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção (1.798141ms)
+ℹ tests 42
+ℹ suites 0
+ℹ pass 42
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1604.474097
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+$ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:browser
+
+> test:browser
+> node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (3695.596305ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (2219.55765ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (2621.259473ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (2129.170507ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (3601.119323ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (3216.689282ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (2508.227371ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (4495.21104ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (1664.405214ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (4376.591737ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+✔ R1-A/B · edição e reagendamento, proteção focal e correção de fato (1567.88314ms)
+✔ S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas (2488.546876ms)
+✔ D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato (1441.30319ms)
+✔ C · filtros compactos e nomes longos com foco em 320 e 1024 px (2148.642132ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900 (2289.071851ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque (2804.696796ms)
+✔ S87/C · pacote e condições experimentais em 1024 e 320 px (2676.43471ms)
+✔ A/B/C · preenchimento e edição em 1440×900 (2324.03211ms)
+✔ A/B/C · preenchimento e edição em 1024×900 (2385.533601ms)
+✔ A/B/C · preenchimento e edição em 390×844 (2562.458174ms)
+✔ A/B/C · preenchimento e edição em 320×740 (2805.362607ms)
+✔ S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados (1881.234762ms)
+✔ S88 · dados internacionais de cliente e local, reaproveitamento e privacidade (1991.785733ms)
+✔ S89 · calendário com teclado, data inválida, hora inteligente e virada D+1 (1507.427657ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 1440 px (2135.987945ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 390 px (2797.912427ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — ana (1858.476152ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — admin (2231.85004ms)
+✔ S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial (1766.032622ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px (1443.028377ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1411.840033ms)
+✔ S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar (1725.659234ms)
+✔ S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança (1579.610405ms)
+✔ S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores (2077.621715ms)
+✔ S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior (1952.128568ms)
+✔ S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação (1912.586783ms)
+✔ S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto (1636.890352ms)
+✔ S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total (2738.923939ms)
+✔ S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido (1525.455148ms)
+✔ S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show (1914.986459ms)
+✔ S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px (1155.584993ms)
+✔ S97 R4.3 · percentual pendente permanece sem valor até ação explícita (1794.190862ms)
+✔ S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos (3971.715583ms)
+✔ S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa (1369.818984ms)
+✔ S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px (2582.82125ms)
+✔ dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado (1578.654399ms)
+✔ Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada (1674.151072ms)
+✔ HTML autônomo, sem rede, com navegação e persistência após recarregar (1497.102052ms)
+ℹ file:// bloqueado pela política do Chromium Cloud. Verificação com os bytes do HTML em memória e rede desativada.
+✔ A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutilizado e handoff de 543,42 (3064.973209ms)
+✔ A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino histórico preservado (2686.087539ms)
+✔ A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal (7429.936069ms)
+✔ A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho (11233.500328ms)
+✔ A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e parcelas antigas (1521.589625ms)
+ℹ tests 53
+ℹ suites 0
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 136177.302082
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+$ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:a11y
+
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1440×900 contraste complementar radar 6.28:1
+1440×900 contraste complementar dados 5.90:1
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1440×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1440×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1440×900 novo · calendário {"violations":[],"incomplete":[]}
+1440×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1440×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+1440×900 producao {"violations":[],"incomplete":[]}
+1440×900 producao/aurora {"violations":[],"incomplete":[]}
+1440×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1440×900 produção · popup de profissional {"violations":[],"incomplete":[]}
+1440×900 financeiro {"violations":[],"incomplete":[]}
+1440×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1440×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1440×900 financeiro · correção de pagamento {"violations":[],"incomplete":[]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+390×844 contraste complementar radar 6.28:1
+390×844 contraste complementar dados 5.90:1
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+390×844 novo · cadastro contextual {"violations":[],"incomplete":[]}
+390×844 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+390×844 novo · calendário {"violations":[],"incomplete":[]}
+390×844 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 show · troca de cliente {"violations":[],"incomplete":[]}
+390×844 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 producao {"violations":[],"incomplete":[]}
+390×844 producao/aurora {"violations":[],"incomplete":[]}
+390×844 produção · edição e erro {"violations":[],"incomplete":[]}
+390×844 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".modal-heading > div > p"]]]]}
+390×844 financeiro {"violations":[],"incomplete":[]}
+390×844 financeiro/aurora {"violations":[],"incomplete":[]}
+390×844 financeiro · registro contextual {"violations":[],"incomplete":[]}
+390×844 financeiro · correção de pagamento {"violations":[],"incomplete":[]}
+320×740 agenda {"violations":[],"incomplete":[]}
+320×740 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div:nth-child(2) > dt"],["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+320×740 contraste complementar radar 6.28:1
+320×740 contraste complementar dados 5.90:1
+320×740 comercial {"violations":[],"incomplete":[]}
+320×740 novo/2026-12-02 {"violations":[],"incomplete":[]}
+320×740 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+320×740 novo · cadastro contextual {"violations":[],"incomplete":[]}
+320×740 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+320×740 novo · calendário {"violations":[],"incomplete":[]}
+320×740 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+320×740 show/virada {"violations":[],"incomplete":[]}
+320×740 show · troca de cliente {"violations":[],"incomplete":[]}
+320×740 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+320×740 resumo/aurora {"violations":[],"incomplete":[]}
+320×740 producao {"violations":[],"incomplete":[]}
+320×740 producao/aurora {"violations":[],"incomplete":[]}
+320×740 produção · edição e erro {"violations":[],"incomplete":[]}
+320×740 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[["#person-title"],[".modal-heading > div > p"]]]]}
+320×740 financeiro {"violations":[],"incomplete":[]}
+320×740 financeiro/aurora {"violations":[],"incomplete":[]}
+320×740 financeiro · registro contextual {"violations":[],"incomplete":[]}
+320×740 financeiro · correção de pagamento {"violations":[],"incomplete":[]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1024×900 contraste complementar radar 6.28:1
+1024×900 contraste complementar dados 5.90:1
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1024×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1024×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1024×900 novo · calendário {"violations":[],"incomplete":[]}
+1024×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1024×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 producao {"violations":[],"incomplete":[]}
+1024×900 producao/aurora {"violations":[],"incomplete":[]}
+1024×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1024×900 produção · popup de profissional {"violations":[],"incomplete":[]}
+1024×900 financeiro {"violations":[],"incomplete":[]}
+1024×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1024×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1024×900 financeiro · correção de pagamento {"violations":[],"incomplete":[]}
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+Contraste complementar do popup · luminância relativa das cores efetivas
+320 #person-title 14.76:1 rgb(37, 41, 37) rgb(255, 255, 255)
+320 .modal-heading > div > p 5.90:1 rgb(96, 102, 94) rgb(255, 255, 255)
+390 #person-title 14.76:1 rgb(37, 41, 37) rgb(255, 255, 255)
+390 .modal-heading > div > p 5.90:1 rgb(96, 102, 94) rgb(255, 255, 255)
+
+$ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium NINE_P01_SERVER=<server.mjs-da-R4.3> NINE_P02_SERVER=<server.mjs-da-P02> npm run evidence
+
+> evidence
+> node tests/capture.mjs && node tests/capture-production.mjs
+
+01-cadastro-desktop.png
+02-sequencia-320.png
+03-cliente-cep-mobile.png
+04-local-modal-1024.png
+05-local-selecionado-no-pacote.png
+06-composicao-incompleta.png
+12-excesso-de-um-centavo.png
+07-parcelas-percentuais-mobile.png
+13-ficha-percentuais-mobile.png
+08-parcelas-pactuadas-preservadas.png
+09-residuo-de-um-centavo.png
+10-global-parcial-sem-rateio.png
+11-agenda-privacidade-mobile.png
+r43-agenda-desktop.png
+r43-comercial-desktop.png
+r43-agenda-390.png
+r43-comercial-390.png
+p02-agenda-desktop.png
+p02-comercial-desktop.png
+p02-agenda-390.png
+p02-comercial-390.png
+p02 · tarefa parcial de 200/500: 2 cliques de ação, 2 campos preenchidos, 402 ms automatizados (amostra única, sem tempo humano)
+r1-agenda-desktop.png
+r1-comercial-desktop.png
+r1-agenda-390.png
+r1-comercial-390.png
+producao-lista-desktop.png
+producao-ficha-desktop.png
+producao-despesas-desktop.png
+popup-profissional-desktop.png
+financeiro-lista-desktop.png
+financeiro-ficha-desktop.png
+financeiro-anotacao-corrigida-desktop.png
+financeiro-legado-desktop.png
+producao-lista-390.png
+producao-ficha-390.png
+producao-despesas-390.png
+popup-profissional-390.png
+financeiro-lista-390.png
+financeiro-ficha-390.png
+financeiro-anotacao-corrigida-390.png
+financeiro-legado-390.png
+producao-ficha-320.png
+financeiro-ficha-320.png
+producao-ficha-1024.png
+financeiro-ficha-1024.png
+r1 · tarefa parcial de 200/500: 2 cliques de ação, 2 campos preenchidos, 375 ms automatizados (amostra única, sem tempo humano)
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+Comparação dos PNGs · Pillow ImageChops
+agenda desktop r43 → R1 (1440, 900) sem diferença pixel a pixel
+agenda desktop p02 → R1 (1440, 900) diferença em (1401, 276, 1404, 282)
+agenda 390 r43 → R1 (390, 844) sem diferença pixel a pixel
+agenda 390 p02 → R1 (390, 844) sem diferença pixel a pixel
+comercial desktop r43 → R1 (1440, 900) sem diferença pixel a pixel
+comercial desktop p02 → R1 (1440, 900) sem diferença pixel a pixel
+comercial 390 r43 → R1 (390, 844) sem diferença pixel a pixel
+comercial 390 p02 → R1 (390, 844) sem diferença pixel a pixel
+45 capturas PNG
