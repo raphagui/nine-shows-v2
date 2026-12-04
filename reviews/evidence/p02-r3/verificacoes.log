@@ -1,0 +1,654 @@
+Nine Shows 2.0 · P02-R3 · registro técnico do laboratório
+Fundação 1f9d2655e14532a5b5b94f50071fa047b4899626
+Baseline de código R2 5a6fa61b1fdb6220a7d1b1a6f8869bddcb7c3267
+Código R3 af7982dfd3b59debadd2ae67094bc7a8fffb3edd
+Branch prototype/e5-p02-production-handoff-r3
+Foram usados cenários sintéticos, Node.js 24 LTS, Chromium, Playwright e axe-core.
+O npm ci concluiu com aviso sobre o postinstall do esbuild. O HTML foi construído e reproduzido byte a byte.
+O conjunto R2 de navegador passou em 55 de 56 cenários juntos. S94 passou em isolamento na própria R2.
+Na R3, S94 mantém as assertivas e espera a remoção do diálogo antes da próxima interação.
+
+[Baseline R2 · build, cmp e SHA-256]
+> build:offline
+> node scripts/build-offline.mjs /workspace/scratch/nine-r3/base.html
+
+/workspace/scratch/nine-r3/base.html
+fe0d2fc74412cf00162195047851555aae37690e898aa1687a41b541fc899019  offline/nine-shows-p02-r2.html
+
+[Baseline R2 · npm test]
+> test
+> node --test tests/domain.test.mjs tests/production.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (32.36655ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (1.928762ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (2.439206ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.351912ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (3.242733ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (30.826803ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (2.41579ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (2.44779ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (6.063732ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (2.636375ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (3.849238ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.538456ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (0.84913ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (6.892492ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (3.035919ms)
+✔ R1-A: impede edição retroativa como nova alocação e permite correção factual auditável (3.881406ms)
+✔ R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12 (7.69286ms)
+✔ S68 · catálogo contextual autoriza carteira própria e local comum (1.79238ms)
+✔ D04/S12 · composição comercial e centavos preservam fatos independentes (5.282038ms)
+✔ S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato (5.955319ms)
+✔ S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via (0.948693ms)
+✔ S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos (6.121727ms)
+✔ S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos (1.396971ms)
+✔ S88 · cadastro sintético mantém zeros, caracteres e canais separados (36.0434ms)
+✔ S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida (8.384861ms)
+✔ S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior (2.500033ms)
+✔ S94 · edição sem artistValue conserva o valor e a projeção autorizada (2.376083ms)
+✔ S97 · parcelas em centavos, resíduo na última calculada e casos parciais (2.711681ms)
+✔ S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados (4.038199ms)
+✔ S98 · inteiros, formatos pt-BR, limites e telefone internacional (1.386256ms)
+✔ S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote (3.953911ms)
+✔ S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo (5.225694ms)
+✔ S99 · composição preserva divergência, parciais e valor global na ficha anterior (0.481781ms)
+✔ S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original (28.733503ms)
+✔ S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação (5.076ms)
+✔ S58 · equipe parcial, valores só por escolha, histórico e zero preservados (3.879667ms)
+✔ S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo (1.447301ms)
+✔ S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica (6.140369ms)
+✔ S47/D06.5 · custo comum anterior preservado, sem criar nova alocação (2.471108ms)
+✔ S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna (1.627573ms)
+✔ A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos (4.832605ms)
+✔ S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção (38.972983ms)
+✔ B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destino alterado e ausência de Pix (5.802123ms)
+✔ B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo (4.503155ms)
+✔ B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migração repetível (2.760786ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 889.583367
+
+[Baseline R2 · npm run test:browser]
+> test:browser
+> node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (5730.494676ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (2505.535116ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (2852.701152ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (2773.579406ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (2262.925017ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (2464.910101ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (2144.491757ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (2032.022596ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (2374.40145ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (6025.463932ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+✔ R1-A/B · edição e reagendamento, proteção focal e correção de fato (2395.958948ms)
+✔ S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas (3145.699194ms)
+✔ D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato (1923.366281ms)
+✔ C · filtros compactos e nomes longos com foco em 320 e 1024 px (3333.93571ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900 (3646.124316ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque (3288.259017ms)
+✔ S87/C · pacote e condições experimentais em 1024 e 320 px (3239.079794ms)
+✔ A/B/C · preenchimento e edição em 1440×900 (3057.084657ms)
+✔ A/B/C · preenchimento e edição em 1024×900 (3247.653912ms)
+✔ A/B/C · preenchimento e edição em 390×844 (3838.015587ms)
+✔ A/B/C · preenchimento e edição em 320×740 (3019.19704ms)
+✔ S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados (2076.618608ms)
+✔ S88 · dados internacionais de cliente e local, reaproveitamento e privacidade (2257.907004ms)
+✔ S89 · calendário com teclado, data inválida, hora inteligente e virada D+1 (1944.544994ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 1440 px (2720.459828ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 390 px (3616.95278ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — ana (2386.561602ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — admin (2575.313031ms)
+✔ S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial (2700.553831ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px (1743.720531ms)
+✖ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1752.394968ms)
+✔ S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar (2322.058935ms)
+✔ S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança (1831.497417ms)
+✔ S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores (2273.538333ms)
+✔ S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior (2473.884866ms)
+✔ S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação (2291.031111ms)
+✔ S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto (1929.662553ms)
+✔ S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total (2463.857326ms)
+✔ S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido (1821.506779ms)
+✔ S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show (2481.952642ms)
+✔ S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px (1721.772395ms)
+✔ S97 R4.3 · percentual pendente permanece sem valor até ação explícita (1986.162991ms)
+✔ S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos (4181.419995ms)
+✔ S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa (1432.87563ms)
+✔ S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px (2643.448423ms)
+✔ dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado (1533.435282ms)
+✔ Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada (2653.472122ms)
+✔ HTML autônomo, sem rede, com navegação e persistência após recarregar (1479.2038ms)
+ℹ file:// bloqueado pela política do Chromium Cloud. Verificação com os bytes do HTML em memória e rede desativada.
+✔ A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutilizado e handoff de 543,42 (2973.918906ms)
+✔ A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino histórico preservado (2745.613288ms)
+✔ A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal (7547.253777ms)
+✔ A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho (10121.99624ms)
+✔ A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e parcelas antigas (1329.723749ms)
+✔ B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cópia e pagamento em um clique (1715.894571ms)
+✔ B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento de saldo restante (5765.444321ms)
+✔ B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acordo multi-Show com total único (2249.601499ms)
+ℹ tests 56
+ℹ suites 0
+ℹ pass 55
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 162788.734998
+
+✖ failing tests:
+
+test at tests/browser.test.mjs:1130:3
+✖ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1752.394968ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  'false' !== 'true'
+
+      at file:///workspace/scratch/nine-r3/base/prototype/tests/browser.test.mjs:1175:14
+      at async session (file:///workspace/scratch/nine-r3/base/prototype/tests/browser.test.mjs:25:5)
+      at async TestContext.<anonymous> (file:///workspace/scratch/nine-r3/base/prototype/tests/browser.test.mjs:1131:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'false',
+    expected: 'true',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+[Baseline R2 · repetição isolada de S94 em 390 px]
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (2504.619413ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3217.862985
+
+[Baseline R2 · npm run test:a11y]
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1440×900 contraste complementar radar 6.28:1
+1440×900 contraste complementar dados 5.90:1
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1440×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1440×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1440×900 novo · calendário {"violations":[],"incomplete":[]}
+1440×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1440×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+1440×900 producao {"violations":[],"incomplete":[]}
+1440×900 producao/aurora {"violations":[],"incomplete":[]}
+1440×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1440×900 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"],[".context-form.p02-form[data-operation=\"entry\"] > .inline-edit > summary"],["#field-label-133"]]]]}
+1440×900 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".secondary[data-action=\"close-overlay\"][type=\"button\"]"],[".catalog-form > .actions > .primary"]]]]}
+1440×900 financeiro {"violations":[],"incomplete":[]}
+1440×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1440×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1440×900 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-6321ffd2-1d51-463c-8a29-a9f400171ebc-button"]]]]}
+1440×900 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-6321ffd2-1d51-463c-8a29-a9f400171ebc-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+1440×900 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+390×844 contraste complementar radar 6.28:1
+390×844 contraste complementar dados 5.90:1
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+390×844 novo · cadastro contextual {"violations":[],"incomplete":[]}
+390×844 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+390×844 novo · calendário {"violations":[],"incomplete":[]}
+390×844 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 show · troca de cliente {"violations":[],"incomplete":[]}
+390×844 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 producao {"violations":[],"incomplete":[]}
+390×844 producao/aurora {"violations":[],"incomplete":[]}
+390×844 produção · edição e erro {"violations":[],"incomplete":[]}
+390×844 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"]]]]}
+390×844 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".modal-heading > div > p"],["#field-label-141"],["input[aria-labelledby=\"field-label-141\"]"],["#field-label-142"],["select[aria-labelledby=\"field-label-142\"]"],["#field-label-143"]]]]}
+390×844 financeiro {"violations":[],"incomplete":[]}
+390×844 financeiro/aurora {"violations":[],"incomplete":[]}
+390×844 financeiro · registro contextual {"violations":[],"incomplete":[]}
+390×844 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-34720c2f-cbbc-4316-aced-57e07e1b4533-button"]]]]}
+390×844 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-34720c2f-cbbc-4316-aced-57e07e1b4533-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+390×844 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+320×740 agenda {"violations":[],"incomplete":[]}
+320×740 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div:nth-child(2) > dt"],["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+320×740 contraste complementar radar 6.28:1
+320×740 contraste complementar dados 5.90:1
+320×740 comercial {"violations":[],"incomplete":[]}
+320×740 novo/2026-12-02 {"violations":[],"incomplete":[]}
+320×740 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+320×740 novo · cadastro contextual {"violations":[],"incomplete":[]}
+320×740 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+320×740 novo · calendário {"violations":[],"incomplete":[]}
+320×740 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+320×740 show/virada {"violations":[],"incomplete":[]}
+320×740 show · troca de cliente {"violations":[],"incomplete":[]}
+320×740 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+320×740 resumo/aurora {"violations":[],"incomplete":[]}
+320×740 producao {"violations":[],"incomplete":[]}
+320×740 producao/aurora {"violations":[],"incomplete":[]}
+320×740 produção · edição e erro {"violations":[],"incomplete":[]}
+320×740 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"]]]]}
+320×740 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".modal-heading > div > p"],["#field-label-141"],["input[aria-labelledby=\"field-label-141\"]"],["#field-label-142"],["select[aria-labelledby=\"field-label-142\"]"],["#field-label-143"]]]]}
+320×740 financeiro {"violations":[],"incomplete":[]}
+320×740 financeiro/aurora {"violations":[],"incomplete":[]}
+320×740 financeiro · registro contextual {"violations":[],"incomplete":[]}
+320×740 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-8f06c330-9fb8-485f-a177-b226c141cc37-button"]]]]}
+320×740 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-8f06c330-9fb8-485f-a177-b226c141cc37-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+320×740 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["#operation-title"],["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1024×900 contraste complementar radar 6.28:1
+1024×900 contraste complementar dados 5.90:1
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1024×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1024×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1024×900 novo · calendário {"violations":[],"incomplete":[]}
+1024×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1024×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 producao {"violations":[],"incomplete":[]}
+1024×900 producao/aurora {"violations":[],"incomplete":[]}
+1024×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1024×900 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"],[".context-form.p02-form[data-operation=\"entry\"] > .inline-edit > summary"],["#field-label-133"]]]]}
+1024×900 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".secondary[data-action=\"close-overlay\"][type=\"button\"]"],[".catalog-form > .actions > .primary"]]]]}
+1024×900 financeiro {"violations":[],"incomplete":[]}
+1024×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1024×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1024×900 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-a42a2993-e061-43e2-8a8b-a21195a3f483-button"]]]]}
+1024×900 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-a42a2993-e061-43e2-8a8b-a21195a3f483-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+1024×900 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+
+[R3 · runtime, build, cmp e SHA-256]
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+
+> build:offline
+> node scripts/build-offline.mjs /workspace/scratch/nine-r3/r3.html
+
+/workspace/scratch/nine-r3/r3.html
+6c33096c08b94ac8534377153373dfc172d573ded3cce77d0086caeba76bdfc8  offline/nine-shows-p02-r3.html
+400807 offline/nine-shows-p02-r3.html
+
+[R3 · npm test]
+> test
+> node --test tests/domain.test.mjs tests/production.test.mjs
+
+✔ S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação (51.97457ms)
+✔ S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação (1.026109ms)
+✔ S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido (2.148509ms)
+✔ S80: limites da sugestão, opção explícita, virada civil de mês e ano (0.209728ms)
+✔ S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência (1.904528ms)
+✔ S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados (0.20982ms)
+✔ S29/S30: escopo parcial e total, preço global sem rateio, impacto individual (1.888732ms)
+✔ S75/S27: fixture expirada recuperável e compromissos irmãos preservados (0.765035ms)
+✔ S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação (1.095962ms)
+✔ R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico (1.086932ms)
+✔ R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação (1.750754ms)
+✔ R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido (0.671946ms)
+✔ R05: DD/MM/AAAA e data impossível permanecem distintas (1.178759ms)
+✔ R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência (3.880071ms)
+✔ S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas (2.460346ms)
+✔ R1-A: impede edição retroativa como nova alocação e permite correção factual auditável (2.403185ms)
+✔ R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12 (4.720177ms)
+✔ S68 · catálogo contextual autoriza carteira própria e local comum (1.410037ms)
+✔ D04/S12 · composição comercial e centavos preservam fatos independentes (2.631281ms)
+✔ S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato (1.947793ms)
+✔ S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via (0.954551ms)
+✔ S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos (1.370047ms)
+✔ S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos (0.61921ms)
+✔ S88 · cadastro sintético mantém zeros, caracteres e canais separados (1.676457ms)
+✔ S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida (4.633965ms)
+✔ S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior (1.266789ms)
+✔ S94 · edição sem artistValue conserva o valor e a projeção autorizada (2.105499ms)
+✔ S97 · parcelas em centavos, resíduo na última calculada e casos parciais (1.825872ms)
+✔ S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados (39.14372ms)
+✔ S98 · inteiros, formatos pt-BR, limites e telefone internacional (0.97985ms)
+✔ S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote (3.494641ms)
+✔ S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo (2.21681ms)
+✔ S99 · composição preserva divergência, parciais e valor global na ficha anterior (0.37802ms)
+✔ S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original (25.592647ms)
+✔ S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação (2.868318ms)
+✔ S58 · equipe parcial, valores só por escolha, histórico e zero preservados (2.173442ms)
+✔ S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo (1.225353ms)
+✔ S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica (1.700301ms)
+✔ S47/D06.5 · custo comum anterior preservado, sem criar nova alocação (1.311617ms)
+✔ S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna (0.827634ms)
+✔ A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos (2.568957ms)
+✔ S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção (32.240983ms)
+✔ B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destino alterado e ausência de Pix (3.969102ms)
+✔ B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo (3.195281ms)
+✔ B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migração repetível (1.503399ms)
+✔ B10 · ADMIN mantém titularidade, responsável e entrega, com autoria nas três áreas (5.527012ms)
+✔ B10 · sem responsável, histórico e custo Nine pontual em gestão externa; sem entrega artificial (1.398383ms)
+✔ B11 · precedência do vínculo ativo, revisões R2, legado e inconsistência sem duplicar entrada (1.143549ms)
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 640.170588
+
+[R3 · npm run test:browser]
+> test:browser
+> node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (10089.732641ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (4033.012022ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (5409.508182ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (3770.774252ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (3224.512486ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (3850.076924ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (2235.907823ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (3126.208899ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (2999.880384ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (5355.68714ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+✔ R1-A/B · edição e reagendamento, proteção focal e correção de fato (1659.692795ms)
+✔ S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas (2495.030224ms)
+✔ D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato (1488.614869ms)
+✔ C · filtros compactos e nomes longos com foco em 320 e 1024 px (2280.187677ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900 (2316.196039ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque (2480.311237ms)
+✔ S87/C · pacote e condições experimentais em 1024 e 320 px (2539.01045ms)
+✔ A/B/C · preenchimento e edição em 1440×900 (2863.392475ms)
+✔ A/B/C · preenchimento e edição em 1024×900 (2384.709306ms)
+✔ A/B/C · preenchimento e edição em 390×844 (2656.648162ms)
+✔ A/B/C · preenchimento e edição em 320×740 (2760.369465ms)
+✔ S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados (1817.174156ms)
+✔ S88 · dados internacionais de cliente e local, reaproveitamento e privacidade (1956.153631ms)
+✔ S89 · calendário com teclado, data inválida, hora inteligente e virada D+1 (1521.704047ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 1440 px (2193.974863ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 390 px (2726.531516ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — ana (1820.893654ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — admin (1784.048353ms)
+✔ S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial (1749.817303ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px (1384.250804ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1540.150013ms)
+✔ S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar (1585.966721ms)
+✔ S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança (1409.241745ms)
+✔ S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores (2236.355945ms)
+✔ S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior (2618.027686ms)
+✔ S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação (1987.856418ms)
+✔ S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto (1600.210755ms)
+✔ S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total (1940.928613ms)
+✔ S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido (1519.799721ms)
+✔ S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show (1987.224383ms)
+✔ S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px (1158.775074ms)
+✔ S97 R4.3 · percentual pendente permanece sem valor até ação explícita (1342.403568ms)
+✔ S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos (4017.112111ms)
+✔ S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa (1346.707114ms)
+✔ S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px (2529.590298ms)
+✔ dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado (1567.938375ms)
+✔ Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada (1630.848396ms)
+✔ HTML autônomo, sem rede, com navegação e persistência após recarregar (1405.019005ms)
+ℹ file:// bloqueado pela política do Chromium Cloud. Verificação com os bytes do HTML em memória e rede desativada.
+✔ A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutilizado e handoff de 543,42 (2735.336656ms)
+✔ A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino histórico preservado (2771.873752ms)
+✔ A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal (11009.577159ms)
+✔ A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho (11151.029176ms)
+✔ A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e parcelas antigas (1501.165775ms)
+✔ B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cópia e pagamento em um clique (1756.22974ms)
+✔ B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento de saldo restante (5753.121275ms)
+✔ B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acordo multi-Show com total único (2250.034457ms)
+✔ B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complementa pelos dois setores (2475.207463ms)
+✔ B10 · caminho externo explícito e consulta ADMIN de cancelado em 320 px (1457.539093ms)
+✔ B11 · sinal comercial e recepção financeira compartilham conferência, vínculo e correções (3125.861993ms)
+✔ R3 importa a R2 de forma repetível, preserva sinais, pagamentos e prestação e isola o reset (2000.421741ms)
+ℹ tests 60
+ℹ suites 0
+ℹ pass 60
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 170861.939032
+
+[R3 · três repetições em 390 px após sincronizar a remoção do diálogo]
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (6252.416873ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7832.920084
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (5583.955494ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7444.607047
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (3614.760082ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4889.759188
+
+[R3 · npm run test:a11y]
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1440×900 contraste complementar radar 6.28:1
+1440×900 contraste complementar dados 5.90:1
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1440×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1440×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1440×900 novo · calendário {"violations":[],"incomplete":[]}
+1440×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1440×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+1440×900 producao {"violations":[],"incomplete":[]}
+1440×900 producao/aurora {"violations":[],"incomplete":[]}
+1440×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1440×900 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"],[".context-form.p02-form[data-operation=\"entry\"] > .inline-edit > summary"],["#field-label-133"]]]]}
+1440×900 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".secondary[data-action=\"close-overlay\"][type=\"button\"]"],[".catalog-form > .actions > .primary"]]]]}
+1440×900 financeiro {"violations":[],"incomplete":[]}
+1440×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1440×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1440×900 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-d20d8335-ff0e-4b97-a6c1-21912d63aa7b-button"]]]]}
+1440×900 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-d20d8335-ff0e-4b97-a6c1-21912d63aa7b-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+1440×900 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+1440×900 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+1440×900 comercial · sinal conferido {"violations":[],"incomplete":[]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+390×844 contraste complementar radar 6.28:1
+390×844 contraste complementar dados 5.90:1
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+390×844 novo · cadastro contextual {"violations":[],"incomplete":[]}
+390×844 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+390×844 novo · calendário {"violations":[],"incomplete":[]}
+390×844 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 show · troca de cliente {"violations":[],"incomplete":[]}
+390×844 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 producao {"violations":[],"incomplete":[]}
+390×844 producao/aurora {"violations":[],"incomplete":[]}
+390×844 produção · edição e erro {"violations":[],"incomplete":[]}
+390×844 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"]]]]}
+390×844 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".modal-heading > div > p"],["#field-label-141"],["input[aria-labelledby=\"field-label-141\"]"],["#field-label-142"],["select[aria-labelledby=\"field-label-142\"]"],["#field-label-143"]]]]}
+390×844 financeiro {"violations":[],"incomplete":[]}
+390×844 financeiro/aurora {"violations":[],"incomplete":[]}
+390×844 financeiro · registro contextual {"violations":[],"incomplete":[]}
+390×844 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-6f27a332-0089-4826-857a-b3ea74d46e04-button"]]]]}
+390×844 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-6f27a332-0089-4826-857a-b3ea74d46e04-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+390×844 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+390×844 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+390×844 comercial · sinal conferido {"violations":[],"incomplete":[]}
+320×740 agenda {"violations":[],"incomplete":[]}
+320×740 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div:nth-child(2) > dt"],["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+320×740 contraste complementar radar 6.28:1
+320×740 contraste complementar dados 5.90:1
+320×740 comercial {"violations":[],"incomplete":[]}
+320×740 novo/2026-12-02 {"violations":[],"incomplete":[]}
+320×740 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+320×740 novo · cadastro contextual {"violations":[],"incomplete":[]}
+320×740 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+320×740 novo · calendário {"violations":[],"incomplete":[]}
+320×740 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+320×740 show/virada {"violations":[],"incomplete":[]}
+320×740 show · troca de cliente {"violations":[],"incomplete":[]}
+320×740 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+320×740 resumo/aurora {"violations":[],"incomplete":[]}
+320×740 producao {"violations":[],"incomplete":[]}
+320×740 producao/aurora {"violations":[],"incomplete":[]}
+320×740 produção · edição e erro {"violations":[],"incomplete":[]}
+320×740 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"]]]]}
+320×740 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".modal-heading > div > p"],["#field-label-141"],["input[aria-labelledby=\"field-label-141\"]"],["#field-label-142"],["select[aria-labelledby=\"field-label-142\"]"],["#field-label-143"]]]]}
+320×740 financeiro {"violations":[],"incomplete":[]}
+320×740 financeiro/aurora {"violations":[],"incomplete":[]}
+320×740 financeiro · registro contextual {"violations":[],"incomplete":[]}
+320×740 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-e189ae2b-9e60-46b0-8058-c56e97ccfe2a-button"]]]]}
+320×740 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-e189ae2b-9e60-46b0-8058-c56e97ccfe2a-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+320×740 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["#operation-title"],["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+320×740 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+320×740 comercial · sinal conferido {"violations":[],"incomplete":[]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1024×900 contraste complementar radar 6.28:1
+1024×900 contraste complementar dados 5.90:1
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1024×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1024×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1024×900 novo · calendário {"violations":[],"incomplete":[]}
+1024×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1024×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 producao {"violations":[],"incomplete":[]}
+1024×900 producao/aurora {"violations":[],"incomplete":[]}
+1024×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1024×900 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#field-label-128"],["input[aria-labelledby=\"field-label-128\"]"],["#field-label-129"],["input[aria-describedby=\"field-label-129-error\"]"],[".context-form.p02-form[data-operation=\"entry\"] > .inline-edit > summary"],["#field-label-133"]]]]}
+1024×900 produção · popup de profissional {"violations":[],"incomplete":[["color-contrast",[[".secondary[data-action=\"close-overlay\"][type=\"button\"]"],[".catalog-form > .actions > .primary"]]]]}
+1024×900 financeiro {"violations":[],"incomplete":[]}
+1024×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1024×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1024×900 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-b5f47e98-a72e-474e-b630-d1155c3dde49-button"]]]]}
+1024×900 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-b5f47e98-a72e-474e-b630-d1155c3dde49-button"]]],["color-contrast",[["button[data-command=\"payment-new\"]"]]]]}
+1024×900 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["form[data-operation=\"payment-undo\"] > .check > span"]]]]}
+1024×900 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+1024×900 comercial · sinal conferido {"violations":[],"incomplete":[]}
+
+[R3 · npm run evidence com baseline R2]
+> evidence
+> node tests/capture-r3.mjs
+
+r2-agenda-1440.png
+r2-comercial-lista-1440.png
+r2-sinal-comercial-1440.png
+r2-admin-sem-responsavel-1440.png
+r2-admin-entregue-1440.png
+r2-admin-financeiro-1440.png
+r2-sinal-financeiro-1440.png
+r2-sinal-comercial-1024.png
+r2-admin-sem-responsavel-1024.png
+r2-admin-entregue-1024.png
+r2-admin-financeiro-1024.png
+r2-sinal-financeiro-1024.png
+r2-agenda-390.png
+r2-comercial-lista-390.png
+r2-sinal-comercial-390.png
+r2-admin-sem-responsavel-390.png
+r2-admin-entregue-390.png
+r2-admin-financeiro-390.png
+r2-sinal-financeiro-390.png
+r2-sinal-comercial-320.png
+r2-admin-sem-responsavel-320.png
+r2-admin-entregue-320.png
+r2-admin-financeiro-320.png
+r2-sinal-financeiro-320.png
+Reprodução R2 · ADMIN bloqueado sem atribuição ou após entrega na Produção. Inclusão Financeiro ADMIN concluída em Show entregue. Comercial pendente após confirmação no Financeiro.
+r3-agenda-1440.png
+r3-comercial-lista-1440.png
+r3-sinal-comercial-1440.png
+r3-admin-sem-responsavel-1440.png
+r3-admin-complemento-producao-1440.png
+r3-admin-entrega-original-1440.png
+r3-admin-financeiro-1440.png
+r3-sinal-financeiro-1440.png
+r3-sinal-comercial-1024.png
+r3-admin-sem-responsavel-1024.png
+r3-admin-complemento-producao-1024.png
+r3-admin-entrega-original-1024.png
+r3-admin-financeiro-1024.png
+r3-sinal-financeiro-1024.png
+r3-pacote-sinal-parcial-1024.png
+r3-admin-custo-pontual-1024.png
+r3-agenda-390.png
+r3-comercial-lista-390.png
+r3-sinal-comercial-390.png
+r3-admin-sem-responsavel-390.png
+r3-admin-complemento-producao-390.png
+r3-admin-entrega-original-390.png
+r3-admin-financeiro-390.png
+r3-mesa-menu-390.png
+r3-autoria-admin-390.png
+r3-sinal-financeiro-390.png
+r3-pacote-sinal-parcial-390.png
+r3-admin-custo-pontual-390.png
+r3-sinal-comercial-320.png
+r3-admin-sem-responsavel-320.png
+r3-admin-complemento-producao-320.png
+r3-admin-entrega-original-320.png
+r3-admin-financeiro-320.png
+r3-sinal-financeiro-320.png
+Verificação R3 · ADMIN complementa no próprio perfil e preserva a entrega. Conferência refletida no Comercial e no Financeiro, inclusive escopo do sinal de pacote.
+
+[R3 · pares de controle visual R2/R3]
+58 capturas PNG
+agenda 1440: 0 pixels diferentes de 1296000, extensão None
+agenda 390: 0 pixels diferentes de 329160, extensão None
+comercial-lista 1440: 0 pixels diferentes de 1296000, extensão None
+comercial-lista 390: 0 pixels diferentes de 329160, extensão None
