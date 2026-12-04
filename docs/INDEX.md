@@ -24,6 +24,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão P02-R1](../reviews/PROTOTYPE_P02_R1_REVIEW.md) | Avaliação humana B1–B7, complemento B8/B9, revisão visual focal e limites |
 | [Revisão P02-R3](../reviews/PROTOTYPE_P02_R3_REVIEW.md) | Suficiência técnica focal B10/B11, limites e homologação pendente |
 | [Proposta P03](../reviews/PROTOTYPE_P03_PROPOSAL.md) | Recorte A–E aceito para execução experimental, sem homologação |
+| [UX-01 navegável](design/NINE_UX_STUDY_01.html) | Referência visual/interativa candidata Financeiro e Artistas, laboratório de UX em memória; não homologada |
 | [Estudo integrado pós-P03](../reviews/PROTOTYPE_P03_UX_STUDY.md) | Feedback humano e propostas de perfil Artistas, responsabilidades, mesa Financeiro, sinal/parcelas; aguarda validação visual |
 | [Revisão de Produto/UX P03](../reviews/PROTOTYPE_P03_UX_REVIEW.md) | Reprovação humana, divergências planejamento/execução e proposta de estudo antes de nova missão |
 | [Revisão P03](../reviews/PROTOTYPE_P03_REVIEW.md) | Entrega A–E, evidências, achados C1–C3 e proposta de correção focal R1 |
