@@ -22,6 +22,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Proposta P02 integrada](../reviews/PROTOTYPE_P02_PROPOSAL.md) | Escopo aceito Produção e handoff Comercial/Financeiro |
 | [Revisão P02](../reviews/PROTOTYPE_P02_REVIEW.md) | Revisão focal, reprovação humana UX, A1–A8 e aceite de direção R1 |
 | [Revisão P02-R1](../reviews/PROTOTYPE_P02_R1_REVIEW.md) | Avaliação humana B1–B7, complemento B8/B9, revisão visual focal e limites |
+| [Revisão P02-R2](../reviews/PROTOTYPE_P02_R2_REVIEW.md) | Revisão focal B1–B9, B10 ADMIN, B11 conferência de sinal e roteiro humano |
 | [Missão P02-R2](../reviews/PROTOTYPE_P02_R2_MISSION.md) | Refinamento atualizado pré-envio B1–B9: baixa direta, acabamento e Recebimentos; sem fechamento integral |
 | [Missão P02-R1](../reviews/PROTOTYPE_P02_R1_MISSION.md) | Execução experimental autorizada: simplificação, Pix/modal, autonomia/correção, A1–A8 e critérios de entrega |
 | [Missão P02](../reviews/PROTOTYPE_P02_MISSION.md) | Execução experimental autorizada, baseline, continuidade visual C, testes e limites |
