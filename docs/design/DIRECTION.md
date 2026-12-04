@@ -60,3 +60,7 @@ Operador aprova direção conceitual de fichas compactas, Financeiro orientado a
 
 ## Feedback R1 e refinamento R2 (03/12/2026)
 Operador considera R1 visualmente melhor e fluxo mais intuitivo; rejeita “Mais ações”/históricos expansíveis em cascata, busca por botões e listas planas indistintas. Proposta aceita para experimentação dentro do recorte delegado: menu contextual compacto e modais acessíveis, pesquisa de nome com sugestões ordenadas, hierarquia/contraste/alternância sutil de linhas ou solução equivalente, status distinguíveis inclusive sem lançamento vs custos pagos. Preservar pop-up Comercial e direção C, sem redesign global. [Revisão R1](../../reviews/PROTOTYPE_P02_R1_REVIEW.md) e [missão R2](../../reviews/PROTOTYPE_P02_R2_MISSION.md). Não homologação visual final.
+
+
+## R2 pré-execução: acabamento e baixa direta (03/12/2026)
+Operador solicita Pix/nome/valor à vista, baixa em um clique após pagamento externo, parcial/exceções em ações contextuais; reforça acabamento premium, espaçamento e coerência de formas/ênfase. Revisão focal de 13 PNGs R1 e capturas humanas anteriores pelo ChatGPT. B9 da [missão R2](../../reviews/PROTOTYPE_P02_R2_MISSION.md) exige revisão visual de todas as evidências R1 e anteriores pertinentes, alinhamento, densidade, gap, raios/alturas, hierarquia, estados e mobile; sem redesign C. P01 apenas ajustes compartilhados pontuais justificados antes/depois, sem mudar fluxos. [Revisão R1](../../reviews/PROTOTYPE_P02_R1_REVIEW.md). Não homologação final.
