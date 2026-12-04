@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findShow, money } from '../src/domain.mjs';
-import { person, saveEntry, productionRecord, directPaymentQuote, markPaid } from '../src/production.mjs';
+import { addEvidence, findShow, money } from '../src/domain.mjs';
+import { person, saveEntry, productionRecord, directPaymentQuote, markPaid, savePayment, removeEntry, balance } from '../src/production.mjs';
 import { accountReceipts, reviewSignal, saveReceipt, undoReceipt, importLegacyReceipts } from '../src/receipts.mjs';
 import { classify, economic, exactShares, saveParty, savePrices, saveVersion, versions } from '../src/economics.mjs';
 import {
@@ -388,4 +388,48 @@ test('D/E · alteração comum reabre só o Show afetado e PDFs de artista alhei
   assert.ok(show(s, b).financialReview);
   assert.equal(show(s, a).financialReview, null);
   assert.deepEqual(artistPdf(statement(s, a, 'artist', 1)), bytes);
+});
+
+test('S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento antecipado, correção e quitação', () => {
+  const s=example();
+  const {deal,show:unit}=findShow(s,concert);
+  unit.price=2000000;
+  revision(s,{mode:'fee',base:'20000'});
+  deal.installments=[{id:'um',amount:1000000,date:day},{id:'dois',amount:1000000,date:'2026-12-15'}];
+  unit.confirmedWith=null;
+  deal.evidence=[];
+  const signal=addEvidence(s,deal,'ana',{type:'signal',scope:[concert],paidAt:day,amount:'3000',requestId:'entrada-inicial'});
+  costs(s,540000,100000);
+  const p=expenses(s)[1];
+  savePayment(s,concert,finance,{entryId:p.id,amount:'400',date:day,destination:'IVO-TESTE'});
+  assert.equal(balance(expenses(s)[1]),60000n);
+  payCosts(s);
+  assert.equal(position(s,concert).received,0n);
+  assert.equal(economic(s,concert).cost,640000n);
+  reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed'});
+  reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed'});
+  assert.equal(accountReceipts(deal,unit).remaining,1700000n);
+  saveReceipt(s,concert,finance,{amount:'4000',date:day});
+  assert.equal(accountReceipts(deal,unit).remaining,1300000n);
+  saveReceipt(s,concert,finance,{amount:'5000',date:day});
+  assert.equal(accountReceipts(deal,unit).remaining,800000n);
+  assert.deepEqual(deal.installments.map(i=>i.amount),[1000000,1000000]);
+  const forecast=economic(s,concert).result;
+  saveEntry(s,concert,finance,'financeiro',{kind:'expense',requestId:'digitado',description:'Custo anotado em duplicidade',amount:'200'});
+  assert.equal(economic(s,concert).result,forecast-20000n);
+  removeEntry(s,concert,finance,'financeiro','digitado','Correção de anotação duplicada');
+  assert.equal(economic(s,concert).result,forecast);
+  record(s);payRights(s);assert.throws(()=>closeAccount(s,concert,finance),/Recebimento/);
+  saveReceipt(s,concert,finance,{amount:'8000',date:day});
+  assert.equal(closeAccount(s,concert,finance).gross,2000000);
+  const before=structuredClone(s);
+  saveEntry(s,'p03-b',finance,'financeiro',{kind:'expense',description:'Despesa ordinária conforme acordo externo',amount:'800'});
+  auditClosedChanges(before,s,finance);assert.equal(unit.financialReview,null);
+});
+test('RF-04 · resultado zero admite quitação comprovada de todos os débitos da amostra', () => {
+  const s=example();costs(s,860000,0);settle(s);
+  const snap=closeAccount(s,concert,finance);
+  assert.equal(snap.result,'0');
+  assert.equal(snap.rows.filter(r=>r.kind==='share').flatMap(r=>r.payments).length,0);
+  assert.equal(snap.received,'1000000');
 });
