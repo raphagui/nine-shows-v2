@@ -95,7 +95,7 @@ export function shell(content, route, role, flash) {
     <main id="main" class="wrap" tabindex="-1">
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P02</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>NINE / Laboratório P02-R1</span><span>Dados sintéticos · perfis simulados</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">

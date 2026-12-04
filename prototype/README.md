@@ -1,23 +1,28 @@
-# Nine Shows 2.0 · laboratório P02
+# Nine Shows 2.0 · laboratório P02-R1
 
-Protótipo com dados fictícios. Comercial, Agenda, Produção e Financeiro trabalham sobre o mesmo Show.
+Roteiro de homologação com dados fictícios. Produção registra equipe e despesas. Financeiro confere e registra o que efetivamente foi pago ou recebido.
 
-## Abrir no computador ou celular
+## Abrir e retomar
 
-Abra [nine-shows-p02.html](offline/nine-shows-p02.html) no GitHub, use **Download raw file** e abra o arquivo salvo no navegador. O HTML inclui código, estilos, fonte e amostras. Para continuar uma sessão, volte ao mesmo arquivo e navegador. A disponibilidade do armazenamento local depende do navegador. Quando a origem permite, a primeira abertura importa os dados locais da P01 para a chave da P02 e preserva o estado de origem. Use **Reiniciar dados sintéticos** no menu de perfil para restaurar a P02.
+Baixe [nine-shows-p02-r1.html](offline/nine-shows-p02-r1.html) pelo botão **Download raw file** do GitHub e abra o arquivo salvo no navegador. O HTML reúne código, estilos e fonte. A persistência depende do navegador e da origem de abertura.
 
-## Roteiro de avaliação por papel
+A R1 mantém seus próprios dados e importa a P02 ou P01 quando o mesmo navegador disponibiliza o estado anterior à origem. Se houver Shows sem responsável, use **Gestor** ou **ADMIN** e atribua o responsável na ficha de **Produção**. A equipe passa a ver o Show atribuído. Para testar com os dados de demonstração sem perder alterações, use outro perfil de navegador. **Reiniciar dados sintéticos**, no menu de perfil, requer confirmação e restaura a demonstração da R1.
 
-1. **Comercial · Ana Torres.** Abra **Sessão Horizonte** e confirme com sinal informado (R$ 500, data de teste) ou com **Usar arquivo assinado de exemplo**. Para provar a outra via no mesmo Show, restaure os dados e repita. A opção **Simular sinal não localizado** mantém a confirmação e aparece como aviso na Produção. Ajuste data, horário ou endereço e consulte o mesmo Show na Agenda e na Produção. Em **Virada no Mirante**, confira a data comercial e a madrugada D+1.
-2. **Produção · Lia Nascimento.** Abra **Festival Aurora**, registre equipe de R$ 300, R$ 200, R$ 150, R$ 150 e R$ 250. Lance Uber de R$ 60 com recibo fictício e efeitos de R$ 90 sem anexo, identificando os pagadores que recebem os ressarcimentos. Confira equipe R$ 1.050, despesas R$ 150 e total R$ 1.200. Abra **Concluir prestação** e confirme a entrega. Para experimentar o reaproveitamento, registre a equipe anterior em **Som no Jardim** e abra uma ficha posterior do mesmo artista. Selecione somente parte da equipe e confira os valores em branco antes de testar a opção explícita de trazê-los.
-3. **Financeiro · Dani Lopes.** Abra o mesmo Show e compare os custos, a autoria e a prestação original. Para testar o pagamento parcial, lance um profissional de R$ 500 em um Show e registre desembolso de R$ 200. Confira saldo de R$ 300 antes e depois da entrega da prestação. Teste um custo tardio e confira que a entrega original permanece no histórico. Para uma despesa de R$ 100, abra **Alocação entre Shows**, deixe as parcelas vazias para ver a pendência e depois informe R$ 60/R$ 40. Os dois Shows referenciam a mesma despesa.
-4. **Acessos simulados.** Com **Ivo Luz** (Produção), tente abrir Festival Aurora pelo endereço da ficha. Com **Luna Vale** (Artista), compare sua própria ficha e a de outro artista. **Rafa Monte** (Gestor) pode ajustar a responsabilidade sem abrir a ficha comercial. **Marina Costa** (ADMIN) navega entre os setores. **Nina Prado** demonstra papéis Comercial e Produção, cada qual no próprio escopo. **Encontro da Serra** representa Produção externa e **Noites de Lua**, Produção não aplicável.
+Se duas abas estiverem abertas, use **Carregar dados atuais** ao receber o aviso e revise o rascunho antes de tentar salvar de novo.
 
-A amostra de comprovante é oferecida no próprio formulário. Para testar anexo, use arquivo fictício PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Sinal informado, desembolso anotado e recebimento simulado têm registros distintos. Os identificadores como `IVO-TESTE` servem apenas para ilustrar o destino informado ao Financeiro.
+## Avaliar por papel
 
-## Servidor e testes locais
+1. **Comercial · Ana Torres.** Confirme **Sessão Horizonte** por sinal informado ou por contrato de teste. Confira que aparece o mesmo Show na Produção de **Lia Nascimento**, inclusive com conferência de sinal pendente. Em **Virada no Mirante**, confira a data comercial e o horário de madrugada D+1.
+2. **Produção · Ivo Luz.** Em **Palco Amanhecer**, abra **Adicionar profissional**, pesquise pelo nome ou use **Cadastrar novo profissional**. Cadastre três pessoas de teste, cada uma por R$ 150, e adicione duas despesas, de R$ 44 e R$ 49,42. Escolha quem recebe pelo nome e anexe um recibo fictício em apenas uma despesa. Experimente deixar um Pix vazio. Veja o total de **R$ 543,42** e confirme **Concluir prestação**. Use o mesmo destinatário em outra despesa ou no Show **Encontro das Marés** e confira que o Pix aparece sem redigitação.
+3. **Financeiro · Dani Lopes.** Abra o mesmo Show e compare os itens com **Ver entrega original**. Acrescente um custo tardio. Para um item de R$ 500, registre um pagamento ocorrido de R$ 200 e verifique o saldo de R$ 300. Para uma passagem que a Nine já pagou, registre o pagamento já realizado e indique o fornecedor efetivo. Sinal informado e recebimento registrado são consultáveis separadamente.
+4. **Correção no Financeiro.** Lance R$ 150 para Lia e R$ 150 para Rui. Simule que pagou Lia, mas anotou no item de Rui. Em **Mais ações → Histórico de pagamentos**, use **Desfazer registro** no item de Rui, explique o erro e registre o pagamento em Lia. Confira saldo de R$ 150 para Rui e o histórico do erro. Para uma transferência que realmente ocorreu a outra pessoa, informe quem recebeu e observe a diferença a conferir com o saldo do beneficiário ainda aberto.
+5. **Avaliação de acesso e celular.** Com Ivo, tente abrir Festival Aurora, vinculado a Lia. Com **Luna Vale** (Artista), verifique que vê a própria Produção sem Pix ou comprovantes. Em celular, teste busca e popup, cancelamento, foco, comprovante opcional e persistência após fechar e reabrir o arquivo. Registre o papel, a sequência e o resultado observado sem copiar dados pessoais.
 
-Prefira Node.js 24 LTS. O laboratório declara Node.js 22 como mínimo. Em um checkout da branch `prototype/e5-p02-production-handoff`, entre em `prototype/` e execute `npm start`. Abra `http://127.0.0.1:4173`. O servidor local funciona sem instalar dependências.
+Comprovante fictício aceito em PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Dados Pix são de teste e destinados à consulta e ao registro de pagamentos simulados.
+
+## Executar e verificar
+
+Prefira Node.js 24 LTS. Em um checkout da branch `prototype/e5-p02-production-handoff-r1`, entre em `prototype/` e execute `npm start`. O servidor local usa `http://127.0.0.1:4173`. Para reproduzir as verificações:
 
 ```sh
 node --version
@@ -31,4 +36,4 @@ npm run test:a11y
 npm run evidence
 ```
 
-Com Chromium instalado, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium` nas rotinas de navegador. Para repetir também as imagens de referência, informe `NINE_P01_SERVER` com o caminho absoluto de `prototype/server.mjs` de um checkout em `02bfc30b484f8387bf360bc5c7eaa0a9f5a9a2a2`. O comando de evidências grava em `reviews/evidence/p02/`. [Resultado e limitações](../reviews/PROTOTYPE_P02_RESULT.md)
+Com Chromium já instalado, configure `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium`. Para obter também os controles visuais históricos, configure `NINE_P01_SERVER` e `NINE_P02_SERVER` com os caminhos absolutos dos respectivos `prototype/server.mjs` em checkouts da R4.3 (`02bfc30`) e da P02 (`1da0f32`). As imagens são gravadas em `reviews/evidence/p02-r1/`. [Resultado técnico](../reviews/PROTOTYPE_P02_R1_RESULT.md)

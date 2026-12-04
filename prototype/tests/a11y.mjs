@@ -1,4 +1,7 @@
 import axe from 'axe-core';
+import assert from 'node:assert/strict';
+import { seed } from '../src/seed.mjs';
+import { saveEntry, savePayment } from '../src/production.mjs';
 import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
 const devices = [
@@ -8,12 +11,16 @@ const devices = [
   ['1024×900', { viewport: { width: 1024, height: 900 } }],
 ];
 const routes = ['agenda', 'comercial', 'novo/2026-12-02', 'show/virada', 'resumo/aurora'];
+const paymentState = seed();
+saveEntry(paymentState, 'aurora', 'lia', 'producao', { requestId: 't1', kind: 'team', personId: 'ivo', description: 'Luz', amount: '150' });
+savePayment(paymentState, 'aurora', 'finance', { entryId: 't1', amount: '80', date: '2026-12-02', destination: 'IVO-TESTE' });
 const { browser, base, close } = await setup();
 try {
   for (const [name, device] of devices) {
     const { context, page, check } = await open(browser, base, device);
     await page.clock.setFixedTime(new Date('2026-12-03T15:00:00Z'));
     async function audit(label) {
+      await page.locator('html:not([data-saving])').waitFor({ state: 'attached' });
       await fits(page);
       const { violations, incomplete } = await page.evaluate(() => window.axe.run({
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
@@ -31,6 +38,28 @@ try {
       if (route === 'agenda') {
         await page.getByRole('link', { name: 'Festival Aurora' }).click();
         await audit('agenda · resumo contextual');
+        for (const [label, target] of [
+          ['radar', page.locator('.same.radar-item p').first()],
+          ['dados', page.getByRole('dialog').locator('dt').nth(1)],
+        ]) {
+          const ratio = await target.evaluate(element => {
+            const luminance = color => color.match(/[0-9.]+/g).slice(0, 3).map(Number).map(value => {
+              const channel = value / 255;
+              return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+            }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+            const foreground = luminance(getComputedStyle(element).color);
+            let background = 1;
+            for (let current = element; current; current = current.parentElement) {
+              const color = getComputedStyle(current).backgroundColor;
+              if (color === 'rgba(0, 0, 0, 0)') continue;
+              background = luminance(color);
+              break;
+            }
+            return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
+          });
+          assert.ok(ratio >= 4.5);
+          console.log(name, 'contraste complementar', label, ratio.toFixed(2) + ':1');
+        }
         await page.getByRole('button', { name: 'Fechar resumo' }).click();
       }
       if (route.startsWith('novo/')) {
@@ -68,6 +97,9 @@ try {
     await page.getByText('Adicionar despesa', { exact: true }).click();
     await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Salvar despesa' }).click();
     await audit('produção · edição e erro');
+    await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Cadastrar novo profissional' }).click();
+    await audit('produção · popup de profissional');
+    await page.keyboard.press('Escape');
     await role(page, 'finance');
     for (const route of ['financeiro', 'financeiro/aurora']) {
       await page.goto(base + '/#' + route);
@@ -76,6 +108,13 @@ try {
     }
     await page.getByText('Registrar recebimento', { exact: true }).click();
     await audit('financeiro · registro contextual');
+    await page.evaluate(value => localStorage.setItem('nine-shows-p02-r1-state-v1', JSON.stringify(value)), paymentState);
+    await page.reload();
+    await page.addScriptTag({ content: axe.source });
+    await page.getByText('Mais ações', { exact: true }).click();
+    await page.getByText('Histórico de pagamentos', { exact: true }).click();
+    await page.getByText('Desfazer registro', { exact: true }).click();
+    await audit('financeiro · correção de pagamento');
     check();
     await context.close();
   }

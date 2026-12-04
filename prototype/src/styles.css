@@ -590,3 +590,55 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
   .mobile-nav:has(.nav-link:nth-child(4)) { gap: 2px; padding-inline: 4px; }
   .mobile-nav:has(.nav-link:nth-child(4)) .nav-link { min-width: 0; flex: 1; max-width: 100px; }
 }
+
+.r1-stack { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.r1-section-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.r1-stack .panel { min-width: 0; }
+.r1-totals .facts { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 12px; margin: 0; }
+.r1-show-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px; }
+.r1-section-head { align-items: start; flex-wrap: wrap; }
+.r1-section-head h2 { margin: 0; }
+.r1-section-head > details[open], .r1-section-head:has(.r1-add-actions details[open]) .r1-add-actions { width: 100%; }
+.r1-add-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.r1-add-actions > details[open] { flex: 1 1 100%; }
+.r1-editor > summary.button, .r1-row-tools > summary { display: inline-flex; list-style: none; gap: 6px; text-decoration: none; }
+.r1-editor > summary.button::marker, .r1-row-tools > summary::marker { content: ''; }
+.r1-editor > summary.button::-webkit-details-marker, .r1-row-tools > summary::-webkit-details-marker { display: none; }
+.r1-editor .context-form { margin: 6px 0; }
+.r1-editor > summary.primary { color: var(--ink); }
+.r1-costs .context-form { padding: 12px; }
+.r1-picker { min-width: 0; }
+.r1-picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.r1-picker-actions p { flex-basis: 100%; margin-block: 2px; }
+.r1-matches { display: flex; flex-wrap: wrap; gap: 4px; padding-block: 4px; }
+.r1-matches[hidden] { display: none; }
+.r1-matches .button { background: var(--paper); border-color: var(--line); white-space: normal; }
+.r1-cost-list { margin: 0; padding: 0; list-style: none; }
+.r1-cost-list > li { padding-block: 9px; margin: 0; border-bottom: 1px solid var(--line); }
+.r1-cost-list > li:last-child { border-bottom: 0; }
+.r1-cost-list > li h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.r1-cost-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px 16px; }
+.r1-cost-row > strong { text-align: end; font-variant-numeric: tabular-nums; }
+.r1-cost-row:has(.r1-row-tools[open]) .r1-row-tools { grid-column: 1 / -1; }
+.r1-ledger-heading, .r1-ledger-row { --r1-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(145px, 1.2fr); display: grid; grid-template-columns: var(--r1-columns); gap: 8px 14px; align-items: center; }
+.r1-ledger-heading { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, .5333fr)) minmax(145px, 1.2fr); background: var(--bg); border-radius: 7px; padding: 7px; font-size: 12px; color: var(--muted); }
+.r1-ledger-row { padding-inline: 7px; }
+.r1-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; font-variant-numeric: tabular-nums; }
+.r1-amounts dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.r1-amounts dd { margin: 0; font-weight: 600; }
+.r1-payment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.r1-payment-actions .button { min-height: 40px; }
+.r1-ledger-row:has(.r1-payment-actions details[open]) .r1-payment-actions { grid-column: 1 / -1; }
+.r1-payment-actions > details[open] { flex: 1 1 100%; }
+.r1-tool-panel { padding: 1px 9px; border-left: 1px solid var(--line); }
+#storage-notice .button { margin-top: 4px; }
+
+@media (max-width: 750px) {
+  .r1-stack { gap: 9px; }
+  .r1-ledger-heading { display: none; }
+  .r1-ledger-row { grid-template-columns: minmax(0, 1fr); padding-inline: 1px; }
+  .r1-amounts dt { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 11px; color: var(--muted); }
+  .r1-payment-actions .button, .r1-matches .button { min-height: 44px; }
+  .r1-cost-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 7px; }
+  .r1-cost-row .r1-row-tools { grid-column: 1 / -1; }
+}

@@ -10,18 +10,18 @@ import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
   agendaView, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, radarContent, quickSummary, icon,
-  shell, summaryView,
+  shell, summaryView, esc,
 } from './views.mjs';
 
-import { operationDetail, operationList, sampleProof } from './production-views.mjs';
+import { operationDetail, operationList, personDialog } from './production-views.mjs';
 import {
-  allocate, assignProduction, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
-  productionAccess, removeEntry, saveCashNote, saveDestination, saveEntry, savePayment,
+  assignProduction, canEditProduction, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
+  peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveCashNote, saveEntry, savePayment, undoPayment,
 } from './production.mjs';
 
-const STATE_KEY = 'nine-shows-p02-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
-const ROLE_KEY = 'nine-shows-p02-role-v1';
+const STATE_KEY = 'nine-shows-p02-r1-state-v1';
+const PRIOR_STATE_KEYS = ['nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1'];
+const ROLE_KEY = 'nine-shows-p02-r1-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
@@ -50,16 +50,30 @@ function stored(key) {
   }
 }
 
-function readState() {
-  try {
-    return JSON.parse(stored(STATE_KEY) ?? PRIOR_STATE_KEYS.map(stored).find(Boolean) ?? null) ?? seed();
-  } catch {
-    return seed();
+function snapshot() {
+  for (const key of [STATE_KEY, ...PRIOR_STATE_KEYS]) {
+    const raw = stored(key);
+    if (raw != null) return { key, raw };
   }
+  return { key: null, raw: null };
 }
 
-let state = readState();
-let savedState = stored(STATE_KEY);
+function readState({ raw }) {
+  if (raw == null) return seed();
+  try {
+    const data = JSON.parse(raw);
+    if (Array.isArray(data?.deals) && Array.isArray(data.clients) && Array.isArray(data.venues) &&
+      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return data;
+  } catch { /* Preserva a chave original para recuperação. */ }
+  return null;
+}
+
+let savedState = snapshot();
+let state = readState(savedState);
+let incompatible = !state;
+state ??= seed();
+let storageMessage = incompatible ? 'O navegador tem dados de teste incompatíveis. O conteúdo original foi preservado.' : '';
+const staleMessage = 'As informações foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.';
 const initialRole = stored(ROLE_KEY);
 const ui = {
   role: Object.hasOwn(ROLES, initialRole) ? initialRole : 'ana',
@@ -67,15 +81,66 @@ const ui = {
   ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
 };
 
-function save() {
-  try {
-    const serialized = JSON.stringify(state);
-    localStorage.setItem(STATE_KEY, serialized);
-    savedState = serialized;
-  } catch {
-    ui.flash += ' O navegador manteve as alterações apenas nesta sessão.';
-  }
+function sameSnapshot(first, second) {
+  return first.key === second.key && first.raw === second.raw;
 }
+
+function storageNotice() {
+  app.querySelector('#storage-notice')?.remove();
+  if (!storageMessage) return;
+  const target = app.querySelector('#main');
+  const notice = document.createElement('div');
+  notice.id = 'storage-notice';
+  notice.className = 'notice';
+  notice.innerHTML = `<p role="alert">${esc(storageMessage)}</p>
+    <button type="button" class="button secondary" data-action="refresh-state">Carregar dados atuais</button>`;
+  target.prepend(notice);
+}
+
+let pendingWrites = 0;
+function saveChange(change, { reset = false, valid = () => true } = {}) {
+  const write = () => {
+    if (!valid()) throw new Error('O contexto mudou. Abra novamente o formulário antes de salvar.');
+    if (!sameSnapshot(snapshot(), savedState)) {
+      storageMessage = staleMessage;
+      storageNotice();
+      throw new Error(staleMessage);
+    }
+    if (incompatible && !reset) throw new Error('O estado armazenado é incompatível. O registro original foi preservado.');
+    const next = reset ? seed() : structuredClone(state);
+    const result = change(next);
+    const serialized = JSON.stringify(next);
+    if (!sameSnapshot(snapshot(), savedState)) {
+      storageMessage = staleMessage;
+      storageNotice();
+      throw new Error(staleMessage);
+    }
+    try {
+      localStorage.setItem(STATE_KEY, serialized);
+    } catch {
+      throw new Error('O navegador não gravou a alteração. Os dados salvos e o rascunho foram preservados. Verifique o espaço disponível.');
+    }
+    state = next;
+    savedState = { key: STATE_KEY, raw: serialized };
+    incompatible = false;
+    storageMessage = '';
+    return result;
+  };
+  pendingWrites++;
+  document.documentElement.setAttribute('data-saving', '');
+  const pending = navigator.locks?.request ? navigator.locks.request(STATE_KEY, write) : Promise.resolve().then(write);
+  return pending.finally(() => {
+    if (--pendingWrites === 0) document.documentElement.removeAttribute('data-saving');
+  });
+}
+
+window.addEventListener('storage', event => {
+  if (event.key && ![STATE_KEY, ...PRIOR_STATE_KEYS].includes(event.key)) return;
+  if (!sameSnapshot(snapshot(), savedState)) {
+    storageMessage = staleMessage;
+    storageNotice();
+  }
+});
 
 function route() {
   const [area = '', id = ''] = location.hash.slice(1).split('/');
@@ -123,15 +188,16 @@ function render(focus = '') {
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
   for (const form of app.querySelectorAll('#new-form, [data-form="agreement"]')) refreshInstallments(form);
   for (const form of app.querySelectorAll('[data-operation]')) restoreOperationDraft(form);
+  for (const picker of app.querySelectorAll('[data-person-picker]')) syncPersonPicker(picker);
+  storageNotice();
   if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
 }
 
 function operationDraftKey(form) {
-  const fields = ['id', 'kind', 'entryId', 'source', 'personId', 'paymentId'];
+  const fields = ['id', 'kind', 'entryId', 'source', 'paymentId', 'already'];
   const values = fields.map(name => {
     const field = form.elements.namedItem(name);
     if (field?.type === 'hidden') return field.value;
-    if (name === 'personId') return form.closest('.p02-entry')?.dataset.entry ?? '';
     return '';
   });
   return JSON.stringify([ui.role, location.hash, form.dataset.operation, form.closest('.p02-entry')?.dataset.entry, ...values]);
@@ -207,7 +273,6 @@ function restoreEvidence(saved) {
 function update(message, focus = 'h1', keepEvidence = false) {
   const pending = keepEvidence ? captureEvidence() : [];
   ui.flash = message;
-  save();
   live.textContent = ui.flash;
   render(focus);
   restoreEvidence(pending);
@@ -475,6 +540,166 @@ function showClientContact(select) {
   applyDraftContact(form, client);
 }
 
+function personControl(picker) {
+  return picker.querySelector('input[type="hidden"]');
+}
+
+function syncPersonPicker(picker, search = false) {
+  const box = picker.querySelector('[data-person-query]');
+  const id = personControl(picker).value;
+  const current = person(state, id);
+  const query = normalize(box.value.trim());
+  const available = search && query ? peopleFor(state, route().id, ui.role, route().area) : [];
+  const results = available.filter(profile => normalize(profile.name).includes(query));
+  const choices = picker.querySelector('[data-person-matches]');
+  const duplicate = profile => available.some(other => other.id !== profile.id && other.name === profile.name);
+  choices.innerHTML = results.length ? results.map(profile => `<button type="button" class="button quiet" data-action="person-select"
+    data-person-id="${esc(profile.id)}">${esc(profile.name)}${duplicate(profile) ? ' · ' + esc(profile.id.slice(0, 8)) : ''}</button>`).join('') :
+    '<p class="help">Nenhum nome encontrado.</p>';
+  choices.hidden = !search || !query;
+  picker.querySelector('[data-person-summary]').textContent = current ?
+    'Selecionado: ' + current.name + (current.destination ? ' · ' + (current.destinationType === 'other' ? 'Recebimento: ' : 'Pix: ') + current.destination :
+      current.id === 'nine-organization' ? '' : ' · Pix ou outro meio a informar') : '';
+  picker.querySelector('[data-person-edit]').hidden = !current || current.id === 'nine-organization';
+}
+
+function selectPerson(picker, profile) {
+  personControl(picker).value = profile.id;
+  picker.querySelector('[data-person-query]').value = profile.name;
+  syncPersonPicker(picker);
+  rememberOperationDraft(picker.closest('form'));
+}
+
+function openPerson(trigger) {
+  const picker = trigger.closest('[data-person-picker]');
+  const { area, id } = route();
+  const role = ui.role;
+  const show = currentShow()?.show;
+  if (!(area === 'financeiro' ? canOpenFinance(role, show) : canEditProduction(state, show, role))) return;
+  const current = trigger.hasAttribute('data-person-edit') ? person(state, personControl(picker).value) : null;
+  const control = picker.querySelector('[data-person-query]');
+  const dialog = openOverlay(trigger, 'catalog-modal', 'person-title', personDialog(current, control.value.trim()));
+  const form = dialog.querySelector('form');
+  const error = form.querySelector('.form-error');
+  (form.elements.name ?? form.elements.destination).focus();
+  trackOverlay(dialog, trigger, openPerson);
+  let pending = false;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (pending) return;
+    pending = true;
+    try {
+      const values = Object.fromEntries(new FormData(form));
+      const profile = await saveChange(next => registerPerson(next, id, role, area, { ...values, personId: current?.id }),
+        { valid: () => dialog.open && picker.isConnected && ui.role === role && route().id === id });
+      selectPerson(picker, profile);
+      live.textContent = current ? 'Dados de recebimento salvos.' : 'Cadastro salvo e selecionado.';
+      pendingOverlay = null;
+      dialog.close();
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      attachRefresh(form);
+    } finally {
+      pending = false;
+    }
+  });
+}
+
+let pendingOverlay = null;
+function overlayKey(trigger) {
+  const picker = trigger.closest('[data-person-picker]');
+  const catalog = trigger.closest('[data-catalog]');
+  return JSON.stringify([trigger.dataset.action, picker ? operationDraftKey(trigger.form) : catalog?.dataset.catalogFor,
+    picker ? personControl(picker).name : catalog?.dataset.catalog, trigger.hasAttribute('data-person-edit')]);
+}
+
+function trackOverlay(dialog, trigger, open) {
+  pendingOverlay = { dialog, action: trigger.dataset.action, key: overlayKey(trigger), open };
+  dialog.addEventListener('close', () => { if (pendingOverlay?.dialog === dialog) pendingOverlay = null; }, { once: true });
+}
+
+function controlsIn(form) {
+  return [...form.elements].filter(field => (field.name || field.dataset.catalogKey) && field.tagName !== 'BUTTON');
+}
+
+function readControl(field) {
+  return { name: field.name || field.dataset.catalogKey, type: field.type, value: field.type === 'file' ? [...field.files] : field.value, checked: field.checked };
+}
+
+function dirtyControl(field) {
+  if (field.type === 'file') return field.files.length > 0;
+  if (['checkbox', 'radio'].includes(field.type)) return field.checked !== field.defaultChecked;
+  if (field.tagName === 'SELECT') {
+    const initial = [...field.options].find(option => option.defaultSelected) ?? field.options[0];
+    return field.value !== initial?.value;
+  }
+  return field.value !== field.defaultValue;
+}
+
+function restoreControl(field, saved) {
+  if ((field?.name || field?.dataset.catalogKey) !== saved.name || field.type !== saved.type) return;
+  if (field.type === 'file') assignFiles(field, saved.value);
+  else if (['checkbox', 'radio'].includes(field.type)) field.checked = saved.checked;
+  else field.value = saved.value;
+}
+
+function refreshStoredState() {
+  const disk = snapshot();
+  const latest = readState(disk);
+  if (!latest) {
+    storageMessage = 'O estado atual está incompatível. Os dados salvos foram preservados.';
+    storageNotice();
+    return;
+  }
+  const commercial = [...app.querySelectorAll('form[data-form]')].flatMap(form => {
+    if (form.hidden || form.closest('details:not([open])')) return [];
+    const controls = controlsIn(form).flatMap((field, index) => dirtyControl(field) ? [{ index, ...readControl(field) }] : []);
+    return controls.length ? [{ kind: form.dataset.form, phase: form.elements.phase?.value, controls }] : [];
+  });
+  const modal = pendingOverlay;
+  const modalValues = modal ? controlsIn(modal.dialog.querySelector('form')).map(readControl) : [];
+  if (modal?.dialog.open) modal.dialog.close();
+  state = latest;
+  savedState = disk;
+  incompatible = false;
+  storageMessage = '';
+  ui.flash = 'Dados atuais carregados. Revise os campos antes de salvar.';
+  render('h1');
+  for (const draft of commercial) {
+    const form = [...app.querySelectorAll('form[data-form]')].find(item => item.dataset.form === draft.kind && item.elements.phase?.value === draft.phase);
+    if (!form) continue;
+    form.hidden = false;
+    const parent = form.closest('details');
+    if (parent) parent.open = true;
+    const fields = controlsIn(form);
+    for (const item of draft.controls) restoreControl(fields[item.index], item);
+    const pricing = form.querySelector('[data-pricing]');
+    if (pricing) refreshPricing(pricing);
+    if (form.querySelector('[data-installment-status]')) refreshInstallments(form);
+  }
+  if (modal) {
+    const trigger = [...app.querySelectorAll('[data-action="' + modal.action + '"]')].find(button => overlayKey(button) === modal.key);
+    if (trigger?.getClientRects().length) {
+      modal.open(trigger);
+      const newForm = pendingOverlay?.dialog.querySelector('form');
+      if (newForm) for (const [index, field] of controlsIn(newForm).entries()) {
+        if (modalValues[index]) restoreControl(field, modalValues[index]);
+      }
+    }
+  }
+}
+
+function attachRefresh(form) {
+  if (storageMessage !== staleMessage || form.querySelector('[data-action="refresh-state"]')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button secondary';
+  button.dataset.action = 'refresh-state';
+  button.textContent = 'Carregar dados atuais';
+  (form.querySelector('.actions') ?? form).append(button);
+}
+
 function openCatalog(trigger) {
   const region = trigger.closest('[data-catalog]');
   const client = region.dataset.catalog === 'client';
@@ -485,9 +710,10 @@ function openCatalog(trigger) {
   useAddressCatalog(form);
   const error = form.querySelector('[data-catalog-error]');
   form.querySelector('[data-catalog-key="name"]').focus();
+  trackOverlay(dialog, trigger, openCatalog);
   let committed = false;
 
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     if (committed || !dialog.open || !region.isConnected) return;
     const found = currentShow();
@@ -500,8 +726,10 @@ function openCatalog(trigger) {
       [input.dataset.catalogKey, input.value]));
     try {
       const owner = draft?.owner ?? found.deal.owner;
-      const entry = client ? createClient(state, ui.role, owner, data) : createVenue(state, ui.role, data);
+      const role = ui.role;
       committed = true;
+      const entry = await saveChange(next => client ? createClient(next, role, owner, data) : createVenue(next, role, data),
+        { valid: () => dialog.open && region.isConnected && ui.role === role });
       if (client) {
         const choices = clientsFor(state, owner);
         for (const option of control.options) {
@@ -519,12 +747,13 @@ function openCatalog(trigger) {
       searchCatalog(search);
       syncDraft();
       refreshRadar(control);
-      save();
       live.textContent = (client ? 'Cliente' : 'Local') + ' criado e selecionado.';
       dialog.close();
     } catch (problem) {
+      committed = false;
       error.textContent = problem.message;
       error.hidden = false;
+      attachRefresh(form);
       error.scrollIntoView({ block: 'nearest' });
     }
   });
@@ -567,6 +796,11 @@ function filter(field) {
 
 app.addEventListener('input', event => {
   const field = event.target;
+  if (field.matches('[data-person-query]')) {
+    const picker = field.closest('[data-person-picker]');
+    personControl(picker).value = '';
+    syncPersonPicker(picker, true);
+  }
   rememberOperationDraft(field.form);
   if (['query', 'operationQuery'].includes(field.name)) {
     filter(field);
@@ -639,7 +873,7 @@ app.addEventListener('change', event => {
   }
 });
 
-function downloadDraft(deal, show) {
+async function downloadDraft(deal, show, valid) {
   const name = 'rascunho-p01-' + show.id + '.txt';
   const client = state.clients.find(item => item.id === deal.clientId);
   const venue = state.venues.find(item => item.id === show.venueId);
@@ -666,13 +900,14 @@ function downloadDraft(deal, show) {
         label + ': ' + (isDate(value) ? formatDate(value) : value)] : [];
     }),
   ].filter(Boolean).join('\n');
+  const role = ui.role;
+  await saveChange(next => attachDraft(findShow(next, show.id).deal, role, name, client), { valid });
   const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  attachDraft(deal, ui.role, name, client);
   update('Rascunho sintético baixado.', '#confirmation h2', true);
 }
 
@@ -699,16 +934,18 @@ function openEvidence(type) {
   form.scrollIntoView({ block: 'start' });
 }
 
-function contextAction(action, button, found) {
+async function contextAction(action, button, found) {
   const { deal, show } = found;
   if (action === 'jump-confirm') {
     const title = app.querySelector('#confirmation h2');
     title.focus({ preventScroll: true });
     title.scrollIntoView({ block: 'start' });
   }
-  if (action === 'draft-contract') downloadDraft(deal, show);
+  const valid = () => button.isConnected && route().id === show.id;
+  if (action === 'draft-contract') await downloadDraft(deal, show, valid);
   if (action === 'signal-check') {
-    markSignal(deal, ui.role, button.dataset.id, button.dataset.next);
+    const role = ui.role;
+    await saveChange(next => markSignal(findShow(next, show.id).deal, role, button.dataset.id, button.dataset.next), { valid });
     update('Conferência simulada atualizada. A situação da apresentação foi preservada.', '#confirmation h2', true);
   }
   if (action === 'evidence-panel') openEvidence(button.dataset.panel);
@@ -760,11 +997,26 @@ app.addEventListener('keydown', event => {
   render('[data-date="' + ui.day + '"]');
 });
 
-app.addEventListener('click', event => {
+app.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action } = button.dataset;
-  if (action === 'pick-date') {
+  if (action === 'refresh-state') {
+    refreshStoredState();
+  } else if (action === 'operation-jump') {
+    const title = document.getElementById(button.dataset.section);
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'start' });
+  } else if (action === 'person-modal') {
+    openPerson(button);
+  } else if (action === 'person-select') {
+    const picker = button.closest('[data-person-picker]');
+    const profile = peopleFor(state, route().id, ui.role, route().area).find(item => item.id === button.dataset.personId);
+    if (profile) {
+      selectPerson(picker, profile);
+      picker.querySelector('[data-person-query]').focus();
+    }
+  } else if (action === 'pick-date') {
     openDatePicker(button);
   } else if (action === 'quick-summary') {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -797,14 +1049,17 @@ app.addEventListener('click', event => {
     render('[data-group="' + ui.commercialGroup + '"]');
   } else if (action === 'reset') {
     const dialog = app.querySelector('#reset-dialog');
-    dialog.addEventListener('close', () => {
+    dialog.addEventListener('close', async () => {
       if (dialog.returnValue !== 'reset') return;
-      state = seed();
-      operationDrafts.clear();
-      Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ...commercialFilters, ...operationFilters });
-      ui.flash = '';
-      save();
-      go('#agenda', 'Cenários sintéticos restaurados.');
+      try {
+        await saveChange(() => {}, { reset: true, valid: () => dialog.isConnected });
+        operationDrafts.clear();
+        Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ...commercialFilters, ...operationFilters });
+        go('#agenda', 'Cenários sintéticos restaurados.');
+      } catch (error) {
+        storageMessage = error.message;
+        storageNotice();
+      }
     }, { once: true });
     dialog.showModal();
   } else if (['add-show', 'remove-show'].includes(action)) {
@@ -819,7 +1074,12 @@ app.addEventListener('click', event => {
     render(action === 'add-show' ? '[name="s' + (ui.draft.shows.length - 1) + '-artist"]' : '.add-show');
   } else {
     const found = currentShow();
-    if (found && canRead(ui.role, found.deal)) contextAction(action, button, found);
+    if (found && canRead(ui.role, found.deal)) {
+      try { await contextAction(action, button, found); } catch (error) {
+        storageMessage = error.message;
+        storageNotice();
+      }
+    }
   }
 });
 
@@ -843,31 +1103,72 @@ async function submitOperation(form) {
   const draftKey = operationDraftKey(form);
   const data = new FormData(form);
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
-    entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), shared: data.has('shared'),
-    clearProof: data.has('clearProof') };
+    entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1',
+    onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof') };
+  const costSection = area === 'financeiro' ? 'payments' : values.kind;
   const operations = {
-    assignment: [() => assignProduction(state, id, role, values.assignment), 'Responsabilidade salva.', 'context'],
-    entry: [() => saveEntry(state, id, role, area, values), 'Lançamento salvo.', values.kind],
-    remove: [() => removeEntry(state, id, role, area, values.entryId, values.note), 'Custo retirado da apuração com histórico.', 'context'],
-    import: [() => importTeam(state, id, role, values), 'Pessoas adicionadas à equipe.', 'team'],
-    delivery: [() => deliver(state, id, role), 'Prestação entregue ao Financeiro.', 'delivery'],
-    destination: [() => saveDestination(state, id, role, area, values.personId, values.destination), 'Destino atualizado. Os registros anteriores foram preservados.', 'context'],
-    payment: [() => savePayment(state, id, role, values), 'Registro de desembolso salvo.', 'context'],
-    'cash-note': [() => saveCashNote(state, id, role, area, values), 'Registro salvo.', values.kind],
-    allocation: [() => allocate(state, id, role, values), 'Alocação atualizada.', 'expense'],
+    assignment: [next => assignProduction(next, id, role, values.assignment), 'Responsabilidade salva.', 'context'],
+    entry: [next => saveEntry(next, id, role, area, values), 'Lançamento salvo.', costSection],
+    remove: [next => removeEntry(next, id, role, area, values.entryId, values.note), 'Lançamento excluído com histórico.', 'context'],
+    import: [next => importTeam(next, id, role, values), 'Pessoas adicionadas à equipe.', 'team'],
+    delivery: [next => deliver(next, id, role), 'Prestação entregue ao Financeiro.', 'delivery'],
+    payment: [next => savePayment(next, id, role, values), 'Pagamento registrado.', 'payments'],
+    'payment-undo': [next => undoPayment(next, id, role, values), 'Anotação desfeita. Confira o saldo do item.', 'payments'],
+    'cash-note': [next => saveCashNote(next, id, role, values), 'Recebimento salvo.', 'receipts'],
   };
   if (!Object.hasOwn(operations, operation)) return;
-  if (operation === 'entry') {
-    values.proof = data.has('sampleProof') ? sampleProof : await operationProof(data.get('receiptFile'));
-    if (!form.isConnected || ui.role !== role || route().id !== id) return;
-  }
-  if (stored(STATE_KEY) !== savedState) {
-    throw new Error('As informações foram salvas em outra aba. Recarregue esta página para continuar neste Show.');
-  }
-  const [commit, message, section] = operations[operation];
-  commit();
+  if (operation === 'entry') values.proof = data.has('sampleProof') ? sampleProof : await operationProof(data.get('receiptFile'));
+  const [change, message, section] = operations[operation];
+  await saveChange(change, { valid: () => form.isConnected && ui.role === role && route().area === area && route().id === id });
   operationDrafts.delete(draftKey);
   update(message, '#p02-' + section);
+}
+
+function editCommercial(state, id, role, form, data) {
+  const { deal, show } = findShow(state, id);
+  const kind = form.dataset.form;
+  const result = (message, focus, keepEvidence = true) => ({ message, focus, keepEvidence });
+  if (kind === 'schedule') {
+    editSchedule(state, deal, show, role, readInputs(form, show));
+    return result('Data e horário salvos. Radar atualizado.', '#schedule-heading');
+  }
+  if (kind === 'historical-schedule') {
+    correctHistoricalSchedule(deal, show, role, readInputs(form, {}), data.get('note'));
+    return result('Data histórica corrigida. Confirmação e evidências preservadas.', '#schedule-heading');
+  }
+  if (kind === 'location') {
+    editLocation(state, deal, show, role, readInputs(form, show));
+    return result('Local e contato deste Show salvos.', '#location-heading');
+  }
+  if (kind === 'identity') {
+    editIdentity(deal, show, role, data.get('title'));
+    return result('Nome do evento salvo.', '#identity-heading');
+  }
+  if (kind === 'client') {
+    const replacement = replaceClient(state, deal, role, data.get('clientId'));
+    return result(replacement ? 'Cliente atualizado. O vínculo anterior ficou no histórico.' : 'Cliente mantido.', '#client-heading');
+  }
+  if (kind === 'agreement') {
+    editAgreement(state, deal, show, role, { ...Object.fromEntries(data), ...pricingInputs(form.querySelector('[data-pricing]')),
+      installments: installmentInputs(form), specialConditions: readConditions(form) });
+    return result('Acordo salvo. Os registros anteriores foram preservados.', '#agreement-action');
+  }
+  if (kind === 'phase') {
+    const phase = data.get('phase');
+    const proposal = phase === 'active' ? { ...readInputs(form, {}), retainDate: data.has('retainDate') } : null;
+    changePhase(state, deal, show, role, phase, data.get('note'), proposal);
+    if (show.phase === 'postponed') return result('Apresentação adiada. O reagendamento está disponível nesta ficha.', '#reschedule-action', false);
+    return result(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading', false);
+  }
+  const wasConfirmed = Boolean(show.confirmedWith);
+  const entry = addEvidence(state, deal, role, {
+    type: kind, requestId: form.dataset.requestId, scope: data.getAll('scope'), amount: data.get('amount'),
+    paidAt: parseLocalDate(data.get('paidAt')), historical: form.dataset.historical === 'true',
+    note: data.get('note'), signed: data.has('signed'), file: data.get('file')?.name,
+  });
+  const changedThisShow = !wasConfirmed && show.confirmedWith === entry.id;
+  return result(entry.historical ? 'Fechamento histórico registrado.' : changedThisShow ? 'Confirmação comercial registrada.' :
+    entry.type === 'contract' ? 'Contrato vinculado ao acordo.' : 'Sinal registrado no acordo.', '#confirmation h2', false);
 }
 
 app.addEventListener('submit', async event => {
@@ -884,61 +1185,25 @@ app.addEventListener('submit', async event => {
       return;
     }
     for (const field of form.querySelectorAll('[data-mask="time"]')) finalizeTime(field);
+    const role = ui.role;
+    const { id } = route();
+    const valid = () => form.isConnected && ui.role === role && route().id === id;
     if (form.id === 'new-form') {
       if (!ui.draft || form !== app.querySelector('#new-form')) return;
       syncDraft();
       const intent = event.submitter?.value;
-      const deal = addDeal(state, ui.role, ui.draft);
+      const draft = structuredClone(ui.draft);
+      const deal = await saveChange(next => addDeal(next, role, draft), { valid });
       ui.draft = null;
-      ui.flash = 'Negociação salva.';
-      save();
-      go('#show/' + deal.shows[0].id, ui.flash);
+      go('#show/' + deal.shows[0].id, 'Negociação salva.');
       if (['signal', 'contract'].includes(intent)) openEvidence(intent);
       return;
     }
-    const found = currentShow();
-    if (!found || !canRead(ui.role, found.deal)) return;
-    const { deal, show } = found;
+    if (!currentShow() || !canRead(role, currentShow().deal)) return;
     const data = new FormData(form);
-    if (form.dataset.form === 'schedule') {
-      editSchedule(state, deal, show, ui.role, readInputs(form, show));
-      update('Data e horário salvos. Radar atualizado.', '#schedule-heading', true);
-    } else if (form.dataset.form === 'historical-schedule') {
-      correctHistoricalSchedule(deal, show, ui.role, readInputs(form, {}), data.get('note'));
-      update('Data histórica corrigida. Confirmação e evidências preservadas.', '#schedule-heading', true);
-    } else if (form.dataset.form === 'location') {
-      editLocation(state, deal, show, ui.role, readInputs(form, show));
-      update('Local e contato deste Show salvos.', '#location-heading', true);
-    } else if (form.dataset.form === 'identity') {
-      editIdentity(deal, show, ui.role, data.get('title'));
-      update('Nome do evento salvo.', '#identity-heading', true);
-    } else if (form.dataset.form === 'client') {
-      const replacement = replaceClient(state, deal, ui.role, data.get('clientId'));
-      update(replacement ? 'Cliente atualizado. O vínculo anterior ficou no histórico.' : 'Cliente mantido.', '#client-heading', true);
-    } else if (form.dataset.form === 'agreement') {
-      editAgreement(state, deal, show, ui.role, { ...Object.fromEntries(data), ...pricingInputs(form.querySelector('[data-pricing]')), installments: installmentInputs(form), specialConditions: readConditions(form) });
-      update('Acordo salvo. Os registros anteriores foram preservados.', '#agreement-action', true);
-    } else if (form.dataset.form === 'phase') {
-      const phase = data.get('phase');
-      const proposal = phase === 'active' ? { ...readInputs(form, {}), retainDate: data.has('retainDate') } : null;
-      changePhase(state, deal, show, ui.role, phase, data.get('note'), proposal);
-      if (show.phase === 'postponed') {
-        update('Apresentação adiada. O reagendamento está disponível nesta ficha.', '#reschedule-action');
-        app.querySelector('#reschedule-action').closest('details').open = true;
-      } else {
-        update(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading');
-      }
-    } else {
-      const wasConfirmed = Boolean(show.confirmedWith);
-      const entry = addEvidence(state, deal, ui.role, {
-        type: form.dataset.form, requestId: form.dataset.requestId, scope: data.getAll('scope'), amount: data.get('amount'),
-        paidAt: parseLocalDate(data.get('paidAt')), historical: form.dataset.historical === 'true', note: data.get('note'), signed: data.has('signed'),
-        file: data.get('file')?.name,
-      });
-      const changedThisShow = !wasConfirmed && show.confirmedWith === entry.id;
-      update(entry.historical ? 'Fechamento histórico registrado.' : changedThisShow ? 'Confirmação comercial registrada.' :
-        entry.type === 'contract' ? 'Contrato vinculado ao acordo.' : 'Sinal registrado no acordo.', '#confirmation h2');
-    }
+    const result = await saveChange(next => editCommercial(next, id, role, form, data), { valid });
+    update(result.message, result.focus, result.keepEvidence);
+    if (result.focus === '#reschedule-action') app.querySelector('#reschedule-action').closest('details').open = true;
   } catch (error) {
     const clientField = error.field === 'clientId' && form.querySelector('[data-client]');
     if (clientField) {
@@ -952,6 +1217,7 @@ app.addEventListener('submit', async event => {
     }
     errorBox.textContent = error.message;
     errorBox.hidden = false;
+    attachRefresh(form);
     const installment = error.field === 'installments' && form.querySelector('[data-installment] input');
     const firstRequired = installment || form.querySelector('[data-mask="time"][aria-invalid="true"]') ||
       (form.id === 'new-form' && form.querySelector('[required]:invalid'));

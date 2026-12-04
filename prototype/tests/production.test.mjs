@@ -3,9 +3,9 @@ import test from 'node:test';
 import { addEvidence, editLocation, editSchedule, findShow, markSignal, summary } from '../src/domain.mjs';
 import { seed } from '../src/seed.mjs';
 import {
-  activeEntries, allocate, allocationPending, assignProduction, attributedCosts, balance, canEditProduction,
+  activeEntries, activePayments, assignProduction, balance, canEditProduction,
   canOpenFinance, canOpenProduction, deliver, financeList, importTeam, person, productionList,
-  productionRecord, removeEntry, sampleProof, saveCashNote, saveDestination, saveEntry, savePayment, sharedWith, totals,
+  legacyShared, paid, paymentDivergence, peopleFor, productionRecord, receiver, registerPerson, removeEntry, sampleProof, saveCashNote, saveDestination, saveEntry, savePayment, totals, undoPayment,
 } from '../src/production.mjs';
 
 const entries = (state, id) => activeEntries(productionRecord(state, id));
@@ -46,10 +46,10 @@ test('S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimen
   for (const [personId, amount] of [['lia', '300'], ['ivo', '200'], ['bia', '150'], ['rui', '150'], ['noa', '250']]) {
     team(state, 'aurora', { personId, amount, funding: 'due' });
   }
-  expenses(state, 'aurora', { description: 'Uber', recipient: 'Lia Nascimento', payer: 'Lia Nascimento', amount: '60', funding: 'refund', proof: sampleProof });
-  expenses(state, 'aurora', { description: 'Efeitos', recipient: 'Bia Passo', payer: 'Bia Passo', amount: '90', funding: 'refund' });
+  expenses(state, 'aurora', { description: 'Uber', receiverId: 'lia', amount: '60', funding: 'refund', proof: sampleProof });
+  expenses(state, 'aurora', { description: 'Efeitos', receiverId: 'bia', amount: '90', funding: 'refund' });
   const before = productionRecord(state, 'aurora');
-  assert.deepEqual(totals(before), { team: 105000n, expenses: 15000n, cost: 120000n, paid: 0n, nine: 0n, due: 120000n, unknown: 0, pending: 0 });
+  assert.deepEqual(totals(before), { team: 105000n, expenses: 15000n, cost: 120000n, paid: 0n, previouslyPaid: 0n, due: 120000n, unknown: 0, pending: 0 });
   deliver(state, 'aurora', 'lia');
   deliver(state, 'aurora', 'lia');
   const record = productionRecord(state, 'aurora');
@@ -76,7 +76,7 @@ test('S58 · equipe parcial, valores só por escolha, histórico e zero preserva
   importTeam(state, 'aurora', 'lia', { source: 'jardim', entries: [rui.id], copyAmounts: true });
   const after = entries(state, 'aurora');
   assert.deepEqual(after.map(item => [item.personId, item.amount, item.payments.length, item.proof, item.funding]),
-    [['lia', null, 0, '', 'unknown'], ['ivo', null, 0, '', 'unknown'], ['rui', 0, 0, '', 'unknown']]);
+    [['lia', null, 0, '', 'due'], ['ivo', null, 0, '', 'due'], ['rui', 0, 0, '', 'due']]);
   team(state, 'aurora', { id: after[1].id, personId: 'teo', amount: '200', funding: 'due' });
   assert.equal(entries(state, 'aurora')[1].personId, 'teo');
   assert.deepEqual(productionRecord(state, 'jardim'), before);
@@ -84,15 +84,21 @@ test('S58 · equipe parcial, valores só por escolha, histórico e zero preserva
 
 test('S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo', () => {
   const state = seed();
-  expenses(state, 'aurora', { description: 'Passagem', amount: '2000', funding: 'nine' });
-  expenses(state, 'aurora', { description: 'Uber', amount: '80', funding: 'refund', recipient: 'Lia Nascimento', payer: 'Lia Nascimento' });
-  team(state, 'aurora', { personId: 'ivo', description: 'Técnico', amount: '300', funding: 'due' });
-  saveCashNote(state, 'aurora', 'lia', 'producao', { kind: 'resources', date: '2026-12-01', amount: '100', note: 'Recursos disponibilizados' });
+  expenses(state, 'aurora', { requestId: 'trip', description: 'Passagem', amount: '2000', receiverId: 'nine-organization' });
+  expenses(state, 'aurora', { description: 'Uber', amount: '80', receiverId: 'lia' });
+  team(state, 'aurora', { personId: 'ivo', description: 'Técnico', amount: '300' });
+  assert.throws(() => savePayment(state, 'aurora', 'finance', { entryId: 'trip', amount: '2000', date: '2026-12-01' }), /não paga a si mesma/);
+  assert.throws(() => savePayment(state, 'aurora', 'finance', { entryId: 'trip', amount: '2000', date: '2026-12-01', recipient: 'Companhia Fictícia' }), /já realizado/);
+  savePayment(state, 'aurora', 'finance', { requestId: 'p1', entryId: 'trip', amount: '2000', date: '2026-12-01',
+    recipient: 'Companhia Fictícia', already: true });
   const record = productionRecord(state, 'aurora');
+  record.resources.push({ id: 'old-resource', amount: 10000, date: '2026-12-01' });
   assert.equal(totals(record).cost, 238000n);
   assert.equal(totals(record).due, 38000n);
-  assert.equal(totals(record).nine, 200000n);
-  assert.throws(() => savePayment(state, 'aurora', 'finance', { entryId: record.entries[0].id, amount: '2000', date: '2026-12-01' }), /externo/);
+  assert.equal(totals(record).paid, 200000n);
+  assert.equal(record.entries[0].payments.length, 1);
+  assert.equal(balance(record.entries[0]), 0n);
+  assert.throws(() => saveCashNote(state, 'aurora', 'finance', { kind: 'resources' }), /Somente recebimentos/);
 });
 
 test('S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica', () => {
@@ -100,7 +106,7 @@ test('S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e
   team(state, 'aurora', { requestId: 't1', personId: 'ivo', amount: '500', funding: 'due' });
   expenses(state, 'aurora', { description: 'Passagem', amount: '1500', funding: 'nine' });
   savePayment(state, 'aurora', 'finance', { requestId: 'p1', entryId: 't1', amount: '200', date: '2026-12-02', destination: person(state, 'ivo').destination });
-  saveCashNote(state, 'aurora', 'finance', 'financeiro', { kind: 'receipts', date: '2026-12-02', amount: '500', note: 'Recebimento de teste' });
+  saveCashNote(state, 'aurora', 'finance', { kind: 'receipts', date: '2026-12-02', amount: '500', note: 'Recebimento de teste' });
   assert.equal(balance(entries(state, 'aurora')[0]), 30000n);
   deliver(state, 'aurora', 'lia');
   const delivery = structuredClone(productionRecord(state, 'aurora').delivery);
@@ -123,22 +129,22 @@ test('S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e
   assert.deepEqual(productionRecord(state, 'aurora').delivery, delivery);
 });
 
-test('S47 · custo comum único, alocação pendente ou 60/40 explícita, sem segundo pagamento', () => {
+test('S47/D06.5 · custo comum anterior preservado, sem criar nova alocação', () => {
   const state = seed();
-  expenses(state, 'aurora', { requestId: 'common', description: 'Transporte comum', amount: '100' });
-  allocate(state, 'aurora', 'finance', { entryId: 'common', shared: true, target: 'virada' });
-  assert.equal(allocationPending(entries(state, 'aurora')[0]), true);
-  assert.deepEqual(attributedCosts(productionRecord(state, 'virada'), sharedWith(state, 'virada')), { amount: 0n, pending: true });
+  expenses(state, 'aurora', { requestId: 'common', description: 'Transporte comum', receiverId: 'lia', amount: '100' });
+  const original = entries(state, 'aurora')[0];
+  original.shared = { target: 'virada', own: 6000, other: 4000 };
+  original.allocations = [{ by: 'finance', at: '2026-12-02T00:00:00Z', previous: { target: 'virada', own: null, other: null } }];
+  const snapshot = structuredClone(original);
+  assert.throws(() => expenses(state, 'aurora', { id: 'common', description: 'Transporte comum', amount: '60' }, 'finance', 'financeiro'), /histórica/);
+  assert.throws(() => removeEntry(state, 'aurora', 'finance', 'financeiro', 'common', 'Ignorar'), /correção/);
+  assert.deepEqual(legacyShared(state, 'aurora')[0], { origin: 'aurora', entry: snapshot });
+  assert.deepEqual(legacyShared(state, 'virada')[0], { origin: 'aurora', entry: snapshot });
+  assert.equal(totals(productionRecord(state, 'aurora')).cost + totals(productionRecord(state, 'virada')).cost, 10000n);
+  expenses(state, 'virada', { description: 'Despesa nova', amount: '10', shared: { target: 'aurora', own: 1000 } });
+  assert.equal(entries(state, 'virada')[0].shared, undefined);
   deliver(state, 'aurora', 'lia');
-  assert.throws(() => allocate(state, 'aurora', 'finance', { entryId: 'common', shared: true, target: 'virada', own: '60,01', other: '40' }), /superar/);
-  allocate(state, 'aurora', 'finance', { entryId: 'common', shared: true, target: 'virada', own: '60', other: '40' });
-  const origin = productionRecord(state, 'aurora');
-  const target = productionRecord(state, 'virada');
-  assert.equal(allocationPending(entries(state, 'aurora')[0]), false);
-  assert.equal(attributedCosts(origin, []).amount, 6000n);
-  assert.equal(attributedCosts(target, sharedWith(state, 'virada')).amount, 4000n);
-  assert.equal(totals(origin).cost + totals(target).cost, 10000n);
-  assert.equal(sharedWith(state, 'virada')[0].entry.id, 'common');
+  assert.deepEqual(legacyShared(state, 'virada')[0].entry, snapshot);
 });
 
 test('S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna', () => {
@@ -156,10 +162,62 @@ test('S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendênci
   assert.equal(canOpenProduction('lia', findShow(state, 'lua').show), false);
   assert.equal(summary(state, 'amanhecer', 'lia'), null);
   assert.throws(() => assignProduction(state, 'aurora', 'ana', 'ivo'), /escopo/);
-  assert.throws(() => saveDestination(state, 'aurora', 'lia', 'producao', 'ivo', 'INVÁLIDO'), /fora/);
+  assert.throws(() => saveDestination(state, 'aurora', 'ivo', 'producao', 'teo', 'INVÁLIDO'), /fora/);
   assignProduction(state, 'aurora', 'manager', 'dupla');
   assert.equal(canEditProduction(state, show, 'dupla'), true);
   assert.equal(canOpenFinance('dupla', show), false);
   assert.equal(canEditProduction(state, show, 'lia'), false);
   assert.throws(() => expenses(state, 'aurora', { description: 'Bloqueada' }), /escopo/);
+});
+
+test('A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos', () => {
+  const state = seed();
+  const first = registerPerson(state, 'aurora', 'lia', 'producao', { name: 'Nome Inventado', destination: 'PIX-FICTICIO-A', destinationType: 'pix' });
+  const second = registerPerson(state, 'aurora', 'lia', 'producao', { name: 'Nome Inventado', destination: 'OUTRO-TESTE', destinationType: 'other' });
+  const without = registerPerson(state, 'aurora', 'lia', 'producao', { name: 'Fornecedor Fictício' });
+  assert.notEqual(first.id, second.id);
+  assert.equal(without.destination, '');
+  team(state, 'aurora', { personId: first.id, receiverId: second.id, amount: '150', note: 'Recebedor acordado' });
+  expenses(state, 'virada', { receiverId: first.id, description: 'Uber', amount: '44' });
+  assert.equal(receiver(state, entries(state, 'virada')[0]).id, first.id);
+  assert.equal(receiver(state, entries(state, 'aurora')[0]).id, second.id);
+  assert.equal(receiver(state, entries(state, 'aurora')[0]).destinationType, 'other');
+  assert.ok(peopleFor(state, 'aurora', 'lia', 'producao').some(profile => profile.id === without.id));
+  assert.deepEqual(peopleFor(state, 'aurora', 'artist', 'producao'), []);
+  assert.deepEqual(peopleFor(state, 'aurora', 'ivo', 'producao'), []);
+  assert.throws(() => registerPerson(state, 'aurora', 'ana', 'producao', { name: 'Fora do escopo' }), /escopo/);
+});
+
+test('S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção', () => {
+  const state = seed();
+  team(state, 'aurora', { requestId: 'lia-cost', personId: 'lia', amount: '150' });
+  team(state, 'aurora', { requestId: 'rui-cost', personId: 'rui', amount: '150' });
+  const date = '2026-12-02';
+  const draft = { requestId: 'error', entryId: 'rui-cost', amount: '150', date };
+  assert.throws(() => savePayment(state, 'aurora', 'lia', draft), /escopo/);
+  savePayment(state, 'aurora', 'finance', draft);
+  assert.throws(() => undoPayment(state, 'aurora', 'finance', { entryId: 'rui-cost', paymentId: 'error', note: 'Erro' }), /Confirme/);
+  undoPayment(state, 'aurora', 'finance', { entryId: 'rui-cost', paymentId: 'error', onlyWrongRecord: true, note: 'Anotado na pessoa errada' });
+  savePayment(state, 'aurora', 'finance', { requestId: 'actual', entryId: 'lia-cost', amount: '150', date });
+  const [lia, rui] = entries(state, 'aurora');
+  assert.equal(balance(lia), 0n);
+  assert.equal(balance(rui), 15000n);
+  assert.equal(rui.payments.length, 1);
+  assert.equal(activePayments(rui).length, 0);
+  assert.equal(rui.payments[0].voided.by, 'finance');
+  assert.equal(totals(productionRecord(state, 'aurora')).paid, 15000n);
+  assert.equal(totals(productionRecord(state, 'aurora')).cost, 30000n);
+  savePayment(state, 'aurora', 'finance', { requestId: 'never', entryId: 'rui-cost', amount: '35', date });
+  undoPayment(state, 'aurora', 'finance', { entryId: 'rui-cost', paymentId: 'never', onlyWrongRecord: true, note: 'Transferência não ocorreu' });
+  assert.equal(balance(entries(state, 'aurora')[1]), 15000n);
+  savePayment(state, 'aurora', 'finance', { requestId: 'real-wrong', entryId: 'rui-cost', amount: '150', date, recipient: 'Outra Pessoa Fictícia' });
+  const current = entries(state, 'aurora')[1];
+  assert.equal(paid(current), 15000n);
+  assert.equal(balance(current), 15000n);
+  assert.equal(paymentDivergence(current), true);
+  assert.throws(() => undoPayment(state, 'aurora', 'finance', { entryId: 'rui-cost', paymentId: 'real-wrong', onlyWrongRecord: true, note: 'Incompatível' }), /Preserve/);
+  savePayment(state, 'aurora', 'finance', { requestId: 'real-excess', entryId: 'lia-cost', amount: '10', date });
+  assert.equal(paid(entries(state, 'aurora')[0]), 16000n);
+  assert.equal(balance(entries(state, 'aurora')[0]), -1000n);
+  assert.equal(paymentDivergence(entries(state, 'aurora')[0]), true);
 });
