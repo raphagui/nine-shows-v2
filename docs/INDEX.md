@@ -8,6 +8,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
 | [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
 | [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |
+| [D06.5](DECISIONS-D06.md#d065--retificação-após-avaliação-humana-p02-03122026) | Retificação P02: simplicidade, Pix, responsabilidade financeira, rejeição de alocação inter-Show |
 | [Complemento D01: disponibilidade](decisions/D01-DISPONIBILIDADE.md) | Aceite de indisponibilidade, limites, evidência focal 1.x e pendências; posterior ao baseline P01 |
 | [Complemento D01: condições especiais](decisions/D01-CONDICOES-ESPECIAIS.md) | Exclusividade, rider comercial, passagem/ensaio, contrato; posterior à partida P01-R2 |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
@@ -19,7 +20,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Missão de revisão adversarial](../reviews/ADVERSARIAL_MISSION.md) | Escopo, critérios e formato do parecer independente da etapa 4 |
 | [Contraparecer da revisão independente](../reviews/ADVERSARIAL_REVIEW.md) | Triagem ADV-01–12, propostas e limitações; não é aceite de negócio |
 | [Proposta P02 integrada](../reviews/PROTOTYPE_P02_PROPOSAL.md) | Escopo aceito Produção e handoff Comercial/Financeiro |
-| [Revisão P02](../reviews/PROTOTYPE_P02_REVIEW.md) | Revisão focal, A1/A2, evidência, roteiro humano e limites |
+| [Revisão P02](../reviews/PROTOTYPE_P02_REVIEW.md) | Revisão focal, reprovação humana UX, A1–A8 e replanejamento R1 |
 | [Missão P02](../reviews/PROTOTYPE_P02_MISSION.md) | Execução experimental autorizada, baseline, continuidade visual C, testes e limites |
 | [Briefing do protótipo E5 / missão P01](../reviews/PROTOTYPE_BRIEF.md) | Jornadas e critérios E5; P01 autorizada, demais fatias candidatas |
 | [Direção visual D09/P01-R](design/DIRECTION.md) | Preferências do operador, referências, critérios e direção C aceita visualmente; não homologação funcional |
