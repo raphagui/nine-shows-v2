@@ -52,3 +52,7 @@ Operador gostou do visual, fontes e edição. Não reabrir direção C. Prefere 
 
 ## Continuidade visual P02 (03/12/2026)
 Operador aceita prosseguir com a P02 e reforça manter a mesma estética acordada na 2.0. Direção C e R4.3 são referência obrigatória de continuidade, não redesign; reutilizar linguagem e componentes, adaptar densidade ao setor, preservar navegação superior desktop sem sidebar global e adaptação mobile. Critérios de execução na [missão P02](../../reviews/PROTOTYPE_P02_MISSION.md). Não equivale a homologação de layout P02 nem aprovação definitiva de fonte, marca ou paleta.
+
+
+## P02-R1: aceite de simplificação e pop-up contextual (03/12/2026)
+Operador aprova direção conceitual de fichas compactas, Financeiro orientado a pagamentos e correções simples, sugere cadastrar novo profissional em pop-up como Comercial para preservar layout. Reutilizar padrão existente, foco/rascunho/cancelamento, mobile adaptado. Ações principais evidentes, secundárias contextuais e histórico acessível; não replicar ficha extensa de Produção no Financeiro. Direção C/R4.3 preservada; detalhes de layout a testar. [Missão R1](../../reviews/PROTOTYPE_P02_R1_MISSION.md). Não equivale a novo aceite visual/funcional do HTML P02 nem autorização de redesign Comercial/Agenda.
