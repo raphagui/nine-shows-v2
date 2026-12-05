@@ -107,6 +107,9 @@ export const termsOf = (show) => last(show.economicTerms) ?? {scope: show.financ
 export function saveTerms(state, id, role, input) {
   const { show } = openAccount(state, id, role);
   const previous = termsOf(show);
+  requireValue(!previous.scope || previous.scope === 'unknown' || previous.scope === input.scope || role === 'admin',
+    'Alterar a responsabilidade de um Show exige ADMIN ou Gestor.');
+  requireValue(input.agreed !== true || input.reason?.trim(), 'Identifique a condição expressamente acordada.');
   requireValue(
     ['internal', 'external', 'none', 'unknown'].includes(input.scope),
     'Identifique a responsabilidade financeira.',
@@ -267,7 +270,7 @@ export function economic(state, id) {
       lines.push({ key, kind: key, personId: rule.personId, units: rule.units, amount: deductions[key] });
   }
   const result =
-    terms.scope !== 'internal' || deductions.fee == null || deductions.commission == null
+    terms.scope !== 'internal' || relevant.some(c=>c.amount==null) || deductions.fee == null || deductions.commission == null
       ? null
       : checkedAmount(gross) - cost - deductions.fee - deductions.commission;
   const complete = !!version && sum(version.shares.map((s) => s.units)) === scale;

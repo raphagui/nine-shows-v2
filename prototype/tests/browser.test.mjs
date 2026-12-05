@@ -552,7 +552,7 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     const showHash = new URL(page.url()).hash;
     const showId = showHash.split('/')[1];
     assert.equal(await page.evaluate(id => {
-      const saved = JSON.parse(localStorage.getItem('nine-shows-p03-state-v1'));
+      const saved = JSON.parse(localStorage.getItem('nine-shows-p03-r1-state-v1'));
       return saved.deals.find(deal => deal.shows.some(show => show.id === id)).receipts?.length ?? 0;
     }, showId), 0);
 
@@ -1102,7 +1102,7 @@ for (const [profile, device] of [['ana', desktop], ['admin', mobile]]) {
 
 test('S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial', async () => {
   await session(desktop, async (page, base) => {
-    const stateKey = 'nine-shows-p03-state-v1';
+    const stateKey = 'nine-shows-p03-r1-state-v1';
     const baseline = seed();
     const oldShow = baseline.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora');
     oldShow.artistValue = 745012;
@@ -1273,7 +1273,7 @@ test('S96 · edição mantém contatos manuais e antigos, troca atualiza apenas 
     await page.getByRole('button', { name: 'Trocar cliente' }).click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
-    const persisted = await page.evaluate(id => JSON.parse(localStorage.getItem('nine-shows-p03-state-v1')).deals.find(deal => deal.id === id), packet.id);
+    const persisted = await page.evaluate(id => JSON.parse(localStorage.getItem('nine-shows-p03-r1-state-v1')).deals.find(deal => deal.id === id), packet.id);
     assert.equal(persisted.shows[0].contact, first.contact);
     assert.equal(persisted.shows[0].venueTelephone, first.venueTelephone);
     assert.equal(persisted.shows[0].venueEmail, first.venueEmail);
@@ -1373,7 +1373,7 @@ test('S99 · modos adaptativos, rascunho preservado e revisão de divergência a
     const state = seed();
     const show = state.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora');
     Object.assign(show, { price: 999999, composition: { mode: 'breakdown', fee: 700000, logistics: 300000 } });
-    await page.evaluate(state => localStorage.setItem('nine-shows-p03-state-v1', JSON.stringify(state)), state);
+    await page.evaluate(state => localStorage.setItem('nine-shows-p03-r1-state-v1', JSON.stringify(state)), state);
     await page.goto(base + '/#show/aurora');
     await page.reload();
     await page.getByText('Editar acordo', { exact: true }).click();
@@ -1638,7 +1638,7 @@ test('S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 32
     const state = seed();
     const show = state.deals.flatMap(deal => deal.shows).find(item => item.id === 'aurora');
     show.title = 'Festival de Inverno Internacional de Música Independente da Serra';
-    await page.evaluate(data => localStorage.setItem('nine-shows-p03-state-v1', JSON.stringify(data)), state);
+    await page.evaluate(data => localStorage.setItem('nine-shows-p03-r1-state-v1', JSON.stringify(data)), state);
     await page.reload();
     await role(page, 'bruno');
     await page.goto(base + '/#agenda');

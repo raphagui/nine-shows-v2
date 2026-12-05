@@ -10,7 +10,7 @@ import { seed } from '../src/seed.mjs';
 import { saveEntry } from '../src/production.mjs';
 import { saveReceipt } from '../src/receipts.mjs';
 
-const output = resolve(process.env.P03_EVIDENCE || '../reviews/evidence/p03');
+const output = resolve(process.env.P03_EVIDENCE || '../reviews/evidence/p03-r1');
 await mkdir(output, { recursive: true });
 const devices = [
   ['1440', desktop],
@@ -18,7 +18,7 @@ const devices = [
   ['320', { ...mobile, viewport: { width: 320, height: 740 } }],
   ['1024', { viewport: { width: 1024, height: 900 } }],
 ];
-const key = 'nine-shows-p03-state-v1';
+const key = 'nine-shows-p03-r1-state-v1';
 const demo = example();
 const partial = structuredClone(demo);
 const ownId = partial.artistRules['Luna Vale'][0].artistPayee;
@@ -74,8 +74,9 @@ async function captureControl(runtime, version) {
       await page.reload();
       for (const [profile,path,panel] of [['lia','producao','team'],['finance','financeiro','payments'],['finance','financeiro','receipts']]) {
         await role(page,profile);await page.goto(runtime.base+'/#'+path+'/aurora');
+        if(panel==='payments') await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
         if (panel==='receipts') await page.getByRole('button',{name:'Recebimentos',exact:true}).click();
-        await page.locator('#p02-'+panel).evaluate(el=>el.closest('section').scrollIntoView({block:'start'}));
+        await page.locator(version==='r1'&&path==='financeiro'?'.sectionhead':'#p02-'+panel).first().evaluate(el=>el.scrollIntoView({block:'start'}));
         await page.evaluate(()=>document.fonts.ready);await fits(page);await page.mouse.move(0,0);
         await page.screenshot({path:join(output,version+'-aurora-'+panel+'-'+width+'.png')});
       }
@@ -95,7 +96,7 @@ if (process.argv[2]) {
 }
 const runtime = await setup();
 try {
-  await captureControl(runtime, 'p03');
+  await captureControl(runtime, 'r1');
   for (const [width, device] of devices) {
     const { context, page, check } = await open(runtime.browser, runtime.base, device);
     page.setDefaultTimeout(6000);
@@ -105,7 +106,7 @@ try {
         await page.evaluate(
           ([key, state, profile]) => {
             localStorage.setItem(key, JSON.stringify(state));
-            localStorage.setItem('nine-shows-p03-role-v1', profile);
+            localStorage.setItem('nine-shows-p03-r1-role-v1', profile);
           },
           [key, state, profile],
         );
@@ -136,7 +137,7 @@ try {
       async function cmd(name) {
         if (!(await page.locator('[data-command="' + name + '"]:visible').count())) {
           const row = page
-            .locator('.p03-obligation')
+            .locator('tr.line')
             .filter({ has: page.locator('[data-command="' + name + '"]') })
             .first();
           await row.getByRole('button', { name: /Mais ações/ }).click();
@@ -156,21 +157,28 @@ try {
       await load(seed(), 'artistas');await audit('artistas-sem-configuracao','h1');
       await load(demo, 'artistas');
       await audit('artistas', 'h1', true);
+      await page.getByText('Cadastros e exemplos',{exact:true}).click();
       await checkModal('party');
       await checkModal('destination');
-      await checkModal('version', () => page.getByRole('button', { name: 'Adicionar participante' }).click());
+      await page.locator('.artist-card').first().click();
+      await page.getByRole('button',{name:'Editar participações'}).click();
+      await page.locator('[data-add]').click();await audit('modal-version',null,true);await page.keyboard.press('Escape');
       await load(demo, 'financeiro/' + concert);
-      await page.getByText('Composição e divisão da carreira', { exact: true }).click();
-      await audit('apuracao', '#p03-heading', true);
+      await page.getByText('Condições, pendências e histórico',{exact:true}).click();
+      await audit('apuracao', 'h1', true);
       await checkModal('terms');
-      await checkModal('classify');
+      await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
+      await page.locator('tr[data-entry="p03-transporte"] [data-action="row-menu"]').click();
+      await page.getByRole('menuitem',{name:'Editar lançamento'}).click();await audit('modal-classify',null);await page.keyboard.press('Escape');
+      await page.getByText('Condições, pendências e histórico',{exact:true}).click();
       await checkModal('rights');await checkModal('fact');
       await load(demo, 'financeiro/aurora');
-      await audit('pendencias', '#p03-heading', true);
+      await audit('pendencias', 'h1', true);
       await load(partial, 'financeiro/' + concert);
-      await audit('pagamentos', '.p03-obligation', true);
+      await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
+      await audit('pagamentos', 'tr.line', true);
       await page
-        .locator('.p03-obligation')
+        .locator('tr.line')
         .first()
         .getByRole('button', { name: /Mais ações/ })
         .click();
@@ -180,17 +188,19 @@ try {
       await checkModal('facts');
       await load(partial, 'financeiro/' + concert);
       await page.getByRole('button', { name: 'Recebimentos', exact: true }).click();
-      await audit('recebimentos', '#p02-receipts', true);
+      await audit('recebimentos', '.receipt', true);
       await load(pkg, 'financeiro/' + b);
+      await page.getByText('Condições, pendências e histórico',{exact:true}).click();
       await audit('pacote', '[data-command="prices"]', true);
       await checkModal('prices');
       await checkModal('attribute');
       const ready=structuredClone(demo);settle(ready);await load(ready,'financeiro/'+concert);await checkModal('close');
       await load(done, 'financeiro/' + concert);
-      await audit('fechamento', '#p03-heading', true);
+      await audit('fechamento', 'h1', true);
+      await page.getByText('Condições, pendências e histórico',{exact:true}).click();
       await checkModal('review');
       await load(done, 'artistas', 'artist');
-      await page.getByText('Shows e demonstrativos', { exact: true }).click();
+      await page.locator('.artist-card').first().click();
       await audit('artista-pdf', '[data-action="p03-pdf"]', true);
       if (width === '1440') {
         const download = page.waitForEvent('download');

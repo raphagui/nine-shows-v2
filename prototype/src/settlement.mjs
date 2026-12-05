@@ -75,11 +75,13 @@ export function receiptPosition(deal, show) {
     if (account.shared && assigned > BigInt(e.amount) && amount)
       issues.push('Depósito do pacote com atribuição a conferir.');
     if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
+    if (amount && e.book==='external' && termsOf(show).scope==='internal')
+      issues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
     if (amount && (!e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
       issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
     }
     if (amount)
-      receipts.push({ id: receiptKey(e), holder: e.holder ?? null, amount, date: e.date, by: e.by, at: e.at });
+      receipts.push({ id: receiptKey(e), holder: e.holder ?? null, ...(e.book?{book:e.book}:{}), amount, date: e.date, by: e.by, at: e.at });
   }
   if (account.signals.some((s) => s.evidence.scope.includes(show.id) && (s.status === 'pending' || s.incoherent)))
     issues.push('Confira o sinal informado neste escopo.');
@@ -185,6 +187,7 @@ export function position(state, id) {
   }
   if (calc.version && !calc.version.artistPayee)
     issues.push('Identifique a participação própria do artista para o demonstrativo.');
+  if (terms.scope==='internal' && show.specificRights?.length) issues.push('Concilie os compromissos externos anteriores antes de fechar.');
   if (!rights) issues.push('Confira as condições acordadas para os repasses.');
   if (changedAgreement) issues.push('Concilie as condições alteradas com os repasses acordados.');
   for (const row of rows) {
@@ -241,7 +244,7 @@ export function recordEconomicPayment(state, id, role, input) {
     row = rows.find((r) => r.line === line) ?? { line, kind: input.kind, personId: payee.id, payee, facts: [] };
   }
   requireValue(
-    row && (terms.scope === 'internal' || terms.scope === 'external' && (terms[row.kind]?.specific || input.paymentId)) && terms.payer,
+    row && (terms.scope === 'internal' || terms.scope === 'external' && (terms[row.kind]?.specific || row.right || input.paymentId)) && terms.payer,
     'Identifique o direito ou a previsão e o titular pagador.',
   );
   const prior = input.paymentId && row.facts.find((p) => p.id === input.paymentId && !p.voided);
@@ -270,7 +273,7 @@ export function recordEconomicPayment(state, id, role, input) {
     );
   }
   requireValue(isDate(input.date), 'Informe a data real do pagamento.');
-  const payer = prior?.payer ?? terms.payer;
+  const payer = prior?.payer ?? (terms.scope === 'external' ? row.right?.payer ?? rights?.payer : null) ?? terms.payer;
   requireValue(
     person(state, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
     'Quitação entre contas do mesmo titular exige definição financeira.',

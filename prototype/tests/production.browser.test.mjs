@@ -6,7 +6,7 @@ import { seed } from '../src/seed.mjs';
 import { deliver, sampleProof, saveEntry, savePayment } from '../src/production.mjs';
 import { reviewSignal, saveReceipt } from '../src/receipts.mjs';
 
-const storage = 'nine-shows-p03-state-v1';
+const storage = 'nine-shows-p03-r1-state-v1';
 let runtime;
 before(async () => { runtime = await setup(); });
 after(async () => { await runtime?.close(); });
@@ -20,7 +20,11 @@ const goto = async (page, route, title) => {
 };
 const operation = (owner, key) => owner.locator(`form[data-operation="${key}"]:visible`).last();
 const openForm = async (owner, label, key) => {
-  await owner.getByText(label, { exact: true }).click();
+  const financial = owner.url?.().includes('#financeiro/') && ['Adicionar profissional','Adicionar despesa'].includes(label);
+  if(financial) {
+    await owner.getByRole('button',{name:'Pagamentos',exact:true}).click();
+    await owner.getByRole('button',{name:label.endsWith('despesa')?'+ Despesa':'+ Profissional',exact:true}).click();
+  } else await owner.getByText(label, { exact: true }).click();
   return operation(owner, key);
 };
 const submit = async (page, form, name, message) => {
@@ -53,7 +57,9 @@ async function choose(editor, label, name) {
 }
 
 function costRow(page, name) {
-  return page.locator('.p02-entry').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  return page.url().includes('#financeiro/') ?
+    page.locator('tr.line').filter({has:page.getByText(name,{exact:true})}) :
+    page.locator('.p02-entry').filter({ has: page.getByRole('heading', { name, exact: true }) });
 }
 
 async function menuAction(row, name) {
@@ -67,7 +73,7 @@ async function payment(page, row, value, options = {}) {
   const primary = row.getByRole('button', { name: 'Registrar pagamento já realizado', exact: true });
   const action = await primary.count() ? primary : row.getByRole('button', { name: 'Registrar com outros dados', exact: true });
   if (await action.count()) await action.click();
-  else await menuAction(row, 'Registrar pagamento com outros dados');
+  else await menuAction(row, 'Registrar com outros dados');
   const editor = operation(activeDialog(page), 'payment');
   if (value != null) await editor.getByLabel('Valor pago').fill(value);
   if (options.recipient) await editor.getByLabel('Quem recebeu o pagamento?').fill(options.recipient);
@@ -112,10 +118,11 @@ test('S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmo
     await addExpense(page, 'Passagem', '1500', { recipient: 'Nine Shows' });
     await role(page, 'finance');
     await goto(page, 'financeiro/' + id, 'Sessão Horizonte');
-    assert.match(await page.getByText('Sinal informado de', { exact: false }).innerText(), /Aguardando conferência/);
+    assert.match(await page.locator('[data-signal-row]').innerText(), /Aguardando conferência/);
+    await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     await payment(page, costRow(page, 'Ivo Luz'), '200');
     await payment(page, costRow(page, 'Nine Shows'), '1500', { already: true, recipient: 'Companhia Aérea Fictícia' });
-    matchMoney(await costRow(page, 'Ivo Luz').locator('.r1-amounts').innerText(), '300,00');
+    matchMoney(await costRow(page, 'Ivo Luz').locator('[data-label=Saldo]').innerText(), '300,00');
     await role(page, 'lia');
     await goto(page, 'producao/' + id, 'Sessão Horizonte');
     const delivery = await openForm(page, 'Concluir prestação', 'delivery');
@@ -130,7 +137,7 @@ test('S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmo
     assert.equal(record.delivery.entries.length, 2);
     assert.deepEqual(record.entries.slice(0, 2).map(item => item.id), record.delivery.entries.map(item => item.id));
     assert.equal(record.entries[2].origin.by, 'finance');
-    matchMoney(await page.locator('.p02-totals').innerText(), '2.150,00');
+    matchMoney(await page.locator('.composition').innerText(), '2.150,00');
   });
 });
 
@@ -171,7 +178,7 @@ test('S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1
     await fits(page);
     await page.getByRole('link', { name: 'Abrir Produção' }).tap();
     await page.getByRole('link', { name: 'Abrir Financeiro' }).tap();
-    await page.getByRole('heading', { name: 'Termos negociados' }).waitFor();
+    await page.getByRole('heading', { name: 'Recebimentos' }).waitFor();
     await fits(page);
     await role(page, 'ivo');
     await goto(page, 'producao', 'Produção');
@@ -246,7 +253,7 @@ test('Financeiro não sobrescreve um lançamento salvo por outra aba a partir de
     await form.getByRole('button', { name: 'Carregar dados atuais' }).click();
     const restored = operation(other, 'entry');
     assert.equal(await restored.getByLabel('Descrição da despesa').inputValue(), 'Segundo registro');
-    await other.getByRole('heading', { name: 'Quem recebe a definir', exact: true }).waitFor();
+    assert.match(await other.locator('tr.line').filter({hasText: 'Primeiro registro'}).textContent(), /Primeiro registro/);
     await submit(other, restored, 'Salvar despesa', 'Lançamento salvo.');
     assert.equal((await snapshot(other)).production.aurora.entries.length, 2);
   });
@@ -260,7 +267,7 @@ test('HTML autônomo, sem rede, com navegação e persistência após recarregar
     const requests = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => requests.push(request.url()));
-    const path = new URL('../offline/nine-shows-p03.html', import.meta.url);
+    const path = new URL('../offline/nine-shows-p03-r1.html', import.meta.url);
     const html = await readFile(path, 'utf8');
     assert.doesNotMatch(html, /src="\.\/src\/app\.mjs"|href="\.\/src\/styles\.css"/);
     const virtualUrl = 'http://nine-p02-offline.invalid/';
@@ -333,7 +340,7 @@ test('A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutiliza
     assert.equal(data.production.mares.entries[0].receiverId, id);
     await role(page, 'finance');
     await goto(page, 'financeiro/amanhecer', 'Palco Amanhecer');
-    matchMoney(await page.locator('.p02-totals').innerText(), '543,42');
+    matchMoney(await page.locator('.composition').innerText(), '543,42');
     assert.equal(await page.getByText('Alocação entre Shows', { exact: true }).count(), 0);
     await role(page, 'ana');
     await goto(page, 'resumo/amanhecer', 'Palco Amanhecer');
@@ -357,7 +364,7 @@ test('A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino hi
     await submit(page, undo, 'Desfazer apenas a anotação', 'Anotação desfeita. Confira o saldo do item.');
     const lia = costRow(page, 'Lia Nascimento');
     await payment(page, lia, null);
-    await menuAction(lia, 'Editar');
+    await menuAction(lia, 'Editar lançamento');
     const edit = operation(activeDialog(page), 'entry');
     await edit.getByRole('button', { name: 'Editar recebimento', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Editar recebimento' });
@@ -366,15 +373,16 @@ test('A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino hi
     await dialog.waitFor({ state: 'hidden' });
     await activeDialog(page).getByRole('button', { name: 'Fechar', exact: true }).click();
     await page.reload();
+    await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     assert.match(await rui.innerText(), /A pagar/);
     assert.match(await lia.innerText(), /Pago/);
     const record = (await snapshot(page)).production.aurora;
     assert.equal(record.entries[0].payments[0].destination, 'LIA-TESTE');
     assert.equal(record.entries[1].payments[0].voided.by, 'finance');
-    matchMoney(await page.locator('.p02-totals').innerText(), '300,00');
-    assert.equal(await page.locator('.p02-totals dd').nth(1).innerText().then(x => x.replace(/\s/g, '')), 'R$150,00');
+    matchMoney(await page.locator('.composition').innerText(), '300,00');
+    assert.equal(await page.locator('.summary .metric strong').nth(2).innerText().then(x => x.replace(/\s/g, '')), 'R$150,00');
     await payment(page, rui, '50', { recipient: 'Outro Recebedor Fictício' });
-    assert.match(await rui.innerText(), /Diferença a conferir/);
+    assert.match(await rui.innerText(), /Conferir/);
     await menuAction(rui, 'Histórico de pagamentos');
     assert.equal(await activeDialog(page).getByText('Desfazer registro', { exact: true }).count(), 0);
     assert.match(await activeDialog(page).innerText(), /continua em aberto/);
@@ -405,7 +413,7 @@ test('A1 · Comercial desatualizado após pagamento e Financeiro desatualizado a
     await role(checker, 'finance');
     await goto(checker, 'financeiro/virada', 'Virada no Mirante');
     await checker.getByRole('button', { name: 'Recebimentos', exact: true }).click();
-    await menuAction(checker.locator('.r2-signal-row'), 'Não localizado');
+    await menuAction(checker.locator('[data-signal-row]'), 'Não localizado');
     await submit(checker, operation(activeDialog(checker), 'signal-review'), 'Salvar conferência', 'Conferência do sinal registrada.');
     const staleFinance = await openForm(finance, 'Adicionar despesa', 'entry');
     await staleFinance.getByLabel('Descrição da despesa').fill('Ajuste financeiro');
@@ -456,7 +464,7 @@ test('A1 · quota, reset desatualizado e recuperação do popup sem perda de ras
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'nine-shows-p03-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
+        if (key === 'nine-shows-p03-r1-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
         return write.call(this, key, value);
       };
     });
@@ -536,10 +544,11 @@ test('B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cóp
     await expense.getByLabel('Pix ou dado de recebimento (opcional)').fill(key);
     await submit(page, expense, 'Salvar despesa', 'Lançamento salvo.');
     const expenseState = await snapshot(page);
-    assert.equal(expenseState.receivers, undefined);
+    assert.equal(Object.values(expenseState.receivers??{}).some(r=>r.name==='Fornecedor eventual fictício'),false);
     assert.equal(expenseState.production.aurora.entries[1]?.destination, key);
     await role(page, 'finance');
     await goto(page, 'financeiro/aurora', 'Festival Aurora');
+    await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     await page.clock.setFixedTime(new Date('2026-12-05T01:30:00Z'));
     const row = costRow(page, 'Fornecedor eventual fictício');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -556,20 +565,20 @@ test('B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cóp
     const trigger = row.getByRole('button', { name: /Mais ações/ });
     await trigger.focus();
     await trigger.press('Enter');
-    await row.getByRole('menuitem', { name: 'Editar' }).waitFor();
+    await row.getByRole('menuitem', { name: 'Editar lançamento' }).waitFor();
     await page.keyboard.press('End');
     await page.keyboard.press('Escape');
     assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
-    await row.getByRole('button', { name: 'Marcar como pago' }).evaluate(button => { button.click(); button.click(); });
+    await row.getByRole('button', { name: 'Marcar pago' }).evaluate(button => { button.click(); button.click(); });
     await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
     assert.equal(await page.getByRole('dialog').count(), 0);
     const history = (await snapshot(page)).production.aurora.entries[1].payments;
     assert.deepEqual(history.map(p => [p.amount, p.date, p.by, p.recipient, p.destination]),
       [[50000, '2026-12-04', 'finance', 'Fornecedor eventual fictício', key]]);
-    assert.equal(await row.getByRole('button', { name: 'Marcar como pago' }).count(), 0);
+    assert.equal(await row.getByRole('button', { name: 'Marcar pago' }).count(), 0);
     await trigger.click();
     assert.equal(await row.getByRole('menuitem', { name: 'Registrar pagamento adicional ocorrido' }).count(), 1);
-    assert.equal(await row.getByRole('menuitem', { name: 'Registrar pagamento com outros dados' }).count(), 0);
+    assert.equal(await row.getByRole('menuitem', { name: 'Registrar com outros dados' }).count(), 0);
     await page.keyboard.press('Escape');
     await role(page, 'artist');
     await goto(page, 'producao/aurora', 'Festival Aurora');
@@ -586,19 +595,21 @@ test('B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento 
     await page.reload();
     await role(page, 'finance');
     await goto(page, 'financeiro/aurora', 'Festival Aurora');
+    await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     const row = costRow(page, 'Lia Nascimento');
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'nine-shows-p03-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
+        if (key === 'nine-shows-p03-r1-state-v1') throw new DOMException('Limite de teste', 'QuotaExceededError');
         return write.call(this, key, value);
       };
     });
-    await row.getByRole('button', { name: 'Marcar como pago' }).click();
+    await row.getByRole('button', { name: 'Marcar pago' }).click();
     await row.getByRole('alert').getByText('O navegador não gravou', { exact: false }).waitFor();
     assert.equal((await snapshot(page)).production.aurora.entries[0].payments.length, 1);
-    assert.match(await row.innerText(), /Pago em parte/);
+    assert.match(await row.innerText(), /Parcial/);
     await page.reload();
+    await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     const another = await context.newPage();
     await goto(another, 'financeiro/aurora', 'Festival Aurora');
     await another.evaluate(key => {
@@ -606,12 +617,12 @@ test('B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento 
       data.productionPeople = { lia: { destination: 'PIX-LAB-TROCADO', destinationType: 'pix' } };
       localStorage.setItem(key, JSON.stringify(data));
     }, storage);
-    await row.getByRole('button', { name: 'Marcar como pago' }).click();
+    await row.getByRole('button', { name: 'Marcar pago' }).click();
     await row.getByRole('alert').getByText('salvas em outra aba', { exact: false }).waitFor();
     assert.equal((await snapshot(page)).production.aurora.entries[0].payments.length, 1);
     await page.locator('#storage-notice').getByRole('button', { name: 'Carregar dados atuais' }).click();
     await row.getByText('PIX-LAB-TROCADO', { exact: true }).waitFor();
-    await row.getByRole('button', { name: 'Marcar como pago' }).click();
+    await row.getByRole('button', { name: 'Marcar pago' }).click();
     await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
     const latest = (await snapshot(page)).production.aurora.entries[0].payments.at(-1);
     assert.equal(latest.amount, 30000);
@@ -642,25 +653,26 @@ test('B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acord
     await page.reload();
     await role(page, 'finance');
     await goto(page, 'financeiro/aurora', 'Festival Aurora');
-    matchMoney(await page.locator('.p02-totals').innerText(), '1.045,88');
+    matchMoney(await page.locator('.composition').innerText(), '1.045,88');
+    await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     for (let i = 0; i < 6; i++) {
-      const mark = page.getByRole('button', { name: 'Marcar como pago', exact: true }).first();
+      const mark = page.getByRole('button', { name: 'Marcar pago', exact: true }).first();
       await mark.tap();
       await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
     }
     const paidData = await snapshot(page);
     assert.equal(paidData.production.aurora.entries.reduce((total, entry) => total + entry.payments[0].amount, 0), 104588);
     assert.deepEqual(paidData.production.aurora.delivery, priorDelivery);
-    assert.equal(await page.getByRole('button', { name: 'Marcar como pago', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Marcar pago', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Recebimentos', exact: true }).tap();
-    assert.equal(await page.getByRole('button', { name: 'Marcar como recebido' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Marcar recebido' }).count(), 0);
     await page.getByRole('button', { name: 'Conferir sinal', exact: true }).tap();
     let form = operation(activeDialog(page), 'signal-review');
     await form.getByLabel('Parcela (opcional)', { exact: true }).selectOption('first');
     await submit(page, form, 'Confirmar recebimento do sinal', 'Conferência do sinal registrada.');
-    await page.getByRole('button', { name: 'Marcar como recebido', exact: true }).first().tap();
+    await page.getByRole('button', { name: 'Marcar recebido', exact: true }).first().tap();
     await page.locator('.flash').getByText('Recebimento registrado.', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Marcar como recebido', exact: true }).tap();
+    await page.getByRole('button', { name: 'Marcar recebido', exact: true }).tap();
     await page.locator('.flash').getByText('Recebimento registrado.', { exact: true }).waitFor();
     const account = (await snapshot(page)).deals.find(deal => deal.id === festival.id);
     assert.deepEqual(account.receipts.map(row => row.amount), [200000, 300000, 750000]);
@@ -692,7 +704,7 @@ async function prepare(page, data, key = storage) {
 }
 
 const openReceipts = page => page.getByRole('button', { name: 'Recebimentos', exact: true }).click();
-const signalRow = (page, id) => page.locator(`.r2-signal-row[data-context-id="${id}"]`);
+const signalRow = (page, id) => page.locator(`[data-signal-row="${id}"]`);
 const expectedSignal = (page, id, label) => page.locator(`[data-signal-status="${id}"]`).getByText(label, { exact: false }).waitFor();
 
 test('B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complementa pelos dois setores', async () => {
@@ -733,8 +745,8 @@ test('B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complemen
     const partial = operation(activeDialog(page), 'payment');
     await partial.getByLabel('Valor pago', { exact: true }).fill('50');
     await submit(page, partial, 'Confirmar registro', 'Pagamento registrado.');
-    await vera.getByRole('button', { name: 'Marcar como pago' }).click();
-    await vera.locator('.r2-row-status').getByText('Pago', { exact: true }).waitFor();
+    await vera.getByRole('button', { name: 'Marcar pago' }).click();
+    await vera.locator('td:nth-child(6)').getByText('Pago', { exact: true }).waitFor();
     await goto(page, 'producao/amanhecer', 'Palco Amanhecer · revisão ADMIN');
     await page.getByText('Você pode complementar ou corrigir custos.', { exact: false }).waitFor();
     const nextTeam = await openForm(page, 'Adicionar profissional', 'entry');
@@ -784,7 +796,7 @@ test('B10 · caminho externo explícito e consulta ADMIN de cancelado em 320 px'
     await goto(page, 'financeiro/aurora', 'Festival Aurora');
     assert.equal(await page.getByText('Adicionar despesa', { exact: true }).count(), 0);
     await openReceipts(page);
-    assert.equal(await page.getByRole('button', { name: 'Registrar recebimento', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Outro depósito', exact: true }).count(), 0);
     await goto(page, 'producao/aurora', 'Festival Aurora');
     assert.equal(await page.getByText('Adicionar profissional', { exact: true }).count(), 0);
     await goto(page, 'producao/sessao', 'Sessão Horizonte');
@@ -827,7 +839,7 @@ test('B11 · sinal comercial e recepção financeira compartilham conferência, 
     await menuAction(signalRow(page, id), 'Manter em conferência');
     await submit(page, operation(activeDialog(page), 'signal-review'), 'Salvar conferência', 'Conferência do sinal registrada.');
     await expectedSignal(page, id, 'Aguardando conferência');
-    await page.getByRole('button', { name: 'Registrar recebimento', exact: true }).tap();
+    await page.getByRole('button', { name: 'Outro depósito', exact: true }).tap();
     let form = operation(activeDialog(page), 'receipt');
     await form.getByLabel('Valor recebido', { exact: true }).fill('480');
     await form.getByLabel('Data do recebimento', { exact: true }).fill('02/12/2026');
@@ -848,7 +860,7 @@ test('B11 · sinal comercial e recepção financeira compartilham conferência, 
     await role(page, 'admin');
     await goto(page, 'financeiro/sessao', 'Sessão Horizonte');
     await openReceipts(page);
-    const row = page.locator(`[data-context-id="${existing.id}"]`);
+    const row = page.locator(`[data-receipt="${existing.id}"]`);
     await menuAction(row, 'Corrigir recebimento');
     form = operation(activeDialog(page), 'receipt');
     await form.getByLabel('Valor recebido', { exact: true }).fill('490');
@@ -856,7 +868,7 @@ test('B11 · sinal comercial e recepção financeira compartilham conferência, 
     await form.getByLabel('Motivo da correção').fill('Datas e valores do crédito de teste');
     await submit(page, form, 'Salvar correção', 'Recebimento registrado.');
     assert.equal((await deal()).receipts[0].previous.amount, 48000);
-    await menuAction(row, 'Desfazer registro');
+    await menuAction(row, 'Desfazer anotação');
     form = operation(activeDialog(page), 'receipt-undo');
     await form.getByLabel('Motivo', { exact: true }).fill('Crédito fictício atribuído à negociação errada');
     await form.getByRole('checkbox').check();

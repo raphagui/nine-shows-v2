@@ -467,60 +467,28 @@ export function economicDialog(state, role, cmd, id, item) {
     if (!['fee','commission'].includes(item)) return [];
     title = item === 'fee' ? 'Ajustar Fee' : 'Ajustar comissão';
     body = '<p class="subtitle">Base: cachê original de '+fmt(p.base)+'. O cálculo da carreira será atualizado.</p>' +
-      hidden('kind',item)+hidden('termsId',t.id)+textField('Percentual (%)','percent',percentText(t[item]?.units),'inputmode="decimal" required')+
+      hidden('kind',item)+hidden('termsId',t.id)+(!t[item]?.personId?people(state,'Credor acordado','creditor'):'')+textField('Percentual (%)','percent',percentText(t[item]?.units),'inputmode="decimal" required')+
+      (t.scope==='external'?hidden('externalRate','1')+check('specific',t[item]?.specific,'Obrigação expressamente devida nesta operação externa'):'')+
       '<p class="note">Pagamentos já registrados permanecem no histórico. Uma diferença real exige conferência.</p>';
     submit = 'Salvar ajuste';
+  } else if (cmd==='sale') {
+    title='Venda e carreira acordada';
+    const vs=versions(state,show.artist);
+    body=hidden('termsId',t.id)+dateField('Data real da venda','sold',t.sold)+
+      choice('Versão da carreira','versionId',[['','Vigente na venda'],...vs.map((v,i)=>[v.id,'v'+(i+1)+' · '+formatDate(v.effective)])],t.explicitVersion?t.versionId:'')+note();
+  } else if (cmd==='holders') {
+    title='Titulares do acordo';
+    body=hidden('termsId',t.id)+people(state,'Titular pagador','payer',t.payer)+
+      people(state,'Titular acordado dos recebimentos','holder',t.holder)+note()+
+      check('agreed',t.agreed,'Estas condições foram expressamente acordadas com os titulares.');
   } else if (cmd === 'terms') {
-    title = 'Termos financeiros do Show';
-    const c = t.composition ?? show.composition ?? {},
-      vs = versions(state, show.artist);
-    body =
-      choice(
-        'Responsabilidade financeira',
-        'scope',
-        [
-          ['unknown', 'A definir'],
-          ['internal', 'Gestão interna acordada'],
-          ['external', 'Gestão externa'],
-          ['none', 'Não aplicável'],
-        ],
-        t.scope,
-      ) +
-      dateField('Data real da venda', 'sold', t.sold) +
-      choice(
-        'Versão da carreira',
-        'versionId',
-        [['', 'Vigente na venda'], ...vs.map((v, i) => [v.id, 'v' + (i + 1) + ' · ' + formatDate(v.effective)])],
-        t.explicitVersion ? t.versionId : '',
-      ) +
-      people(state, 'Titular pagador', 'payer', t.payer) +
-      people(state, 'Titular acordado dos recebimentos', 'holder', t.holder) +
-      choice(
-        'Composição individual',
-        'mode',
-        [
-          ['', 'Usar termos comerciais'],
-          ['global', 'Global a discriminar'],
-          ['fee', 'Cachê integral'],
-          ['client', 'Logística por conta do cliente'],
-          ['breakdown', 'Cachê e logística separados'],
-        ],
-        t.composition?.mode,
-      ) +
-      amountField('Cachê original', 'base', c.fee) +
-      amountField('Verba logística', 'logistics', c.logistics) +
-      ['fee', 'commission']
-        .map(
-          (k) =>
-            textField(label[k] + ' (%)', k, percentText(t[k]?.units), 'inputmode="decimal"') +
-            people(state, 'Credor · ' + label[k], k + 'Person', t[k]?.personId),
-        )
-        .join('') +
-      '<details><summary>Obrigações específicas em gestão externa</summary>'+
-      check('feeDue',t.fee?.specific,'Fee expressamente devido nesta operação externa')+
-      check('commissionDue',t.commission?.specific,'Comissão expressamente devida nesta operação externa')+'</details>'+
-      note() + check('agreed', t.agreed, 'Estas condições foram expressamente acordadas com os titulares.') +
-      '<output data-terms-preview aria-live="polite"></output>';
+    title = 'Composição do preço individual';
+    const c=t.composition??show.composition??{};
+    body=hidden('termsId',t.id)+choice('Composição individual','mode',[
+      ['', 'Usar termos comerciais'], ['global', 'Global a discriminar'],['fee', 'Cachê integral'],
+      ['client', 'Logística por conta do cliente'],['breakdown', 'Cachê e logística separados']
+    ],t.composition?.mode)+amountField('Cachê original','base',c.fee)+amountField('Verba logística','logistics',c.logistics)+
+      note()+'<output data-terms-preview aria-live="polite"></output>';
   } else if (cmd === 'classify') {
     title = 'Finalidade do custo';
     body =

@@ -8,7 +8,7 @@ import { saveEntry } from '../src/production.mjs';
 import { classify } from '../src/economics.mjs';
 import { example, concert, finance, settle } from './settlement-fixtures.mjs';
 
-const output = resolve(process.env.P03_EVIDENCE || '../reviews/evidence/p03');
+const output = resolve(process.env.P03_EVIDENCE || '../reviews/evidence/p03-r1');
 const state = example();
 for (let i = 1; i <= 52; i++) {
   const entryId = 'texto-' + i;
@@ -30,6 +30,7 @@ await writeFile(join(output, 'demonstrativo-longo.pdf'), longBytes);
 for (const [file, long] of [
   ['demonstrativo-artista', false],
   ['demonstrativo-longo', true],
+  ['veredas-r1', false],
 ]) {
   const path = join(output, file + '.pdf'),
     bytes = await readFile(path);
@@ -45,8 +46,8 @@ for (const [file, long] of [
     'R$ 10.000,00',
     'R$ 7.000,00',
     'R$ 700,00',
-    long ? 'R$ 5.247,48' : 'R$ 5.300,00',
-    long ? 'R$ 3.148,49' : 'R$ 3.180,00',
+    file === 'veredas-r1' ? 'R$ 3.564,50' : long ? 'R$ 5.247,48' : 'R$ 5.300,00',
+    file === 'veredas-r1' ? 'R$ 2.138,70' : long ? 'R$ 3.148,49' : 'R$ 3.180,00',
     'Saldo individual a pagar',
     'R$ 0,00',
   ])

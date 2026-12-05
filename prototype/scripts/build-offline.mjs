@@ -17,7 +17,7 @@ const inlineStyles = css.replace('inter.woff2', 'data:font/woff2;base64,' + font
 const inlineScript = bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template
   .replace('<html lang="pt-BR">','<html lang="pt-BR" data-offline>')
-  .replace('<link rel="stylesheet" href="./src/ux01.css">','')
+  .replace(/^ *<link rel="stylesheet" href="\.\/src\/ux01\.css">\n/m, '')
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>\n' + inlineStyles + '\n</style>')
   .replace(/<script type="module"[^>]*><\/script>/, () =>
     '<script type="text/plain" id="inter-license">\n' + license + '\n</script>\n<script>\n' + inlineScript + '\n</script>');

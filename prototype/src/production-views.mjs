@@ -203,7 +203,7 @@ export function personDialog(profile, query = '', suggestion = {}) {
   </form>`;
 }
 
-function costForm(state, kind, entry = {}, external = false) {
+function costForm(state, kind, entry = {}, external = false, financial = false) {
   const team = kind === 'team';
   return form('entry', team ? 'Salvar profissional' : 'Salvar despesa', `
     ${hidden('kind', kind)}${hidden('id', entry.id)}
@@ -217,8 +217,8 @@ function costForm(state, kind, entry = {}, external = false) {
       <summary>Outra pessoa recebe este pagamento</summary>
       ${picker(state, 'receiverId', 'Nome de quem recebe', entry.receiverId, entry.personId ? entry.recipient : '', entry)}</details>` :
       picker(state, 'receiverId', 'Quem deve receber?', entry.receiverId, entry.recipient, entry)}
-    ${!team ? field('Finalidade no Show', select('costCategory', [
-      ['own','Despesa do Show'],['logistics','Logística do Show'],['unknown','A conferir'],['external','Pago diretamente pelo contratante']
+    ${!team && (financial || entry.classifications?.at(-1)?.category !== 'external') ? field('Finalidade no Show', select('costCategory', [
+      ['own','Despesa do Show'],['logistics','Logística do Show'],['unknown','A conferir'],...(financial ? [['external','Pago diretamente pelo contratante']] : [])
     ].map(([value,label]) => option(value,label,entry.classifications?.at(-1)?.category ?? (entry.id ? 'unknown' : 'own'))).join(''))) : ''}
     ${noteField('Observação (opcional)', entry.note)}
     ${external ? check('nineCost', false, 'A Nine é responsável por este custo específico.') : ''}
@@ -343,7 +343,7 @@ function productionCosts(state, record, show, role, kind, editable) {
     <div class="section-head r1-section-head">
       <div><h2 id="p02-${kind}" tabindex="-1">${team ? 'Equipe' : 'Despesas'}</h2>
         ${artist ? '' : '<p>' + money(team ? total.team : total.expenses) + ' registrados</p>'}</div>
-      ${editable ? editor(team ? 'Adicionar profissional' : 'Adicionar despesa', costForm(state, kind, {}, externalProduction(show)), 'primary') : ''}
+      ${editable ? editor(team ? 'Adicionar profissional' : 'Adicionar despesa', costForm(state, kind, {}, externalProduction(show)||['external','none'].includes(show.financeScope)), 'primary') : ''}
     </div>
     ${entries.length ? `<ul class="r1-cost-list" aria-label="${team ? 'Equipe do Show' : 'Despesas do Show'}">${entries.map(entry => {
       const payee = receiver(state, entry);
@@ -515,12 +515,12 @@ export function operationDialog(state, found, role, area, command, id = '', item
   const payment = entry?.payments.find(row => row.id === item && !row.voided);
   if (editable && ['cost-team', 'cost-expense'].includes(command)) return [
     command === 'cost-team' ? 'Adicionar profissional' : 'Adicionar despesa',
-    costForm(state, command === 'cost-team' ? 'team' : 'expense', {}, externalProduction(show) || ['external','none'].includes(show.financeScope))
+    costForm(state, command === 'cost-team' ? 'team' : 'expense', {}, externalProduction(show) || ['external','none'].includes(show.financeScope), finance)
   ];
   if (entry && ['cost-edit', 'cost-remove', 'cost-history'].includes(command)) {
     if (command === 'cost-history') return ['Histórico do lançamento', costHistory(state, entry)];
     if (!editable) return null;
-    return command === 'cost-edit' ? ['Editar lançamento', costForm(state, entry.kind, entry)] :
+    return command === 'cost-edit' ? ['Editar lançamento', costForm(state, entry.kind, entry, false, finance)] :
       ['Excluir lançamento', form('remove', 'Excluir lançamento', hidden('entryId', id) + noteField('Motivo da exclusão'))];
   }
   if (!finance) return null;

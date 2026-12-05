@@ -14,9 +14,9 @@ export function example() {
   installExamples(s, finance);
   return s;
 }
-export function terms(state, id = concert, changes = {}) {
+export function terms(state, id = concert, changes = {}, role = finance) {
   const t = termsOf(findShow(state, id).show);
-  return saveTerms(state, id, finance, {
+  return saveTerms(state, id, role, {
     scope: t.scope,
     sold: t.sold,
     versionId: t.versionId,

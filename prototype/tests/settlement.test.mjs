@@ -249,7 +249,8 @@ test('D · sinal pendente, pagador/credor idênticos, externo e cancelado sem fe
       occurred: true,
     }),
   );
-  revision(s, { scope: 'external' });
+  assert.throws(()=>revision(s,{scope:'external'}),/ADMIN/);
+  terms(s,concert,{scope:'external'},'admin');
   assert.equal(economic(s, concert).result, null);
   assert.throws(() => closeAccount(s, concert, finance));
   show(s).phase = 'canceled';

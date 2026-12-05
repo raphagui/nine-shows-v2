@@ -190,7 +190,8 @@ export function saveEntry(state, id, role, area, input) {
   if (old?.shared && (kind !== 'expense' || amount !== old.amount)) {
     fail('Este custo tem divisão histórica. Preserve o valor para conciliação.');
   }
-  const category = input.costCategory;
+  const category = input.costCategory ?? (!old && area==='producao' && kind==='expense' ? 'unknown' : null);
+  if (area !== 'financeiro' && category === 'external') fail('Finalidade financeira fora do escopo da Produção.');
   if (category && !['own','logistics','unknown','external'].includes(category)) fail('Finalidade inválida.');
   if (category === 'external' && (old && activePayments(old).length || ['nine','refund'].includes(funding)))
     fail('Confira o pagamento registrado antes de alterar a finalidade.');

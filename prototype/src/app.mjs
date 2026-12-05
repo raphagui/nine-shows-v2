@@ -201,8 +201,13 @@ function render(focus = '') {
   }
   pendingOverlay = null;
   const ux = area==='artistas' && (financeAccess(ui.role)||ui.role==='manager'||ROLES[ui.role]?.artist) || area==='financeiro' && financeAccess(ui.role);
-  if (found && ['producao','financeiro','resumo','show'].includes(area) &&
-      (ui.role==='admin'||ui.role==='manager'||area==='show'&&canRead(ui.role,found.deal))) content += showSettings(state,found.show,ui.role,area);
+  if (found) {
+    if(area==='show' && canRead(ui.role,found.deal)) {
+      content=content.replace('<div class="detail-layout">',showSettings(state,found.show,ui.role,area)+'<div class="detail-layout">');
+    } else if ((ui.role==='admin'||ui.role==='manager') &&
+        (area==='producao' && canOpenProduction(ui.role,found.show) || area==='financeiro' && canOpenFinance(ui.role,found.show) ||
+        area==='resumo' && visible.some(s=>s.id===id))) content+=showSettings(state,found.show,ui.role,area);
+  }
   if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
   app.innerHTML = shell(content, area, ui.role, ui.flash);
   document.body.classList.toggle('r1-shell',Boolean(ux));
