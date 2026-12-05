@@ -78,3 +78,7 @@ Operador aprovou estética e experiência do estudo Financeiro e Artistas, solic
 
 ## Aceite UX-01-A (04/12/2026)
 Operador confirma aceite do HTML ajustado, destaca toda a linha clicável, alinhamento e fluidez unitária. Preservar referência visual imutável e acrescentar editar/excluir/corrigir por menu contextual (D05.3/S53). [Missão P03-R1](../../reviews/PROTOTYPE_P03_R1_MISSION.md) exige comparação de capturas equivalentes e critério de esforço, não interpretação livre. Não homologação da aplicação.
+
+
+## Extensão da linguagem UX-01-A (04/12/2026)
+Operador solicita a mesma experiência moderna, intuitiva e acabamento do Financeiro para Comercial, Novo Show, Agenda e Produção; reforça que o estudo navegável criado pelo ChatGPT atingiu melhor resultado que a implementação por instruções textuais. UX-01-A permanece referência visual imutável. [Briefing UX-02](../../reviews/PROTOTYPE_UX_02_BRIEF.md) propõe estudos integrados por jornada e posterior comparação fiel; preservar aceites funcionais P01–P03-R1 e não importar complexidade do legado. Nenhum novo layout aprovado ou código implementado nesta rodada.
