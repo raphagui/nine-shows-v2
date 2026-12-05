@@ -1,44 +1,59 @@
-# Nine Shows 2.0 · laboratório P03
+# Nine Shows 2.0 · homologação da P03-R1
 
-Baixe o HTML com **Download raw file**, abra a cópia salva no navegador e selecione o perfil no canto superior direito. O laboratório inclui scripts, estilos, fonte e gerador de PDF. Use apenas identidades e comprovantes fictícios. [HTML autônomo P03](offline/nine-shows-p03.html)
+Baixe o HTML pelo botão de download do GitHub e abra-o no navegador. Comece em **Financeiro → Noite de Veredas**, com ADMIN ou Financeiro. Use apenas os dados fictícios do laboratório. As alterações ficam no navegador e o botão **Reiniciar teste** pede confirmação. Para comparar o mesmo estado em dois navegadores, comece com a amostra inicial em ambos. [HTML autônomo](offline/nine-shows-p03-r1.html) · [Estudo aprovado](../docs/design/NINE_UX_STUDY_01_A.html) · [Relatório e evidências](../reviews/PROTOTYPE_P03_R1_RESULT.md)
 
-A chave local P03 é isolada. Quando a origem permite, o primeiro acesso lê a R3 ou uma chave anterior e a primeira gravação salva uma cópia na P03. **Reiniciar dados sintéticos** pede confirmação e restaura apenas a demonstração P03. Em outro aparelho, navegador ou origem, o armazenamento pode ser diferente. Se outra aba gravar primeiro, use **Carregar dados atuais**, confira o rascunho e repita a ação desejada.
+## 1. Do sinal ao demonstrativo
 
-## Homologação P03 com o operador e o Financeiro
+1. Clique em qualquer ponto da linha **Noite de Veredas**. A ficha abre em **Recebimentos**. Confira R$ 10.000,00 contratados, R$ 0,00 recebidos, R$ 3.300,00 já pagos e R$ 6.700,00 a pagar. Dos R$ 10.000,00, R$ 7.000,00 são cachê e R$ 3.000,00 são verba logística.
+2. Use **Conferir sinal** e confirme os R$ 3.000,00 informados pelo Comercial. Na parcela final, use **Marcar recebido** para registrar os R$ 7.000,00. Agora devem existir duas entradas e saldo contratual zero. Em outro ensaio, registre um depósito de valor diferente, confira o vínculo que ele suporta e teste a divergência do sinal. Compare o estado com o Comercial.
+3. Abra **Pagamentos**. Confira a ordem Fee e comissão, equipe e despesas, divisão da carreira. Os quatro custos somam R$ 5.035,50. Fee e comissão correspondem a 10% do cachê cada. Restam R$ 3.564,50 de carreira, divididos em R$ 2.138,70, R$ 891,13 e R$ 534,67. Em um ensaio separado, clique no percentual, altere-o e confira o efeito no resumo.
+4. Simule os sete pagamentos ainda devidos. Após cada transferência fictícia, use **Marcar pago** na linha. Use o menu da linha para ensaiar um parcial ou outro destino/data em uma sessão separada. Custos já pagos continuam no histórico. Com condições expressas e destinatários conhecidos, a primeira baixa reconhece o acordo automaticamente.
+5. Clique em **Concluir fechamento**, confirme e abra **Ver demonstrativo PDF**. Troque para **Artista · Luna Vale**, abra o próprio perfil e baixe **PDF v1**. Confira a participação própria, as demais participações agregadas e o saldo individual zero. [PDF sintético desta jornada](../reviews/evidence/p03-r1/veredas-r1.pdf)
+6. Volte ao perfil Financeiro. Em **Condições, pendências e histórico**, abra uma revisão justificada e inclua um custo tardio. Confira a diferença entre valor recalculado, obrigação anterior e pagamentos. Baixe novamente a v1. Para emitir nova versão, regularize os pontos afetados conforme o acordo e os fatos ocorridos.
 
-1. Entre como **Financeiro · Dani Lopes**, abra **Artistas** e escolha **Carregar exemplos P03**. Abra **Luna Vale → Shows e demonstrativos → Noite de Veredas → Ficha financeira** ou procure o Show na lista do Financeiro. Os exemplos acrescentam um Show individual e um pacote à sessão.
-2. Na ficha, use **Apuração e fechamento**. Confira o cachê de R$ 7.000, a verba logística de R$ 3.000, o transporte de R$ 2.500 e a equipe de R$ 800. Os dois percentuais ilustrativos de 10% valem R$ 700 cada. A carreira de R$ 5.300 divide-se em R$ 3.180, R$ 1.325 e R$ 795. Inspecione os valores antes de registrar qualquer movimentação.
-3. Use **Registrar direitos acordados** quando o acordo fictício efetivamente constituir esses direitos. Identifique o acordo. Nesta amostra, a Operadora Palco recebe o preço e paga os credores. Nine Shows recebe o Fee e Nine Music participa da carreira. A titularidade e os percentuais servem a este exemplo.
-4. Simule cada pagamento externo. Em **Pagamentos**, copie o destino e use **Marcar como pago** na linha correspondente. Há dois custos e cinco direitos. Para ensaiar pagamento parcial ou em outra data, abra **Mais ações → Registrar com outros dados**. Confira o histórico e complete o saldo. Para registrar um fato legítimo anterior à composição, use **Anotar fato independente** com os dados ocorridos.
-5. Em **Recebimentos**, confira a parcela e seu titular e marque o recebimento integral de R$ 10.000. Registre apenas o que ocorreu. Para um depósito diferente, use o registro contextual. A ficha lista o que ainda impede o fechamento. Ao quitar tudo, use **Fechar Show → Confirmar fechamento**. Como **Artista · Luna Vale**, abra a seção de demonstrativos em Artistas, baixe o PDF e confira o valor próprio, a data e a versão. [PDF sintético de referência](../reviews/evidence/p03/demonstrativo-artista.pdf)
-6. Como Financeiro, use **Revisar fechamento**, registre o motivo e acrescente um custo tardio. Compare a nova prévia com o direito e o pagamento originais. Abra o PDF histórico. Uma nova versão definitiva depende de fatos e quitação reconciliados. Corrigir uma anotação equivocada exige motivo. Estorno, renúncia, cobertura e devolução dependem dos fatos e do acordo.
-7. Em **Artistas**, cadastre uma pessoa sem Pix, reutilize-a numa nova versão e experimente cinco participantes. Salve uma divisão incompleta e confira a pendência no Show que usar essa versão. Altere um destino separadamente. Na ficha aberta, **Editar termos** permite informar a data real de venda ou aplicar outra versão por acordo explícito, com prévia e motivo. Compare com a versão usada em um fechamento anterior.
-8. No **Circuito Cedro**, use **Atribuir preço** para registrar R$ 3.500 na abertura e R$ 1.500 no encerramento, com a referência do acordo. Em cada Show, use **Editar termos → Cachê integral** para informar o cachê individual quando conhecido. Em Recebimentos, registre **um** depósito de R$ 5.000, depois **Atribuir entrada** com os valores sustentados por esse depósito. Quite os direitos da abertura e feche-a deixando o encerramento aberto. Com o perfil Artista, confira o escopo de Luna. O Gestor pode atribuir o preço em Artistas.
-9. Em sessões independentes, ensaie o déficit de R$ 400, o resultado zero, a entrada excedente, a mudança de Pix e a retirada de uma anotação específica. Confira quem consegue editar, o efeito na prévia, os registros preservados e os impedimentos localizados. Em gestão externa, confira apenas custos de responsabilidade pertinente. Registre a decisão humana sobre as questões RF-04 que o ensaio revelar.
-10. Em aparelho físico, ensaie abertura local, recarga, toque, clipboard, fonte grande, teclado, foco de retorno e download do PDF. Na revisão humana, registre Show, perfil, versão, resultado e esforço para cada desvio. A avaliação integrada R2/R3 continua no roteiro abaixo.
+## 2. Corrigir a linha certa
 
-## Homologação local da R2 e da R3
+| Ensaio | Resultado esperado |
+| --- | --- |
+| Inclua uma despesa de R$ 150,00. No menu dela, use **Editar lançamento** para registrar R$ 105,00. | Custo cai R$ 45,00 e a carreira é recalculada. A autoria e a versão anterior podem ser consultadas. |
+| Exclua uma duplicata indevida ainda sem pagamento. | A despesa sai da apuração corrente. O registro histórico permanece. |
+| Anote R$ 1.500,00 onde o comprovante sintético demonstra R$ 150,00. Abra **Histórico de pagamentos** e corrija valor, data ou destino com a referência da correção. | O saldo considera o fato corrigido. O histórico conserva a anotação original. |
+| Repita com uma transferência realmente realizada de R$ 1.500,00. Tente excluir a despesa paga e retire só outra anotação que comprovadamente não ocorreu. | A transferência real permanece visível, inclusive se divergente. A correção de uma anotação independente preserva o outro fato. |
+| Tente corrigir após a entrega da Produção e após o fechamento. | Confira a entrega original, o autor da correção e os limites de cada papel. Um fechamento anterior continua disponível por versão. |
 
-1. **Comercial e ADMIN.** Abra **Palco Amanhecer** com ADMIN, ajuste o nome e confira que Bruno continua responsável pelo acordo. Para ensaiar um Show sem produtor, crie uma negociação de teste e confirme por contrato sintético assinado ou por sinal. Abra-a na Produção com ADMIN e inclua um custo sem atribuir produtor. Confira a autoria no histórico.
-2. **Produção.** Em **Festival Aurora**, use a busca por nome e o pop-up de cadastro. Registre uma despesa de R$ 500 com recebedor e Pix fictícios no próprio lançamento, depois reutilize um contato existente em outra despesa. Conclua a prestação no perfil autorizado. Com ADMIN, complemente ou corrija um custo pela Produção e confira **Ver entrega original**. Em **Encontro da Serra**, teste o registro de um custo pontual da Nine com Produção externa e confira que a responsabilidade do Show continua externa.
-3. **Financeiro.** Com Dani ou ADMIN, confira quem recebe, motivo, valor, saldo e Pix na linha. Copie a chave fictícia e clique uma vez em **Marcar como pago**, simulando pagamento externo já efetuado. Use **Mais ações** para registrar um parcial em data anterior, depois quite o saldo restante. Em **Histórico de pagamentos**, confira a autoria e corrija ou desfaça somente uma anotação equivocada.
-4. **Sinal e parcelas.** Informe um sinal em **Sessão Horizonte** pelo Comercial. No Financeiro, marque o sinal como não localizado e confira o mesmo estado de volta no Comercial, com o Show confirmado. Retorne à conferência e confirme a entrada, ou vincule a entrada já registrada. Confira no Comercial o estado **Recebimento confirmado**. Em um pacote, veja o escopo do sinal e o total global único. O cenário de regressão de **Festival Aurora**, com R$ 2.000 de sinal e saldos de R$ 3.000 e R$ 7.500 nas parcelas, está no [relatório da R3](../reviews/PROTOTYPE_P02_R3_RESULT.md).
-5. **Papéis e aparelho.** Compare Artista, Vendedor, Gestor e Produtor com ADMIN. Confira a ausência de Pix para Artista e Comercial e de edição pelo Produtor alheio ou após a entrega. No celular, teste menu, foco, pop-up, clipboard e reabertura do HTML. Anote papel, Show, ação e resultado observado.
+## 3. Artistas, Comercial e responsabilidades
 
-Comprovantes de teste podem ser PNG, JPEG, WebP, PDF ou TXT de até 256 KB. Os perfis e os registros financeiros são simulados no navegador.
+- No catálogo **Artistas**, abra **Luna Vale** pela área inteira do card. Edite foto, mínimo, rider e participações nas respectivas seções. Adicione e remova um participante, edite o Pix e confira soma, restante e vigência. Compare uma venda anterior e o PDF já fechado. Experimente PNG/JPEG para foto e PDF/TXT/PNG/JPEG para rider, até 256 KiB por arquivo. Recarregue a página e confira o conteúdo salvo.
+- Em uma nova negociação, escolha o artista configurado. Compare cachê abaixo, igual e acima do mínimo, ou base ainda indefinida. Na situação abaixo do mínimo, confira o aviso, a continuidade da venda e a ciência de ADMIN. Adapte o rider do Show e compare com a referência original e o documento assinado.
+- Como ADMIN ou Gestor, alterne separadamente Produção e Financeiro no padrão do artista e na exceção do Show. Experimente Nine/Nine, externa/Nine, Nine/externa, externa/externa e não aplicável. Confira identidade, confirmação na Agenda, histórico e saldos anteriores.
+- Abra **Encontro das Marés**. Na operação externa pura, confira a ausência de fechamento interno. Experimente registrar uma entrada externa comprovada e um custo pontual de responsabilidade expressa da Nine. Para Fee/comissão especificamente devidos, confira na ficha base, credor, pagador e condições.
+- Alterne entre ADMIN, Gestor, Vendedor, Produtor, Financeiro e Artista. Confira filtros e vínculos, edição pelo produtor responsável antes da entrega, restrições após a entrega, correção administrativa e privacidade dos destinos. Em **Festival Aurora**, confira Agenda, negociação, entrega da Produção e mesa financeira para o mesmo Show.
 
-## Executar e verificar
+## 4. Pacote e correções de escopo
 
-Na branch `prototype/e5-p03-financial-settlement`, use Node.js 24 LTS em `prototype/`. Para executar os testes de PDF, disponibilize os utilitários Poppler. Com Chromium de sistema, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium`. Com Playwright gerenciando o navegador, instale o Chromium correspondente usando `npx playwright install chromium`.
+1. No **Circuito Cedro**, informe os preços individuais pactuados de R$ 3.500,00 e R$ 1.500,00 em **Preços por Show**. Confira a composição individual de cada apresentação. Observe a pendência se o cachê individual ainda for desconhecido.
+2. Registre um único depósito de R$ 5.000,00 no acordo. Use **Atribuir depósito** com os valores sustentados pela evidência. Quite e feche a abertura. O encerramento deve continuar independente. Depois quite-o e confira os dois fechamentos, cada artista, a versão de carreira e o mesmo identificador de entrada.
+3. Tente vincular esse depósito a um sinal exclusivo da abertura enquanto parte já está atribuída ao encerramento (C1). Refaça o ensaio mudando uma taxa o suficiente para alterar as unidades, mas conservar os centavos (C2). Tente retirar uma anotação específica equivocada enquanto há outra transferência divergente real (C3). Compare as mensagens, os fatos preservados e as condições de fechamento.
+4. Ensaiem também resultado negativo, excedente, pagamentos parciais, mudança de Pix e duas abas editando o mesmo saldo. Registrem o que depende de decisão humana na RF-04.
+
+## 5. Avaliação visual e em aparelho
+
+Abra a referência e a R1 na mesma largura, no mesmo estado. Compare lista, ficha, abas, linha inteira, menus, alinhamento, perfil e editores de Fee e participação. Em 320 e 390 px, role até as abas para comparar os cartões de pagamento. Em aparelho físico, teste abertura do download local, recarga, transferência para a área de transferência, foco de retorno ao fechar o menu, teclado, toque e PDF. Registre perfil, Show, largura, ação, resultado e desvio observado. [Comparações e controles dos demais setores](../reviews/evidence/p03-r1/)
+
+## Reproduzir as verificações
+
+Execute em `prototype/`, com Node.js 24 LTS, npm, Chromium, ImageMagick (`convert`) e Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`). Use o caminho do Chromium local ou instale o Chromium do Playwright. `npm start` abre a alternativa modular em um servidor local.
 
 ```sh
 npm ci
+export PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium
 npm run build:offline
 npm test
-npm run test:browser
+R1_EXPORT_PDF=../reviews/evidence/p03-r1/veredas-r1.pdf npm run test:browser
 npm run test:a11y
 npm run evidence
+npm run test:visual
 npm run test:pdf
 ```
 
-`npm start` serve a versão modular localmente. O comando de evidências executa as auditorias específicas da P03, captura as quatro larguras e baixa o PDF pelo perfil Artista. Para repetir também os controles visuais da R3, use `npm run evidence -- /caminho/da/R3/prototype/server.mjs` com uma cópia de `544f226`. Os ensaios gravam em [reviews/evidence/p03](../reviews/evidence/p03/). [Relatório técnico](../reviews/PROTOTYPE_P03_RESULT.md)
+Para verificar a reprodutibilidade, copie o HTML gerado, repita o build e compare os dois arquivos com `cmp` ou SHA-256. Para repetir C1–C3 na base, extraia o commit P03 em pasta temporária, copie o reprodutor para a raiz do seu `prototype/` e execute `node repro-baseline.mjs` ali. [Reprodutor da P03](../reviews/evidence/p03-r1/repro-baseline.mjs) · [Roteiro anterior arquivado](https://github.com/raphagui/nine-shows-v2/blob/db9afa320f6fe31821c35ef7219c20798ac7613e/prototype/README.md)

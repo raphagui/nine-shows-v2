@@ -1,0 +1,203 @@
+{
+  "errors": [],
+  "reports": [
+    {
+      "width": 1440,
+      "label": "lista",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1440,
+      "label": "recebimentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value"
+      ]
+    },
+    {
+      "width": 1440,
+      "label": "pagamentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value"
+      ]
+    },
+    {
+      "width": 1440,
+      "label": "fee",
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 1440,
+      "label": "artistas",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1440,
+      "label": "perfil",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1440,
+      "label": "participacoes",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1024,
+      "label": "lista",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1024,
+      "label": "recebimentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value"
+      ]
+    },
+    {
+      "width": 1024,
+      "label": "pagamentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value"
+      ]
+    },
+    {
+      "width": 1024,
+      "label": "fee",
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 1024,
+      "label": "artistas",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1024,
+      "label": "perfil",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 1024,
+      "label": "participacoes",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 390,
+      "label": "lista",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 390,
+      "label": "recebimentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value"
+      ]
+    },
+    {
+      "width": 390,
+      "label": "pagamentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value"
+      ]
+    },
+    {
+      "width": 390,
+      "label": "fee",
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 390,
+      "label": "artistas",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 390,
+      "label": "perfil",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 390,
+      "label": "participacoes",
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 320,
+      "label": "lista",
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 320,
+      "label": "recebimentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value",
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 320,
+      "label": "pagamentos",
+      "violations": [],
+      "incomplete": [
+        "aria-valid-attr-value",
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 320,
+      "label": "fee",
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "width": 320,
+      "label": "artistas",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 320,
+      "label": "perfil",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "width": 320,
+      "label": "participacoes",
+      "violations": [],
+      "incomplete": []
+    }
+  ]
+}

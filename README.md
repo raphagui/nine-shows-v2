@@ -1,5 +1,7 @@
 # Nine Shows 2.0
 
-Produto, arquitetura e desenvolvimento da nova ferramenta de operação de Shows da Nine. Repositório privado, independente de [Nine Shows 1.x](https://github.com/raphagui/nine-music-shows). Fase inicial de pré-produção; nenhum código de aplicação, stack ou banco definitivo autorizado.
+Esta branch entrega o laboratório experimental P03-R1 para revisão funcional e visual. A implementação parte da P03 e integra o estudo UX-01-A ao Financeiro e a Artistas. Os dados de exemplo são sintéticos e as alterações ficam no navegador.
 
-**Comece aqui:** [retomada](docs/RESUME.md) → [AGENTS.md](AGENTS.md) → [estado atual](docs/CURRENT_STATE.md) → [índice](docs/INDEX.md). O estado técnico vem do GitHub remoto, não do chat. A 1.x é referência histórica/técnica, nunca base automaticamente normativa da 2.0.
+[Baixar o HTML autônomo](prototype/offline/nine-shows-p03-r1.html) · [Roteiro de homologação](prototype/README.md) · [Relatório técnico](reviews/PROTOTYPE_P03_R1_RESULT.md) · [Checkpoint](docs/CURRENT_STATE.md)
+
+Para retomar o projeto, consulte as instruções do repositório e a fundação documental. [AGENTS.md](AGENTS.md) · [Retomada na fundação](https://github.com/raphagui/nine-shows-v2/blob/docs/preproduction-foundation/docs/RESUME.md)

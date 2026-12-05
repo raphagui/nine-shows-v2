@@ -1,0 +1,12 @@
+
+> test:pdf
+> node tests/settlement-pdf.mjs
+
+demonstrativo-artista 1 página(s) 4060 bytes 111 palavras dentro das margens; texto, valores, acentos e privacidade verificados.
+demonstrativo-longo 5 página(s) 24007 bytes 883 palavras dentro das margens; texto, valores, acentos e privacidade verificados.
+veredas-r1 1 página(s) 4475 bytes 122 palavras dentro das margens; texto, valores, acentos e privacidade verificados.
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

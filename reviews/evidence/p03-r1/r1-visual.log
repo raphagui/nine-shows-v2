@@ -1,0 +1,37 @@
+
+> test:visual
+> node tests/r1-visual.mjs
+
+1440 lista []
+1440 recebimentos []
+1440 pagamentos []
+1440 fee []
+1440 artistas []
+1440 perfil []
+1440 participacoes []
+1024 lista []
+1024 recebimentos []
+1024 pagamentos []
+1024 fee []
+1024 artistas []
+1024 perfil []
+1024 participacoes []
+390 lista []
+390 recebimentos []
+390 pagamentos []
+390 fee []
+390 artistas []
+390 perfil []
+390 participacoes []
+320 lista []
+320 recebimentos []
+320 pagamentos []
+320 fee []
+320 artistas []
+320 perfil []
+320 participacoes []
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

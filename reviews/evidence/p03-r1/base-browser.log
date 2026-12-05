@@ -1,0 +1,85 @@
+
+> test:browser
+> node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs tests/settlement.browser.test.mjs
+
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900 (2622.808528ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900 (1331.433802ms)
+✔ S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque (2187.518933ms)
+✔ S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque (1591.511215ms)
+✔ S66/S70/S71 · papéis, link direto, endereço local, teclado e reset (1731.264109ms)
+✔ S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado (1551.953784ms)
+✔ R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação (1254.467868ms)
+✔ R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo (1351.577022ms)
+✔ R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível (1300.299228ms)
+✔ Prévia autônoma · rede desativada, cadastro, contrato e persistência (3299.203466ms)
+ℹ file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+ℹ S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+✔ R1-A/B · edição e reagendamento, proteção focal e correção de fato (1122.376965ms)
+✔ S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas (1852.449789ms)
+✔ D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato (1049.172794ms)
+✔ C · filtros compactos e nomes longos com foco em 320 e 1024 px (1642.105359ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900 (1608.385195ms)
+✔ S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque (1984.844382ms)
+✔ S87/C · pacote e condições experimentais em 1024 e 320 px (1644.343502ms)
+✔ A/B/C · preenchimento e edição em 1440×900 (1917.56949ms)
+✔ A/B/C · preenchimento e edição em 1024×900 (1762.283773ms)
+✔ A/B/C · preenchimento e edição em 390×844 (1844.637936ms)
+✔ A/B/C · preenchimento e edição em 320×740 (1798.169636ms)
+✔ S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados (1215.571586ms)
+✔ S88 · dados internacionais de cliente e local, reaproveitamento e privacidade (1322.784643ms)
+✔ S89 · calendário com teclado, data inválida, hora inteligente e virada D+1 (893.940948ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 1440 px (1516.91424ms)
+✔ S90 · popup preserva dia, filtro, scroll e foco em 390 px (2132.004684ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — ana (1220.579611ms)
+✔ S93 · adiar e reagendar na mesma ficha com D+1 — admin (1415.007176ms)
+✔ S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial (1011.052583ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px (988.087546ms)
+✔ S94 · calendário distingue hoje e seleção e mantém entrada — 390 px (1060.257752ms)
+✔ S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar (1210.156837ms)
+✔ S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança (924.287191ms)
+✔ S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores (1300.56056ms)
+✔ S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior (1212.215393ms)
+✔ S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação (1220.261205ms)
+✔ S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto (931.149058ms)
+✔ S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total (1169.714739ms)
+✔ S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido (1015.558236ms)
+✔ S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show (1362.859244ms)
+✔ S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px (755.869592ms)
+✔ S97 R4.3 · percentual pendente permanece sem valor até ação explícita (929.159635ms)
+✔ S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos (2386.037355ms)
+✔ S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa (964.031388ms)
+✔ S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px (1599.933206ms)
+✔ dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado (1029.579394ms)
+✔ Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada (1322.366665ms)
+✔ HTML autônomo, sem rede, com navegação e persistência após recarregar (947.686015ms)
+ℹ file:// bloqueado pela política do Chromium Cloud. Verificação com os bytes do HTML em memória e rede desativada.
+✔ A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutilizado e handoff de 543,42 (2260.407018ms)
+✔ A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino histórico preservado (2286.410106ms)
+✔ A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal (9278.050098ms)
+✔ A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho (9571.328553ms)
+✔ A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e parcelas antigas (932.374202ms)
+✔ B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cópia e pagamento em um clique (1206.350415ms)
+✔ B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento de saldo restante (4230.065782ms)
+✔ B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acordo multi-Show com total único (1774.00716ms)
+✔ B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complementa pelos dois setores (2010.600885ms)
+✔ B10 · caminho externo explícito e consulta ADMIN de cancelado em 320 px (1110.784026ms)
+✔ B11 · sinal comercial e recepção financeira compartilham conferência, vínculo e correções (2452.437793ms)
+✔ R3 importa a R2 de forma repetível, preserva sinais, pagamentos e prestação e isola o reset (1419.442373ms)
+✔ P03 A–D · jornada sem rede, fechamento definitivo e download PDF próprio repetível (2251.84507ms)
+ℹ Origem offline em uso: http://p03-offline.invalid/
+✔ P03 C · A1, falha de gravação, aba obsoleta e duplo toque sem duplicação (18681.135114ms)
+✔ P03 A/E · importação R3 intacta, cadastro, autorização de Gestão e atribuição por ficha (1251.592247ms)
+✔ P03 E · um depósito, composição e quitação da abertura pelo Financeiro (1847.018898ms)
+ℹ tests 64
+ℹ suites 0
+ℹ pass 64
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 133564.995378
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
