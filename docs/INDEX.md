@@ -24,6 +24,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão P02-R1](../reviews/PROTOTYPE_P02_R1_REVIEW.md) | Avaliação humana B1–B7, complemento B8/B9, revisão visual focal e limites |
 | [Revisão P02-R3](../reviews/PROTOTYPE_P02_R3_REVIEW.md) | Suficiência técnica focal B10/B11, limites e homologação pendente |
 | [Proposta P03](../reviews/PROTOTYPE_P03_PROPOSAL.md) | Recorte A–E aceito para execução experimental, sem homologação |
+| [Método UX e engenharia](design/UX_METHOD.md) | Continuidade do método ChatGPT, referência executável, tokens/componentes, processo de estudo e portão de implementação |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
 | [Missão P03-R1](../reviews/PROTOTYPE_P03_R1_MISSION.md) | Autorizada: UX-01-A obrigatório, U1–U5, C1–C3, integração externa mínima e testes |
