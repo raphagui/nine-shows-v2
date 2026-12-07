@@ -13,7 +13,7 @@ import {
 import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptKey } from './receipts.mjs';
-import { position } from './settlement.mjs';
+import { position, receiptAllocation } from './settlement.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -44,11 +44,11 @@ const summary = (rows) =>
   '<div class="summary">' +
   rows
     .map(
-      ([title, value, detail]) =>
+      ([title, value, detail, uncertain]) =>
         '<div class="metric"><small>' +
         title +
         '</small><strong>' +
-        fmt(value) +
+        (uncertain ? 'A conferir' : fmt(value)) +
         '</strong><small>' +
         esc(detail) +
         '</small></div>',
@@ -94,17 +94,30 @@ export function financeIndex(state, ui) {
   );
   const internal = visible.filter((p) => !external(p));
   const gross = internal.every((p) => p.gross != null) ? sum(internal.map((p) => p.gross)) : null;
-  const received = sum(internal.map((p) => p.received));
+  const uncertain = internal.some(p => p.disputed || p.pendingAssignment);
+  const subtotal = sum(internal.map(p => p.validReceived));
+  const received = uncertain ? null : subtotal;
+  // O total contratual só pertence à seleção quando todas as apresentações estão visíveis.
+  const selectedIds = new Set(visible.map(p => p.show.id));
+  const wholeDeals = [...new Set(visible.map(p => p.deal))].filter(deal =>
+    deal.shows.length > 1 && deal.shows.every(s => selectedIds.has(s.id)));
+  const accounts = wholeDeals.map(deal => accountReceipts(deal, deal.shows[0]));
+  const contractual = accounts.length ? '<p class="muted">Acordos completos na seleção · Recebido ' +
+    fmt(sum(accounts.map(a => a.received))) + ' · Saldo contratual ' +
+    fmt(accounts.every(a => a.remaining != null) ? sum(accounts.map(a => a.remaining)) : null) + '</p>' : '';
+  const externalPending = visible.filter(p => external(p) && (p.disputed || p.pendingAssignment));
+  const externalNote = externalPending.length ? '<p class="muted">Gestão externa · recebimento individual a conferir · Subtotal atribuído válido nas apresentações pendentes ' +
+    fmt(sum(externalPending.map(p => p.validReceived))) + '</p>' : '';
   const dues = visible.map((p) => balances(p).due);
   return (
     '<div class="head"><div><div class="eyebrow">Operação financeira</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos e fechamento por Show.</p></div></div>' +
     summary([
-      ['Valor contratado', gross, 'Shows na seleção'],
-      ['Recebido', received, 'Depósitos atribuídos'],
-      ['Falta receber', difference(gross, received), 'Saldo individual'],
+      ['Valor contratado', gross, visible.some(external) ? 'Gestão interna na seleção' : 'Shows na seleção'],
+      ['Recebido', received, uncertain ? 'Subtotal atribuído válido ' + fmt(subtotal) : visible.some(external) ? 'Atribuído à gestão interna' : 'Depósitos atribuídos', uncertain],
+      ['Falta receber', difference(gross, received), 'Saldo individual', uncertain],
       ['Falta pagar', dues.every((x) => x != null) ? sum(dues) : null, 'Obrigações da Nine'],
     ]) +
-    '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' +
+    contractual + externalNote + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' +
     esc(ui.operationQuery) +
     '"><select data-filter name="financeMode" aria-label="Situação">' +
     [
@@ -467,6 +480,8 @@ function receipts(p, editable) {
           ' · ' +
           esc(formatDate(e.date)) +
           (e.book === 'external' ? ' · recebido externamente' : e.book === 'unknown' ? ' · origem a conferir' : '') +
+          (!e.voided && a.shared && receiptAllocation(e).difference < 0n ?
+            ' · Atribuição excedente ' + fmt(-receiptAllocation(e).difference) : '') +
           (e.voided ? ' · anotação desfeita' : '') +
           '</span>' +
           entryMenu(e) +
@@ -500,7 +515,7 @@ export function financeShow(state, ui, show) {
     '</div>';
   const issues = (
     isExternal
-      ? p.issues.filter((t) => t.includes('escopo confirmado') || t.includes('titular efetivo'))
+      ? p.issues.filter((t) => t.includes('escopo confirmado') || t.includes('titular efetivo') || t.includes('excedem o recebimento efetivo'))
       : p.issues
   ).filter(
     (t) =>
@@ -553,10 +568,12 @@ export function financeShow(state, ui, show) {
     (isExternal
       ? '<div class="panel pad"><h2>' +
         (p.terms.scope === 'none' ? 'Financeiro não aplicável' : 'Financeiro sob responsabilidade externa') +
-        '</h2><p class="subtitle">Este Show não exige fechamento financeiro da Nine.</p></div>'
+        '</h2><p class="subtitle">Este Show não exige fechamento financeiro da Nine.</p>' +
+        (p.disputed || p.pendingAssignment ? '<p>Recebimento individual a conferir · Subtotal atribuído válido ' + fmt(p.validReceived) + '</p>' : '') + '</div>'
       : summary([
           ['Contratado', p.gross, 'Cachê + logística'],
-          ['Recebido', p.received, 'Falta receber ' + fmt(difference(p.gross, p.received))],
+          ['Recebido', p.received, p.disputed || p.pendingAssignment ? 'Saldo a conferir · Subtotal atribuído válido ' +
+            fmt(p.validReceived) : 'Falta receber ' + fmt(difference(p.gross, p.received)), p.disputed || p.pendingAssignment],
           ['Pago registrado', account.paid, 'Pagamentos externos'],
           [
             'Falta pagar',

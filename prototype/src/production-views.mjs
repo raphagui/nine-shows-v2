@@ -441,7 +441,11 @@ function receiptDescription(state, entry) {
 function receiptHistory(state, entry) {
   const prior = [];
   for (let version = entry.previous; version; version = version.previous) prior.push('<li>' + receiptDescription(state, version) + '</li>');
+  const assignments = (entry.attributions ?? []).map(version => '<li>' + esc(seller(version.by)) + ' · ' +
+    when(version.at) + ' · ' + esc(version.reason) + '<ul>' + Object.entries(version.values).filter(([,v]) => v != null)
+      .map(([id, v]) => '<li>' + esc(receiptOrigin(state, id)) + ' · ' + money(v) + '</li>').join('') + '</ul></li>');
   return `<div class="r2-history">${receiptDescription(state, entry)}
+    ${assignments.length ? editor('Histórico de atribuições', '<ol class="timeline">' + assignments.join('') + '</ol>') : ''}
     ${entry.voided ? '<p class="notice">Anotação desfeita · ' + esc(entry.voided.note) + ' · ' + esc(seller(entry.voided.by)) + ' · ' + when(entry.voided.at) + '</p>' : ''}
     ${prior.length ? editor('Versões anteriores', '<ol class="timeline">' + prior.join('') + '</ol>') : ''}</div>`;
 }
@@ -507,6 +511,7 @@ function receipts(state, deal, show, role, editable) {
         const linked = account.installments.find(item => item.id === entry.installmentId);
         const signal = account.signals.find(item => item.confirmed === entry);
         return `<li class="r2-receipt-row" data-context-id="${esc(receiptKey(entry))}"><div>${receiptDescription(state, entry)}
+    ${assignments.length ? editor('Histórico de atribuições', '<ol class="timeline">' + assignments.join('') + '</ol>') : ''}
           <p class="help">${entry.voided ? 'Anotação desfeita' : linked ? forecastLabel(linked) : 'Vínculo a conferir'}${signal ? ' · Sinal conferido' : ''}</p></div>
           ${rowMenu('Recebimento de ' + money(entry.amount), receiptKey(entry), [
             editable && !entry.voided && ['Corrigir recebimento', 'receipt-edit'], editable && !entry.voided && ['Desfazer registro', 'receipt-undo'],

@@ -289,7 +289,7 @@ export function settlementPanel(state, show, role, tab) {
     fact('Valor individual', fmt(p.gross)) +
     fact('Cachê original', fmt(p.base)) +
     fact('Custo efetivo', fmt(p.cost)) +
-    fact('Entrada atribuída', fmt(p.received)) +
+    fact('Entrada atribuída', p.disputed || p.pendingAssignment ? 'A conferir · Subtotal válido ' + fmt(p.validReceived) : fmt(p.received)) +
     '</dl>' +
     '<details><summary>Composição e divisão da carreira</summary><dl class="facts">' +
     fact('Verba logística', fmt(p.budget)) +

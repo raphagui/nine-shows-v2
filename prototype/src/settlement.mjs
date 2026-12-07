@@ -1,4 +1,4 @@
-import { amountInput, cents, findShow, isDate, ROLES, status, uid } from './domain.mjs';
+import { amountInput, cents, findShow, isDate, money, ROLES, status, uid } from './domain.mjs';
 import { activePayments, balance, financeAccess, paymentDivergence, person, receiver } from './production.mjs';
 import { accountReceipts, receiptKey } from './receipts.mjs';
 import {
@@ -17,6 +17,18 @@ import {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const evidenceScope = (deal, entry) =>
   entry.signalId ? (deal.evidence.find((e) => e.id === entry.signalId)?.scope ?? []) : deal.shows.map((s) => s.id);
+export function receiptAllocation(entry) {
+  const values = last(entry.attributions)?.values ?? {};
+  const assigned = sum(Object.values(values).map(v => v ?? 0));
+  const difference = BigInt(entry.amount) - assigned;
+  return { values, difference };
+}
+
+function assignedCredit(deal, show, entry, allocation) {
+  if (allocation.difference < 0n || !evidenceScope(deal, entry).includes(show.id)) return 0;
+  return allocation.values[show.id] ?? 0;
+}
+
 export function attributeReceipt(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
   requireValue(
@@ -41,7 +53,7 @@ export function attributeReceipt(state, id, role, input) {
   );
   const others = deal.receipts.filter((e) => e !== entry && !e.voided);
   const byShow = deal.shows.map(
-    (s) => sum(others.map((e) => last(e.attributions)?.values[s.id] ?? 0)) + BigInt(values[s.id] ?? 0),
+    (s) => sum(others.map(e => assignedCredit(deal, s, e, receiptAllocation(e)))) + BigInt(values[s.id] ?? 0),
   );
   requireValue(
     deal.total != null && sum(byShow) <= BigInt(deal.total),
@@ -52,7 +64,7 @@ export function attributeReceipt(state, id, role, input) {
     'Atribuição excede o valor individual conhecido.',
   );
   const before = deal.shows.map((s) => receiptPosition(deal, s));
-  (entry.attributions ??= []).push({ id:uid(), values, reason: input.reason.trim(), ...stamp(role) });
+  entry.attributions = [...(entry.attributions ?? []), { id: uid(), values, reason: input.reason.trim(), ...stamp(role) }];
   deal.shows.forEach((s, i) => {
     if (!closed(s)) return;
     const current = receiptPosition(deal, s);
@@ -66,15 +78,18 @@ export function receiptPosition(deal, show) {
   const issues = [];
   const receipts = [];
   let unassigned = false;
+  let disputed = false;
   for (const e of account.entries.filter((e) => !e.voided)) {
-    const values = last(e.attributions)?.values ?? {};
-    const assigned = sum(Object.values(values).map((v) => v ?? 0));
+    const allocation = receiptAllocation(e);
     const applies = evidenceScope(deal, e).includes(show.id);
-    if (!applies && values[show.id]) issues.push('Atribuição histórica fora do escopo confirmado do sinal.');
-    const amount = !applies ? null : account.shared ? values[show.id] : e.amount;
-    if (account.shared && assigned > BigInt(e.amount) && amount)
-      issues.push('Depósito do pacote com atribuição a conferir.');
-    if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
+    const previousAmount = allocation.values[show.id];
+    if (!applies && previousAmount) issues.push('Atribuição histórica fora do escopo confirmado do sinal.');
+    const amount = account.shared ? assignedCredit(deal, show, e, allocation) : applies ? e.amount : 0;
+    if (account.shared && applies && previousAmount && allocation.difference < 0n) {
+      disputed = true;
+      issues.push('Atribuições do depósito excedem o recebimento efetivo em ' + money(-allocation.difference) + '.');
+    }
+    if (account.shared && allocation.difference > 0n && applies) unassigned = true;
     if (amount && e.book==='external' && termsOf(show).scope==='internal')
       issues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
     if (amount && (e.book === 'unknown' || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
@@ -87,11 +102,12 @@ export function receiptPosition(deal, show) {
     issues.push('Confira o sinal informado neste escopo.');
   if (deal.total != null && account.shared && account.received > BigInt(deal.total))
     issues.push('RF-04 · entrada excedente no acordo.');
-  const received = sum(receipts.map((e) => e.amount));
+  const validReceived = sum(receipts.map(e => e.amount));
   const gross = individual(deal, show);
-  if (unassigned && (gross == null || received < BigInt(gross)))
+  const pendingAssignment = unassigned && (gross == null || validReceived < BigInt(gross));
+  if (pendingAssignment)
     issues.push('Depósito do pacote com atribuição a conferir.');
-  return { receipts, received, issues };
+  return { receipts, received: disputed ? null : validReceived, validReceived, pendingAssignment, disputed, issues };
 }
 const lineId = (line) => line.kind + ':' + line.personId;
 export function position(state, id) {
@@ -170,7 +186,7 @@ export function position(state, id) {
   const issues = [...calc.issues, ...intake.issues];
   if (!['confirmed', 'historical'].includes(status(show)))
     issues.push('Situação comercial fora do fechamento experimental.');
-  if (calc.gross == null || intake.received !== BigInt(calc.gross))
+  if (!intake.disputed && !intake.pendingAssignment && (calc.gross == null || intake.received !== BigInt(calc.gross)))
     issues.push(
       intake.received > BigInt(calc.gross ?? 0)
         ? 'Entrada excedente ou valor individual a conferir.'
@@ -425,7 +441,7 @@ export function reviewImportedClosures(state) {
   for (const deal of state.deals) for (const show of deal.shows) {
     if (!closed(show)) continue;
     const p = position(state,show.id);
-    const material = p.issues.find(issue=>issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
+    const material = p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
       (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');
     if(material) show.financialReview={version:last(show.closures).version,...stamp('lab'),reason:material};
   }

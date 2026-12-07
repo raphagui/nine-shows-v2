@@ -1872,7 +1872,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         }
       ]
     };
-    const assignments = {
+    const assignments2 = {
       aurora: "lia",
       virada: "lia",
       sessao: "lia",
@@ -1886,7 +1886,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       "pacote-c": "lia"
     };
     for (const deal of state2.deals) {
-      for (const show of deal.shows) show.productionAssignment = assignments[show.id] ?? "unassigned";
+      for (const show of deal.shows) show.productionAssignment = assignments2[show.id] ?? "unassigned";
     }
     return state2;
   }
@@ -2936,6 +2936,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // src/settlement.mjs
   var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var evidenceScope = (deal, entry) => entry.signalId ? deal.evidence.find((e) => e.id === entry.signalId)?.scope ?? [] : deal.shows.map((s) => s.id);
+  function receiptAllocation(entry) {
+    const values = last(entry.attributions)?.values ?? {};
+    const assigned = sum2(Object.values(values).map((v) => v ?? 0));
+    const difference2 = BigInt(entry.amount) - assigned;
+    return { values, difference: difference2 };
+  }
+  function assignedCredit(deal, show, entry, allocation) {
+    if (allocation.difference < 0n || !evidenceScope(deal, entry).includes(show.id)) return 0;
+    return allocation.values[show.id] ?? 0;
+  }
   function attributeReceipt(state2, id, role, input2) {
     const { deal, show } = findShow(state2, id) ?? {};
     requireValue(
@@ -2956,7 +2966,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
     const others = deal.receipts.filter((e) => e !== entry && !e.voided);
     const byShow = deal.shows.map(
-      (s) => sum2(others.map((e) => last(e.attributions)?.values[s.id] ?? 0)) + BigInt(values[s.id] ?? 0)
+      (s) => sum2(others.map((e) => assignedCredit(deal, s, e, receiptAllocation(e)))) + BigInt(values[s.id] ?? 0)
     );
     requireValue(
       deal.total != null && sum2(byShow) <= BigInt(deal.total),
@@ -2967,7 +2977,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       "Atribui\xE7\xE3o excede o valor individual conhecido."
     );
     const before = deal.shows.map((s) => receiptPosition(deal, s));
-    (entry.attributions ??= []).push({ id: uid(), values, reason: input2.reason.trim(), ...stamp2(role) });
+    entry.attributions = [...entry.attributions ?? [], { id: uid(), values, reason: input2.reason.trim(), ...stamp2(role) }];
     deal.shows.forEach((s, i) => {
       if (!closed(s)) return;
       const current2 = receiptPosition(deal, s);
@@ -2981,15 +2991,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const issues = [];
     const receipts3 = [];
     let unassigned = false;
+    let disputed = false;
     for (const e of account.entries.filter((e2) => !e2.voided)) {
-      const values = last(e.attributions)?.values ?? {};
-      const assigned = sum2(Object.values(values).map((v) => v ?? 0));
+      const allocation = receiptAllocation(e);
       const applies = evidenceScope(deal, e).includes(show.id);
-      if (!applies && values[show.id]) issues.push("Atribui\xE7\xE3o hist\xF3rica fora do escopo confirmado do sinal.");
-      const amount2 = !applies ? null : account.shared ? values[show.id] : e.amount;
-      if (account.shared && assigned > BigInt(e.amount) && amount2)
-        issues.push("Dep\xF3sito do pacote com atribui\xE7\xE3o a conferir.");
-      if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
+      const previousAmount = allocation.values[show.id];
+      if (!applies && previousAmount) issues.push("Atribui\xE7\xE3o hist\xF3rica fora do escopo confirmado do sinal.");
+      const amount2 = account.shared ? assignedCredit(deal, show, e, allocation) : applies ? e.amount : 0;
+      if (account.shared && applies && previousAmount && allocation.difference < 0n) {
+        disputed = true;
+        issues.push("Atribui\xE7\xF5es do dep\xF3sito excedem o recebimento efetivo em " + money(-allocation.difference) + ".");
+      }
+      if (account.shared && allocation.difference > 0n && applies) unassigned = true;
       if (amount2 && e.book === "external" && termsOf(show).scope === "internal")
         issues.push("Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.");
       if (amount2 && (e.book === "unknown" || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
@@ -3002,11 +3015,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       issues.push("Confira o sinal informado neste escopo.");
     if (deal.total != null && account.shared && account.received > BigInt(deal.total))
       issues.push("RF-04 \xB7 entrada excedente no acordo.");
-    const received = sum2(receipts3.map((e) => e.amount));
+    const validReceived = sum2(receipts3.map((e) => e.amount));
     const gross = individual(deal, show);
-    if (unassigned && (gross == null || received < BigInt(gross)))
+    const pendingAssignment = unassigned && (gross == null || validReceived < BigInt(gross));
+    if (pendingAssignment)
       issues.push("Dep\xF3sito do pacote com atribui\xE7\xE3o a conferir.");
-    return { receipts: receipts3, received, issues };
+    return { receipts: receipts3, received: disputed ? null : validReceived, validReceived, pendingAssignment, disputed, issues };
   }
   var lineId = (line) => line.kind + ":" + line.personId;
   function position(state2, id) {
@@ -3078,7 +3092,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const issues = [...calc.issues, ...intake.issues];
     if (!["confirmed", "historical"].includes(status(show)))
       issues.push("Situa\xE7\xE3o comercial fora do fechamento experimental.");
-    if (calc.gross == null || intake.received !== BigInt(calc.gross))
+    if (!intake.disputed && !intake.pendingAssignment && (calc.gross == null || intake.received !== BigInt(calc.gross)))
       issues.push(
         intake.received > BigInt(calc.gross ?? 0) ? "Entrada excedente ou valor individual a conferir." : "Recebimento individual ainda incompleto."
       );
@@ -3322,7 +3336,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     for (const deal of state2.deals) for (const show of deal.shows) {
       if (!closed(show)) continue;
       const p = position(state2, show.id);
-      const material = p.issues.find((issue) => issue.includes("fora do escopo confirmado") || issue.includes("condi\xE7\xF5es alteradas")) || p.rows.some((r) => r.right && r.forecast && r.right.units !== r.forecast.units) && "Participa\xE7\xE3o acordada alterada.";
+      const material = p.issues.find((issue) => issue.startsWith("Atribui\xE7\xF5es do dep\xF3sito excedem") || issue.includes("fora do escopo confirmado") || issue.includes("condi\xE7\xF5es alteradas")) || p.rows.some((r) => r.right && r.forecast && r.right.units !== r.forecast.units) && "Participa\xE7\xE3o acordada alterada.";
       if (material) show.financialReview = { version: last(show.closures).version, ...stamp2("lab"), reason: material };
     }
     return state2;
@@ -4293,7 +4307,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const canEdit = show.phase !== "canceled";
     const title = show.financialReview ? "Em revis\xE3o \xB7 v" + show.financialReview.version : "Apura\xE7\xE3o do Show";
     const terms = p.terms, deal = p.deal;
-    return '<section class="panel edit-section p03-card"><header><div><p class="eyebrow">Financeiro</p><h2 id="p03-heading" tabindex="-1">' + title + '</h2><p>Pr\xE9via conforme os termos e custos registrados.</p></div><div class="p03-result"><small>Resultado da carreira</small><strong>' + fmt(p.result) + '</strong></div></header><dl class="facts p03-metrics">' + fact("Valor individual", fmt(p.gross)) + fact("Cach\xEA original", fmt(p.base)) + fact("Custo efetivo", fmt(p.cost)) + fact("Entrada atribu\xEDda", fmt(p.received)) + '</dl><details><summary>Composi\xE7\xE3o e divis\xE3o da carreira</summary><dl class="facts">' + fact("Verba log\xEDstica", fmt(p.budget)) + fact("Custo log\xEDstico", fmt(p.travel)) + (p.budget != null ? fact("Diferen\xE7a log\xEDstica", fmt(BigInt(p.budget) - p.travel)) : "") + ["fee", "commission"].map((k) => fact(label[k] + " \xB7 " + percent(terms[k]?.units), fmt(p.deductions[k]))).join("") + "</dl><p>Pagador: " + esc(person(state2, terms.payer)?.name || "A definir") + " \xB7 Venda: " + (terms.sold ? formatDate(terms.sold) : "A definir") + '</p><ul class="p03-list">' + p.lines.filter((l) => l.kind === "share").map(
+    return '<section class="panel edit-section p03-card"><header><div><p class="eyebrow">Financeiro</p><h2 id="p03-heading" tabindex="-1">' + title + '</h2><p>Pr\xE9via conforme os termos e custos registrados.</p></div><div class="p03-result"><small>Resultado da carreira</small><strong>' + fmt(p.result) + '</strong></div></header><dl class="facts p03-metrics">' + fact("Valor individual", fmt(p.gross)) + fact("Cach\xEA original", fmt(p.base)) + fact("Custo efetivo", fmt(p.cost)) + fact("Entrada atribu\xEDda", p.disputed || p.pendingAssignment ? "A conferir \xB7 Subtotal v\xE1lido " + fmt(p.validReceived) : fmt(p.received)) + '</dl><details><summary>Composi\xE7\xE3o e divis\xE3o da carreira</summary><dl class="facts">' + fact("Verba log\xEDstica", fmt(p.budget)) + fact("Custo log\xEDstico", fmt(p.travel)) + (p.budget != null ? fact("Diferen\xE7a log\xEDstica", fmt(BigInt(p.budget) - p.travel)) : "") + ["fee", "commission"].map((k) => fact(label[k] + " \xB7 " + percent(terms[k]?.units), fmt(p.deductions[k]))).join("") + "</dl><p>Pagador: " + esc(person(state2, terms.payer)?.name || "A definir") + " \xB7 Venda: " + (terms.sold ? formatDate(terms.sold) : "A definir") + '</p><ul class="p03-list">' + p.lines.filter((l) => l.kind === "share").map(
       (l) => "<li><span>" + esc(person(state2, l.personId)?.name) + " \xB7 " + percent(l.units) + "</span><strong>" + fmt(l.amount) + "</strong></li>"
     ).join("") + "</ul></details>" + ("<details " + (terms.id ? "" : "open") + "><summary>Pend\xEAncias de fechamento (" + p.issues.length + ")</summary><ul>" + p.issues.map((s) => "<li>" + esc(s) + "</li>").join("") + "</ul></details>") + actions(
       pdfButtons(show) + (canEdit ? modal("Editar termos", "terms", show.id) + (p.costs.length ? modal("Classificar custo", "classify", show.id) : "") + (terms.scope === "internal" && terms.payer && !p.rights ? modal("Anotar fato independente", "fact", show.id) : "") + (terms.scope === "internal" ? modal(p.rights ? "Revisar direitos" : "Registrar direitos acordados", "rights", show.id) : "") + (!p.issues.length ? modal("Fechar Show", "close", show.id) : "") : "")
@@ -4854,7 +4868,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function receiptHistory(state2, entry) {
     const prior = [];
     for (let version = entry.previous; version; version = version.previous) prior.push("<li>" + receiptDescription(state2, version) + "</li>");
+    const assignments2 = (entry.attributions ?? []).map((version) => "<li>" + esc(seller(version.by)) + " \xB7 " + when(version.at) + " \xB7 " + esc(version.reason) + "<ul>" + Object.entries(version.values).filter(([, v]) => v != null).map(([id, v]) => "<li>" + esc(receiptOrigin(state2, id)) + " \xB7 " + money(v) + "</li>").join("") + "</ul></li>");
     return `<div class="r2-history">${receiptDescription(state2, entry)}
+    ${assignments2.length ? editor("Hist\xF3rico de atribui\xE7\xF5es", '<ol class="timeline">' + assignments2.join("") + "</ol>") : ""}
     ${entry.voided ? '<p class="notice">Anota\xE7\xE3o desfeita \xB7 ' + esc(entry.voided.note) + " \xB7 " + esc(seller(entry.voided.by)) + " \xB7 " + when(entry.voided.at) + "</p>" : ""}
     ${prior.length ? editor("Vers\xF5es anteriores", '<ol class="timeline">' + prior.join("") + "</ol>") : ""}</div>`;
   }
@@ -4917,6 +4933,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const linked = account.installments.find((item2) => item2.id === entry.installmentId);
       const signal = account.signals.find((item2) => item2.confirmed === entry);
       return `<li class="r2-receipt-row" data-context-id="${esc(receiptKey(entry))}"><div>${receiptDescription(state2, entry)}
+    ${assignments.length ? editor("Hist\xF3rico de atribui\xE7\xF5es", '<ol class="timeline">' + assignments.join("") + "</ol>") : ""}
           <p class="help">${entry.voided ? "Anota\xE7\xE3o desfeita" : linked ? forecastLabel(linked) : "V\xEDnculo a conferir"}${signal ? " \xB7 Sinal conferido" : ""}</p></div>
           ${rowMenu("Recebimento de " + money(entry.amount), receiptKey(entry), [
         editable && !entry.voided && ["Corrigir recebimento", "receipt-edit"],
@@ -5209,7 +5226,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   var op = (cmd, label2, id = "", item2 = "", cls = "small") => modal2(cmd, label2, id, item2, "operation-dialog", cls);
   var fmt2 = (x) => x == null ? "A definir" : money(x);
   var summary2 = (rows) => '<div class="summary">' + rows.map(
-    ([title, value, detail]) => '<div class="metric"><small>' + title + "</small><strong>" + fmt2(value) + "</strong><small>" + esc(detail) + "</small></div>"
+    ([title, value, detail, uncertain]) => '<div class="metric"><small>' + title + "</small><strong>" + (uncertain ? "A conferir" : fmt2(value)) + "</strong><small>" + esc(detail) + "</small></div>"
   ).join("") + "</div>";
   var external = (p) => ["external", "none"].includes(p.terms.scope);
   var difference = (a, b) => a == null || b == null ? null : BigInt(a) - BigInt(b);
@@ -5239,14 +5256,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
     const internal2 = visible.filter((p) => !external(p));
     const gross = internal2.every((p) => p.gross != null) ? sum2(internal2.map((p) => p.gross)) : null;
-    const received = sum2(internal2.map((p) => p.received));
+    const uncertain = internal2.some((p) => p.disputed || p.pendingAssignment);
+    const subtotal = sum2(internal2.map((p) => p.validReceived));
+    const received = uncertain ? null : subtotal;
+    const selectedIds = new Set(visible.map((p) => p.show.id));
+    const wholeDeals = [...new Set(visible.map((p) => p.deal))].filter((deal) => deal.shows.length > 1 && deal.shows.every((s) => selectedIds.has(s.id)));
+    const accounts = wholeDeals.map((deal) => accountReceipts(deal, deal.shows[0]));
+    const contractual = accounts.length ? '<p class="muted">Acordos completos na sele\xE7\xE3o \xB7 Recebido ' + fmt2(sum2(accounts.map((a) => a.received))) + " \xB7 Saldo contratual " + fmt2(accounts.every((a) => a.remaining != null) ? sum2(accounts.map((a) => a.remaining)) : null) + "</p>" : "";
+    const externalPending = visible.filter((p) => external(p) && (p.disputed || p.pendingAssignment));
+    const externalNote = externalPending.length ? '<p class="muted">Gest\xE3o externa \xB7 recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido nas apresenta\xE7\xF5es pendentes ' + fmt2(sum2(externalPending.map((p) => p.validReceived))) + "</p>" : "";
     const dues = visible.map((p) => balances(p).due);
     return '<div class="head"><div><div class="eyebrow">Opera\xE7\xE3o financeira</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos e fechamento por Show.</p></div></div>' + summary2([
-      ["Valor contratado", gross, "Shows na sele\xE7\xE3o"],
-      ["Recebido", received, "Dep\xF3sitos atribu\xEDdos"],
-      ["Falta receber", difference(gross, received), "Saldo individual"],
+      ["Valor contratado", gross, visible.some(external) ? "Gest\xE3o interna na sele\xE7\xE3o" : "Shows na sele\xE7\xE3o"],
+      ["Recebido", received, uncertain ? "Subtotal atribu\xEDdo v\xE1lido " + fmt2(subtotal) : visible.some(external) ? "Atribu\xEDdo \xE0 gest\xE3o interna" : "Dep\xF3sitos atribu\xEDdos", uncertain],
+      ["Falta receber", difference(gross, received), "Saldo individual", uncertain],
       ["Falta pagar", dues.every((x) => x != null) ? sum2(dues) : null, "Obriga\xE7\xF5es da Nine"]
-    ]) + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' + esc(ui2.operationQuery) + '"><select data-filter name="financeMode" aria-label="Situa\xE7\xE3o">' + [
+    ]) + contractual + externalNote + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' + esc(ui2.operationQuery) + '"><select data-filter name="financeMode" aria-label="Situa\xE7\xE3o">' + [
       ["", "Todas as situa\xE7\xF5es"],
       ["internal", "Gest\xE3o interna"],
       ["external", "Gest\xE3o externa"]
@@ -5403,7 +5428,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         editable ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") : op("receipt-new", "Registrar dep\xF3sito", i.id) : ""
       )
     ).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared ? "Contratado no acordo " + fmt2(a.total) + " \xB7 Recebido " + fmt2(a.received) : "") + '<div class="row"><span>Saldo a receber' + (a.shared ? " no acordo" : "") + '</span><b class="total">' + fmt2(a.remaining) + '</b></div></div><div class="bar"><span style="background:#90b477;width:' + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small>' + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div>" + a.entries.map(
-      (e) => '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : e.book === "unknown" ? " \xB7 origem a conferir" : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + "</span>" + entryMenu(e) + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + "</div>"
+      (e) => '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : e.book === "unknown" ? " \xB7 origem a conferir" : "") + (!e.voided && a.shared && receiptAllocation(e).difference < 0n ? " \xB7 Atribui\xE7\xE3o excedente " + fmt2(-receiptAllocation(e).difference) : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + "</span>" + entryMenu(e) + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + "</div>"
     ).join("") + "</div></div>";
   }
   function financeShow(state2, ui2, show) {
@@ -5411,7 +5436,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const frozen = closed(show), isExternal = external(p), id = show.id;
     const profile = link("#artistas/" + ARTISTS.indexOf(show.artist), "Perfil do artista \u2197");
     const head = link("#financeiro", "\u2039 Financeiro", "back") + '<div class="head"><div><div class="eyebrow">Ficha financeira</div><div class="statusline"><h1>' + esc(show.title) + "</h1>" + pill(frozen ? "Fechado" : status(show) === "canceled" ? "Cancelado" : "Confirmado", "ok") + '</div><p class="subtitle">' + esc(show.artist + " \xB7 " + formatDate(show.date) + " \xB7 " + show.city) + "</p></div>" + profile + "</div>";
-    const issues = (isExternal ? p.issues.filter((t) => t.includes("escopo confirmado") || t.includes("titular efetivo")) : p.issues).filter(
+    const issues = (isExternal ? p.issues.filter((t) => t.includes("escopo confirmado") || t.includes("titular efetivo") || t.includes("excedem o recebimento efetivo")) : p.issues).filter(
       (t) => !(p.terms.agreed && !p.rights && !p.agreementIssues.length && /condições acordadas|prévia, direito/.test(t))
     );
     const controls = editable ? modal2("terms", "Conferir composi\xE7\xE3o", id) + modal2("holders", "Titulares do acordo", id) + modal2("sale", "Venda e carreira", id) + (isExternal ? modal2("rate", "Fee espec\xEDfico", id, "fee") + modal2("rate", "Comiss\xE3o espec\xEDfica", id, "commission") : "") + (p.deal.shows.length > 1 ? modal2("prices", "Pre\xE7os por Show", id) : "") + ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length ? modal2("rights", "Conciliar repasses acordados", id) : "") + modal2("fact", "Pagamento avulso ocorrido", id) : "";
@@ -5424,9 +5449,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       )
     ).join("") + "</div>";
     const canClose = editable && readyToClose(state2, id, ui2.role, p);
-    return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.</p></div>' : summary2([
+    return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.</p>' + (p.disputed || p.pendingAssignment ? "<p>Recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) + "</p>" : "") + "</div>" : summary2([
       ["Contratado", p.gross, "Cach\xEA + log\xEDstica"],
-      ["Recebido", p.received, "Falta receber " + fmt2(difference(p.gross, p.received))],
+      ["Recebido", p.received, p.disputed || p.pendingAssignment ? "Saldo a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) : "Falta receber " + fmt2(difference(p.gross, p.received)), p.disputed || p.pendingAssignment],
       ["Pago registrado", account.paid, "Pagamentos externos"],
       [
         "Falta pagar",
