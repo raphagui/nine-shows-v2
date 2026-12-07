@@ -1,0 +1,2 @@
+C4 [{"id":"c4","amount":300000,"holder":"r1-palco","book":null,"date":"2026-12-01"},{"id":"c4","amount":300000,"holder":"r1-palco","book":"external","date":"2026-12-02"}]
+C5 Confirme que este pagamento específico não aconteceu.

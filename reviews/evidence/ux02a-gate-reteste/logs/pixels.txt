@@ -1,0 +1,28 @@
+lista 320: pixels idênticos
+lista 390: pixels idênticos
+lista 1024: pixels idênticos
+lista 1440: pixels idênticos
+recebimentos 320: pixels idênticos
+recebimentos 390: pixels idênticos
+recebimentos 1024: pixels idênticos
+recebimentos 1440: pixels idênticos
+pagamentos 320: pixels idênticos
+pagamentos 390: pixels idênticos
+pagamentos 1024: pixels idênticos
+pagamentos 1440: pixels idênticos
+artistas 320: pixels idênticos
+artistas 390: pixels idênticos
+artistas 1024: pixels idênticos
+artistas 1440: pixels idênticos
+perfil 320: pixels idênticos
+perfil 390: pixels idênticos
+perfil 1024: pixels idênticos
+perfil 1440: pixels idênticos
+fee 320: pixels idênticos
+fee 390: pixels idênticos
+fee 1024: pixels idênticos
+fee 1440: pixels idênticos
+participacoes 320: diferença visual no retângulo (79, 689, 87, 698)
+participacoes 390: diferença visual no retângulo (79, 679, 87, 688)
+participacoes 1024: diferença visual no retângulo (314, 707, 322, 716)
+participacoes 1440: diferença visual no retângulo (522, 707, 530, 716)

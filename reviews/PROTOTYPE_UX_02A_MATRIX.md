@@ -1,5 +1,15 @@
 # Reconciliação UX-02A · Portão 0
 
+## Reteste na correção b2f9610
+
+| Requisito e fonte vigente | Verificação repetida | Resultado e decisão |
+|---|---|---|
+| D01/D02/D03, S29/S37/S38/S76, C1 do P03-R1. O parecer de 24f8b07 separa escopo do sinal, origem do depósito e navegação. | Reprodutor original, papéis negativos, ordem inversa, mudança de gestão, origem interna/externa/desconhecida, vínculo existente, reenvio, recarga e correção com histórico. | **UX02A-G0-1 corrigido**. O fato documentado e o informado pelo Financeiro determinam a origem. Ausência de informação permanece explícita. [Resultados e limites](PROTOTYPE_UX_02A_GATE_RETEST.md) |
+| D04/D05.2/D05.3/D05.5 e D07, S49/S52/S53, C49/C50. Recebimentos atribuídos devem conciliar com o depósito efetivo. | Depósito registrado em R$ 5 mil e atribuído a A/B, correção para R$ 3 mil e vínculo ao sinal das duas apresentações. Duas revisões executadas. | **UX02A-G0-2 bloqueia o portão**. O acordo exibe R$ 3 mil, a lista exibe R$ 5 mil e o motor aponta atribuição pendente. [Comparativo](evidence/ux02a-gate-reteste/comparacao-atribuicoes.webp) |
+| D06/D09, integridade de Produção, Artistas e Financeiro. Demais decisões e retificações abaixo. | Suítes de domínio, navegador, axe, visual, evidências, PDF e build offline. | [Relatório do reteste](PROTOTYPE_UX_02A_GATE_RETEST.md). A cobertura original e seus limites por cenário continuam descritos abaixo. Avaliação humana do R4 integrado pendente. |
+
+## Reconciliação inicial em f27c5d9
+
 A coluna de testes aponta ensaios originais executados e aprovados na base. Os IDs identificam a regra ou dependência avaliada. Um teste relacionado pode demonstrar apenas parte do cenário. A primeira conferência do sinal no pacote misto tem reprodução separada no [relatório](PROTOTYPE_UX_02A_GATE.md).
 
 | Requisito e autoridade | Esperado | Referência executável | Implementação P03-R1 | Teste da base | Diferença, ação e limite |

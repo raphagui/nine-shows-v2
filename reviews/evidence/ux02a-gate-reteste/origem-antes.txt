@@ -1,0 +1,4 @@
+{"ficha":"gate-0","abrangencia":["gate-0"],"origem":"gate-0","livro":"external","titular":null,"centavos":300000}
+Linha visível após recarga: R$ 3.000,00 · 01/12/2026 · recebido externamente
+{"ficha":"gate-1","abrangencia":["gate-0"],"origem":"gate-1","livro":null,"titular":null,"centavos":300000}
+Linha visível após recarga: R$ 3.000,00 · 01/12/2026
