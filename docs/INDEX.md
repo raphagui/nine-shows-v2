@@ -26,7 +26,9 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Proposta P03](../reviews/PROTOTYPE_P03_PROPOSAL.md) | Recorte A–E aceito para execução experimental, sem homologação |
 | [Método UX e engenharia](design/UX_METHOD.md) | Continuidade do método ChatGPT, referência executável, tokens/componentes, processo de estudo e portão de implementação |
 | [UX-02A navegável](design/NINE_UX_STUDY_02_A.html) | Estudo experimental Agenda/Comercial/Novo Show/ficha, entregue em 06/12/2026; aceite visual inicial ADMIN, refinamentos pendentes |
-| [UX-02A-R1 navegável](design/NINE_UX_STUDY_02_A_R1.html) | Refinamento experimental entregue 06/12/2026, avaliação humana pendente |
+| [UX-02A-R1 navegável](design/NINE_UX_STUDY_02_A_R1.html) | Refinamento experimental entregue 06/12/2026, aceite visual inicial, refinado no R2 |
+| [UX-02A-R2 navegável](design/NINE_UX_STUDY_02_A_R2.html) | Paridade de artistas, ficha e edição contextual; avaliação humana pendente |
+| [Registro UX-02A-R2](../reviews/PROTOTYPE_UX_02A_R2_REVIEW.md) | Entrega, testes focais, conferência de regras e lacunas |
 | [Registro UX-02A-R1](../reviews/PROTOTYPE_UX_02A_R1_REVIEW.md) | Escopo aprovado, entrega, testes focais, limites e próximo ato |
 | [Registro UX-02A](../reviews/PROTOTYPE_UX_02A_REVIEW.md) | Entrega, evidência técnica focal, feedback humano U02A-F1–F9 e propostas R1; não homologação |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
