@@ -29,9 +29,9 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02A-R1 navegável](design/NINE_UX_STUDY_02_A_R1.html) | Refinamento experimental entregue 06/12/2026, aceite visual inicial, refinado no R2 |
 | [UX-02A-R2 navegável](design/NINE_UX_STUDY_02_A_R2.html) | Paridade de artistas, ficha e edição contextual; aceite visual inicial, refinado no R3 |
 | [UX-02A-R3 navegável](design/NINE_UX_STUDY_02_A_R3.html) | Alinhamento, pop-ups de edição, valores individuais; aceite visual com ressalvas, refinado no R4 |
-| [UX-02A-R4 navegável](design/NINE_UX_STUDY_02_A_R4.html) | Negociação simplificada, confirmação individual e retorno; avaliação focal pendente |
+| [UX-02A-R4 navegável](design/NINE_UX_STUDY_02_A_R4.html) | Negociação simplificada, confirmação individual e retorno; teste humano parcial com ressalvas |
 | [Registro UX-02A-R4](../reviews/PROTOTYPE_UX_02A_R4_REVIEW.md) | Feedback R3, entrega, testes e limites |
-| [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Preparada, condicional a aceite R4 e preflight; matriz inicial de reconciliação, recorte e critérios de regressão |
+| [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Preparada para envio; portão de reconciliação, adendo sinal existente e simplificação, regressões |
 | [Registro UX-02A-R3](../reviews/PROTOTYPE_UX_02A_R3_REVIEW.md) | Entrega, testes focais, matriz preliminar e limites antes de Produção |
 | [Registro UX-02A-R2](../reviews/PROTOTYPE_UX_02A_R2_REVIEW.md) | Entrega, testes focais, feedback R3 e conferência inicial de regras |
 | [Registro UX-02A-R1](../reviews/PROTOTYPE_UX_02A_R1_REVIEW.md) | Escopo aprovado, entrega, testes focais, limites e próximo ato |
