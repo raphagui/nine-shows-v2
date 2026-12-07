@@ -30,3 +30,6 @@ Base funcional P03-R1 7c04674bbfc7891e9b2f1568e7d3446ce800f5a5; consulta ao índ
 
 ### Encaminhamento recomendado
 Separar ciclos de design e implementação: corrigir R3 em nova versão do HTML (sem alterar R2), avaliação focal, iniciar UX-02B Produção em conversa própria com o mesmo método e referência visual, depois UX-03. Não iniciar missão Codex agora: primeiro reconciliação rastreável e recorte autorizado, incluindo dependências entre Comercial, Produção e Financeiro; depois implementação incremental com regressões e comparações visuais. Usuário discutiu possibilidade de implementar Comercial/Agenda antes da Produção, mas neste adendo condicionou implementação à verificação do planejamento; não tratar como autorização incondicional de execução. Próximo passo concreto: reconciliar regras pertinentes ao R3, criar R3 e registrar evidências/feedback; sem reiniciar planejamento ou depender da memória de chat.
+
+## Autorização e entrega posterior — 07/12/2026
+Operador autorizou prosseguir com estudo R3. [Entrega e evidência focal](PROTOTYPE_UX_02A_R3_REVIEW.md). Sem aceite do novo HTML ou autorização de implementação funcional nesta mensagem.
