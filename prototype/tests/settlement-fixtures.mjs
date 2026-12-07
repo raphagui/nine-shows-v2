@@ -57,5 +57,5 @@ export function settle(state, id = concert, receipt = true) {
   recordRights(state, id, finance, { reason: 'Acordo celebrado no cenário sintético' });
   payCosts(state, id);
   payRights(state, id);
-  if (receipt) saveReceipt(state, id, finance, { date: day, amount: '10000', requestId: 'dep-unico' });
+  if (receipt) saveReceipt(state, id, finance, { holder: termsOf(findShow(state,id).show).holder, book:'internal', date: day, amount: '10000', requestId: 'dep-unico' });
 }

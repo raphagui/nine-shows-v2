@@ -263,7 +263,7 @@ test('E · S49 preço e depósito independentes, pacote parcial e fechamento ind
     b = 'p03-b',
     d = findShow(s, a).deal;
   const before = structuredClone(d);
-  saveReceipt(s, a, finance, { amount: '5000', date: day, requestId: 'deposito' });
+  saveReceipt(s, a, finance, { book:'internal',holder:show(s,a).economicTerms.at(-1).holder, amount: '5000', date: day, requestId: 'deposito' });
   assert.equal(economic(s, a).result, null);
   const agreement = { values: { [a]: '3500', [b]: '1500' }, reason: 'Valores individualizados pactuados' };
   assert.throws(() => savePrices(s, a, 'ana', agreement));
@@ -372,7 +372,7 @@ test('D/E · alteração comum reabre só o Show afetado e PDFs de artista alhei
     b = 'p03-b';
   const input = { values: { [a]: '3500', [b]: '1500' }, reason: 'Acordo individualizado' };
   savePrices(s, a, 'admin', input);
-  saveReceipt(s, a, finance, { date: day, amount: '5000', requestId: 'entrada' });
+  saveReceipt(s, a, finance, { date: day, amount: '5000', requestId: 'entrada', book:'internal',holder:show(s,a).economicTerms.at(-1).holder });
   for (const [id, base] of [
     [a, '3500'],
     [b, '1500'],
@@ -411,9 +411,9 @@ test('S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento an
   reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed',book:'internal',holder:receiverId});
   reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed'});
   assert.equal(accountReceipts(deal,unit).remaining,1700000n);
-  saveReceipt(s,concert,finance,{amount:'4000',date:day});
+  saveReceipt(s,concert,finance,{book:'internal',holder:receiverId,amount:'4000',date:day});
   assert.equal(accountReceipts(deal,unit).remaining,1300000n);
-  saveReceipt(s,concert,finance,{amount:'5000',date:day});
+  saveReceipt(s,concert,finance,{book:'internal',holder:receiverId,amount:'5000',date:day});
   assert.equal(accountReceipts(deal,unit).remaining,800000n);
   assert.deepEqual(deal.installments.map(i=>i.amount),[1000000,1000000]);
   const forecast=economic(s,concert).result;
@@ -422,7 +422,7 @@ test('S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento an
   removeEntry(s,concert,finance,'financeiro','digitado','Correção de anotação duplicada');
   assert.equal(economic(s,concert).result,forecast);
   record(s);payRights(s);assert.throws(()=>closeAccount(s,concert,finance),/Recebimento/);
-  saveReceipt(s,concert,finance,{amount:'8000',date:day});
+  saveReceipt(s,concert,finance,{book:'internal',holder:receiverId,amount:'8000',date:day});
   assert.equal(closeAccount(s,concert,finance).gross,2000000);
   const before=structuredClone(s);
   saveEntry(s,'p03-b',finance,'financeiro',{kind:'expense',description:'Despesa ordinária conforme acordo externo',amount:'800'});

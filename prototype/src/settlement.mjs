@@ -1,3 +1,4 @@
+import { receiptLink, signalScope } from './signals.mjs';
 import { amountInput, cents, findShow, isDate, money, ROLES, status, uid } from './domain.mjs';
 import { activePayments, balance, financeAccess, paymentDivergence, person, receiver } from './production.mjs';
 import { accountReceipts, receiptKey } from './receipts.mjs';
@@ -15,8 +16,6 @@ import {
 } from './economics.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const evidenceScope = (deal, entry) =>
-  entry.signalId ? (deal.evidence.find((e) => e.id === entry.signalId)?.scope ?? []) : deal.shows.map((s) => s.id);
 export function receiptAllocation(entry) {
   const values = last(entry.attributions)?.values ?? {};
   const assigned = sum(Object.values(values).map(v => v ?? 0));
@@ -25,7 +24,8 @@ export function receiptAllocation(entry) {
 }
 
 function assignedCredit(deal, show, entry, allocation) {
-  if (allocation.difference < 0n || !evidenceScope(deal, entry).includes(show.id)) return 0;
+  const link = receiptLink(deal,entry);
+  if (allocation.difference < 0n || link.issue || !link.scope.includes(show.id)) return 0;
   return allocation.values[show.id] ?? 0;
 }
 
@@ -41,7 +41,8 @@ export function attributeReceipt(state, id, role, input) {
   );
   const entry = deal.receipts?.find((e) => !e.voided && receiptKey(e) === input.receiptId);
   requireValue(entry, 'Recebimento indisponível.');
-  const scope = evidenceScope(deal, entry);
+  const {scope,issue} = receiptLink(deal,entry);
+  requireValue(!issue,issue);
   const values = Object.fromEntries(deal.shows.map((s) => [s.id, cents(input.values[s.id])]));
   requireValue(
     deal.shows.every((s) => !values[s.id] || scope.includes(s.id)),
@@ -83,8 +84,16 @@ export function receiptPosition(deal, show) {
   let disputed = false;
   for (const e of account.entries.filter((e) => !e.voided)) {
     const allocation = receiptAllocation(e);
-    const applies = evidenceScope(deal, e).includes(show.id);
+    const link = receiptLink(deal,e);
+    const applies = link.scope.includes(show.id);
     const previousAmount = allocation.values[show.id];
+    if (link.issue) {
+      if (!account.shared || previousAmount || (!Object.values(allocation.values).some(Boolean) && (applies || e.originShow === show.id))) {
+        disputed = true;
+        issues.push(link.issue);
+      }
+      continue;
+    }
     if (!applies && previousAmount) issues.push('Atribuição histórica fora do escopo confirmado do sinal.');
     const amount = account.shared ? assignedCredit(deal, show, e, allocation) : applies ? e.amount : 0;
     if (account.shared && applies && previousAmount && allocation.difference < 0n) {
@@ -97,7 +106,7 @@ export function receiptPosition(deal, show) {
     // Em um acordo com gestão externa na abrangência da entrada, a quitação interna
     // depende de identificar o livro. O titular sozinho não discrimina esse depósito.
     if (amount && e.book == null && termsOf(show).scope === 'internal') {
-      const scope = e.signalId ? evidenceScope(deal, e) :
+      const scope = e.signalId ? link.scope :
         [show.id, ...Object.keys(allocation.values).filter(id => allocation.values[id] > 0)];
       const externalContext = deal.shows.some(s => (scope.includes(s.id) || s.id === e.originShow) &&
         ([s.financeScope, ...(s.economicTerms ?? []).map(t => t.scope)].some(v => v === 'external' || v === 'none')));
@@ -109,7 +118,7 @@ export function receiptPosition(deal, show) {
     if (amount)
       receipts.push({ id: receiptKey(e), holder: e.holder ?? null, ...(e.book?{book:e.book}:{}), amount, date: e.date, by: e.by, at: e.at });
   }
-  if (account.signals.some((s) => s.evidence.scope.includes(show.id) && (s.status === 'pending' || s.incoherent)))
+  if (account.signals.some((s) => signalScope(deal,s.evidence).includes(show.id) && s.status === 'pending' && (!s.incoherent || disputed)))
     issues.push('Confira o sinal informado neste escopo.');
   if (deal.total != null && account.shared && account.received > BigInt(deal.total))
     issues.push('RF-04 · entrada excedente no acordo.');
@@ -461,7 +470,11 @@ export function reviewImportedClosures(state) {
       return current && ((Object.hasOwn(prior, 'holder') && prior.holder !== current.holder) ||
         (prior.book ?? null) !== (current.book ?? null));
     });
-    const material = (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
+    const invalidHistoricalLink = snapshot.receipts?.some(prior => {
+      const entry = deal.receipts?.find(e => receiptKey(e) === prior.id && !e.voided);
+      return entry && receiptLink(deal,entry).issue;
+    });
+    const material = (invalidHistoricalLink && 'Vínculo de sinal do recebimento fechado exige conciliação.') || (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
       (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');
     if(material) show.financialReview={version:last(show.closures).version,...stamp('lab'),reason:material};
   }

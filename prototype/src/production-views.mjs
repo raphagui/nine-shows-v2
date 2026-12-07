@@ -10,7 +10,7 @@ import { badge, check, empty, esc, fact, field, heading, icon, input, localTime,
   rowMenu, select, seller } from './views.mjs';
 
 import { accountReceipts, eligibleForSignal, receiptBooks, receiptHolder, receiptKey } from './receipts.mjs';
-import { showSignals, signalLabel } from './signals.mjs';
+import { receiptLink, signalScope, showSignals, signalLabel } from './signals.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro' };
 const amount = value => value == null ? 'A definir' : money(value);
@@ -421,8 +421,8 @@ function receiptForm(state,deal,account, installment, prior) {
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
       ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${prior ? originFields(state, deal, prior, true) : deal.shows.some(s => s.economicTerms?.length) ? field('Titular efetivo do recebimento',select('holder',
-      option('','A conferir',prior ? prior.holder : receiptHolder(deal)) + peopleCatalog(state).map(p=>option(p.id,p.name,prior ? prior.holder : receiptHolder(deal))).join(''))) : ''}
+    ${prior ? originFields(state, deal, prior, true) : editor('Identificar origem e titular', (receiptHolder(deal) ?
+      '<p>Titular previsto nos termos: ' + esc(person(state, receiptHolder(deal))?.name) + '</p>' : '') + originFields(state,deal,{},true))}
     ${noteField('Observação (opcional)', prior?.note)}
     ${prior ? field('Motivo da correção', input('reason', '', 'maxlength="240"')) : ''}
   `);
@@ -451,7 +451,7 @@ function receiptHistory(state, entry) {
 }
 
 function signalForm(state, deal, account, evidence) {
-  const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence));
+  const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence,signalScope(deal,evidence)));
   return form('signal-review', 'Confirmar recebimento do sinal', `
     ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
     <p><strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong></p>
@@ -562,6 +562,13 @@ export function operationDialog(state, found, role, area, command, id = '', item
   if (receipt && command === 'receipt-history') return ['Histórico do recebimento', receiptHistory(state, receipt)];
   if (!editable) return null;
   if (command === 'receipt-new') return ['Registrar recebimento', receiptForm(state,deal,account, installment)];
+  if (receipt && !receipt.voided && command === 'receipt-link') return ['Revisar vínculo ao sinal',
+    form('receipt-link','Salvar vínculo',hidden('receiptId',receiptKey(receipt)) +
+      '<p>' + esc(receiptLink(deal,receipt).issue || 'Identifique o sinal correspondente ao extrato.') + '</p>' +
+      field('Vínculo do depósito',select('signalId',option('', 'Depósito independente',receipt.signalId) +
+        account.signals.filter(s=>signalScope(deal,s.evidence).length).map(s=>option(s.evidence.id,
+          money(s.evidence.amount)+' · '+date(s.evidence.paidAt)+' · '+signalScope(deal,s.evidence).map(id => deal.shows.find(show => show.id === id).title).join(', '),receipt.signalId)).join(''))) +
+      field('Motivo da correção',input('reason','','required maxlength="240"')))];
   if (receipt && !receipt.voided && command === 'receipt-edit') return ['Corrigir recebimento', receiptForm(state,deal,account, null, receipt)];
   if (receipt && !receipt.voided && command === 'receipt-undo') return ['Desfazer registro de recebimento',
     form('receipt-undo', 'Desfazer apenas a anotação', hidden('receiptId', id) +

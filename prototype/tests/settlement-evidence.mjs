@@ -1,3 +1,4 @@
+import { findShow } from '../src/domain.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -47,7 +48,7 @@ const pkg = structuredClone(demo),
 const agreement = { values: { [a]: '3500', [b]: '1500' }, reason: 'Atribuição conforme acordo de laboratório' };
 savePrices(pkg, a, 'manager', agreement);
 terms(pkg, a, { mode: 'fee', base: '3500' });
-saveReceipt(pkg, a, finance, { requestId: 'global', amount: '5000', date: day });
+saveReceipt(pkg, a, finance, { requestId: 'global', book:'internal', holder:findShow(pkg,a).show.economicTerms.at(-1).holder, amount: '5000', date: day });
 attributeReceipt(pkg, a, finance, { ...agreement, receiptId: 'global' });
 settle(pkg, a, false);
 closeAccount(pkg, a, finance);

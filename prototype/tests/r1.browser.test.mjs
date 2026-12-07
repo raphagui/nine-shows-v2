@@ -96,7 +96,7 @@ test('C2 · mesma quantia, taxa materialmente diferente; conciliação explícit
   show.composition = { mode: 'fee', fee: 10000 };
   s.production[id].entries = [];
   settle(s, id, false);
-  saveReceipt(s, id, finance, { amount: '100', date: day });
+  saveReceipt(s, id, finance, { amount: '100', date: day,book:'internal',holder:show.economicTerms.at(-1).holder });
   terms(s, id, { fee: '10,0001' });
   await session(s, 'financeiro/' + id, finance, async (p, saved) => {
     assert.equal(await button(p, 'Concluir fechamento').isEnabled(), false);
@@ -340,4 +340,59 @@ test('G0-1 · conferência pelas duas fichas, origem desconhecida e complemento 
       assert.deepEqual(result.evidence[0].scope, [shows[0].id]);
     });
   }
+});
+
+test('G0-3 · baixa direta pela ficha externa não presume origem ou titular, mesmo após recarga',async()=>{
+  const s=example(), b='p03-b';
+  findShow(s,b).show.financeScope='external';
+  await session(s,'financeiro/'+b,finance,async(p,saved)=>{
+    const mark=p.locator('[data-action=mark-received]');
+    await mark.click();
+    await p.reload();
+    const entries=(await saved()).deals.find(d=>d.id==='p03-circuito').receipts;
+    assert.equal(entries.length,1);
+    assert.deepEqual([entries[0].amount,entries[0].holder??null,entries[0].book??null,entries[0].originShow??null],[500000,null,null,null]);
+    assert.equal(await mark.count(),0);
+  });
+});
+test('G0-4 · conflito explícito no extrato mantém o sinal em conferência; vincular o extrato correto',async()=>{
+  const s=r1Seed(),{deal}=findShow(s,id);
+  for(const [requestId,book,holder] of [['externo','external','r1-vereda'],['interno','internal','r1-palco']])
+    saveReceipt(s,id,finance,{requestId,book,holder,date:day,amount:'2999,99'});
+  await session(s,'financeiro/'+id,finance,async(p,saved)=>{
+    await button(p,'Conferir sinal').click();
+    await dialog(p).locator('[name=existingId]').selectOption('externo');
+    await button(dialog(p),'Confirmar recebimento do sinal').click();
+    await dialog(p).getByRole('alert').getByText(/divergem em classificação da origem e titular efetivo/).waitFor();
+    await dialog(p).locator('[name=existingId]').selectOption('interno');
+    await submit(p,'Confirmar recebimento do sinal');
+    await p.reload();
+    const entries=(await saved()).deals.find(d=>d.id===deal.id).receipts;
+    assert.equal(entries.length,2);
+    assert.equal(entries.find(e=>e.id==='externo').signalId,undefined);
+    assert.equal(entries.find(e=>e.id==='interno').signalId,'entrada-veredas');
+    await p.getByText('Recebimento confirmado',{exact:true}).waitFor();
+  });
+});
+test('G0-5 · depósito importado com ID de contrato: pendência, desvinculação auditada e fechamento',async()=>{
+  const s=example(),{deal,show}=findShow(s,id);
+  settle(s,id,false);
+  const contract=deal.evidence.find(e=>e.type==='contract');
+  s.production[id].receipts=[{id:'importado',amount:1000000,date:day,book:'internal',holder:show.economicTerms.at(-1).holder,signalId:contract.id}];
+  await session(s,'financeiro/'+id,finance,async(p,saved)=>{
+    assert.equal(await button(p,'Concluir fechamento').isEnabled(),false);
+    const row=p.locator('[data-receipt]').filter({hasText:/Vínculo a conferir/});
+    await row.getByRole('button',{name:/Mais ações/}).click();
+    await row.getByRole('menuitem',{name:'Revisar vínculo ao sinal'}).click();
+    await dialog(p).locator('[name=reason]').fill('O extrato comprova um depósito independente');
+    await submit(p,'Salvar vínculo');
+    await p.reload();
+    await button(p,'Concluir fechamento').click();
+    await submit(p,'Confirmar fechamento');
+    const read=(await saved()).deals.find(d=>d.id===deal.id);
+    assert.equal(read.receipts.length,1);
+    assert.equal(read.receipts[0].previous.signalId,contract.id);
+    assert.equal(read.shows[0].closures[0].received,'1000000');
+    assert.equal(read.shows[0].closures[0].receipts[0].signalId,null);
+  });
 });

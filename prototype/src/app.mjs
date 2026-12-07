@@ -22,7 +22,7 @@ import {
   markPaid, peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveEntry, savePayment, undoPayment,
 } from './production.mjs';
 
-import { importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
+import { importLegacyReceipts, markReceived, reviseReceiptLink, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
 
 import { economicDialog, shareFields } from './settlement-views.mjs';
 import { economicCommand, previewTerms } from './settlement-commands.mjs';
@@ -1201,6 +1201,8 @@ async function markDirect(button, payment) {
   button.setAttribute('aria-busy', 'true');
   try {
     const input = { entryId: item, installmentId: item, quote, requestId: request, date: day };
+    const identified = !payment && context?.querySelector('[data-intake-holder]:checked');
+    if (identified) Object.assign(input,{holder:identified.dataset.intakeHolder,book:'internal'});
     await saveChange(next => button.dataset.action === 'p03-paid' ? payAgreed(next,id,role,{...input,line:item,direct:true}) : payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
       { valid: () => button.isConnected && route().id === id && route().area === area && ui.role === role });
     update(payment ? 'Pagamento registrado.' : 'Recebimento registrado.');
@@ -1422,6 +1424,7 @@ async function submitOperation(form) {
     'payment-undo': [next => undoPayment(next, id, role, values), 'Anotação desfeita. Confira o saldo do item.', 'payments'],
     receipt: [next => saveReceipt(next, id, role, values), 'Recebimento registrado.', 'receipts'],
     'receipt-undo': [next => undoReceipt(next, id, role, values), 'Anotação desfeita. Confira o recebimento.', 'receipts'],
+    'receipt-link': [next => reviseReceiptLink(next,id,role,values), 'Vínculo atualizado.', 'receipts'],
     'signal-review': [next => reviewSignal(next, id, role, values), 'Conferência do sinal registrada.', 'receipts'],
   };
   if (!Object.hasOwn(operations, operation)) return;

@@ -1,6 +1,6 @@
 import { amountInput, cents, findShow, installmentBase, isDate, uid } from './domain.mjs';
 import { canEditFinance, person } from './production.mjs';
-import { showSignals } from './signals.mjs';
+import { originConflicts, receiptLink, showSignals } from './signals.mjs';
 
 const text = value => String(value ?? '').trim();
 const stamp = by => ({ by, at: new Date().toISOString() });
@@ -81,15 +81,24 @@ export const receiptBooks = {
   external: 'Recebido externamente',
 };
 
-// Apenas fatos documentados no sinal ou confirmados pelo Financeiro.
-function signalOrigin(state, deal, input, documented = {}) {
-  const book = input.book ?? documented.book ?? 'unknown';
-  const holder = text(input.holder ?? documented.holder) || null;
-  const originShow = text(input.originShow ?? documented.originShow) || null;
-  if (!Object.hasOwn(receiptBooks, book)) fail('Confira a origem do recebimento.', 'book');
-  if (holder && !person(state, holder)) fail('Titular de recebimento indisponível.', 'holder');
-  if (originShow && !deal.shows.some(show => show.id === originShow)) fail('Apresentação de origem fora do acordo.', 'originShow');
-  return { book, holder, originShow };
+// Só os campos explicitamente identificados alteram o registro. Omissão preserva inclusive o legado.
+function originPatch(state, deal, input, prior = {}) {
+  const patch = {};
+  if (input.book && input.book !== prior.book) {
+    if (!Object.hasOwn(receiptBooks,input.book)) fail('Confira a origem do recebimento.', 'book');
+    patch.book = input.book;
+  }
+  if (Object.hasOwn(input,'holder') && text(input.holder) !== text(prior.holder)) {
+    const holder = text(input.holder) || null;
+    if (holder && !person(state,holder)) fail('Titular de recebimento indisponível.', 'holder');
+    patch.holder = holder;
+  }
+  if (Object.hasOwn(input,'originShow') && text(input.originShow) !== text(prior.originShow)) {
+    const originShow = text(input.originShow) || null;
+    if (originShow && !deal.shows.some(s => s.id === originShow)) fail('Apresentação de origem fora do acordo.', 'originShow');
+    patch.originShow = originShow;
+  }
+  return patch;
 }
 
 export function saveReceipt(state, showId, role, input) {
@@ -100,30 +109,7 @@ export function saveReceipt(state, showId, role, input) {
   const id = prior?.id ?? (text(input.requestId) || uid());
   if (!prior && all(deal).some(entry => entry.id === id)) return;
   const fields = receiptFields(deal, input, prior);
-  let origin = {};
-  if (prior) {
-    // Campos omitidos (inclusive em registros legados) mantêm a representação gravada.
-    if (input.book && input.book !== prior.book) {
-      if (!Object.hasOwn(receiptBooks, input.book)) fail('Confira a origem do recebimento.', 'book');
-      origin.book = input.book;
-    }
-    if (Object.hasOwn(input, 'holder') && text(input.holder) !== text(prior.holder)) {
-      const holder = text(input.holder) || null;
-      if (holder && !person(state, holder)) fail('Titular de recebimento indisponível.', 'holder');
-      origin.holder = holder;
-    }
-    if (Object.hasOwn(input, 'originShow') && text(input.originShow) !== text(prior.originShow)) {
-      const originShow = text(input.originShow) || null;
-      if (originShow && !deal.shows.some(s => s.id === originShow)) fail('Apresentação de origem fora do acordo.', 'originShow');
-      origin.originShow = originShow;
-    }
-  } else {
-    const holder = Object.hasOwn(input, 'holder') ? input.holder || null : receiptHolder(deal);
-    if (holder && !person(state, holder)) fail('Titular de recebimento indisponível.');
-    const { show } = findShow(state, showId);
-    const book = ['external', 'none'].includes(show.financeScope ?? show.economicTerms?.at(-1)?.scope) ? 'external' : null;
-    origin = { originShow: showId, ...(book ? { book } : {}), ...(holder ? { holder } : {}) };
-  }
+  const origin = originPatch(state,deal,input,prior);
   if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date &&
     fields.note === text(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
   const entry = { ...prior, id, ...fields, ...origin, ...stamp(role),
@@ -154,10 +140,10 @@ export function undoReceipt(state, showId, role, input) {
   }
 }
 
-export function eligibleForSignal(entry, evidence) {
+export function eligibleForSignal(entry, evidence, scope = evidence.scope) {
   const values = entry.attributions?.at(-1)?.values ?? {};
   return !entry.voided && !entry.signalId &&
-    Object.entries(values).every(([id, amount]) => !amount || evidence.scope.includes(id));
+    Object.entries(values).every(([id, amount]) => !amount || Array.isArray(scope) && scope.includes(id));
 }
 
 export function reviewSignal(state, showId, role, input) {
@@ -172,7 +158,9 @@ export function reviewSignal(state, showId, role, input) {
     if (input.existingId && !existing) fail('Recebimento indisponível para vínculo.');
     const { evidence } = current;
     if (existing) {
-      if (!eligibleForSignal(existing, evidence)) fail('O depósito já possui atribuição fora do escopo deste sinal.');
+      const check = receiptLink(deal,existing,evidence.id);
+      if (check.issue) fail(check.issue);
+      if (!eligibleForSignal(existing, evidence,check.scope)) fail('O depósito já possui atribuição fora do escopo deste sinal.');
       const installmentId = text(input.installmentId) || existing.installmentId;
       if (installmentId && !installmentIds(deal).some(item => item.id === installmentId)) fail('Parcela indisponível.');
       const linked = { ...existing, installmentId, signalId: evidence.id,
@@ -182,12 +170,10 @@ export function reviewSignal(state, showId, role, input) {
       const fields = receiptFields(deal, {
         amount: amountInput(evidence.amount), date: evidence.paidAt, installmentId: input.installmentId,
       });
-      const origin = signalOrigin(state, deal, input, evidence.receiptOrigin);
-      const proof = evidence.receiptOrigin;
-      if (proof && ['book', 'holder', 'originShow'].some(key =>
-        proof[key] && proof[key] !== 'unknown' && proof[key] !== origin[key])) {
-        fail('A origem diverge da referência documentada do sinal. Confira o depósito.');
-      }
+      const proof = evidence.receiptOrigin ?? {};
+      const facts = {book:input.book || proof.book,holder:input.holder || proof.holder,originShow:input.originShow || proof.originShow};
+      const origin = {book:'unknown',holder:null,originShow:null,...originPatch(state,deal,facts)};
+      if (originConflicts(evidence,origin).length) fail('A origem diverge da referência documentada do sinal. Confira o depósito.');
       deal.receipts = [...all(deal), {
         id: uid(), ...fields, ...origin, sourceOfOrigin: 'signal-review', ...stamp(role), signalId: evidence.id,
       }];
@@ -198,4 +184,29 @@ export function reviewSignal(state, showId, role, input) {
   deal.receiptReviews = [...(deal.receiptReviews ?? []),
     { ...stamp(role), signalId: input.signalId, status: input.status,
       ...(input.status === 'confirmed' ? { receiptId: receiptKey(active(deal).find(e => e.signalId === input.signalId)) } : {}) }];
+}
+
+
+export function reviseReceiptLink(state, showId, role, input) {
+  const {deal} = accountFor(state,showId,role);
+  const entry = active(deal).find(e => receiptKey(e) === input.receiptId);
+  if (!entry || !text(input.reason)) fail('Identifique o recebimento e o motivo da correção do vínculo.');
+  const target = text(input.signalId) || null;
+  if ((entry.signalId ?? null) === target && !receiptLink(deal,entry).issue) return;
+  if (target) {
+    const check = receiptLink(deal,entry,target);
+    if (check.issue) fail(check.issue);
+    const assigned = entry.attributions?.at(-1)?.values ?? {};
+    if (Object.keys(assigned).some(id => assigned[id] && !check.scope.includes(id)))
+      fail('O depósito possui atribuição fora do escopo deste sinal.');
+  }
+  const event = stamp(role);
+  const changed = {...entry,signalId:target,previous:entry,reason:text(input.reason),linkRevision:event};
+  deal.receipts = all(deal).map(e => e === entry ? changed : e);
+  deal.receiptReviews = [...(deal.receiptReviews ?? []),
+    ...[...new Set([entry.signalId,...(deal.receiptReviews ?? []).filter(r =>
+      r.receiptId === receiptKey(entry) && r.status === 'confirmed' &&
+      deal.receiptReviews.findLast(other => other.signalId === r.signalId) === r).map(r => r.signalId)])]
+      .filter(id => id && id !== target).map(signalId => ({...event,signalId,receiptId:receiptKey(entry),status:'pending',reason:changed.reason})),
+    ...(target ? [{...event,signalId:target,receiptId:receiptKey(entry),status:'confirmed',reason:changed.reason}] : [])];
 }

@@ -56,6 +56,8 @@ test('P03 A–D · jornada sem rede, fechamento definitivo e download PDF própr
     await btn(page,'Conferir sinal').click();
     assert.equal(await dialog(page).locator('[name=installmentId]').inputValue(),'sinal-veredas');
     await submit(page,'Confirmar recebimento do sinal');
+    await page.locator('.r2-installment').filter({has:page.locator('[data-action="mark-received"]')}).getByText('Identificar recebimento',{exact:true}).click();
+    await page.locator('[data-intake-holder]').check();
     await page.locator('[data-action="mark-received"]').click();
     await btn(page,'Pagamentos').click();
     const payments = page.locator('[data-action="mark-paid"],[data-action="p03-paid"]');
@@ -226,7 +228,9 @@ test('P03 E · um depósito, composição e quitação da abertura pelo Financei
     await form.getByLabel('Cachê original',{exact:true}).fill('3500');
     await form.getByLabel('Motivo ou referência').fill('Cachê integral da abertura');
     await submit(page);
-    await btn(page,'Recebimentos').click();await page.locator('[data-action="mark-received"]').click();
+    await btn(page,'Recebimentos').click();await page.locator('.r2-installment').filter({has:page.locator('[data-action="mark-received"]')}).getByText('Identificar recebimento',{exact:true}).click();
+    await page.locator('[data-intake-holder]').check();
+    await page.locator('[data-action="mark-received"]').click();
     await page.locator('[data-command="attribute"]').click();
     await form.getByLabel('Circuito Cedro · abertura').fill('3500');
     await form.getByLabel('Circuito Cedro · encerramento').fill('1500');

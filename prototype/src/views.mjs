@@ -641,7 +641,7 @@ function evidenceView(deal, show, currentClient) {
   const historical = show.phase === 'expired';
   const activeShows = historical ? [show] : deal.shows.filter(item => item.phase === 'active');
   const allowSignal = activeShows.some(item => !item.confirmedWith);
-  const labels = entries => entries.map(id => deal.shows.find(item => item.id === id)?.title).filter(Boolean).join(', ');
+  const labels = entries => (Array.isArray(entries) ? entries : []).map(id => deal.shows.find(item => item.id === id)?.title).filter(Boolean).join(', ');
   return `
     <section class="detail-section" id="confirmation">
       <h2 tabindex="-1">Confirmação e documentos</h2>

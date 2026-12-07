@@ -1,4 +1,4 @@
-import { signalLabel } from './signals.mjs';
+import { receiptLink, signalLabel } from './signals.mjs';
 import { ARTISTS, findShow, formatDate, money, percentText, status, uid } from './domain.mjs';
 import { closed, sum } from './economics.mjs';
 import {
@@ -6,13 +6,14 @@ import {
   canEditFinance,
   directPaymentQuote,
   financeList,
+  person,
   knownPreviouslyPaid,
   paid,
   receiver,
 } from './production.mjs';
 import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
-import { accountReceipts, receiptKey } from './receipts.mjs';
+import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
 import { position, receiptAllocation } from './settlement.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
@@ -383,8 +384,11 @@ function payments(state, p, editable) {
     '</tbody></table></div>'
   );
 }
-function receipts(p, editable) {
+function receipts(state, p, editable) {
   const a = accountReceipts(p.deal, p.show);
+  const expected = person(state,receiptHolder(p.deal));
+  const identify = expected ? '<details><summary>Identificar recebimento</summary><label><input type="checkbox" data-intake-holder="' +
+    esc(expected.id) + '"> Confirmo recebimento interno por ' + esc(expected.name) + ' (titular previsto)</label></details>' : '';
   const section = (title, detail, badge, amount, buttons, attrs = '') =>
     '<div class="receipt r2-installment" ' +
     attrs +
@@ -410,7 +414,7 @@ function receipts(p, editable) {
         esc(s.evidence.id) +
         '">' +
         pill(signalLabel(s), s.confirmed ? 'ok' : 'warn') +
-        '</span>',
+        '</span>' + (s.issue ? '<br>' + esc(s.issue) : ''),
       s.evidence.amount,
       editable && !s.confirmed && !s.incoherent
         ? op('signal-confirm', 'Conferir sinal', s.evidence.id, '', 'primary small') +
@@ -424,6 +428,7 @@ function receipts(p, editable) {
   const entryMenu = (e) =>
     rowMenu('Recebimento ' + fmt(e.amount), receiptKey(e), [
       ['Histórico', 'receipt-history'],
+      editable && !e.voided && (e.signalId != null || e.sourceOfOrigin === 'signal-review' || a.signals.length > 0) && ['Revisar vínculo ao sinal', 'receipt-link'],
       editable && !e.voided && ['Corrigir recebimento', 'receipt-edit'],
       editable && !e.voided && ['Desfazer anotação', 'receipt-undo'],
     ]);
@@ -453,7 +458,7 @@ function receipts(p, editable) {
           i.remaining ?? i.amount,
           editable
             ? i.quote
-              ? direct('mark-received', i.id, i.quote, 'Marcar recebido')
+              ? direct('mark-received', i.id, i.quote, 'Marcar recebido') + identify
               : op('receipt-new', 'Registrar depósito', i.id)
             : '',
         ),
@@ -482,6 +487,7 @@ function receipts(p, editable) {
           (e.book === 'external' ? ' · recebido externamente' : e.book === 'internal' ? ' · recebido internamente' : e.book === 'unknown' ? ' · origem a conferir' : ' · origem não registrada') +
           (!e.voided && a.shared && receiptAllocation(e).difference < 0n ?
             ' · Atribuição excedente ' + fmt(-receiptAllocation(e).difference) : '') +
+          (receiptLink(p.deal,e).issue ? ' · ' + esc(receiptLink(p.deal,e).issue) : '') +
           (e.voided ? ' · anotação desfeita' : '') +
           '</span>' +
           entryMenu(e) +
@@ -584,9 +590,9 @@ export function financeShow(state, ui, show) {
     (isExternal && !p.rows.length && !p.costs.length
       ? '<details class="note"><summary>Entrada comprovada ou obrigação específica</summary>' +
         tabs +
-        (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(p, editable)) +
+        (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(state, p, editable)) +
         '</details>'
-      : tabs + (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(p, editable))) +
+      : tabs + (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(state, p, editable))) +
     (!isExternal
       ? '<div class="panel closing" style="margin-top:16px"><div><h2>' +
         (frozen ? 'Fechamento concluído' : canClose ? 'Pronto para concluir' : 'Fechamento do Show') +

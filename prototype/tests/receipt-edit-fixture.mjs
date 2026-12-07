@@ -21,7 +21,7 @@ export function mixedReceipt(reversed = false) {
       commission: '10', commissionPerson: model.commission.personId, mode: 'fee', base: s.price,
       agreed: true, reason: 'Condições do acordo misto'});
   }
-  saveReceipt(state, 'A', finance, {amount:'5000', date:day, holder:model.holder, requestId:'extrato'});
+  saveReceipt(state, 'A', finance, {amount:'5000', date:day, originShow:'A', holder:model.holder, requestId:'extrato'});
   attributeReceipt(state, 'A', finance, {receiptId:'extrato', values:{A:'3500', B:'1500'}, reason:'Primeira atribuição'});
   reviewSignal(state, 'B', finance, {signalId:signal.id, existingId:'extrato', status:'confirmed'});
   settle(state, 'A', false);

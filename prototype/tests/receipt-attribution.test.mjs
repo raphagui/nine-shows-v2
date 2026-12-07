@@ -16,7 +16,7 @@ function setup() {
   savePrices(state, a, 'manager', { values, reason: 'Preços individuais acordados' });
   terms(state, a, { mode: 'fee', base: '3500' });
   terms(state, b, { mode: 'fee', base: '1500' });
-  saveReceipt(state, a, finance, { requestId: 'deposito', date: day, amount: '5000' });
+  saveReceipt(state, a, finance, { requestId: 'deposito', book:'internal',holder:deal.shows[0].economicTerms.at(-1).holder, date: day, amount: '5000' });
   attributeReceipt(state, a, finance, { receiptId: 'deposito', values, reason: 'Atribuição original' });
   return { state, deal };
 }
@@ -94,7 +94,7 @@ test('G0-2 · fechamento atingido em revisão, PDF anterior imutável e nova ver
   assert.throws(()=>closeAccount(state,a,finance),/excedem/);
   attributeReceipt(state,b,finance,{receiptId:'deposito',values:{[a]:'2000',[b]:'1000'},reason:'Revisão comprovada'});
   assert.throws(()=>closeAccount(state,a,finance),/incompleto/);
-  saveReceipt(state,a,finance,{requestId:'complemento',amount:'1500',date:day});
+  saveReceipt(state,a,finance,{requestId:'complemento',book:'internal',holder:deal.shows[0].economicTerms.at(-1).holder,amount:'1500',date:day});
   attributeReceipt(state,a,finance,{receiptId:'complemento',values:{[a]:'1500'},reason:'Complemento pago para A'});
   const v2=closeAccount(state,a,finance);
   assert.deepEqual([v2.version,v2.received],[2,'350000']);

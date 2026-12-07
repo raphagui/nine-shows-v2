@@ -57,7 +57,7 @@ test('C2 · taxas e participações alteradas com o mesmo centavo; versão neutr
   show.composition = { mode: 'fee', fee: 10000 };
   s.production[id].entries = [];
   settle(s, id, false);
-  saveReceipt(s, id, finance, { amount: '100', date: day });
+  saveReceipt(s, id, finance, { amount: '100', date: day,book:'internal',holder:termsOf(show).holder });
   const snapshot = closeAccount(s, id, finance),
     old = statement(s, id, 'artist', 1);
   show.financialReview = { version: 1, reason: 'Alteração acordada' };
@@ -144,7 +144,7 @@ test('U2 · UX-01-A e S49, acordo expresso no ato natural, sinal, saldo, fechame
   markReceived(s, id, finance, {
     date: day,
     installmentId: a.installments[1].id,
-    quote: a.installments[1].quote,
+    quote: a.installments[1].quote,book:'internal',holder:termsOf(show).holder,
   });
   const snap = closeAccount(s, id, finance);
   assert.equal(snap.result, '356450');
@@ -272,7 +272,7 @@ test('U5 · operação externa, depósito efetivo externo, custo pontual e Fee e
   });
   assert.equal(show.economicPayments[0].amount, 70000);
   assert.equal(show.specificRights.length, 1);
-  saveReceipt(s, id, finance, { date: day, amount: '3000' });
+  saveReceipt(s, id, finance, { date: day, amount: '3000',book:'external' });
   assert.equal(deal.receipts[0].book, 'external');
   assert.equal(accountReceipts(deal, show).remaining, 700000n);
   const cost = { kind: 'expense', description: 'Custo pontual', amount: '15', receiverId: 'ivo' };
@@ -293,7 +293,7 @@ test('S49 · um depósito, dois artistas e dois fechamentos com configurações 
   savePrices(s, a, 'manager', { values, reason: 'Acordo individual por apresentação' });
   terms(s, a, { mode: 'fee', base: '3500' });
   terms(s, b, { mode: 'fee', base: '1500' });
-  saveReceipt(s, a, finance, { requestId: 'unico', date: day, amount: '5000' });
+  saveReceipt(s, a, finance, { requestId: 'unico',book:'internal',holder:termsOf(deal.shows[0]).holder, date: day, amount: '5000' });
   attributeReceipt(s, a, finance, { receiptId: 'unico', values, reason: 'Depósito identificado' });
   settle(s, a, false);
   const first = closeAccount(s, a, finance);
