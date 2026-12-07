@@ -1,0 +1,28 @@
+lista 320 58024 (14, 375, 306, 844)
+lista 390 1513 (28, 354, 343, 365)
+lista 1024 1868 (45, 350, 436, 363)
+lista 1440 1868 (111, 359, 573, 372)
+recebimentos 320 0 None
+recebimentos 390 0 None
+recebimentos 1024 0 None
+recebimentos 1440 0 None
+pagamentos 320 0 None
+pagamentos 390 0 None
+pagamentos 1024 0 None
+pagamentos 1440 0 None
+fee 320 0 None
+fee 390 0 None
+fee 1024 0 None
+fee 1440 0 None
+artistas 320 0 None
+artistas 390 0 None
+artistas 1024 0 None
+artistas 1440 0 None
+perfil 320 0 None
+perfil 390 0 None
+perfil 1024 0 None
+perfil 1440 0 None
+participacoes 320 57 (79, 689, 87, 698)
+participacoes 390 57 (79, 679, 87, 688)
+participacoes 1024 57 (314, 707, 322, 716)
+participacoes 1440 57 (522, 707, 530, 716)

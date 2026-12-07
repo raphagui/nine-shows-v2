@@ -1,0 +1,202 @@
+AGENDA UX-02A-R4 · dados fictícios · sessão de teste
+Reiniciar
+VISÃO DA OPERAÇÃO
+Agenda
+
+Disponibilidade, negociações e Shows em uma só visão.
+
++ Novo Show
+Todos os artistas
+Luna Vale
+Banda Horizonte
+Duo Maré
+Todas as situações
+Confirmado
+Em negociação
+Adiado
+Cancelado
+Marina · ADMIN
+Bia · Vendedora
+Luna · Artista
+Mês
+Semana
+Dia
+Lista
+Dezembro De 2026
+Data comercial do evento
+‹
+Hoje
+›
+Dom
+Seg
+Ter
+Qua
+Qui
+Sex
+Sáb
+29
+21:00 Luna Vale
+30
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+01:00 Luna Vale
+20:00 Banda Horizonte
+13
+00:30 Luna Vale
+14
+15
+16
+17
+18
+22:00 Duo Maré
+19
+Du
+COMERCIAL UX-02A-R4 · dados fictícios · sessão de teste
+Reiniciar
+OPERAÇÃO COMERCIAL
+Comercial
+
+Acompanhe negociações e condições dos Shows.
+
++ Novo Show
+Em negociação
+3
+Oportunidades abertas
+Confirmados
+3
+Sinal ou contrato
+Valor confirmado
+R$ 22.000,00
+Acordos com valor conhecido
+Todas as situações
+Em negociação
+Confirmado
+Adiado
+Cancelado
+Todos os artistas
+Luna Vale
+Banda Horizonte
+Duo Maré
+Todos os vendedores
+Bia Passo
+Caio Luz
+Limpar filtros
+Negociações
+7 registros
+Artista / evento
+Data
+Valor do acordo
+Situação / próximo ato
+LV
+Luna Vale
+Noite de Veredas
+Campinas, SP
+29/11/2026
+21:00
+R$ 10.000,00
+Confirmado
+Sinal informado
+›
+LV
+Luna Vale
+Festival do Lago
+Sorocaba, SP
+12/12/2026
+01:00 · D+1
+R$ 10.000,00
+Em negociação
+Revisar confirmação
+›
+BH
+Banda Horizonte
+Noites de Aurora
+São Paulo, SP
+12/12/2026
+20:00
+R$ 6.500,00
+Confirmado
+Contrato anexado
+›
+LV
+Luna Vale
+Virada Cultural
+São Paulo, SP
+13/12/2026
+00:30
+R$ 9.000,00
+Em negociação
+Revisar confirmação
+›
+DM
+Duo Maré
+Encontro das Marés
+São Paulo, SP
+18/12/2026
+22:00
+R$ 5.500,00
+Confirmado
+Sinal informado
+›
+BH
+Banda Horizonte
+Som de Verão
+Sorocaba, SP
+20/12/2026
+Horário a definir
+A definir
+Em negociação
+Revisar confirmação
+›
+LV
+Luna Vale
+Encontro de Dezembro
+Campinas, SP
+23/12/2026
+19:00
+R$ 6.000,00
+Adiado
+Consultar histórico
+›
+rows [
+  [ 'small ghost', 'reset()' ],
+  [ 'primary', 'start()' ],
+  [ 'small', "q=cf=ca=co=period='';render()" ],
+  [ 'listrow', "openShow(1,'commercial')" ],
+  [ 'listrow', "openShow(3,'commercial')" ],
+  [ 'listrow', "openShow(4,'commercial')" ],
+  [ 'listrow', "openShow(5,'commercial')" ],
+  [ 'listrow', "openShow(2,'commercial')" ],
+  [ 'listrow', "openShow(6,'commercial')" ],
+  [ 'listrow', "openShow(7,'commercial')" ]
+]
+FICHA [
+  'Noite de Veredas',
+  'Artistas e cliente',
+  'Evento e local',
+  'Apresentações',
+  'Negociação e parcelas',
+  'Condições especiais',
+  'Confirmação do acordo',
+  'Contrato',
+  'Mesmo Show, cada setor'
+]
+EDIÇÃO [ 'Artistas e cliente', 'Artistas e cliente', 'Luna Vale' ]
+NOVO [
+  'Artistas e cliente',
+  'Evento e local',
+  'Apresentação',
+  'Negociação',
+  'Condições especiais',
+  'Artista a definir'
+]
+ARTISTA [ 'Luna Vale' ]

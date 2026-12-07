@@ -1,5 +1,17 @@
 # Reconciliação UX-02A · Portão 0
 
+## Segunda reconciliação após correção G0-2
+
+Base funcional `701c4c1`, parecer `48dbc749`, correção `0f95c11`. O confronto dos documentos da fundação preserva as fontes de produto e estudos relacionados nas linhas anteriores. O resultado vigente do portão é **bloqueado pela interferência de C4 na correção de valor em gestão mista**. [Relatório e evidências](PROTOTYPE_UX_02A_GATE_G02.md)
+
+| Requisito e fonte | Referência visual e implementação | Resultado do reteste e ação |
+|---|---|---|
+| D04, D05.3/5, S49/50/53, C11/16/24/49/50. Depósito efetivo, crédito individual e histórico distintos | UX-01-A, [posição individual](../prototype/src/settlement.mjs#L76), [lista](../prototype/src/r1-finance.mjs#L85), [ficha](../prototype/src/r1-finance.mjs#L497) | R$ 3.000 efetivos e R$ 2.000 em aberto. R$ 3.500/1.500 históricos permanecem a conferir até atribuição legítima. Outro depósito válido preservado. [Antes e depois](evidence/ux02a-g02/lista-antes-depois.webp) |
+| D03/04/07, S37/38/49/63, C09/22/31/37. Filtros, gestão e classificação de origem | UX-01-A, [projeção de seleção](../prototype/src/r1-finance.mjs#L85) e [edição factual](../prototype/src/receipts.mjs#L94) | O total contratual aparece uma vez na seleção integral. Correção de valor pela ficha B externa, em comparação com A interna, muda a classificação do mesmo depósito e afeta o fechamento após regularizar. **C4 exige autorização específica.** [Caso misto](evidence/ux02a-g02/logs/misto-depois.txt) |
+| D01/D02 e complemento S29, S49, C1–C3. Confirmação, alçadas e escopos | R4, [conferência](../prototype/src/receipts.mjs#L153), [atribuição autorizada](../prototype/src/settlement.mjs#L32) | G0-1 repetido, vínculo preserva o depósito existente, alçadas negativas e regressões C1–C3 aprovadas. O adendo de ampliação do sinal continua condicionado ao portão. [Domínio](evidence/ux02a-g02/logs/test.txt) |
+| D05.4/5, S34/49/53, C16/18/24/34. Fechamento e PDF por apresentação | UX-01-A, [fechamento](../prototype/src/settlement.mjs#L325), [versões](../prototype/src/settlement.mjs#L450) | Um centavo divergente no depósito de B conserva o fechamento independente de A. Em A diretamente atingida, PDF v1 preservado, v2 após conciliação e complemento no controle. [Testes](../prototype/tests/receipt-attribution.test.mjs) |
+| D09 e módulos Comercial/Agenda/UX, S67–74/80–102 conforme a matriz anterior | UX-01-A e R4 navegados; P03-R1 como controle de Financeiro, Artistas e Produção | Suítes integrais repetidas, controles nos quatro tamanhos e limites no [relatório](PROTOTYPE_UX_02A_GATE_G02.md). A implementação visual R4, os testes de suas novas jornadas e a homologação humana aguardam liberação. |
+
 ## Reteste na correção b2f9610
 
 | Requisito e fonte vigente | Verificação repetida | Resultado e decisão |

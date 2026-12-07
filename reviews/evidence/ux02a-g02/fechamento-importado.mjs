@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { example, terms, settle, finance, day } from '../../../prototype/tests/settlement-fixtures.mjs';
+import { findShow } from '../../../prototype/src/domain.mjs';
+import { savePrices } from '../../../prototype/src/economics.mjs';
+import { saveReceipt } from '../../../prototype/src/receipts.mjs';
+import { attributeReceipt, closeAccount, reviewImportedClosures, statement } from '../../../prototype/src/settlement.mjs';
+import { artistPdf } from '../../../prototype/src/artist-pdf.mjs';
+
+const s = example(), a = 'p03-a', b = 'p03-b';
+const values = { [a]:'3500', [b]:'1500' };
+savePrices(s,a,'manager',{values,reason:'Preços acordados'});
+terms(s,a,{mode:'fee',base:'3500'});
+terms(s,b,{mode:'fee',base:'1500'});
+saveReceipt(s,a,finance,{requestId:'extrato',date:day,amount:'5000'});
+attributeReceipt(s,a,finance,{receiptId:'extrato',values,reason:'Atribuição em dois Shows'});
+settle(s,a,false);
+const closure = closeAccount(s,a,finance);
+const pdf = artistPdf(statement(s,a,'artist',1));
+saveReceipt(s,b,finance,{receiptId:'extrato',date:day,amount:'3000',reason:'Correção legítima do valor'});
+// Estado anterior que continha a correção e o fechamento, sem marcação de revisão.
+const saved = JSON.stringify(s);
+const read = reviewImportedClosures(JSON.parse(saved));
+const {show,deal} = findShow(read,a);
+assert.equal(show.financialReview.version,1);
+assert.match(show.financialReview.reason,/2\.000,00/);
+assert.deepEqual(show.closures,[closure]);
+assert.deepEqual(artistPdf(statement(read,a,'artist',1)),pdf);
+const stamp=structuredClone(show.financialReview);
+reviewImportedClosures(read);
+assert.deepEqual(show.financialReview,stamp);
+assert.equal(deal.receipts.length,1);
+assert.throws(()=>closeAccount(read,a,finance),/excedem/);
+console.log('Importação: fechamento v1 preservado, PDF idêntico, revisão da v1 por excesso de R$ 2.000,00, uma entrada, recarga idempotente, nova conclusão impedida.');
