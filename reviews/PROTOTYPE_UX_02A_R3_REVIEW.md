@@ -25,3 +25,6 @@ Estado em memória, modelo simplificado primeiro registro + extras, sem seguran�
 
 ## Próximo checkpoint
 Avaliação focal do R3 pelo operador; se aceitável, próxima conversa UX-02B Produção diretamente pelo ChatGPT, usando referência UX-01-A e R3, [briefing](PROTOTYPE_UX_02_BRIEF.md), Master Produção/D06 e código/capturas P03-R1, sem reiniciar planejamento. Depois UX-03, reconciliação pré-implementação e autorização específica. Não encaminhar Codex antes do portão. 
+
+## Avaliação humana R3 — 07/12/2026
+Operador gostou da ficha e edição modal, aceitou direção visual restante; reprovou focalmente negociação multiartista por exigir total e individual de modo redundante, pediu confirmar apresentação adicionada a acordo confirmado e corrigir retorno/navegação. Solicitou antecipar implementação experimental de Agenda/Comercial antes da Produção, com reconciliação prévia. [R4 entregue e limites](PROTOTYPE_UX_02A_R4_REVIEW.md), [missão condicional preparada](PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md). Não presumir aceite R4, envio ou execução.
