@@ -31,9 +31,11 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02A-R3 navegável](design/NINE_UX_STUDY_02_A_R3.html) | Alinhamento, pop-ups de edição, valores individuais; aceite visual com ressalvas, refinado no R4 |
 | [UX-02A-R4 navegável](design/NINE_UX_STUDY_02_A_R4.html) | Negociação simplificada, confirmação individual e retorno; teste humano parcial com ressalvas |
 | [Registro UX-02A-R4](../reviews/PROTOTYPE_UX_02A_R4_REVIEW.md) | Feedback R3, entrega, testes e limites |
-| [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Recebida; Portão 0 bloqueado, parecer e correção focal proposta, autorização pendente |
+| [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Recebida; G0-1 corrigido, Portão 0 bloqueado G0-2, parecer e correção focal proposta |
 | [Retorno Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_GATE.md) | Checkpoint experimental f27c5d9; evidência de origem do sinal dependente da ficha, base e limites |
 | [Matriz Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_MATRIX.md) | Reconciliação publicada pelo executor; atualização após correção pendente |
+| [Reteste Portão 0](https://github.com/raphagui/nine-shows-v2/blob/701c4c17b6751b704bb6cda89073151f1b872ae7/reviews/PROTOTYPE_UX_02A_GATE_RETEST.md) | G0-1 corrigido, G0-2 reproduzido, testes e limites; checkpoint 701c4c1 |
+| [Matriz atualizada Portão 0](https://github.com/raphagui/nine-shows-v2/blob/701c4c17b6751b704bb6cda89073151f1b872ae7/reviews/PROTOTYPE_UX_02A_MATRIX.md) | Matriz do executor após G0-1; G0-2 pendente |
 | [Registro UX-02A-R3](../reviews/PROTOTYPE_UX_02A_R3_REVIEW.md) | Entrega, testes focais, matriz preliminar e limites antes de Produção |
 | [Registro UX-02A-R2](../reviews/PROTOTYPE_UX_02A_R2_REVIEW.md) | Entrega, testes focais, feedback R3 e conferência inicial de regras |
 | [Registro UX-02A-R1](../reviews/PROTOTYPE_UX_02A_R1_REVIEW.md) | Escopo aprovado, entrega, testes focais, limites e próximo ato |
