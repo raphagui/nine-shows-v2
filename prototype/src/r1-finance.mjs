@@ -479,7 +479,7 @@ function receipts(p, editable) {
           fmt(e.amount) +
           ' · ' +
           esc(formatDate(e.date)) +
-          (e.book === 'external' ? ' · recebido externamente' : e.book === 'unknown' ? ' · origem a conferir' : '') +
+          (e.book === 'external' ? ' · recebido externamente' : e.book === 'internal' ? ' · recebido internamente' : e.book === 'unknown' ? ' · origem a conferir' : ' · origem não registrada') +
           (!e.voided && a.shared && receiptAllocation(e).difference < 0n ?
             ' · Atribuição excedente ' + fmt(-receiptAllocation(e).difference) : '') +
           (e.voided ? ' · anotação desfeita' : '') +

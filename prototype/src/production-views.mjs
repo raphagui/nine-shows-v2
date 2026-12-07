@@ -404,9 +404,9 @@ const installmentOptions = (account, current = '') => option('', 'Sem vínculo c
   (current && !account.installments.some(item => item.id === current) ? option(current, 'Parcela anterior · conferir vínculo', current) : '') +
   account.installments.map(item => option(item.id, forecastLabel(item) + ' · ' + amount(item.amount), current)).join('');
 
-function originFields(state, deal, origin = {}) {
-  return field('Origem do recebimento', select('book', Object.entries(receiptBooks)
-    .map(([key, label]) => option(key, label, origin.book ?? 'unknown')).join(''))) +
+function originFields(state, deal, origin = {}, legacy = false) {
+  return field('Origem do recebimento', select('book', (legacy && origin.book == null ? option('', 'Origem não registrada', '') : '') + Object.entries(receiptBooks)
+    .map(([key, label]) => option(key, label, origin.book ?? (legacy ? '' : 'unknown'))).join(''))) +
     field('Titular efetivo', select('holder', option('', 'A conferir', origin.holder ?? '') +
       peopleCatalog(state).map(p => option(p.id, p.name, origin.holder)).join(''))) +
     field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', origin.originShow ?? '') +
@@ -421,7 +421,7 @@ function receiptForm(state,deal,account, installment, prior) {
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
       ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${prior?.sourceOfOrigin ? originFields(state, deal, prior) : deal.shows.some(s => s.economicTerms?.length) ? field('Titular efetivo do recebimento',select('holder',
+    ${prior ? originFields(state, deal, prior, true) : deal.shows.some(s => s.economicTerms?.length) ? field('Titular efetivo do recebimento',select('holder',
       option('','A conferir',prior ? prior.holder : receiptHolder(deal)) + peopleCatalog(state).map(p=>option(p.id,p.name,prior ? prior.holder : receiptHolder(deal))).join(''))) : ''}
     ${noteField('Observação (opcional)', prior?.note)}
     ${prior ? field('Motivo da correção', input('reason', '', 'maxlength="240"')) : ''}
@@ -431,7 +431,7 @@ function receiptForm(state,deal,account, installment, prior) {
 function receiptDescription(state, entry) {
   return `<strong>${money(entry.amount)} · ${date(entry.date)}</strong>
     <p>${esc(seller(entry.by))}${entry.at ? ' · ' + when(entry.at) : ''}
-      ${entry.sourceOfOrigin ? ' · ' + esc(receiptBooks[entry.book]) + (!entry.holder ? ' · Titular a conferir' : '') : ''}
+      ${' · ' + esc(receiptBooks[entry.book] ?? 'Origem não registrada') + (!entry.holder ? ' · Titular a conferir' : '')}
       ${entry.holder ? ' · Titular: ' + esc(person(state,entry.holder)?.name) : ''}
       ${entry.originShow ? ' · Origem: ' + esc(receiptOrigin(state, entry.originShow)) : ''}</p>
     ${entry.note ? '<p>' + esc(entry.note) + '</p>' : ''}

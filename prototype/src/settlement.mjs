@@ -92,6 +92,14 @@ export function receiptPosition(deal, show) {
     if (account.shared && allocation.difference > 0n && applies) unassigned = true;
     if (amount && e.book==='external' && termsOf(show).scope==='internal')
       issues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
+    // Em um acordo com gestão externa na abrangência da entrada, a quitação interna
+    // depende de identificar o livro. O titular sozinho não discrimina esse depósito.
+    if (amount && e.book == null && termsOf(show).scope === 'internal') {
+      const scope = evidenceScope(deal, e);
+      const externalContext = deal.shows.some(s => (scope.includes(s.id) || s.id === e.originShow) &&
+        ([s.financeScope, ...(s.economicTerms ?? []).map(t => t.scope)].some(v => v === 'external' || v === 'none')));
+      if (externalContext) issues.push('Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.');
+    }
     if (amount && (e.book === 'unknown' || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
       issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
     }
@@ -405,7 +413,7 @@ export function financialInputs(state, id) {
     deal.terms,
     show.artistValue,
     intake.issues,
-    intake.receipts,
+    intake.receipts.map(r => [r.id, r.amount, r.date, r.holder, r.book]),
     p.costs.map((c) => [
       c.id,
       c.amount,
@@ -441,7 +449,13 @@ export function reviewImportedClosures(state) {
   for (const deal of state.deals) for (const show of deal.shows) {
     if (!closed(show)) continue;
     const p = position(state,show.id);
-    const material = p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
+    const snapshot = last(show.closures);
+    const changedOrigin = snapshot.receipts?.some(prior => {
+      const current = p.receipts.find(r => r.id === prior.id);
+      return current && ((Object.hasOwn(prior, 'holder') && prior.holder !== current.holder) ||
+        (prior.book ?? null) !== (current.book ?? null));
+    });
+    const material = (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
       (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');
     if(material) show.financialReview={version:last(show.closures).version,...stamp('lab'),reason:material};
   }

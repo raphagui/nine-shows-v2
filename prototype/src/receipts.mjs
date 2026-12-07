@@ -19,7 +19,7 @@ export function importLegacyReceipts(state) {
     for (const entry of record.receipts) {
       const legacyKey = JSON.stringify([showId, entry.id]);
       if (!deal.receipts.some(item => item.legacyKey === legacyKey)) {
-        deal.receipts.push({ ...entry, legacyKey, originShow: showId, installmentId: null });
+        deal.receipts.push({ originShow: showId, installmentId: null, ...entry, legacyKey });
       }
     }
   }
@@ -64,14 +64,15 @@ function accountFor(state, showId, role) {
 }
 
 function receiptFields(deal, input, prior) {
-  const amount = cents(input.amount);
+  const amount = cents(prior && !Object.hasOwn(input, 'amount') ? amountInput(prior.amount) : input.amount);
   if (!(amount > 0)) fail('Informe um valor recebido maior que zero.', 'amount');
-  if (!isDate(input.date)) fail('Informe a data em que o dinheiro foi recebido.', 'date');
-  const installmentId = text(input.installmentId);
+  const date = prior && !Object.hasOwn(input, 'date') ? prior.date : input.date;
+  if (!isDate(date)) fail('Informe a data em que o dinheiro foi recebido.', 'date');
+  const installmentId = text(Object.hasOwn(input, 'installmentId') ? input.installmentId : prior?.installmentId);
   if (installmentId && !installmentIds(deal).some(item => item.id === installmentId) && installmentId !== prior?.installmentId) {
     fail('A parcela mudou. Confira o acordo antes de salvar.');
   }
-  return { amount, date: input.date, note: text(input.note), installmentId: installmentId || null };
+  return { amount, date, note: text(Object.hasOwn(input, 'note') ? input.note : prior?.note), installmentId: installmentId || null };
 }
 
 export const receiptBooks = {
@@ -99,16 +100,32 @@ export function saveReceipt(state, showId, role, input) {
   const id = prior?.id ?? (text(input.requestId) || uid());
   if (!prior && all(deal).some(entry => entry.id === id)) return;
   const fields = receiptFields(deal, input, prior);
-  let origin;
-  if (prior?.sourceOfOrigin === 'signal-review') {
-    origin = signalOrigin(state, deal, input, prior);
+  let origin = {};
+  if (prior) {
+    // Campos omitidos (inclusive em registros legados) mantêm a representação gravada.
+    if (input.book && input.book !== prior.book) {
+      if (!Object.hasOwn(receiptBooks, input.book)) fail('Confira a origem do recebimento.', 'book');
+      origin.book = input.book;
+    }
+    if (Object.hasOwn(input, 'holder') && text(input.holder) !== text(prior.holder)) {
+      const holder = text(input.holder) || null;
+      if (holder && !person(state, holder)) fail('Titular de recebimento indisponível.', 'holder');
+      origin.holder = holder;
+    }
+    if (Object.hasOwn(input, 'originShow') && text(input.originShow) !== text(prior.originShow)) {
+      const originShow = text(input.originShow) || null;
+      if (originShow && !deal.shows.some(s => s.id === originShow)) fail('Apresentação de origem fora do acordo.', 'originShow');
+      origin.originShow = originShow;
+    }
   } else {
-    const holder = Object.hasOwn(input, 'holder') ? input.holder || null : prior ? prior.holder : receiptHolder(deal);
+    const holder = Object.hasOwn(input, 'holder') ? input.holder || null : receiptHolder(deal);
     if (holder && !person(state, holder)) fail('Titular de recebimento indisponível.');
     const { show } = findShow(state, showId);
-    const book = prior?.book ?? (['external', 'none'].includes(show.financeScope ?? show.economicTerms?.at(-1)?.scope) ? 'external' : null);
-    origin = { originShow: prior?.originShow ?? showId, ...(book ? { book } : {}), ...(holder || prior?.holder ? { holder } : {}) };
+    const book = ['external', 'none'].includes(show.financeScope ?? show.economicTerms?.at(-1)?.scope) ? 'external' : null;
+    origin = { originShow: showId, ...(book ? { book } : {}), ...(holder ? { holder } : {}) };
   }
+  if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date &&
+    fields.note === text(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
   const entry = { ...prior, id, ...fields, ...origin, ...stamp(role),
     ...(prior ? { previous: prior, reason: text(input.reason) } : {}) };
   deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
