@@ -1,8 +1,21 @@
 # Reconciliação UX-02A · Portão 0
 
+## Terceira reconciliação com R1-C4 corrigido
+
+Base `fa1dd1f`, parecer `5e6a84a6`, edição corrigida em `69c4afb` e revisão independente refinada em `4858b9d`. A fundação manteve as fontes de produto e os estudos R4/UX-01-A das matrizes abaixo. O Portão 0 ficou bloqueado por **UX02A-G0-3, G0-4 e G0-5**, reproduzidos juntos nas duas versões do motor. [Resultado consolidado](PROTOTYPE_UX_02A_GATE_C4.md)
+
+| Requisito e referência | Caminho no laboratório | Resultado e dependência |
+|---|---|---|
+| D03 e D05.3–5, S37/38/49/53. Preservar origem e autonomia na edição. UX-01-A | [Edição](../prototype/src/receipts.mjs#L95), [formulário](../prototype/src/production-views.mjs#L407) | C4 corrigido em 40 combinações de ordem, ficha, classificação e titular. Omissão ou valor nulo anteriores são preservados. As duas fichas permitem identificar a origem com motivo e histórico. [Trajetórias](evidence/ux02a-c4/logs/trajetorias.txt) |
+| D04 e D05.4/5, S34/49/50/53. Crédito válido, quitação e revisão individual | [Posição](../prototype/src/settlement.mjs#L78), [revisão](../prototype/src/settlement.mjs#L402) | G0-2 preservado. Origem externa ou indeterminada relevante impede a conclusão no acordo misto. Origem interna comprovada, atribuição e quitação permitem a v1. A revisão de B conserva a versão e o PDF de A. [Testes](../prototype/tests/receipt-edit.test.mjs) |
+| D03/04 e D05.2/3, S37/38/49/52. Origem factual na criação ou baixa | [Registro e baixa](../prototype/src/receipts.mjs#L95) | **G0-3.** Mesmos fatos em A e B criam origens diferentes. A baixa interna também pode preencher titular pelos termos. [Ensaio](evidence/ux02a-c4/triagem.mjs) |
+| D01/02/03, S29/37/38. Abrangência e titularidade do mesmo sinal | [Vínculo](../prototype/src/receipts.mjs#L163), [conferência](../prototype/src/signals.mjs#L3) | G0-1 e C1 continuam válidos nos casos anteriores. **G0-4.** Um extrato externo e o sinal com comprovação interna aparecem como conferidos sem indicação da contradição na conferência. [Saída](evidence/ux02a-c4/logs/triagem-depois.txt) |
+| D01/02/04/05.5, S29/34/49. Integridade da referência importada até o fechamento | [Abrangência efetiva](../prototype/src/settlement.mjs#L18), [fechamento](../prototype/src/settlement.mjs#L336) | **G0-5.** Um ID de contrato no campo de sinal de uma entrada importada chega à versão definitiva. Dois depósitos ativos vinculados ao mesmo sinal continuam produzindo pendência. [Comparação com a base](evidence/ux02a-c4/logs/triagem-base.txt) |
+| D09, S67–74/80–102 conforme as matrizes anteriores. Laboratório e referências visuais | [R4 e UX-01-A percorridos](evidence/ux02a-c4/logs/referencias.txt), [comparação financeira](evidence/ux02a-c4/correcao-pela-ficha-B.webp) | Controle da interface a 320, 390, 1024 e 1440 px. A implementação das quatro telas R4 e a avaliação humana do resultado integrado aguardam liberação. C5 continua separado. |
+
 ## Segunda reconciliação após correção G0-2
 
-Base funcional `701c4c1`, parecer `48dbc749`, correção `0f95c11`. O confronto dos documentos da fundação preserva as fontes de produto e estudos relacionados nas linhas anteriores. O resultado vigente do portão é **bloqueado pela interferência de C4 na correção de valor em gestão mista**. [Relatório e evidências](PROTOTYPE_UX_02A_GATE_G02.md)
+Base funcional `701c4c1`, parecer `48dbc749`, correção `0f95c11`. O confronto dos documentos da fundação preserva as fontes de produto e estudos relacionados nas linhas anteriores. O resultado naquele checkpoint foi **bloqueado pela interferência de C4 na correção de valor em gestão mista**. [Relatório e evidências](PROTOTYPE_UX_02A_GATE_G02.md)
 
 | Requisito e fonte | Referência visual e implementação | Resultado do reteste e ação |
 |---|---|---|

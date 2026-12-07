@@ -1,0 +1,2 @@
+{"gestao":"external","dataCorrigida":"2026-12-02","deposito":"c4","campoDeClassificacaoPresente":false,"classificacao":null,"titular":"r1-palco"}
+{"gestao":"internal","dataCorrigida":"2026-12-03","deposito":"c4","campoDeClassificacaoPresente":false,"classificacao":null,"titular":"r1-palco"}

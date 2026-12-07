@@ -1,0 +1,2 @@
+C4 [{"id":"c4","date":"2026-12-01","holder":"r1-palco","book":null},{"id":"c4","date":"2026-12-02","holder":"r1-palco","book":null}]
+C5 Confirme que este pagamento específico não aconteceu.
