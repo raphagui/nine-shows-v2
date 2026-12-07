@@ -407,7 +407,8 @@ test('S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento an
   payCosts(s);
   assert.equal(position(s,concert).received,0n);
   assert.equal(economic(s,concert).cost,640000n);
-  reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed'});
+  const receiverId = Object.values(s.receivers).find(p => p.name === 'Operadora Palco · laboratório').id;
+  reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed',book:'internal',holder:receiverId});
   reviewSignal(s,concert,finance,{signalId:signal.id,status:'confirmed'});
   assert.equal(accountReceipts(deal,unit).remaining,1700000n);
   saveReceipt(s,concert,finance,{amount:'4000',date:day});

@@ -466,7 +466,7 @@ function receipts(p, editable) {
           fmt(e.amount) +
           ' · ' +
           esc(formatDate(e.date)) +
-          (e.book === 'external' ? ' · recebido externamente' : '') +
+          (e.book === 'external' ? ' · recebido externamente' : e.book === 'unknown' ? ' · origem a conferir' : '') +
           (e.voided ? ' · anotação desfeita' : '') +
           '</span>' +
           entryMenu(e) +

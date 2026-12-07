@@ -2638,6 +2638,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ];
     deal.evidence.push({
       id: "entrada-veredas",
+      // Extrato sintético deste ensaio, independente das configurações atuais do artista.
+      receiptOrigin: { book: "internal", holder: "r1-palco", originShow: show.id, reference: "Extrato sint\xE9tico Veredas 10/01" },
       type: "signal",
       scope: [show.id],
       amount: 3e5,
@@ -2807,6 +2809,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return { amount: amount2, date: input2.date, note: text2(input2.note), installmentId: installmentId || null };
   }
+  var receiptBooks = {
+    unknown: "Origem a conferir",
+    internal: "Recebido internamente",
+    external: "Recebido externamente"
+  };
+  function signalOrigin(state2, deal, input2, documented = {}) {
+    const book = input2.book ?? documented.book ?? "unknown";
+    const holder = text2(input2.holder ?? documented.holder) || null;
+    const originShow = text2(input2.originShow ?? documented.originShow) || null;
+    if (!Object.hasOwn(receiptBooks, book)) fail2("Confira a origem do recebimento.", "book");
+    if (holder && !person(state2, holder)) fail2("Titular de recebimento indispon\xEDvel.", "holder");
+    if (originShow && !deal.shows.some((show) => show.id === originShow)) fail2("Apresenta\xE7\xE3o de origem fora do acordo.", "originShow");
+    return { book, holder, originShow };
+  }
   function saveReceipt(state2, showId, role, input2) {
     const { deal } = accountFor(state2, showId, role);
     const prior = input2.receiptId ? active2(deal).find((entry2) => receiptKey(entry2) === input2.receiptId) : void 0;
@@ -2815,18 +2831,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const id = prior?.id ?? (text2(input2.requestId) || uid());
     if (!prior && all(deal).some((entry2) => entry2.id === id)) return;
     const fields = receiptFields(deal, input2, prior);
-    const holder = Object.hasOwn(input2, "holder") ? input2.holder || null : prior ? prior.holder : receiptHolder(deal);
-    if (holder && !person(state2, holder)) fail2("Titular de recebimento indispon\xEDvel.");
-    const origin = findShow(state2, showId).show;
-    const book = prior?.book ?? (["external", "none"].includes(origin.financeScope ?? origin.economicTerms?.at(-1)?.scope) ? "external" : null);
+    let origin;
+    if (prior?.sourceOfOrigin === "signal-review") {
+      origin = signalOrigin(state2, deal, input2, prior);
+    } else {
+      const holder = Object.hasOwn(input2, "holder") ? input2.holder || null : prior ? prior.holder : receiptHolder(deal);
+      if (holder && !person(state2, holder)) fail2("Titular de recebimento indispon\xEDvel.");
+      const { show } = findShow(state2, showId);
+      const book = prior?.book ?? (["external", "none"].includes(show.financeScope ?? show.economicTerms?.at(-1)?.scope) ? "external" : null);
+      origin = { originShow: prior?.originShow ?? showId, ...book ? { book } : {}, ...holder || prior?.holder ? { holder } : {} };
+    }
     const entry = {
       ...prior,
       id,
       ...fields,
-      ...book ? { book } : {},
-      ...holder || prior?.holder ? { holder } : {},
+      ...origin,
       ...stamp3(role),
-      originShow: prior?.originShow ?? showId,
       ...prior ? { previous: prior, reason: text2(input2.reason) } : {}
     };
     deal.receipts = prior ? all(deal).map((item2) => item2 === prior ? entry : item2) : [...all(deal), entry];
@@ -2875,7 +2895,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ...existing,
           installmentId,
           signalId: evidence.id,
-          ...stamp3(role),
           previous: existing,
           reason: "V\xEDnculo confirmado na confer\xEAncia do sinal"
         };
@@ -2886,14 +2905,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           date: evidence.paidAt,
           installmentId: input2.installmentId
         });
-        deal.receipts = [...all(deal), { id: uid(), ...fields, ...["external", "none"].includes(show.financeScope ?? show.economicTerms?.at(-1)?.scope) ? { book: "external" } : {}, ...receiptHolder(deal) ? { holder: receiptHolder(deal) } : {}, ...stamp3(role), originShow: showId, signalId: evidence.id }];
+        const origin = signalOrigin(state2, deal, input2, evidence.receiptOrigin);
+        const proof = evidence.receiptOrigin;
+        if (proof && ["book", "holder", "originShow"].some((key) => proof[key] && proof[key] !== "unknown" && proof[key] !== origin[key])) {
+          fail2("A origem diverge da refer\xEAncia documentada do sinal. Confira o dep\xF3sito.");
+        }
+        deal.receipts = [...all(deal), {
+          id: uid(),
+          ...fields,
+          ...origin,
+          sourceOfOrigin: "signal-review",
+          ...stamp3(role),
+          signalId: evidence.id
+        }];
       }
     } else if (current2.status === input2.status) {
       return;
     }
     deal.receiptReviews = [
       ...deal.receiptReviews ?? [],
-      { ...stamp3(role), signalId: input2.signalId, status: input2.status }
+      {
+        ...stamp3(role),
+        signalId: input2.signalId,
+        status: input2.status,
+        ...input2.status === "confirmed" ? { receiptId: receiptKey(active2(deal).find((e) => e.signalId === input2.signalId)) } : {}
+      }
     ];
   }
 
@@ -2956,7 +2992,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
       if (amount2 && e.book === "external" && termsOf(show).scope === "internal")
         issues.push("Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.");
-      if (amount2 && (!e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
+      if (amount2 && (e.book === "unknown" || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
         issues.push("Confira o titular efetivo do recebimento e a origem dos pagamentos.");
       }
       if (amount2)
@@ -4787,6 +4823,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   var forecastLabel = (item2) => "Parcela " + (item2.index + 1);
   var installmentOptions = (account, current2 = "") => option("", "Sem v\xEDnculo com parcela", current2 || "") + (current2 && !account.installments.some((item2) => item2.id === current2) ? option(current2, "Parcela anterior \xB7 conferir v\xEDnculo", current2) : "") + account.installments.map((item2) => option(item2.id, forecastLabel(item2) + " \xB7 " + amount(item2.amount), current2)).join("");
+  function originFields(state2, deal, origin = {}) {
+    return field("Origem do recebimento", select("book", Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, origin.book ?? "unknown")).join(""))) + field("Titular efetivo", select("holder", option("", "A conferir", origin.holder ?? "") + peopleCatalog(state2).map((p) => option(p.id, p.name, origin.holder)).join(""))) + field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", origin.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("finance", s) || s.id === origin.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, origin.originShow)).join("")));
+  }
   function receiptForm(state2, deal, account, installment, prior) {
     return form2("receipt", prior ? "Salvar corre\xE7\xE3o" : "Salvar recebimento", `
     ${hidden2("receiptId", prior ? receiptKey(prior) : "")}${hidden2("draftInstallmentId", installment?.id)}
@@ -4795,7 +4834,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ${dateControl("Data do recebimento", "date", date(prior?.date || localToday()))}
       ${field("Parcela", select("installmentId", installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${deal.shows.some((s) => s.economicTerms?.length) ? field("Titular efetivo do recebimento", select(
+    ${prior?.sourceOfOrigin ? originFields(state2, deal, prior) : deal.shows.some((s) => s.economicTerms?.length) ? field("Titular efetivo do recebimento", select(
       "holder",
       option("", "A conferir", prior ? prior.holder : receiptHolder(deal)) + peopleCatalog(state2).map((p) => option(p.id, p.name, prior ? prior.holder : receiptHolder(deal))).join("")
     )) : ""}
@@ -4806,6 +4845,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function receiptDescription(state2, entry) {
     return `<strong>${money(entry.amount)} \xB7 ${date(entry.date)}</strong>
     <p>${esc(seller(entry.by))}${entry.at ? " \xB7 " + when(entry.at) : ""}
+      ${entry.sourceOfOrigin ? " \xB7 " + esc(receiptBooks[entry.book]) + (!entry.holder ? " \xB7 Titular a conferir" : "") : ""}
       ${entry.holder ? " \xB7 Titular: " + esc(person(state2, entry.holder)?.name) : ""}
       ${entry.originShow ? " \xB7 Origem: " + esc(receiptOrigin(state2, entry.originShow)) : ""}</p>
     ${entry.note ? "<p>" + esc(entry.note) + "</p>" : ""}
@@ -4818,13 +4858,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${entry.voided ? '<p class="notice">Anota\xE7\xE3o desfeita \xB7 ' + esc(entry.voided.note) + " \xB7 " + esc(seller(entry.voided.by)) + " \xB7 " + when(entry.voided.at) + "</p>" : ""}
     ${prior.length ? editor("Vers\xF5es anteriores", '<ol class="timeline">' + prior.join("") + "</ol>") : ""}</div>`;
   }
-  function signalForm(account, evidence) {
+  function signalForm(state2, deal, account, evidence) {
     const eligible = account.entries.filter((entry) => eligibleForSignal(entry, evidence));
     return form2("signal-review", "Confirmar recebimento do sinal", `
     ${hidden2("signalId", evidence.id)}${hidden2("status", "confirmed")}
     <p><strong>${money(evidence.amount)} \xB7 ${date(evidence.paidAt)}</strong></p>
     <p class="help">Confira o dep\xF3sito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela j\xE1 aparece no acordo, selecione-a.</p>
     ${eligible.length ? field("Recebimento existente", select("existingId", option("", "Registrar a partir do sinal informado") + eligible.map((entry) => option(receiptKey(entry), money(entry.amount) + " \xB7 " + date(entry.date) + (entry.note ? " \xB7 " + entry.note : ""))).join(""))) : ""}
+    <div data-signal-origin>${editor("Origem e titular do dep\xF3sito", (evidence.receiptOrigin?.reference ? "<p>" + esc(evidence.receiptOrigin.reference) + "</p>" : "<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>") + originFields(state2, deal, evidence.receiptOrigin))}</div>
     ${field("Parcela (opcional)", select("installmentId", installmentOptions(account, evidence.installmentId)))}
   `);
   }
@@ -4931,7 +4972,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       form2("receipt-undo", "Desfazer apenas a anota\xE7\xE3o", hidden2("receiptId", id) + field("Motivo", input("reason", "", 'maxlength="240"')) + check("onlyWrongRecord", false, "O recebimento anotado neste registro n\xE3o ocorreu."))
     ];
     if (!signal || signal.confirmed || signal.incoherent) return null;
-    if (command2 === "signal-confirm") return ["Conferir sinal", signalForm(account, signal.evidence)];
+    if (command2 === "signal-confirm") return ["Conferir sinal", signalForm(state2, deal, account, signal.evidence)];
     if (["signal-missing", "signal-pending"].includes(command2)) {
       const missing = command2 === "signal-missing";
       return [
@@ -5362,7 +5403,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         editable ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") : op("receipt-new", "Registrar dep\xF3sito", i.id) : ""
       )
     ).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared ? "Contratado no acordo " + fmt2(a.total) + " \xB7 Recebido " + fmt2(a.received) : "") + '<div class="row"><span>Saldo a receber' + (a.shared ? " no acordo" : "") + '</span><b class="total">' + fmt2(a.remaining) + '</b></div></div><div class="bar"><span style="background:#90b477;width:' + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small>' + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div>" + a.entries.map(
-      (e) => '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + "</span>" + entryMenu(e) + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + "</div>"
+      (e) => '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : e.book === "unknown" ? " \xB7 origem a conferir" : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + "</span>" + entryMenu(e) + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + "</div>"
     ).join("") + "</div></div>";
   }
   function financeShow(state2, ui2, show) {
@@ -7076,6 +7117,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   app.addEventListener("change", (event2) => {
     const field3 = event2.target;
     rememberOperationDraft(field3.form);
+    if (field3.name === "existingId" && field3.form?.dataset.operation === "signal-review") {
+      field3.form.querySelector("[data-signal-origin]").hidden = Boolean(field3.value);
+    }
     if (field3.id === "role") {
       ui.role = field3.value;
       ui.draft = null;

@@ -77,7 +77,7 @@ export function receiptPosition(deal, show) {
     if (account.shared && assigned < BigInt(e.amount) && applies) unassigned = true;
     if (amount && e.book==='external' && termsOf(show).scope==='internal')
       issues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
-    if (amount && (!e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
+    if (amount && (e.book === 'unknown' || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
       issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
     }
     if (amount)

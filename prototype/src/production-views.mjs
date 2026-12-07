@@ -9,7 +9,7 @@ import { activeEntries, activePayments, balance, canDeliverProduction, canEditCo
 import { badge, check, empty, esc, fact, field, heading, icon, input, localTime, localToday, normalize, option,
   rowMenu, select, seller } from './views.mjs';
 
-import { accountReceipts, eligibleForSignal, receiptHolder, receiptKey } from './receipts.mjs';
+import { accountReceipts, eligibleForSignal, receiptBooks, receiptHolder, receiptKey } from './receipts.mjs';
 import { showSignals, signalLabel } from './signals.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro' };
@@ -404,6 +404,15 @@ const installmentOptions = (account, current = '') => option('', 'Sem vínculo c
   (current && !account.installments.some(item => item.id === current) ? option(current, 'Parcela anterior · conferir vínculo', current) : '') +
   account.installments.map(item => option(item.id, forecastLabel(item) + ' · ' + amount(item.amount), current)).join('');
 
+function originFields(state, deal, origin = {}) {
+  return field('Origem do recebimento', select('book', Object.entries(receiptBooks)
+    .map(([key, label]) => option(key, label, origin.book ?? 'unknown')).join(''))) +
+    field('Titular efetivo', select('holder', option('', 'A conferir', origin.holder ?? '') +
+      peopleCatalog(state).map(p => option(p.id, p.name, origin.holder)).join(''))) +
+    field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', origin.originShow ?? '') +
+      deal.shows.filter(s => canOpenFinance('finance', s) || s.id === origin.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, origin.originShow)).join('')));
+}
+
 function receiptForm(state,deal,account, installment, prior) {
   return form('receipt', prior ? 'Salvar correção' : 'Salvar recebimento', `
     ${hidden('receiptId', prior ? receiptKey(prior) : '')}${hidden('draftInstallmentId', installment?.id)}
@@ -412,7 +421,7 @@ function receiptForm(state,deal,account, installment, prior) {
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
       ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${deal.shows.some(s => s.economicTerms?.length) ? field('Titular efetivo do recebimento',select('holder',
+    ${prior?.sourceOfOrigin ? originFields(state, deal, prior) : deal.shows.some(s => s.economicTerms?.length) ? field('Titular efetivo do recebimento',select('holder',
       option('','A conferir',prior ? prior.holder : receiptHolder(deal)) + peopleCatalog(state).map(p=>option(p.id,p.name,prior ? prior.holder : receiptHolder(deal))).join(''))) : ''}
     ${noteField('Observação (opcional)', prior?.note)}
     ${prior ? field('Motivo da correção', input('reason', '', 'maxlength="240"')) : ''}
@@ -422,6 +431,7 @@ function receiptForm(state,deal,account, installment, prior) {
 function receiptDescription(state, entry) {
   return `<strong>${money(entry.amount)} · ${date(entry.date)}</strong>
     <p>${esc(seller(entry.by))}${entry.at ? ' · ' + when(entry.at) : ''}
+      ${entry.sourceOfOrigin ? ' · ' + esc(receiptBooks[entry.book]) + (!entry.holder ? ' · Titular a conferir' : '') : ''}
       ${entry.holder ? ' · Titular: ' + esc(person(state,entry.holder)?.name) : ''}
       ${entry.originShow ? ' · Origem: ' + esc(receiptOrigin(state, entry.originShow)) : ''}</p>
     ${entry.note ? '<p>' + esc(entry.note) + '</p>' : ''}
@@ -436,7 +446,7 @@ function receiptHistory(state, entry) {
     ${prior.length ? editor('Versões anteriores', '<ol class="timeline">' + prior.join('') + '</ol>') : ''}</div>`;
 }
 
-function signalForm(account, evidence) {
+function signalForm(state, deal, account, evidence) {
   const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence));
   return form('signal-review', 'Confirmar recebimento do sinal', `
     ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
@@ -444,6 +454,9 @@ function signalForm(account, evidence) {
     <p class="help">Confira o depósito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela já aparece no acordo, selecione-a.</p>
     ${eligible.length ? field('Recebimento existente', select('existingId', option('', 'Registrar a partir do sinal informado') +
       eligible.map(entry => option(receiptKey(entry), money(entry.amount) + ' · ' + date(entry.date) + (entry.note ? ' · ' + entry.note : ''))).join(''))) : ''}
+    <div data-signal-origin>${editor('Origem e titular do depósito', (evidence.receiptOrigin?.reference ?
+      '<p>' + esc(evidence.receiptOrigin.reference) + '</p>' : '<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>') +
+      originFields(state, deal, evidence.receiptOrigin))}</div>
     ${field('Parcela (opcional)', select('installmentId', installmentOptions(account,evidence.installmentId)))}
   `);
 }
@@ -549,7 +562,7 @@ export function operationDialog(state, found, role, area, command, id = '', item
     form('receipt-undo', 'Desfazer apenas a anotação', hidden('receiptId', id) +
       field('Motivo', input('reason', '', 'maxlength="240"')) + check('onlyWrongRecord', false, 'O recebimento anotado neste registro não ocorreu.'))];
   if (!signal || signal.confirmed || signal.incoherent) return null;
-  if (command === 'signal-confirm') return ['Conferir sinal', signalForm(account, signal.evidence)];
+  if (command === 'signal-confirm') return ['Conferir sinal', signalForm(state, deal, account, signal.evidence)];
   if (['signal-missing', 'signal-pending'].includes(command)) {
     const missing = command === 'signal-missing';
     return [missing ? 'Sinal não localizado' : 'Manter sinal em conferência',

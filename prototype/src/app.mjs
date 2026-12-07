@@ -923,6 +923,9 @@ document.addEventListener('click', event => {
 app.addEventListener('change', event => {
   const field = event.target;
   rememberOperationDraft(field.form);
+  if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
+    field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
+  }
   if (field.id === 'role') {
     ui.role = field.value;
     ui.draft = null;

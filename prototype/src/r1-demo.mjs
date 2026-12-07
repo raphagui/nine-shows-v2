@@ -24,6 +24,8 @@ export function r1Seed() {
   ];
   deal.evidence.push({
     id: 'entrada-veredas',
+    // Extrato sintético deste ensaio, independente das configurações atuais do artista.
+    receiptOrigin: { book: 'internal', holder: 'r1-palco', originShow: show.id, reference: 'Extrato sintético Veredas 10/01' },
     type: 'signal',
     scope: [show.id],
     amount: 300000,

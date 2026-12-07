@@ -5,7 +5,7 @@ import { r1Seed } from '../src/r1-demo.mjs';
 import { example, concert as id, day, finance, terms, settle } from './settlement-fixtures.mjs';
 import { position, recordEconomicPayment, attributeReceipt } from '../src/settlement.mjs';
 import { saveReceipt } from '../src/receipts.mjs';
-import { findShow, addDeal, blankShow } from '../src/domain.mjs';
+import { findShow, addDeal, addEvidence, blankShow } from '../src/domain.mjs';
 let runtime;
 before(async () => {
   runtime = await setup();
@@ -297,4 +297,47 @@ test('A1 · fallback sem Web Locks preserva a edição anterior e a origem P03 e
     data = await saved();
     assert.equal(data.production[id].entries.find((e) => e.id === 'materiais').payments.length, 1);
   });
+});
+
+test('G0-1 · conferência pelas duas fichas, origem desconhecida e complemento após recarga', async () => {
+  const state = r1Seed();
+  const shows = ['Duo Maré', 'Luna Vale'].map((artist, index) => ({
+    ...blankShow(), id: 'prova-' + index, artist, title: artist + ' em Recife', date: '2026-12-20',
+  }));
+  const deal = addDeal(state, 'ana', { terms: '', total: '9000', installments: [], shows,
+    clientId: state.clients.find(c => c.owner === 'ana').id });
+  const signal = addEvidence(state, deal, 'ana', { requestId: 'sinal-teste', type: 'signal', amount: '3000', paidAt: day, scope: [shows[0].id] });
+  addEvidence(state, deal, 'ana', { requestId: 'contrato-teste', type: 'contract', scope: [shows[1].id], signed: true, file: 'Luna.txt' });
+  for (const [index, show] of shows.entries()) {
+    await session(state, 'financeiro/' + show.id, finance, async (page, saved) => {
+      if (index === 0) await page.getByText('Entrada comprovada ou obrigação específica', { exact: true }).click();
+      await button(page, 'Conferir sinal').click();
+      const modal = dialog(page);
+      await modal.getByText('Origem e titular do depósito', { exact: true }).click();
+      assert.equal(await modal.locator('[name=book]').inputValue(), 'unknown');
+      assert.equal(await modal.locator('[name=holder]').inputValue(), '');
+      assert.equal(await modal.locator('[name=originShow]').inputValue(), '');
+      await submit(page, 'Confirmar recebimento do sinal');
+      await page.reload();
+      const savedDeal = async () => (await saved()).deals.find(d => d.id === deal.id);
+      const [first] = (await savedDeal()).receipts;
+      assert.deepEqual([first.originShow, first.book, first.holder, first.signalId], [null, 'unknown', null, signal.id]);
+      if (index === 0) await page.getByText('Entrada comprovada ou obrigação específica', { exact: true }).click();
+      const row = page.locator('[data-receipt]').filter({ hasText: 'origem a conferir' });
+      await row.getByRole('button', { name: /Mais ações/ }).click();
+      await row.getByRole('menuitem', { name: 'Corrigir recebimento' }).click();
+      await dialog(page).locator('[name=book]').selectOption('external');
+      await dialog(page).locator('[name=holder]').selectOption('r1-vereda');
+      await dialog(page).locator('[name=originShow]').selectOption(shows[0].id);
+      await dialog(page).locator('[name=reason]').fill('Extrato do Coletivo Vereda');
+      await submit(page, 'Salvar correção');
+      await page.reload();
+      const result = await savedDeal();
+      assert.equal(result.receipts.length, 1);
+      assert.deepEqual(result.receipts[0].previous, first);
+      assert.deepEqual([result.receipts[0].id, result.receipts[0].book, result.receipts[0].holder, result.receipts[0].originShow],
+        [first.id, 'external', 'r1-vereda', shows[0].id]);
+      assert.deepEqual(result.evidence[0].scope, [shows[0].id]);
+    });
+  }
 });
