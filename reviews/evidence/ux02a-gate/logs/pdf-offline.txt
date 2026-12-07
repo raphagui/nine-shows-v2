@@ -1,0 +1,10 @@
+✔ P03 A–D · jornada sem rede, fechamento definitivo e download PDF próprio repetível (2025.840286ms)
+ℹ Origem offline em uso: http://p03-offline.invalid/
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2378.071185
