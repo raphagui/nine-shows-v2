@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { findShow } from '../src/domain.mjs';
 import { changeScopes } from '../src/artist-profile.mjs';
 import { accountReceipts, importLegacyReceipts, receiptKey, reviewSignal, saveReceipt } from '../src/receipts.mjs';
-import { auditClosedChanges, closeAccount, position, reviewImportedClosures, statement } from '../src/settlement.mjs';
+import { attributeReceipt, auditClosedChanges, closeAccount, position, reviewImportedClosures, statement } from '../src/settlement.mjs';
+import { savePrices } from '../src/economics.mjs';
 import { artistPdf } from '../src/artist-pdf.mjs';
-import { day, finance } from './settlement-fixtures.mjs';
+import { day, finance, example, settle, terms } from './settlement-fixtures.mjs';
 import { mixedReceipt, reconcileMixed } from './receipt-edit-fixture.mjs';
 
 test('C4 · edição pelo Financeiro conserva classificação, titular, âmbito e histórico nas duas ordens', () => {
@@ -122,4 +123,28 @@ test('C4 · a origem de uma entrada criada na conferência aceita complemento se
   assert.deepEqual(verified.previous,original);
   assert.equal(deal.receipts[0].signalId,signal.id);
   assert.equal(deal.receipts[0].book,'internal');
+});
+
+
+test('C4 · alteração exclusiva de gestão em B conserva o fechamento e o PDF de A', () => {
+  for (const shared of [false, true]) {
+    const state = example(), a = 'p03-a', b = 'p03-b';
+    const prices = { [a]: '3500', [b]: '1500' };
+    savePrices(state,a,'manager',{values:prices,reason:'Preço discriminado'});
+    terms(state,a,{mode:'fee',base:'3500'});
+    terms(state,b,{mode:'fee',base:'1500'});
+    const show = findShow(state,a).show;
+    saveReceipt(state,a,finance,{requestId:'extrato',date:day,amount:shared ? '5000' : '3500',
+      holder:show.economicTerms.at(-1).holder});
+    attributeReceipt(state,a,finance,{receiptId:'extrato',values:shared ? prices : {[a]:'3500'},reason:'Segundo o extrato'});
+    settle(state,a,false);
+    closeAccount(state,a,finance);
+    const previous = structuredClone(state);
+    changeScopes(state,b,'admin',{assignment:findShow(state,b).show.productionAssignment,finance:'external'});
+    auditClosedChanges(previous,state,'admin');
+    assert.equal(show.financialReview,null);
+    assert.deepEqual(show.closures,findShow(previous,a).show.closures);
+    assert.deepEqual(artistPdf(statement(state,a,'artist',1)),artistPdf(statement(previous,a,'artist',1)));
+    if (!shared) assert.deepEqual(position(state,a).issues,[]);
+  }
 });

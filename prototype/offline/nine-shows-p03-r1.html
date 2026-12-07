@@ -3001,6 +3001,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     });
   }
+  var legacyOriginIssue = "Origem do recebimento n\xE3o registrada. Confira o extrato antes do fechamento interno.";
   function receiptPosition(deal, show) {
     const account = accountReceipts(deal, show);
     const issues = [];
@@ -3021,9 +3022,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (amount2 && e.book === "external" && termsOf(show).scope === "internal")
         issues.push("Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.");
       if (amount2 && e.book == null && termsOf(show).scope === "internal") {
-        const scope = evidenceScope(deal, e);
+        const scope = e.signalId ? evidenceScope(deal, e) : [show.id, ...Object.keys(allocation.values).filter((id) => allocation.values[id] > 0)];
         const externalContext = deal.shows.some((s) => (scope.includes(s.id) || s.id === e.originShow) && [s.financeScope, ...(s.economicTerms ?? []).map((t) => t.scope)].some((v) => v === "external" || v === "none"));
-        if (externalContext) issues.push("Origem do recebimento n\xE3o registrada. Confira o extrato antes do fechamento interno.");
+        if (externalContext) issues.push(legacyOriginIssue);
       }
       if (amount2 && (e.book === "unknown" || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
         issues.push("Confira o titular efetivo do recebimento e a origem dos pagamentos.");
@@ -3320,8 +3321,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       deal.clientId,
       deal.terms,
       show.artistValue,
-      intake.issues,
-      intake.receipts.map((r) => [r.id, r.amount, r.date, r.holder, r.book]),
+      // Uma mudança de gestão do irmão pode motivar conferência numa conclusão futura.
+      // Só os fatos do depósito ou as condições deste Show alteram sua versão já fechada.
+      intake.issues.filter((issue) => issue !== legacyOriginIssue),
+      intake.receipts.map((r) => [
+        r.id,
+        r.amount,
+        r.date,
+        r.holder,
+        r.book,
+        deal.receipts.find((entry) => receiptKey(entry) === r.id)?.originShow
+      ]),
       p.costs.map((c) => [
         c.id,
         c.amount,

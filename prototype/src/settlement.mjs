@@ -73,6 +73,8 @@ export function attributeReceipt(state, id, role, input) {
     }
   });
 }
+const legacyOriginIssue = 'Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.';
+
 export function receiptPosition(deal, show) {
   const account = accountReceipts(deal, show);
   const issues = [];
@@ -95,10 +97,11 @@ export function receiptPosition(deal, show) {
     // Em um acordo com gestão externa na abrangência da entrada, a quitação interna
     // depende de identificar o livro. O titular sozinho não discrimina esse depósito.
     if (amount && e.book == null && termsOf(show).scope === 'internal') {
-      const scope = evidenceScope(deal, e);
+      const scope = e.signalId ? evidenceScope(deal, e) :
+        [show.id, ...Object.keys(allocation.values).filter(id => allocation.values[id] > 0)];
       const externalContext = deal.shows.some(s => (scope.includes(s.id) || s.id === e.originShow) &&
         ([s.financeScope, ...(s.economicTerms ?? []).map(t => t.scope)].some(v => v === 'external' || v === 'none')));
-      if (externalContext) issues.push('Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.');
+      if (externalContext) issues.push(legacyOriginIssue);
     }
     if (amount && (e.book === 'unknown' || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
       issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
@@ -412,8 +415,11 @@ export function financialInputs(state, id) {
     deal.clientId,
     deal.terms,
     show.artistValue,
-    intake.issues,
-    intake.receipts.map(r => [r.id, r.amount, r.date, r.holder, r.book]),
+    // Uma mudança de gestão do irmão pode motivar conferência numa conclusão futura.
+    // Só os fatos do depósito ou as condições deste Show alteram sua versão já fechada.
+    intake.issues.filter(issue => issue !== legacyOriginIssue),
+    intake.receipts.map(r => [r.id, r.amount, r.date, r.holder, r.book,
+      deal.receipts.find(entry => receiptKey(entry) === r.id)?.originShow]),
     p.costs.map((c) => [
       c.id,
       c.amount,
