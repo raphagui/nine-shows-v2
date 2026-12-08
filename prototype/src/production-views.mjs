@@ -415,8 +415,17 @@ function originFields(state, deal, origin = {}, legacy = false) {
 }
 
 function receiptForm(state,deal,account, installment, prior) {
+  const existing = !prior
+    ? account.entries.filter(e => !e.voided).map(e => ({ amount: Number(e.amount), date: e.date }))
+    : [];
+  const alreadyPaid = !prior && ((installment && installment.remaining != null && installment.remaining <= 0n) ||
+    (account.remaining != null && account.remaining <= 0n));
   return form('receipt', prior ? 'Salvar correção' : 'Salvar recebimento', `
     ${hidden('receiptId', prior ? receiptKey(prior) : '')}${hidden('draftInstallmentId', installment?.id)}
+    ${alreadyPaid ? '<p class="notice warnnote" data-duplicate-warning>O valor previsto já foi recebido integralmente' +
+      (account.remaining != null && account.remaining < 0n ? ' (há excedente registrado de ' + money(-account.remaining) + ')' : '') +
+      '. Confirme apenas se houve um novo depósito real; para ajustar um lançamento existente, use o menu de ações do recebimento.</p>' : ''}
+    ${!prior ? `<p class="notice warnnote" data-same-receipt-warning data-existing-receipts='${esc(JSON.stringify(existing))}' hidden></p>` : ''}
     <div class="field-grid">
       ${price('Valor recebido', 'amount', prior?.amount ?? (installment?.remaining > 0n ? installment.remaining : null))}
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}

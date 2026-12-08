@@ -737,6 +737,24 @@ function personControl(picker) {
 function hydrateOperation(root) {
   for (const form of root.querySelectorAll('[data-operation]')) restoreOperationDraft(form);
   for (const picker of root.querySelectorAll('[data-person-picker]')) syncPersonPicker(picker);
+  const dupWarn = root.querySelector('[data-same-receipt-warning]');
+  if (dupWarn) {
+    const form = dupWarn.closest('form');
+    const existing = JSON.parse(dupWarn.dataset.existingReceipts || '[]');
+    const checkDup = () => {
+      const amount = cents(form?.elements.amount?.value || '');
+      const dateIso = parseLocalDate(form?.elements.date?.value || '');
+      const match = amount != null && existing.find(e => e.amount === amount && (!dateIso || e.date === dateIso));
+      dupWarn.hidden = !match;
+      dupWarn.textContent = match
+        ? 'Já existe um recebimento confirmado de ' + money(match.amount) + ' em ' + formatDate(match.date) +
+          '. Confirme apenas se houve outro depósito real distinto.'
+        : '';
+    };
+    form?.addEventListener('input', checkDup);
+    form?.addEventListener('change', checkDup);
+    checkDup();
+  }
 }
 
 function syncPersonPicker(picker, search = false) {

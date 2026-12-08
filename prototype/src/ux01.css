@@ -1,6 +1,6 @@
 /* Transposição do estudo UX-01-A, blob a12cbc1. Escopo restrito às duas áreas aprovadas. */
 @scope (.r1-page, .r1-modal) {
-:where(*),:where(:scope){all:revert;box-sizing:border-box}
+:where(:not(svg, svg *)),:where(:scope){all:revert;box-sizing:border-box}
 
 :scope{--bg:#f3f4ef;--paper:#fff;--ink:#202820;--muted:#626b60;--line:#dfe4da;--lime:#d4f477;--green:#315c40;--soft:#eaf2e6;--amber:#79531e;--warn:#fbf0d9}
 [hidden]{display:none!important}
@@ -74,11 +74,17 @@ small,.muted{color:var(--muted);font-size:12px}
 .actions button{white-space:nowrap}
 .actions .pay{background:#e9f1df;border-color:#d7e4cc;color:#254e31}
 .pct{background:#f0f3ed;border:1px solid #e0e6d9;padding:2px 7px;min-height:28px;font-size:12px}
-.closing{padding:20px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.closing h2{margin-bottom:3px}
+.closing{padding:20px;display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.closing h2{margin-bottom:4px}
+.r52-closing-body{min-width:0;flex:1 1 auto}
+.r52-closing-issues{margin:6px 0 0;padding-left:18px;display:grid;gap:4px;font-size:13px;color:var(--ink)}
+.r52-closing-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.r52-closing-cta{flex:0 0 auto}
 .receipt{padding:18px 20px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}
 .receipt strong{font-size:18px}
 .receipt .right{text-align:right}
+.r52-bal-label{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+.r52-excess-val{color:var(--amber)}
 .catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .artist-card{padding:20px;text-align:left;display:grid;gap:14px;border-radius:15px;min-height:190px}
 .artist-card h2{font-size:24px}
@@ -156,7 +162,9 @@ h1{font-size:31px;letter-spacing:-1px}
 .actions button{min-height:42px}
 .pix button{min-height:40px}
 .closing{display:block;padding:16px}
-.closing button{margin-top:12px;width:100%}
+.r52-closing-cta button{margin-top:12px;width:100%}
+.r52-closing-actions button{width:auto;min-height:38px}
+.r2-menu-host>.r2-icon-button{min-width:42px;width:42px;height:42px;min-height:42px}
 .receipt{padding:14px;flex-wrap:wrap}
 .receipt .right{margin-left:auto}
 .catalog,.artist-grid{grid-template-columns:1fr}
@@ -177,8 +185,9 @@ h1{font-size:31px;letter-spacing:-1px}
 :scope.wrap {max-width:1320px}
 .r2-menu {position:fixed;inset:auto;margin:0;max-width:calc(100vw - 16px);border:1px solid var(--line);border-radius:10px;padding:4px;background:white;z-index:9;box-shadow:0 5px 20px #20282022}
 .r2-menu button {display:block;border:0;text-align:left;width:100%}
-.r2-menu-host>.r2-icon-button {padding:3px;min-width:32px;background:transparent;border:0}
-.r2-menu-host svg {display:block;width:18px;height:18px}
+.r2-menu-host>.r2-icon-button {padding:0;min-width:36px;width:36px;height:36px;min-height:36px;display:inline-grid;place-items:center;background:white;border:1px solid #cbd3c5;color:var(--ink);border-radius:9px}
+.r2-menu-host>.r2-icon-button:hover {background:#eef2e8;border-color:#9ba793}
+.r2-menu-host svg {display:block;width:18px;height:18px;fill:currentColor}
 .r1-settings {margin-top:12px}
 [role=alert] {color:#802b21}
 input[type=radio] {width:auto;min-height:0}

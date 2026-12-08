@@ -110,12 +110,15 @@ export function financeIndex(state, ui) {
   const externalNote = externalPending.length ? '<p class="muted">Gestão externa · recebimento individual a conferir · Subtotal atribuído válido nas apresentações pendentes ' +
     fmt(sum(externalPending.map(p => p.validReceived))) + '</p>' : '';
   const dues = visible.map((p) => balances(p).due);
+  const indexDiff = difference(gross, received);
   return (
     '<div class="head"><div><div class="eyebrow">Operação financeira</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos e fechamento por Show.</p></div></div>' +
     summary([
       ['Valor contratado', gross, visible.some(external) ? 'Gestão interna na seleção' : 'Shows na seleção'],
       ['Recebido', received, uncertain ? 'Subtotal atribuído válido ' + fmt(subtotal) : visible.some(external) ? 'Atribuído à gestão interna' : 'Depósitos atribuídos', uncertain],
-      ['Falta receber', difference(gross, received), 'Saldo individual', uncertain],
+      indexDiff != null && indexDiff < 0n
+        ? ['Excedente recebido', -indexDiff, 'Acima do contratado na seleção', uncertain]
+        : ['Falta receber', indexDiff, 'Saldo individual', uncertain],
       ['Falta pagar', dues.every((x) => x != null) ? sum(dues) : null, 'Obrigações da Nine'],
     ]) +
     contractual + externalNote + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' +
@@ -389,7 +392,7 @@ function receipts(state, p, editable) {
   const expected = person(state,receiptHolder(p.deal));
   const identify = expected ? '<details><summary>Identificar recebimento</summary><label><input type="checkbox" data-intake-holder="' +
     esc(expected.id) + '"> Confirmo recebimento interno por ' + esc(expected.name) + ' (titular previsto)</label></details>' : '';
-  const section = (title, detail, badge, amount, buttons, attrs = '') =>
+  const section = (title, detail, badge, amount, buttons, attrs = '', amountLabel = '') =>
     '<div class="receipt r2-installment" ' +
     attrs +
     '><div><h3>' +
@@ -398,10 +401,12 @@ function receipts(state, p, editable) {
     esc(detail) +
     '</small><p>' +
     badge +
-    '</p></div><div class="right"><strong>' +
+    '</p></div><div class="right">' +
+    (amountLabel ? '<small class="r52-bal-label">' + esc(amountLabel) + '</small>' : '') +
+    '<strong' + (amountLabel === 'Excedente' ? ' class="r52-excess-val"' : '') + '>' +
     fmt(amount) +
-    '</strong><br>' +
-    buttons +
+    '</strong>' +
+    (buttons ? '<br>' + buttons : '') +
     '</div></div>';
   const signalRow = (s) =>
     section(
@@ -432,11 +437,15 @@ function receipts(state, p, editable) {
       editable && !e.voided && ['Corrigir recebimento', 'receipt-edit'],
       editable && !e.voided && ['Desfazer anotação', 'receipt-undo'],
     ]);
+  const overpaid = a.remaining != null && a.remaining < 0n;
   return (
     '<div class="panel"><div class="sectionhead"><div><h2>Recebimentos' +
     (a.shared ? ' do acordo' : '') +
     '</h2><p class="muted">Parcelas trazidas do Comercial. Confirme somente depósitos ocorridos.</p></div>' +
-    pill(a.remaining === 0n ? 'Recebido integralmente' : 'A receber', a.remaining === 0n ? 'ok' : 'warn') +
+    pill(
+      a.remaining === 0n ? 'Recebido integralmente' : overpaid ? 'Excedente · ' + fmt(-a.remaining) : 'A receber',
+      a.remaining === 0n ? 'ok' : 'warn',
+    ) +
     '</div>' +
     a.signals.map(signalRow).join('') +
     a.installments
@@ -444,8 +453,16 @@ function receipts(state, p, editable) {
         (i) =>
           !a.signals.some((s) => s.evidence.installmentId === i.id && (!s.confirmed || i.remaining === 0n)),
       )
-      .map((i, index) =>
-        section(
+      .map((i, index) => {
+        const paidFull = i.remaining === 0n;
+        const excess = i.remaining != null && i.remaining < 0n;
+        const open = i.remaining == null || i.remaining > 0n;
+        const detailParts = [
+          'Vencimento · ' + formatDate(i.date),
+          i.amount != null ? 'Previsto ' + fmt(i.amount) : '',
+          i.allocated > 0n || paidFull ? 'Recebido ' + fmt(i.allocated) : '',
+        ].filter(Boolean);
+        return section(
           i.percent
             ? 'Parcela ' +
                 (index === 0 && a.installments.length === 2 ? 'final' : '') +
@@ -453,24 +470,32 @@ function receipts(state, p, editable) {
                 percentText(i.percent) +
                 '%'
             : 'Parcela ' + (i.index + 1),
-          'Vencimento · ' + formatDate(i.date),
-          pill(i.remaining === 0n ? 'Recebido' : 'A receber', i.remaining === 0n ? 'ok' : 'warn'),
-          i.remaining ?? i.amount,
-          editable
+          detailParts.join(' · '),
+          pill(
+            paidFull ? 'Recebido' : excess ? 'Excedente · ' + fmt(-i.remaining) : i.allocated > 0n ? 'Recebido em parte' : 'A receber',
+            paidFull ? 'ok' : 'warn',
+          ),
+          excess ? -i.remaining : (i.remaining ?? i.amount),
+          editable && open
             ? i.quote
               ? direct('mark-received', i.id, i.quote, 'Marcar recebido') + identify
               : op('receipt-new', 'Registrar depósito', i.id)
             : '',
-        ),
-      )
+          '',
+          paidFull ? 'Saldo' : excess ? 'Excedente' : '',
+        );
+      })
       .join('') +
     '<div class="pad"><div class="r2-receipt-summary">' +
-    (a.shared ? 'Contratado no acordo ' + fmt(a.total) + ' · Recebido ' + fmt(a.received) : '') +
-    '<div class="row"><span>Saldo a receber' +
+    (a.shared || a.received > 0n ? '<small>Contratado' + (a.shared ? ' no acordo' : '') + ' ' + fmt(a.total) + ' · Recebido ' + fmt(a.received) + '</small>' : '') +
+    '<div class="row"><span>' +
+    (overpaid ? 'Excedente recebido' : 'Saldo a receber') +
     (a.shared ? ' no acordo' : '') +
-    '</span><b class="total">' +
-    fmt(a.remaining) +
-    '</b></div></div><div class="bar"><span style="background:#90b477;width:' +
+    '</span><b class="total' + (overpaid ? ' r52-excess-val' : '') + '">' +
+    fmt(overpaid ? -a.remaining : a.remaining) +
+    '</b></div></div>' +
+    (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lançamentos abaixo para corrigir ou desfazer anotação incorreta.</p>' : '') +
+    '<div class="bar"><span style="background:' + (overpaid ? '#c58b2b' : '#90b477') + ';width:' +
     (a.total ? Math.min(100, (Number(a.received) * 100) / a.total) : 0) +
     '%"></span></div><div class="row"><small>O vínculo com a parcela preserva o depósito original.</small>' +
     (editable ? op('receipt-new', 'Outro depósito') : '') +
@@ -547,6 +572,7 @@ export function financeShow(state, ui, show) {
         : '') +
       modal('fact', 'Pagamento avulso ocorrido', id)
     : '';
+  const acc = accountReceipts(p.deal, show);
   const tabs =
     '<div class="tabs" role="group" aria-label="Áreas da ficha">' +
     ['receipts', 'payments']
@@ -555,7 +581,7 @@ export function financeShow(state, ui, show) {
           'finance-tab',
           i
             ? 'Pagamentos'
-            : 'Recebimentos' + (accountReceipts(p.deal, show).pending ? ' · sinal a conferir' : ''),
+            : 'Recebimentos' + (acc.pending ? ' · sinal a conferir' : ''),
           'aria-label="' +
             (i ? 'Pagamentos' : 'Recebimentos') +
             '" aria-pressed="' +
@@ -569,6 +595,47 @@ export function financeShow(state, ui, show) {
       .join('') +
     '</div>';
   const canClose = editable && readyToClose(state, id, ui.role, p);
+  const showBal = difference(p.gross, p.received);
+  const closingActions = [];
+  if (!isExternal && !frozen && !canClose && editable) {
+    for (const s of acc.signals.filter((item) => !item.confirmed && !item.incoherent)) {
+      closingActions.push(op('signal-confirm', 'Conferir sinal · ' + fmt(s.evidence.amount), s.evidence.id, '', 'small'));
+    }
+    const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno/i.test(t));
+    if (needsOrigin) {
+      const unconfirmed = acc.entries.filter((e) => !e.voided && (!e.holder || !e.book || e.book === 'unknown'));
+      for (const e of unconfirmed) {
+        closingActions.push(op('receipt-edit', 'Identificar recebimento · ' + fmt(e.amount), receiptKey(e), '', 'small'));
+      }
+      closingActions.push(modal('holders', 'Revisar titulares do acordo', id, '', 'p03-dialog', 'small'));
+    }
+    if (acc.shared && ui.financeTab !== 'receipts' && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
+      for (const e of acc.entries.filter((item) => !item.voided && (receiptAllocation(item, p.deal).difference !== 0n || !item.attributions?.length))) {
+        closingActions.push(modal('attribute', 'Atribuir depósito · ' + fmt(e.amount), id, receiptKey(e), 'p03-dialog', 'small'));
+      }
+    }
+    for (const e of acc.entries.filter((item) => !item.voided && receiptLink(p.deal, item).issue)) {
+      closingActions.push(op('receipt-link', 'Revisar vínculo · ' + fmt(e.amount), receiptKey(e), '', 'small'));
+    }
+    if (issues.some((t) => /recebimento|sinal|excedem|vínculo/i.test(t)) && ui.financeTab !== 'receipts') {
+      closingActions.push(action('finance-tab', 'Ver recebimentos', 'data-tab="receipts"', 'small'));
+    }
+    if ((account.due == null || account.due > 0n || issues.some((t) => /pagamento|custo|destinatário|equipe|prestação|despesa/i.test(t))) && ui.financeTab !== 'payments') {
+      closingActions.push(action('finance-tab', 'Ver pagamentos', 'data-tab="payments"', 'small'));
+    }
+    if (p.deal.shows.length > 1 && p.gross == null) {
+      closingActions.push(modal('prices', 'Definir preços por Show', id, '', 'p03-dialog', 'small'));
+    }
+    if ((((p.rights && p.rows.some((r) => r.difference || (!r.quote && r.remaining > 0n))) || (!p.rights && !p.terms.agreed)) && !p.agreementIssues.length)) {
+      closingActions.push(modal('rights', 'Abrir conciliação de repasses', id, '', 'p03-dialog', 'small'));
+    }
+    if (p.agreementIssues.length || issues.some((t) => /composição|cachê/i.test(t))) {
+      closingActions.push(modal('terms', 'Revisar composição', id, '', 'p03-dialog', 'small'));
+    }
+    if (issues.some((t) => /venda|carreira|participações|beneficiário/i.test(t))) {
+      closingActions.push(modal('sale', 'Revisar venda e carreira', id, '', 'p03-dialog', 'small'));
+    }
+  }
   return (
     head +
     (isExternal
@@ -578,8 +645,18 @@ export function financeShow(state, ui, show) {
         (p.disputed || p.pendingAssignment ? '<p>Recebimento individual a conferir · Subtotal atribuído válido ' + fmt(p.validReceived) + '</p>' : '') + '</div>'
       : summary([
           ['Contratado', p.gross, 'Cachê + logística'],
-          ['Recebido', p.received, p.disputed || p.pendingAssignment ? 'Saldo a conferir · Subtotal atribuído válido ' +
-            fmt(p.validReceived) : 'Falta receber ' + fmt(difference(p.gross, p.received)), p.disputed || p.pendingAssignment],
+          [
+            'Recebido',
+            p.received,
+            p.disputed || p.pendingAssignment
+              ? 'Saldo a conferir · Subtotal atribuído válido ' + fmt(p.validReceived)
+              : showBal != null && showBal < 0n
+                ? 'Excedente ' + fmt(-showBal)
+                : showBal === 0n
+                  ? 'Recebido integralmente'
+                  : 'Falta receber ' + fmt(showBal),
+            p.disputed || p.pendingAssignment,
+          ],
           ['Pago registrado', account.paid, 'Pagamentos externos'],
           [
             'Falta pagar',
@@ -594,15 +671,18 @@ export function financeShow(state, ui, show) {
         '</details>'
       : tabs + (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(state, p, editable))) +
     (!isExternal
-      ? '<div class="panel closing" style="margin-top:16px"><div><h2>' +
+      ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' +
         (frozen ? 'Fechamento concluído' : canClose ? 'Pronto para concluir' : 'Fechamento do Show') +
-        '</h2><p class="muted">' +
-        esc(
-          frozen
-            ? 'Demonstrativo disponível para consulta.'
-            : issues.slice(0, 2).join(' · ') || 'Confira os pagamentos e recebimentos.',
-        ) +
-        '</p></div>' +
+        '</h2>' +
+        (frozen
+          ? '<p class="muted">Demonstrativo disponível para consulta.</p>'
+          : canClose
+            ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emissão do demonstrativo.</p>'
+            : (issues.length
+                ? '<ul class="r52-closing-issues">' + issues.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>'
+                : '<p class="muted">Confira os pagamentos e recebimentos.</p>') +
+              (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join('') + '</div>' : '')) +
+        '</div><div class="r52-closing-cta">' +
         (frozen
           ? action(
               'p03-pdf',
@@ -613,7 +693,7 @@ export function financeShow(state, ui, show) {
           : canClose
             ? modal('close', 'Concluir fechamento', id, '', 'p03-dialog', 'primary')
             : '<button disabled>Concluir fechamento</button>') +
-        '</div>'
+        '</div></div>'
       : '') +
     '<details class="note"><summary>Condições, pendências e histórico</summary><ul>' +
     issues.map((t) => '<li>' + esc(t) + '</li>').join('') +
