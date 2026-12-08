@@ -52,6 +52,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Registro UX-02A-R2](../reviews/PROTOTYPE_UX_02A_R2_REVIEW.md) | Entrega, testes focais, feedback R3 e conferência inicial de regras |
 | [Registro UX-02A-R1](../reviews/PROTOTYPE_UX_02A_R1_REVIEW.md) | Escopo aprovado, entrega, testes focais, limites e próximo ato |
 | [Registro UX-02A](../reviews/PROTOTYPE_UX_02A_REVIEW.md) | Entrega, evidência técnica focal, feedback humano U02A-F1–F9 e propostas R1; não homologação |
+| [UX-02B Produção navegável](design/NINE_UX_STUDY_02_B.html) | Estudo ChatGPT isolado, equipe/despesas/prestação e passagem ao Financeiro; avaliação humana pendente |
+| [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios e limites; sem autorização de integração |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
 | [Missão P03-R1](../reviews/PROTOTYPE_P03_R1_MISSION.md) | Autorizada: UX-01-A obrigatório, U1–U5, C1–C3, integração externa mínima e testes |
