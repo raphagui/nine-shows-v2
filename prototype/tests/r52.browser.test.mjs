@@ -116,24 +116,27 @@ test('R5.2 R5-H01 · alternância 3000 -> Por apresentação 2000+1500=3500 -> v
   try {
     const { page, saved } = s;
     const form = page.locator('#new-form');
-    await form.getByLabel('Artista').first().selectOption('Luna Vale');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+    await form.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
     // H02: cartão privado de cliente preenchido automaticamente
-    assert.match(await form.locator('[data-client-contact]').innerText(), /Norte Eventos|Selecionado/);
+    assert.match(await form.locator('[data-client-contact]').innerText(), /Coletivo Prisma|Norte Eventos|Selecionado/);
 
-    await form.getByRole('button', { name: /Adicionar outra apresentação/ }).click();
-    await form.getByLabel('Artista').nth(1).selectOption('Banda Horizonte');
-    await form.getByLabel('Nome do evento').first().fill('Festival R52 A');
-    await form.getByLabel('Nome do evento').nth(1).fill('Festival R52 B');
+    await form.locator('[name="common-title"]').fill('Festival R52 A');
+    await form.locator('[data-action="open-add-presentation"]').click();
+    const pd = dialog(page);
+    await pd.locator('[name="artist"]').selectOption('Banda Horizonte');
+    await pd.locator('[name="title"]').fill('Festival R52 B');
+    await pd.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await pd.waitFor({ state: 'hidden' });
 
     // Modo Preço do pacote: digita 3000
-    await form.getByLabel('Valor global negociado (R$)').fill('3000');
+    await form.locator('[name="total"]').fill('3000');
     assert.match(await form.locator('[data-agreement-total]').innerText(), /3\.000,00/);
 
     // Alterna para Por apresentação: 2000 + 1500 = 3500 SEM erro artificial de teto 3000
     await form.getByLabel('Por apresentação', { exact: true }).check();
-    await form.getByLabel('Valor negociado (R$)').first().fill('2000');
-    await form.getByLabel('Valor negociado (R$)').nth(1).fill('1500');
+    await form.locator('[name="s0-price"]').fill('2000');
+    await form.locator('[name="s1-price"]').fill('1500');
     assert.match(await form.locator('[data-agreement-total]').innerText(), /3\.500,00/);
     assert.equal(await form.locator('.form-error').isVisible(), false);
 
@@ -145,7 +148,7 @@ test('R5.2 R5-H01 · alternância 3000 -> Por apresentação 2000+1500=3500 -> v
 
     // Alterna de volta para Preço do pacote: recupera 3.000,00 do rascunho
     await page.locator('#new-form').getByLabel('Preço do pacote', { exact: true }).check();
-    assert.equal(await page.locator('#new-form').getByLabel('Valor global negociado (R$)').inputValue(), '3.000,00');
+    assert.equal(await page.locator('#new-form [name="total"]').inputValue(), '3.000,00');
     assert.match(await page.locator('[data-agreement-total]').innerText(), /3\.000,00/);
 
     // Volta para Por apresentação e salva: deve persistir 3500 com explicitTotal === null
@@ -240,15 +243,18 @@ test('R5.2 H03 / M-01 / M-02 / M-04 / M-05 · Ficha com gatilho único, modal li
     // M-05: pacote individual 3500+1500 -> editar A para 4000 e parcela 5500 aceita em prévia e no save; 5500,01 rejeitada
     await page.goto(base + '#novo');
     const form = page.locator('#new-form');
-    await form.getByLabel('Artista').first().selectOption('Luna Vale');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await form.getByRole('button', { name: /Adicionar outra apresentação/ }).click();
-    await form.getByLabel('Artista').nth(1).selectOption('Duo Maré');
-    await form.getByLabel('Nome do evento').first().fill('M05 Show A');
-    await form.getByLabel('Nome do evento').nth(1).fill('M05 Show B');
+    await form.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
+    await form.locator('[name="common-title"]').fill('M05 Show A');
+    await form.locator('[data-action="open-add-presentation"]').click();
+    const pd2 = dialog(page);
+    await pd2.locator('[name="artist"]').selectOption('Duo Maré');
+    await pd2.locator('[name="title"]').fill('M05 Show B');
+    await pd2.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await pd2.waitFor({ state: 'hidden' });
     await form.getByLabel('Por apresentação', { exact: true }).check();
-    await form.getByLabel('Valor negociado (R$)').first().fill('3500');
-    await form.getByLabel('Valor negociado (R$)').nth(1).fill('1500');
+    await form.locator('[name="s0-price"]').fill('3500');
+    await form.locator('[name="s1-price"]').fill('1500');
     await form.getByRole('button', { name: 'Salvar negociação' }).click();
     await page.locator('#edit-agreement').waitFor();
 

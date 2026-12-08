@@ -1,7 +1,7 @@
 import {
-  DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
+  DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, suggestsOvernight,
+  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { r1Seed as seed } from './r1-demo.mjs';
@@ -12,8 +12,8 @@ import { openDatePicker, openOverlay } from './overlays.mjs';
 import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
-  agendaView, agreementOverviewDialog, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, effectiveHint, installmentRow, newView, nightHint, nightRelevant, normalize, radarContent, quickSummary, icon,
-  shell, summaryView, conditionEditor, esc, localToday, venuePreview,
+  addArtistDialog, addPresentationDialog, agendaView, agreementOverviewDialog, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, discardDraftDialog, effectiveHint, installmentRow, newView, nightCheckboxLabel, nightHint, nightRelevant, normalize, radarContent, quickSummary, riderDialog, icon,
+  shell, summaryView, conditionEditor, esc, localToday, venuePreview, viewRiderDialog,
 } from './views.mjs';
 
 import { operationDetail, operationDialog, operationList, personDialog } from './production-views.mjs';
@@ -161,10 +161,65 @@ function route() {
 const visibleShows = () => allShows(state).filter(show => canSee(ui.role, show));
 const currentShow = () => findShow(state, route().id);
 
+function makeDraftShow(overrides = {}) {
+  return {
+    ...blankShow(),
+    pricingMode: 'fee',
+    price: '', fee: '', logistics: '', globalFee: '', globalLogistics: '',
+    specialConditions: {},
+    conditionFlags: { exclusive: false, sound: false, rehearsal: false },
+    customTitle: false, customDate: false, customLocation: false, overrideOpen: false,
+    ...overrides,
+  };
+}
+
 function makeDraft(date) {
-  const show = blankShow();
-  if (isDate(date)) show.date = date;
-  return { owner: ui.role === 'admin' ? 'ana' : ui.role, clientId: '', total: '', terms: '', installments: [], specialConditions: {}, shows: [show] };
+  const validDate = isDate(date) ? date : '';
+  const show = makeDraftShow({ date: validDate });
+  return {
+    owner: ui.role,
+    clientId: '',
+    common: { title: '', date: validDate, venueId: '', city: '', address: '' },
+    priceMode: 'package',
+    packageMode: 'global',
+    total: '',
+    packageFee: '',
+    packageLogistics: '',
+    packageGlobalFee: '',
+    packageGlobalLogistics: '',
+    priceDetails: false,
+    terms: '',
+    installments: [],
+    specialConditions: {},
+    shows: [show],
+  };
+}
+
+function ensureDraftShape(draft) {
+  if (!draft?.shows?.length) return null;
+  draft.owner = canSell(draft.owner) ? draft.owner : ui.role;
+  draft.common ??= {
+    title: draft.shows[0]?.title || '',
+    date: draft.shows[0]?.date || '',
+    venueId: draft.shows[0]?.venueId || '',
+    city: draft.shows[0]?.city || '',
+    address: draft.shows[0]?.address || '',
+  };
+  draft.priceMode ||= 'package';
+  draft.packageMode ||= 'global';
+  draft.packageGlobalFee ??= '';
+  draft.packageGlobalLogistics ??= '';
+  draft.shows = draft.shows.map((s, idx) => ({
+    ...makeDraftShow({ pricingMode: draft.shows.length > 1 ? 'global' : 'fee' }),
+    ...s,
+    specialConditions: s.specialConditions ?? (idx === 0 ? (draft.specialConditions ?? {}) : {}),
+    conditionFlags: s.conditionFlags ?? {
+      exclusive: Boolean(s.specialConditions?.exclusivityScope || s.specialConditions?.exclusivity || s.specialConditions?.exclusivityStart || s.specialConditions?.exclusivityEnd),
+      sound: Boolean(s.specialConditions?.soundcheckDate || s.specialConditions?.soundcheckTime || s.specialConditions?.soundcheck),
+      rehearsal: Boolean(s.specialConditions?.rehearsalDate || s.specialConditions?.rehearsalTime || s.specialConditions?.rehearsalContext),
+    },
+  }));
+  return draft;
 }
 
 function render(focus = '') {
@@ -182,8 +237,10 @@ function render(focus = '') {
       : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
   } else if (area === 'novo' && canSell(ui.role)) {
     if (!ui.draft) {
-      try { ui.draft = JSON.parse(sessionStorage.getItem(ROLE_KEY + '-draft-' + ui.role)); } catch {}
+      try { ui.draft = ensureDraftShape(JSON.parse(sessionStorage.getItem(ROLE_KEY + '-draft-' + ui.role))); } catch {}
       if (!ui.draft?.shows?.length) ui.draft = makeDraft(id);
+    } else {
+      ensureDraftShape(ui.draft);
     }
     content = newView(state, ui, visible);
   } else if (area === 'comercial' && canSell(ui.role)) {
@@ -229,8 +286,9 @@ function render(focus = '') {
   if(ux) {app.querySelector('main').classList.add('r1-page');app.querySelector('.laboratory').remove();}
   app.querySelector('h1')?.setAttribute('tabindex','-1');
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
+  if (area === 'novo') refreshDraftPricingVisibility(app.querySelector('#new-form'));
   for (const form of app.querySelectorAll('#new-form, [data-form="agreement"]')) refreshInstallments(form);
-  if (area==='novo') refreshDraftSummary(app.querySelector('#new-form'));
+  if (area === 'novo') refreshDraftSummary(app.querySelector('#new-form'));
   hydrateOperation(app);
   storageNotice();
   if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
@@ -394,7 +452,13 @@ function readInputs(container, show, prefix = '') {
       key === 'time' ? normalizeTime(field.value) : field.value;
   }
   const pricing = container.querySelector('[name="' + prefix + 'pricingType"]');
-  return pricing ? { ...copy, ...pricingInputs(pricing.closest('[data-pricing]')) } : copy;
+  if (pricing) {
+    const draftGroup = pricing.closest('[data-draft-pricing]');
+    if (draftGroup) return { ...copy, ...draftPricingInputs(draftGroup) };
+    const legacyGroup = pricing.closest('[data-pricing]');
+    if (legacyGroup) return { ...copy, ...pricingInputs(legacyGroup) };
+  }
+  return copy;
 }
 
 function pricingInputs(group) {
@@ -407,6 +471,53 @@ function pricingInputs(group) {
     globalFee: field('globalFee'), globalLogistics: field('globalLogistics'),
     useCalculatedTotal: Boolean(group.querySelector('[data-pricing-replace]')?.checked),
   };
+}
+
+function draftPricingInputs(group) {
+  const mode = group.querySelector('[data-draft-mode]').value;
+  const field = key => group.querySelector('[data-quote-part="' + key + '"] input')?.value ?? '';
+  return {
+    adaptivePricing: true,
+    pricingMode: mode,
+    pricingForm: mode === 'breakdown' ? 'breakdown' : 'mixed',
+    price: field('price'),
+    fee: field('fee'),
+    logistics: field('logistics'),
+    globalFee: field('globalFee'),
+    globalLogistics: field('globalLogistics'),
+    useCalculatedTotal: false,
+  };
+}
+
+function refreshDraftPricingVisibility(form) {
+  if (!form) return;
+  for (const group of form.querySelectorAll('[data-draft-pricing]')) {
+    const mode = group.querySelector('[data-draft-mode]').value;
+    const isGlobal = mode === 'global';
+    const isBreakdown = mode === 'breakdown';
+    const pricePart = group.querySelector('[data-quote-part="price"]');
+    const feePart = group.querySelector('[data-quote-part="fee"]');
+    const logPart = group.querySelector('[data-quote-part="logistics"]');
+    const partial = group.querySelector('[data-quote-partial]');
+    if (pricePart) pricePart.hidden = !isGlobal;
+    if (feePart) feePart.hidden = isGlobal;
+    if (logPart) logPart.hidden = !isBreakdown;
+    if (partial) partial.hidden = !isGlobal;
+  }
+  const pkgSelect = form.querySelector('[data-package-mode]');
+  if (pkgSelect) {
+    const mode = pkgSelect.value || 'global';
+    const isGlobal = mode === 'global';
+    const isBreakdown = mode === 'breakdown';
+    const totalPart = form.querySelector('[data-pkg-part="total"]');
+    const feePart = form.querySelector('[data-pkg-part="fee"]');
+    const logPart = form.querySelector('[data-pkg-part="logistics"]');
+    const partial = form.querySelector('[data-package-partial]');
+    if (totalPart) totalPart.hidden = !isGlobal;
+    if (feePart) feePart.hidden = isGlobal;
+    if (logPart) logPart.hidden = !isBreakdown;
+    if (partial) partial.hidden = !isGlobal;
+  }
 }
 
 const installmentInputs = form => [...form.querySelectorAll('[data-installment]')].map(row => ({
@@ -423,21 +534,56 @@ function persistDraft() {
   } catch { /* Rascunho disponível em memória. */ }
 }
 
+function readDraftConditionsFor(form, show, index) {
+  const prefix = 's' + index + '-';
+  const prior = { ...(show.specialConditions ?? {}) };
+  const keys = Object.keys(SPECIAL_FIELDS);
+  for (const key of keys) {
+    const el = form.elements.namedItem(prefix + key);
+    if (el) prior[key] = el.value;
+  }
+  const flags = {
+    exclusive: form.elements.namedItem(prefix + 'exclusiveOn')?.checked ?? Boolean(show.conditionFlags?.exclusive),
+    sound: form.elements.namedItem(prefix + 'soundOn')?.checked ?? Boolean(show.conditionFlags?.sound),
+    rehearsal: form.elements.namedItem(prefix + 'rehearsalOn')?.checked ?? Boolean(show.conditionFlags?.rehearsal),
+  };
+  return { specialConditions: prior, conditionFlags: flags };
+}
+
 function syncDraft() {
   const form = document.querySelector('#new-form');
   if (!form || !ui.draft) return;
   const { draft } = ui;
-  for (const key of ['owner', 'clientId', 'total', 'terms','priceMode','packageFee','packageLogistics']) {
+  for (const key of ['owner', 'clientId', 'total', 'terms', 'priceMode', 'packageMode', 'packageFee', 'packageLogistics', 'packageGlobalFee', 'packageGlobalLogistics']) {
     const control = form.elements.namedItem(key);
     if (control) draft[key] = control.value;
   }
+  draft.common ??= { title: '', date: '', venueId: '', city: '', address: '' };
+  const commonTitle = form.elements.namedItem('common-title');
+  const commonDate = form.elements.namedItem('common-date');
+  const commonVenue = form.elements.namedItem('common-venueId');
+  const commonCity = form.elements.namedItem('common-city');
+  const commonAddress = form.elements.namedItem('common-address');
+  if (commonTitle) draft.common.title = commonTitle.value;
+  if (commonDate) draft.common.date = parseLocalDate(commonDate.value);
+  if (commonVenue) draft.common.venueId = commonVenue.value;
+  if (commonCity) draft.common.city = commonCity.value;
+  if (commonAddress) draft.common.address = commonAddress.value;
+
   draft.installments = installmentInputs(form);
-  if (draft.shows.length===1) draft.specialConditions = readConditions(form);
-  const details = form.querySelector('.r4-price-details');
-  if(details) draft.priceDetails = details.open;
-  draft.shows = draft.shows.map((show,i) => {
-    const fields=readInputs(form,show,'s'+i+'-');
-    if (draft.shows.length>1) fields.specialConditions=readConditions(form,'s'+i+'-');
+  draft.shows = draft.shows.map((show, i) => {
+    const prefix = 's' + i + '-';
+    const fields = readInputs(form, show, prefix);
+    if (!fields.customTitle) fields.title = draft.common.title;
+    if (!fields.customDate) fields.date = draft.common.date;
+    if (!fields.customLocation) {
+      fields.venueId = draft.common.venueId;
+      fields.city = draft.common.city;
+      fields.address = draft.common.address;
+    }
+    const cond = readDraftConditionsFor(form, fields, i);
+    fields.specialConditions = cond.specialConditions;
+    fields.conditionFlags = cond.conditionFlags;
     return fields;
   });
   persistDraft();
@@ -461,21 +607,26 @@ function refreshRadar(field) {
     const mode = section.dataset.editor;
     const show = draft ? ui.draft.shows.find(item => item.id === mode) :
       readInputs(section, { ...current, phase: mode === 'phase' ? 'active' : current.phase });
-    const radar = section.querySelector('[data-radar]');
+    if (!show) continue;
+    const radarEl = section.querySelector('[data-radar]');
     const night = section.querySelector('[data-night]');
     if (night) {
       const relevant = nightRelevant(show);
-      night.innerHTML = nightHint(show);
+      const hintText = nightHint(show);
+      night.innerHTML = hintText;
+      night.hidden = !hintText;
       night.parentElement.classList.toggle('night-relevant', relevant);
       const title = night.parentElement.querySelector('[data-night-title]');
       if (title) title.hidden = !relevant;
+      const label = night.parentElement.querySelector('[data-night-label]');
+      if (label) label.textContent = nightCheckboxLabel(show);
       const eff = night.parentElement.querySelector('[data-night-effective]');
       if (eff) eff.innerHTML = effectiveHint(show);
     }
-    if (radar) {
-      const box = radar.closest('[data-form-radar]');
+    if (radarEl) {
+      const box = radarEl.closest('[data-form-radar]');
       if (box) box.hidden = !isDate(show.date) || !show.artist;
-      radar.innerHTML = radarContent(show, candidates, state, false, Boolean(draft));
+      radarEl.innerHTML = radarContent(show, candidates, state, false, Boolean(draft));
     }
   }
 }
@@ -507,9 +658,11 @@ function reuseVenue(control) {
   if (preview) preview.innerHTML = venuePreview(venue);
   const form = control.form;
   const prefix = control.name.replace('venueId', '');
+  const cityInput = form?.elements.namedItem(prefix + 'city');
+  const addrInput = form?.elements.namedItem(prefix + 'address');
   if (!venue) return;
-  if (venue.city) form.elements.namedItem(prefix + 'city').value = venue.city;
-  if (venue.address) form.elements.namedItem(prefix + 'address').value = venue.address;
+  if (venue.city && cityInput) cityInput.value = venue.city;
+  if (venue.address && addrInput) addrInput.value = venue.address;
 }
 
 function quotePrior(group) {
@@ -562,89 +715,206 @@ function refreshPricing(group) {
   if (release?.hidden) release.querySelector('input').checked = false;
 }
 
+function packageQuoteInputFromForm(form) {
+  const packageMode = form.elements.packageMode?.value || 'global';
+  if (packageMode === 'global') {
+    return {
+      packageMode,
+      total: form.elements.total?.value ?? '',
+      packageFee: form.elements.packageGlobalFee?.value ?? '',
+      packageLogistics: form.elements.packageGlobalLogistics?.value ?? '',
+    };
+  }
+  return {
+    packageMode,
+    total: '',
+    packageFee: form.elements.packageFee?.value ?? '',
+    packageLogistics: packageMode === 'breakdown' ? (form.elements.packageLogistics?.value ?? '') : '',
+  };
+}
+
 function draftQuote(form) {
-  const groups = [...form.querySelectorAll('[data-pricing]')];
+  const groups = [...form.querySelectorAll('[data-draft-pricing]')];
   const packet = form.hasAttribute('data-package');
   if (!packet) {
-    const show = readQuote(pricingInputs(groups[0]));
+    const show = readQuote(draftPricingInputs(groups[0]));
     const value = commercialValue(show);
-    return { total: value, known: value == null ? null : BigInt(value), complete: value != null, activeMode: 'unit', shows: [show], explicitTotal: null, detailsOpen: false };
+    return { total: value, known: value == null ? null : BigInt(value), complete: value != null, activeMode: 'unit', shows: [show], explicitTotal: null, detailsOpen: false, packageQuote: null };
   }
   const mode = form.elements.priceMode?.value === 'individual' ? 'individual' : 'package';
   if (mode === 'individual') {
-    const shows = groups.map(group => readQuote(pricingInputs(group)));
+    const shows = groups.map(group => readQuote(draftPricingInputs(group)));
     const q = agreementValue({ shows, total: null, explicitTotal: null, priceMode: 'individual' });
-    return { ...q, activeMode: 'individual', shows, explicitTotal: null, detailsOpen: true };
+    return { ...q, activeMode: 'individual', shows, explicitTotal: null, detailsOpen: true, packageQuote: null };
   }
-  const explicitTotal = cents(form.elements.total?.value, 'Valor global');
-  const detailsOpen = Boolean(form.querySelector('.r4-price-details')?.open);
-  const shows = detailsOpen ? groups.map(group => readQuote(pricingInputs(group)))
+  const pkg = projectPackageQuote(packageQuoteInputFromForm(form));
+  const detailsOpen = Boolean(ui.draft?.priceDetails);
+  const shows = detailsOpen
+    ? groups.map(group => readQuote(draftPricingInputs(group)))
     : groups.map(() => ({ price: null, composition: { mode: 'global', fee: null, logistics: null } }));
-  const q = agreementValue({ shows, total: explicitTotal, explicitTotal, priceMode: 'package' });
-  return { ...q, activeMode: 'package', shows, explicitTotal, detailsOpen };
+  const q = agreementValue({ shows, total: pkg.total, explicitTotal: pkg.total, priceMode: 'package' });
+  return { ...q, activeMode: 'package', shows, explicitTotal: pkg.total, detailsOpen, packageQuote: pkg };
 }
 
 function refreshDraftSummary(form) {
   const draft = ui.draft;
   const preview = app.querySelector('.r4-preview');
-  if (!draft || !preview) return;
+  if (!draft || !preview || !form) return;
   const packet = draft.shows.length > 1;
-  preview.querySelector('h2').textContent = draft.shows.map(s => s.artist || 'Artista a definir').join(' · ');
+  const common = draft.common || {};
+  preview.querySelector('[data-preview-title]').textContent = draft.shows.filter(s => s.artist).map(s => s.artist).join(' · ') || 'Artista a definir';
   const line = form.querySelector('[data-agreement-total]');
   const detail = form.querySelector('[data-agreement-detail]');
+  const warningsBox = form.querySelector('[data-agreement-warnings]');
   try {
     const quote = draftQuote(form);
     const individualVals = quote.shows.map(commercialValue);
     const knownCount = individualVals.filter(v => v != null).length;
     const individualSum = individualVals.reduce((sum, v) => sum + BigInt(v ?? 0), 0n);
-    const price = quote.complete ? money(quote.total) : 'Preço final a definir' +
-      (quote.known == null ? '' : ' · subtotal conhecido ' + money(quote.known));
-    if (line) line.textContent = quote.complete ? money(quote.total) : 'Preço final a definir' +
-      (quote.known == null ? '' : ' · subtotal conhecido ' + money(quote.known));
+    const undeterminedLabel = quote.known != null && !quote.complete
+      ? 'A definir · subtotal ' + money(quote.known)
+      : 'A definir';
+    const priceText = quote.complete ? money(quote.total) : undeterminedLabel;
+    if (line) line.textContent = quote.complete ? money(quote.total) : 'A definir';
     if (detail) {
-      if (quote.activeMode === 'individual') {
-        detail.textContent = quote.complete
+      const notes = [];
+      let isError = false;
+      if (quote.activeMode === 'unit') {
+        const s0 = quote.shows[0];
+        if (s0.composition.mode === 'client') notes.push('Logística por conta do contratante.');
+        const inc = incompleteQuote(s0);
+        if (inc) notes.push(inc);
+        else if (s0.composition.mode === 'breakdown' && quote.complete) notes.push('Soma de cachê e logística.');
+        if (s0.composition.mode === 'global' && (s0.composition.fee != null || s0.composition.logistics != null)) {
+          const { fee, logistics } = s0.composition;
+          if ((fee == null || logistics == null) && s0.price != null) notes.push('Divisão ainda parcial. O valor global segue como referência.');
+          else if (fee != null && logistics != null) notes.push('Componentes informados registrados à parte do valor global.');
+        }
+      } else if (quote.activeMode === 'individual') {
+        notes.push(quote.complete
           ? 'Calculado automaticamente a partir dos valores por apresentação.'
           : knownCount
             ? 'Subtotal conhecido: ' + money(quote.known) + ' · ' + knownCount + ' de ' + draft.shows.length + ' apresentações.'
-            : 'Preencha os valores conhecidos por apresentação.';
-      } else if (quote.detailsOpen && knownCount && quote.explicitTotal != null) {
-        const diff = BigInt(quote.explicitTotal) - individualSum;
-        detail.textContent = diff < 0n
-          ? 'Excesso sobre o pacote: ' + money(-diff) + '. Revise os valores individuais ou o total do pacote.'
-          : diff === 0n ? 'Valores individuais distribuem 100% do pacote.' : 'Ainda sem detalhamento individual: ' + money(diff) + '.';
-      } else if (quote.detailsOpen && knownCount && quote.explicitTotal == null) {
-        detail.textContent = 'Subtotal individual conhecido: ' + money(individualSum) + '. Informe o total do pacote ou mude para Por apresentação.';
+            : 'Preencha os valores conhecidos por apresentação.');
       } else {
-        detail.textContent = quote.complete ? 'Valor global negociado para o pacote.' : 'Informe o valor do pacote quando definido.';
+        const pkg = quote.packageQuote;
+        if (pkg?.mode === 'client') notes.push('Logística por conta do contratante.');
+        if (pkg?.mode === 'breakdown') {
+          if (pkg.total != null) notes.push('Soma de cachê e logística do pacote.');
+          else if (pkg.fee != null) notes.push('Cachê do pacote informado ' + money(pkg.fee) + '. Falta informar a logística para calcular o total.');
+          else if (pkg.logistics != null) notes.push('Logística do pacote informada ' + money(pkg.logistics) + '. Falta informar o cachê para calcular o total.');
+          else notes.push('Informe cachê e logística do pacote para calcular o total.');
+        } else if (pkg?.mode === 'fee' || pkg?.mode === 'client') {
+          if (pkg.total == null) notes.push('Informe o cachê do pacote quando definido.');
+        } else if (pkg?.total == null) {
+          notes.push('Informe o valor do pacote quando definido.');
+        }
+        if (quote.detailsOpen && knownCount && quote.explicitTotal != null) {
+          const diff = BigInt(quote.explicitTotal) - individualSum;
+          if (diff < 0n) {
+            notes.push('Excesso sobre o pacote: ' + money(-diff) + '. Revise os valores individuais ou o total do pacote.');
+            isError = true;
+          } else if (diff === 0n) {
+            notes.push('Valores individuais distribuem 100% do pacote.');
+          } else {
+            notes.push('Ainda sem detalhamento individual: ' + money(diff) + '.');
+          }
+        } else if (quote.detailsOpen && knownCount && quote.explicitTotal == null) {
+          notes.push('Subtotal individual conhecido: ' + money(individualSum) + '. Informe o total do pacote ou mude para Por apresentação.');
+        }
       }
-      detail.classList.toggle('attention-text', Boolean(quote.activeMode === 'package' && quote.detailsOpen && quote.explicitTotal != null && individualSum > BigInt(quote.explicitTotal)));
+      detail.textContent = notes.join(' ');
+      detail.classList.toggle('attention-text', isError);
     }
-    preview.querySelector('[data-preview-shows]').textContent = draft.shows.map(s => [s.title, s.date && formatDate(s.date), s.time].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
+
+    const sub = common.title || draft.shows[0]?.title || 'Novo evento';
+    preview.querySelector('[data-preview-shows]').textContent = sub;
     const priceEl = preview.querySelector('[data-preview-price]');
-    priceEl.textContent = price;
+    priceEl.textContent = priceText;
     priceEl.classList.toggle('r5-undetermined', !quote.complete);
+
     const dateEl = preview.querySelector('[data-preview-date]');
-    if (dateEl) dateEl.textContent = draft.shows[0]?.date ? formatDate(draft.shows[0].date) : 'A definir';
-    preview.querySelector('[data-preview-client]').textContent = state.clients.find(c => c.id === draft.clientId)?.name || 'A selecionar';
+    if (dateEl) {
+      const dates = [...new Set(draft.shows.map(s => s.date).filter(isDate))];
+      dateEl.textContent = dates.length === 0 ? 'A definir'
+        : dates.length === 1 ? formatDate(dates[0])
+        : formatDate(dates[0]) + ' (+' + (dates.length - 1) + ')';
+    }
+    const client = state.clients.find(c => c.id === draft.clientId);
+    preview.querySelector('[data-preview-client]').textContent = client?.name || 'A selecionar';
     const venueEl = preview.querySelector('[data-preview-venue]');
-    if (venueEl) venueEl.textContent = state.venues.find(v => v.id === draft.shows[0]?.venueId)?.name || draft.shows[0]?.city || 'A definir';
-    preview.querySelector('[data-preview-installments]').textContent = String(draft.installments.length);
+    if (venueEl) {
+      const v = state.venues.find(item => item.id === (common.venueId || draft.shows[0]?.venueId));
+      venueEl.textContent = v?.name || common.city || draft.shows[0]?.city || 'A definir';
+    }
+
+    let instSum = 0n;
+    let overLimit = false;
+    try {
+      const plan = calculateInstallments(draft.installments ?? [], quote.total, []);
+      instSum = plan.sum;
+      overLimit = plan.overLimit;
+    } catch {}
+    preview.querySelector('[data-preview-installments]').textContent = money(instSum);
+    const bar = preview.querySelector('[data-preview-bar]');
+    const barFill = preview.querySelector('[data-preview-bar-fill]');
+    if (bar && barFill) {
+      const showBar = quote.total != null && quote.total > 0;
+      bar.hidden = !showBar;
+      if (showBar) {
+        const pct = Math.min(100, Number((instSum * 10000n) / BigInt(quote.total)) / 100);
+        barFill.style.width = pct + '%';
+      }
+    }
+    const overEl = preview.querySelector('[data-preview-over]');
+    if (overEl) {
+      overEl.hidden = !overLimit;
+      overEl.textContent = overLimit ? 'Parcelas acima do total conhecido.' : '';
+    }
+
     const warnings = [];
     const checkIndividualMinimums = !packet || quote.activeMode === 'individual' || quote.detailsOpen;
     if (checkIndividualMinimums) {
-      for (const show of draft.shows) {
-        const fee = readQuote(show).composition.fee;
+      for (let i = 0; i < draft.shows.length; i++) {
+        const show = draft.shows[i];
+        const q = quote.shows[i];
+        const fee = q?.composition && ['fee', 'client', 'breakdown'].includes(q.composition.mode) ? q.composition.fee : null;
         const minimum = state.artistProfiles?.[show.artist]?.at(-1)?.minimum;
-        if (fee != null && minimum != null && fee < minimum) warnings.push(show.artist + ' · cachê abaixo da referência de ' + money(minimum));
+        if (fee != null && minimum != null && fee < minimum) {
+          warnings.push(show.artist + ': cachê abaixo do mínimo de ' + money(minimum) + '. Ciência ADMIN; não impede salvar ou confirmar.');
+        }
       }
     }
     const warning = preview.querySelector('[data-preview-minimum]');
     warning.hidden = !warnings.length;
-    warning.textContent = warnings.join(' / ');
+    warning.textContent = warnings.join(' · ');
+    if (warningsBox) {
+      warningsBox.innerHTML = warnings.map(w => '<p class="note warn r5-note">' + esc(w) + '</p>').join('');
+    }
+
+    const candidates = visibleShows().concat(draft.shows.map(item => ({ ...item, owner: draft.owner })));
+    const radarNotes = [];
+    for (const s of draft.shows) {
+      if (!s.artist || !isDate(s.date)) continue;
+      if (availability(state, s)) radarNotes.push(s.artist + ': indisponibilidade expressa nesta data.');
+      else if (radar(s, candidates).length) radarNotes.push(s.artist + ': radar indica outro compromisso próximo (aviso não bloqueante).');
+    }
+    const radarNotice = preview.querySelector('[data-preview-radar]');
+    if (radarNotice) {
+      radarNotice.hidden = !radarNotes.length;
+      radarNotice.textContent = radarNotes.join(' ');
+    }
   } catch (error) {
-    if (line) line.textContent = error.message;
-    if (detail) detail.textContent = '';
+    if (line) line.textContent = 'Revisar valor';
+    if (detail) {
+      detail.textContent = error.message;
+      detail.classList.add('attention-text');
+    }
+    const priceEl = preview.querySelector('[data-preview-price]');
+    if (priceEl) {
+      priceEl.textContent = 'Revisar valor';
+      priceEl.classList.add('r5-undetermined');
+    }
   }
 }
 
@@ -676,12 +946,12 @@ function refreshInstallments(form) {
       else row.querySelector('[data-parcel-percent]').value = percentText(shareOfTotal(item.amount, total) ?? (item.amount == null ? item.percent : null));
     });
     const share = percentText(shareOfTotal(sum, total));
-    const balance = total == null ? 'Informe o valor total para calcular os percentuais' : sum === BigInt(total) ? 'Total distribuído' : sum < BigInt(total)
-      ? 'Faltam ' + money(BigInt(total) - sum) : 'Excedem ' + money(sum - BigInt(total));
+    const balance = total == null ? 'Total a definir' : sum === BigInt(total) ? 'Total distribuído' : sum < BigInt(total)
+      ? 'Ainda não parcelado ' + money(BigInt(total) - sum) : 'Excedem ' + money(sum - BigInt(total));
     const pending = items.some(item => item.percent != null && item.amount == null);
     const known = items.some(item => item.amount != null);
     status.classList.toggle('has-excess', overLimit);
-    status.textContent = [known ? 'Soma ' + money(sum) + (share ? ' · ' + share + '%' : '') : 'Soma a definir', balance,
+    status.textContent = [known ? 'Parcelado: ' + money(sum) + (share ? ' · ' + share + '%' : '') : 'Parcelado: a definir', balance,
       percentExcess ? 'Percentuais informados somam ' + percentText(percentSum) + '%; o limite é 100%.' : '',
       inherited ? 'Pendência de conciliação de parcelamento anterior.' : overLimit ? 'Revise as parcelas ou o total negociado antes de salvar.' : '',
       pending ? 'Há percentuais pendentes de cálculo.' : '',
@@ -723,7 +993,7 @@ function showClientContact(select) {
   const client = clientsFor(state, owner).find(item => item.id === select.value);
   const region = select.closest('[data-catalog]');
   const contact = region.querySelector('[data-client-contact]');
-  contact.innerHTML = clientPrivateDetails(client);
+  contact.innerHTML = clientPrivateDetails(client, false, form ? owner : null);
   contact.hidden = false;
   region.querySelector('[data-client-error]').hidden = true;
   select.removeAttribute('aria-invalid');
@@ -986,11 +1256,12 @@ function openCatalog(trigger) {
         { valid: () => dialog.open && region.isConnected && ui.role === role });
       if (client) {
         const choices = clientsFor(state, owner);
+        const showWallet = Boolean(draft && owner === 'admin');
         for (const option of control.options) {
           const item = choices.find(choice => choice.id === option.value);
-          if (item) option.text = clientOptionLabel(item, choices);
+          if (item) option.text = clientOptionLabel(item, choices, showWallet);
         }
-        control.add(new Option(clientOptionLabel(entry, choices), entry.id, false, true));
+        control.add(new Option(clientOptionLabel(entry, choices, showWallet), entry.id, false, true));
         showClientContact(control);
       } else {
         control.add(new Option(entry.name, entry.id, false, true));
@@ -1011,6 +1282,197 @@ function openCatalog(trigger) {
       error.scrollIntoView({ block: 'nearest' });
     }
   });
+}
+
+function defaultArtistConditions(artist) {
+  const rider = state.artistProfiles?.[artist]?.at(-1)?.rider || '';
+  return rider ? { riderMode: 'Padrão do artista (referência futura)', rider } : {};
+}
+
+function hasAnyPriceInput(show) {
+  return Boolean(
+    String(show?.price ?? '').trim() ||
+    String(show?.fee ?? '').trim() ||
+    String(show?.logistics ?? '').trim() ||
+    String(show?.globalFee ?? '').trim() ||
+    String(show?.globalLogistics ?? '').trim()
+  );
+}
+
+function prepareDraftAddition(draft) {
+  if (draft.shows.length !== 1) return;
+  if (hasAnyPriceInput(draft.shows[0])) {
+    draft.priceMode = 'individual';
+  } else {
+    draft.shows[0].pricingMode = 'global';
+    draft.priceMode = 'package';
+    draft.packageMode ||= 'global';
+  }
+}
+
+function openAddArtistModal(trigger) {
+  if (!ui.draft) return;
+  syncDraft();
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'add-artist-title', addArtistDialog(ui.draft));
+  const form = dialog.querySelector('form');
+  const selectEl = form?.elements.namedItem('artist');
+  (selectEl ?? dialog.querySelector('[data-action="close-overlay"]'))?.focus();
+  form?.addEventListener('submit', event => {
+    event.preventDefault();
+    const error = form.querySelector('.form-error');
+    const artist = form.elements.namedItem('artist')?.value || '';
+    if (!artist) {
+      error.textContent = 'Selecione um artista para adicionar.';
+      error.hidden = false;
+      selectEl?.focus();
+      return;
+    }
+    prepareDraftAddition(ui.draft);
+    const client = clientsFor(state, ui.draft.owner).find(item => item.id === ui.draft.clientId);
+    const common = ui.draft.common || {};
+    ui.draft.shows.push(makeDraftShow({
+      artist,
+      title: common.title || '',
+      date: common.date || '',
+      venueId: common.venueId || '',
+      city: common.city || '',
+      address: common.address || '',
+      contact: client?.contact || '',
+      contactSourceClientId: client?.contact ? client.id : null,
+      pricingMode: 'global',
+      specialConditions: defaultArtistConditions(artist),
+    }));
+    persistDraft();
+    dialog.close();
+    ui.flash = artist + ' adicionado ao acordo.';
+    render('[data-action="open-add-artist"]');
+  });
+}
+
+function openAddPresentationModal(trigger) {
+  if (!ui.draft) return;
+  syncDraft();
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'add-presentation-title', addPresentationDialog(ui.draft, state));
+  const form = dialog.querySelector('form');
+  form?.elements.namedItem('artist')?.focus();
+  form?.addEventListener('submit', event => {
+    event.preventDefault();
+    const error = form.querySelector('.form-error');
+    const artist = form.elements.namedItem('artist')?.value || '';
+    const title = (form.elements.namedItem('title')?.value || '').trim();
+    const rawDate = (form.elements.namedItem('date')?.value || '').trim();
+    const parsedDate = rawDate ? parseLocalDate(rawDate) : '';
+    const venueId = form.elements.namedItem('venueId')?.value || '';
+    if (!artist) {
+      error.textContent = 'Selecione o artista da apresentação.';
+      error.hidden = false;
+      form.elements.namedItem('artist')?.focus();
+      return;
+    }
+    if (!title) {
+      error.textContent = 'Informe o nome do evento.';
+      error.hidden = false;
+      form.elements.namedItem('title')?.focus();
+      return;
+    }
+    if (rawDate && !isDate(parsedDate)) {
+      error.textContent = 'Informe uma data válida em DD/MM/AAAA.';
+      error.hidden = false;
+      form.elements.namedItem('date')?.focus();
+      return;
+    }
+    const common = ui.draft.common || {};
+    const venue = venueId ? state.venues.find(v => v.id === venueId) : null;
+    const customLocation = Boolean(venueId && venueId !== common.venueId);
+    const customTitle = Boolean(title !== common.title);
+    const customDate = Boolean(parsedDate && parsedDate !== common.date);
+    const client = clientsFor(state, ui.draft.owner).find(item => item.id === ui.draft.clientId);
+    prepareDraftAddition(ui.draft);
+    ui.draft.shows.push(makeDraftShow({
+      artist,
+      title,
+      date: parsedDate || common.date || '',
+      venueId: venue ? venue.id : (common.venueId || ''),
+      city: venue ? (venue.city || '') : (common.city || ''),
+      address: venue ? (venue.address || '') : (common.address || ''),
+      contact: client?.contact || '',
+      contactSourceClientId: client?.contact ? client.id : null,
+      pricingMode: 'global',
+      specialConditions: defaultArtistConditions(artist),
+      customTitle,
+      customDate,
+      customLocation,
+      overrideOpen: customTitle || customDate || customLocation,
+    }));
+    persistDraft();
+    dialog.close();
+    ui.flash = 'Apresentação adicional incluída no rascunho.';
+    render('[data-action="open-add-presentation"]');
+  });
+}
+
+function openRiderModal(trigger, index) {
+  if (!ui.draft?.shows[index]) return;
+  syncDraft();
+  const show = ui.draft.shows[index];
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'rider-title', riderDialog(show, index, state));
+  const form = dialog.querySelector('form');
+  form?.elements.namedItem('rider')?.focus();
+  form?.addEventListener('submit', event => {
+    event.preventDefault();
+    const riderMode = form.elements.namedItem('riderMode')?.value || '';
+    const rider = (form.elements.namedItem('rider')?.value || '').trim();
+    show.specialConditions = { ...(show.specialConditions ?? {}), riderMode, rider };
+    persistDraft();
+    dialog.close();
+    ui.flash = 'Rider atualizado nesta apresentação.';
+    render('[data-action="open-rider"][data-index="' + index + '"]');
+  });
+}
+
+function openViewRiderModal(trigger, index) {
+  if (!ui.draft?.shows[index]) return;
+  syncDraft();
+  const show = ui.draft.shows[index];
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'view-rider-title', viewRiderDialog(show, state));
+  dialog.querySelector('[data-action="close-overlay"]')?.focus();
+}
+
+function openDiscardDraftModal(trigger) {
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'discard-draft-title', discardDraftDialog());
+  dialog.querySelector('[data-action="close-overlay"]')?.focus();
+  dialog.addEventListener('click', event => {
+    if (!event.target.closest('[data-action="confirm-discard"]')) return;
+    dialog.close();
+    ui.draft = null;
+    persistDraft();
+    const dest = ['#agenda', '#comercial'].includes(history.state?.origin) ? history.state.origin : '#comercial';
+    go(dest, 'Rascunho descartado.');
+  });
+}
+
+function activeSpecialConditions(show) {
+  const cond = show.specialConditions ?? {};
+  const flags = show.conditionFlags ?? {};
+  const out = {};
+  if (cond.riderMode) out.riderMode = cond.riderMode;
+  if (cond.rider) out.rider = cond.rider;
+  if (flags.exclusive) {
+    for (const k of ['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity']) {
+      if (cond[k]) out[k] = cond[k];
+    }
+  }
+  if (flags.sound) {
+    for (const k of ['soundcheckDate', 'soundcheckTime', 'soundcheck']) {
+      if (cond[k]) out[k] = cond[k];
+    }
+  }
+  if (flags.rehearsal) {
+    for (const k of ['rehearsalDate', 'rehearsalTime', 'rehearsalContext']) {
+      if (cond[k]) out[k] = cond[k];
+    }
+  }
+  return out;
 }
 
 function updateInstallments(action, button) {
@@ -1082,18 +1544,52 @@ app.addEventListener('input', event => {
   if (field.matches('[data-catalog-search]')) searchCatalog(field);
   const pricing = field.closest('[data-pricing]');
   if (pricing) refreshPricing(pricing);
+  const draftPricing = field.closest('[data-draft-pricing]');
   if (field.matches('[data-parcel-amount], [data-parcel-percent]')) {
     const row = field.closest('[data-installment]');
     row.dataset.source = field.matches('[data-parcel-percent]') ? 'percent' : 'amount';
     row.dataset.intent = '';
   }
-  if (pricing || field.name === 'total' || field.closest('[data-installment]')) refreshInstallments(field.form);
   if (field.matches('[data-mask]')) maskDateOrTime(field);
   if (field.matches('[data-mask="time"][aria-invalid]')) {
     field.removeAttribute('aria-invalid');
     field.closest('.field').querySelector('[data-time-error]').hidden = true;
   }
-  if (field.closest('#new-form')) syncDraft();
+  if (field.matches('[data-override-field]') && ui.draft) {
+    const idx = Number(field.dataset.index);
+    const kind = field.dataset.overrideField;
+    const show = ui.draft.shows[idx];
+    if (show) {
+      if (kind === 'title') show.customTitle = true;
+      else if (kind === 'date') show.customDate = true;
+      else if (kind === 'city' || kind === 'address') show.customLocation = true;
+    }
+  }
+  if (field.closest('#new-form')) {
+    syncDraft();
+    if (field.matches('[data-common-field="title"], [data-common-field="date"], [data-common-field="city"], [data-override-field]')) {
+      for (const sec of field.form.querySelectorAll('.show-editor[data-show-index]')) {
+        const idx = Number(sec.dataset.showIndex);
+        const s = ui.draft.shows[idx];
+        const sub = sec.querySelector('.member-head small');
+        if (s && sub) {
+          const vn = state.venues.find(v => v.id === s.venueId)?.name || s.city || '';
+          sub.textContent = [s.title || ui.draft.common?.title || 'Apresentação', isDate(s.date) ? formatDate(s.date) : 'Data a definir', vn].filter(Boolean).join(' · ');
+        }
+      }
+      for (const card of field.form.querySelectorAll('.member-card[data-member-id]')) {
+        const s = ui.draft.shows.find(item => item.id === card.dataset.memberId);
+        const sub = card.querySelector('small');
+        if (s && sub && !s.customTitle && !s.customDate && !s.customLocation) {
+          sub.textContent = s.title || ui.draft.common?.title || 'Artista selecionado';
+        }
+      }
+    }
+  }
+  if (pricing || draftPricing || field.matches('[data-pricing-value]') || field.name === 'total' || field.closest('[data-installment]')) {
+    refreshInstallments(field.form);
+    if (field.closest('#new-form')) refreshDraftSummary(field.form);
+  }
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
@@ -1121,9 +1617,38 @@ app.addEventListener('change', event => {
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
   }
-  if (field.name==='priceMode') {
+  if (field.name === 'priceMode') {
     syncDraft();
     render('[name="priceMode"]:checked');
+    return;
+  }
+  if (field.matches('[data-draft-mode], [data-package-mode]') && field.closest('#new-form')) {
+    refreshDraftPricingVisibility(field.form);
+    syncDraft();
+    refreshInstallments(field.form);
+    refreshDraftSummary(field.form);
+    return;
+  }
+  if (field.matches('[data-condition-toggle]') && field.closest('#new-form') && ui.draft) {
+    syncDraft();
+    const idx = Number(field.dataset.index);
+    const kind = field.dataset.conditionToggle;
+    if (ui.draft.shows[idx]) {
+      ui.draft.shows[idx].conditionFlags = { ...(ui.draft.shows[idx].conditionFlags ?? {}), [kind]: field.checked };
+    }
+    persistDraft();
+    render('[name="' + CSS.escape(field.name) + '"]');
+    return;
+  }
+  if (field.matches('[data-override-venue]') && field.closest('#new-form') && ui.draft) {
+    const idx = Number(field.dataset.index);
+    const show = ui.draft.shows[idx];
+    if (show) {
+      show.customLocation = true;
+      reuseVenue(field);
+    }
+    syncDraft();
+    refreshRadar(field);
     return;
   }
   if (field.id === 'role') {
@@ -1133,20 +1658,31 @@ app.addEventListener('change', event => {
     Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false });
     try { localStorage.setItem(ROLE_KEY, ui.role); } catch { /* Sessão em memória */ }
     go('#agenda', 'Perfil de teste: ' + ROLES[ui.role].label + '.');
+  } else if (field.matches('[data-initial-artist]') && field.closest('#new-form') && ui.draft) {
+    syncDraft();
+    const chosen = field.value;
+    if (chosen) {
+      ui.draft.shows[0].artist = chosen;
+      if (!ui.draft.shows[0].specialConditions?.rider) {
+        ui.draft.shows[0].specialConditions = { ...(ui.draft.shows[0].specialConditions ?? {}), ...defaultArtistConditions(chosen) };
+      }
+      persistDraft();
+      render('[data-action="open-add-artist"]');
+    }
   } else if (field.name?.endsWith('-artist') && field.closest('#new-form')) {
     syncDraft();
-    const show = ui.draft.shows[Number(field.name.match(/^s(\d+)-/)[1])];
-    for (const label of field.form.querySelectorAll('[data-show-label]')) {
-      if (label.dataset.showLabel === show.id) label.textContent = 'Apresentação ' + label.dataset.number +
-        (show.artist ? ' · ' + show.artist : '');
-    }
     refreshRadar(field);
   } else if (field.matches('[data-filter]:not([type=search])')) {
     filter(field);
   } else if (field.name === 'owner' && field.closest('#new-form')) {
     syncDraft();
-    ui.draft.clientId = '';
-    applyDraftContact(field.form, null);
+    const nextOwner = field.value;
+    ui.draft.owner = nextOwner;
+    if (!clientsFor(state, nextOwner).some(c => c.id === ui.draft.clientId)) {
+      ui.draft.clientId = '';
+      applyDraftContact(field.form, null);
+    }
+    persistDraft();
     render('[name="owner"]');
   } else if (field.matches('[data-client]')) {
     showClientContact(field);
@@ -1615,25 +2151,86 @@ app.addEventListener('click', async event => {
       }
     }, { once: true });
     dialog.showModal();
-  } else if (['add-show', 'remove-show'].includes(action)) {
+  } else if (action === 'open-add-artist') {
+    openAddArtistModal(button);
+  } else if (action === 'open-add-presentation') {
+    openAddPresentationModal(button);
+  } else if (action === 'open-rider') {
+    openRiderModal(button, Number(button.dataset.index));
+  } else if (action === 'view-rider') {
+    openViewRiderModal(button, Number(button.dataset.index));
+  } else if (action === 'discard-draft') {
+    openDiscardDraftModal(button);
+  } else if (action === 'toggle-package-details') {
+    if (!ui.draft) return;
     syncDraft();
-    if (action === 'add-show') {
-      if (ui.draft.shows.length===1) {
-        ui.draft.shows[0].specialConditions = ui.draft.specialConditions;
-        ui.draft.specialConditions = {};
-      }
-      const client = clientsFor(state, ui.draft.owner).find(item => item.id === ui.draft.clientId);
-      ui.draft.shows.push({ ...blankShow(), artist: ui.draft.shows[0].artist,
-        contact: client?.contact || '', contactSourceClientId: client?.contact ? client.id : null });
-    } else {
-      ui.draft.shows = ui.draft.shows.filter(show => show.id !== button.dataset.id);
-      if (ui.draft.shows.length===1) {
-        ui.draft.specialConditions=ui.draft.shows[0].specialConditions ?? {};
-        delete ui.draft.shows[0].specialConditions;
-      }
-    }
+    ui.draft.priceDetails = !ui.draft.priceDetails;
     persistDraft();
-    render(action === 'add-show' ? '[name="s' + (ui.draft.shows.length - 1) + '-artist"]' : '.add-show');
+    render('[data-action="toggle-package-details"]');
+  } else if (action === 'toggle-override') {
+    if (!ui.draft) return;
+    syncDraft();
+    const idx = Number(button.dataset.index);
+    const show = ui.draft.shows[idx];
+    if (show) {
+      const hasOverride = Boolean(show.customTitle || show.customDate || show.customLocation);
+      if (hasOverride) {
+        const common = ui.draft.common || {};
+        show.customTitle = false;
+        show.customDate = false;
+        show.customLocation = false;
+        show.overrideOpen = false;
+        show.title = common.title || '';
+        show.date = common.date || '';
+        show.venueId = common.venueId || '';
+        show.city = common.city || '';
+        show.address = common.address || '';
+      } else {
+        show.overrideOpen = !show.overrideOpen;
+      }
+      persistDraft();
+      render('[data-action="toggle-override"][data-index="' + idx + '"]');
+    }
+  } else if (action === 'remove-show') {
+    if (!ui.draft) return;
+    syncDraft();
+    const removed = ui.draft.shows.find(show => show.id === button.dataset.id);
+    if (ui.draft.shows.length === 1) {
+      ui.draft.shows[0].artist = '';
+      ui.draft.shows[0].specialConditions = { ...(ui.draft.shows[0].specialConditions ?? {}) };
+      if (ui.draft.shows[0].specialConditions.riderMode === 'Padrão do artista (referência futura)') {
+        ui.draft.shows[0].specialConditions.rider = '';
+        ui.draft.shows[0].specialConditions.riderMode = '';
+      }
+      persistDraft();
+      render('[name="s0-artist"]');
+    } else {
+      const removedHadPrice = hasAnyPriceInput(removed);
+      const pkgHadPrice = Boolean(String(ui.draft.total ?? '').trim() || String(ui.draft.packageFee ?? '').trim() || String(ui.draft.packageLogistics ?? '').trim());
+      ui.draft.shows = ui.draft.shows.filter(show => show.id !== button.dataset.id);
+      let note = removed?.artist ? removed.artist + ' removido do rascunho.' : 'Apresentação removida do rascunho.';
+      if (ui.draft.shows.length === 1) {
+        const last = ui.draft.shows[0];
+        if (!hasAnyPriceInput(last) && ui.draft.priceMode === 'package' && pkgHadPrice) {
+          last.pricingMode = ui.draft.packageMode || 'global';
+          last.price = ui.draft.total || '';
+          last.fee = ui.draft.packageFee || '';
+          last.logistics = ui.draft.packageLogistics || '';
+          last.globalFee = ui.draft.packageGlobalFee || '';
+          last.globalLogistics = ui.draft.packageGlobalLogistics || '';
+          note += ' Os valores do pacote foram conservados na apresentação restante.';
+        } else if (!hasAnyPriceInput(last) && !pkgHadPrice) {
+          last.pricingMode = 'fee';
+        } else if (removedHadPrice || pkgHadPrice) {
+          note += ' Confira os valores mantidos na apresentação restante.';
+        }
+      } else if (removedHadPrice || pkgHadPrice) {
+        note += ' Os valores das demais apresentações foram preservados; revise o total se necessário.';
+      }
+      persistDraft();
+      ui.flash = note;
+      render('[data-action="open-add-artist"]');
+    }
   } else {
     const found = currentShow();
     if (found && canRead(ui.role, found.deal)) {
@@ -1770,7 +2367,7 @@ app.addEventListener('submit', async event => {
   const form = event.target;
   if (form.closest('dialog') && !form.closest('.r4-editor') && !form.dataset.operation) return;
   event.preventDefault();
-  const errorBox = form.querySelector(':scope > .form-error');
+  const errorBox = form.id === 'new-form' ? form.querySelector('.form-error') : form.querySelector(':scope > .form-error');
   if (!errorBox) return;
   errorBox.hidden = true;
   if (form.dataset.operation) {
@@ -1785,7 +2382,10 @@ app.addEventListener('submit', async event => {
       await submitOperation(form);
       return;
     }
-    for (const field of form.querySelectorAll('[data-mask="time"]')) finalizeTime(field);
+    for (const field of form.querySelectorAll('[data-mask="time"]')) {
+      if (field.closest('[hidden]')) continue;
+      finalizeTime(field);
+    }
     const role = ui.role;
     const { id } = route();
     const valid = () => form.isConnected && ui.role === role && route().id === id;
@@ -1794,20 +2394,38 @@ app.addEventListener('submit', async event => {
       syncDraft();
       const intent = event.submitter?.value;
       const draft = structuredClone(ui.draft);
-      if (draft.shows.length > 1) {
+      if (draft.shows.length === 1) {
+        draft.specialConditions = activeSpecialConditions(draft.shows[0]);
+        delete draft.shows[0].specialConditions;
+      } else {
+        draft.specialConditions = {};
+        for (const s of draft.shows) {
+          s.specialConditions = activeSpecialConditions(s);
+        }
         if ((draft.priceMode || 'package') === 'individual') {
+          draft.packageMode = 'global';
           draft.total = '';
           draft.packageFee = '';
           draft.packageLogistics = '';
-        } else if (!draft.priceDetails) {
-          for (const s of draft.shows) {
-            s.pricingMode = 'global';
-            s.pricingForm = 'breakdown';
-            s.price = '';
-            s.fee = '';
-            s.logistics = '';
-            s.globalFee = '';
-            s.globalLogistics = '';
+        } else {
+          const pkgMode = draft.packageMode || 'global';
+          if (pkgMode === 'global') {
+            draft.packageFee = draft.packageGlobalFee || '';
+            draft.packageLogistics = draft.packageGlobalLogistics || '';
+          } else {
+            draft.total = '';
+            if (pkgMode !== 'breakdown') draft.packageLogistics = '';
+          }
+          if (!draft.priceDetails) {
+            for (const s of draft.shows) {
+              s.pricingMode = 'global';
+              s.pricingForm = 'breakdown';
+              s.price = '';
+              s.fee = '';
+              s.logistics = '';
+              s.globalFee = '';
+              s.globalLogistics = '';
+            }
           }
         }
       }

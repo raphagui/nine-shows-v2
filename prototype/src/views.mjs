@@ -340,7 +340,7 @@ export function commercialView(state, ui, shows) {
         <div id="commercial-filters" class="filters commercial-extra ${ui.commercialFiltersOpen ? '' : 'compact-hidden'}">
         ${select('commercialArtist', option('', 'Todos os artistas', ui.commercialArtist) + options(ARTISTS, ui.commercialArtist), 'aria-label="Filtrar artista comercial" data-filter')}
         ${select('commercialStatus', option('', 'Todas as situações', ui.commercialStatus) + codes.map(key => option(key, LABELS[key], ui.commercialStatus)).join(''), 'aria-label="Filtrar situação comercial" data-filter')}
-        ${admin ? select('commercialOwner', option('', 'Todos os vendedores', ui.commercialOwner) + Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), ui.commercialOwner)).join(''), 'aria-label="Filtrar vendedor responsável" data-filter') : ''}
+        ${admin ? select('commercialOwner', option('', 'Todos os vendedores', ui.commercialOwner) + Object.keys(ROLES).filter(key => canSell(key)).map(key => option(key, seller(key), ui.commercialOwner)).join(''), 'aria-label="Filtrar vendedor responsável" data-filter') : ''}
           ${field('Data do evento', dateField('commercialDate', ui.commercialDate, 'data-filter'))}
           <button class="button quiet" type="button" data-action="clear-commercial">Limpar filtros</button>
         </div>
@@ -437,60 +437,72 @@ export function effectiveHint(show) {
   if (!isDate(show.date)) return 'Data a definir';
   const eff = formatDate(effectiveDate(show));
   const t = isTime(show.time) ? ' às ' + esc(show.time) : '';
-  return 'Data efetiva da apresentação: <strong>' + eff + t + '</strong>' + (show.overnight ? '. A data do evento permanece ' + formatDate(show.date) + '.' : '');
+  return 'Data efetiva: <strong>' + eff + t + '</strong>';
+}
+
+export function nightCheckboxLabel(show) {
+  return nightRelevant(show) ? 'Sim, madrugada seguinte' : 'Apresentação na madrugada seguinte (D+1)';
 }
 
 export function scheduleFields(show, prefix = '', includeDate = true) {
   const relevant = nightRelevant(show);
+  const hintText = nightHint(show);
   return `<div class="field-grid ${includeDate ? 'schedule-grid' : 'presentation-hours'}">
     ${includeDate ? field('Data do evento', dateField(prefix + 'date', show.date, 'data-schedule')) : ''}
     ${field('Horário da apresentação', timeField(prefix + 'time', show.time, 'data-schedule'))}
-    ${field('Tempo de palco (minutos)', input(prefix + 'duration', show.duration, 'type="text" inputmode="numeric" data-numeric="duration" placeholder="Opcional" data-schedule'))}
+    ${field('Duração (minutos)', input(prefix + 'duration', show.duration, 'type="text" inputmode="numeric" data-numeric="duration" placeholder="Opcional" data-schedule'))}
   </div>
   <div class="night-settings r52-night ${relevant ? 'night-relevant' : ''}">
     <strong class="r52-night-title" data-night-title ${relevant ? '' : 'hidden'}>Apresentação de madrugada</strong>
-    <p class="help r52-night-hint" data-night>${nightHint(show)}</p>
-    ${check(prefix + 'overnight', show.overnight, 'Madrugada seguinte', 'data-schedule')}
+    <p class="help r52-night-hint" data-night ${hintText ? '' : 'hidden'}>${hintText}</p>
+    ${check(prefix + 'overnight', show.overnight, '<span data-night-label>' + nightCheckboxLabel(show) + '</span>', 'data-schedule')}
     <small class="r52-night-effective" data-night-effective>${effectiveHint(show)}</small>
   </div>`;
 }
 
 export function nightHint(show) {
   if (isTime(show.time) && suggestsOvernight(show.time)) {
-    if (isDate(show.date) && show.overnight) return 'Data efetiva da apresentação: <strong>' + formatDate(effectiveDate(show)) + ' às ' + esc(show.time) + '</strong>. A data do evento permanece ' + formatDate(show.date) + '.';
-    return 'O Show acontecerá na madrugada seguinte à data do evento? Se sim, marque Madrugada seguinte.';
+    return 'O Show acontecerá na madrugada seguinte à data do evento?';
   }
   if (show.overnight) {
-    if (isDate(show.date) && isTime(show.time)) return 'A madrugada seguinte está marcada. Data efetiva da apresentação: <strong>' + formatDate(effectiveDate(show)) + ' às ' + esc(show.time) + '</strong>. A data do evento permanece ' + formatDate(show.date) + '.';
     return 'A madrugada seguinte está marcada. Confira a data efetiva.';
   }
-  return 'Deixe o horário em branco se ainda estiver a definir.';
+  return '';
 }
 
-export function clientOptionLabel(client, entries) {
+export function clientOptionLabel(client, entries, showOwner = false) {
   const sameName = entries.filter(item => normalize(item.name.trim()) === normalize(client.name.trim()));
-  if (sameName.length < 2) return client.name;
-  const contactIsDistinct = client.contact && sameName.filter(item => item.contact === client.contact).length === 1;
-  return client.name + ' · ' + (contactIsDistinct ? client.contact : 'Ref. ' + client.id.slice(-8));
+  let label = client.name;
+  if (sameName.length >= 2) {
+    const contactIsDistinct = client.contact && sameName.filter(item => item.contact === client.contact).length === 1;
+    label = client.name + ' · ' + (contactIsDistinct ? client.contact : 'Ref. ' + client.id.slice(-8));
+  }
+  if (showOwner && client.owner && client.owner !== 'admin') {
+    label += ' · carteira de ' + seller(client.owner);
+  }
+  return label;
 }
 
-export function clientPrivateDetails(client, showClass = false) {
+export function clientPrivateDetails(client, showClass = false, draftOwner = null) {
   if (!client) return '<p class="r5-empty">Selecione o contratante para consultar os dados da carteira.</p>';
   const { contact = '', telephone = '', email = '', document = {}, postalAddress = {} } = client;
   const documentText = [document.documentType, document.documentNumber, document.documentCountry].filter(Boolean).join(' · ');
   const location = [addressLine(postalAddress), postalAddress.city, postalAddress.region, !addressLine(postalAddress) ? postalAddress.country : ''].filter(Boolean).join(' · ');
   const inferredEmail = email || (contact.includes('@') && !telephone ? contact : '');
   const inferredPhone = telephone || (!contact.includes('@') && contact ? contact : '');
+  const institutional = draftOwner === 'admin' && client.owner && client.owner !== 'admin';
   const facts = [
+    ['Endereço', location, true],
     ['Telefone comercial', inferredPhone, false],
     ['E-mail comercial', inferredEmail, false],
     ['Documento', documentText, true],
-    ['Endereço', location, true],
   ];
   return `<div class="selection-note">
-    <div class="r5-selected-head"><strong${showClass ? ' class="client-detail-name"' : ''}>${esc(client.name)}</strong><span class="r5-selected-tag">Selecionado</span></div>
+    <div class="r5-selected-head"><strong${showClass ? ' class="client-detail-name"' : ''}>${esc(client.name)}</strong><span class="r5-selected-tag">${institutional ? 'Carteira de ' + esc(seller(client.owner)) : 'Selecionado'}</span></div>
     <dl class="r5-facts">${facts.map(([k, v, wide]) => `<div${wide ? ' class="r5-wide"' : ''}><dt>${esc(k)}</dt><dd>${esc(v || 'Não informado')}</dd></div>`).join('')}</dl>
-    <p class="r5-summary-note">Dados do cadastro privado da carteira. Não é necessário digitá-los novamente.</p>
+    <p class="r5-summary-note">${institutional
+      ? 'Consulta institucional autorizada. A carteira de ' + esc(seller(client.owner)) + ' permanece intacta (sem transferência).'
+      : 'Dados do cadastro privado da carteira. Não é necessário digitá-los novamente.'}</p>
   </div>`;
 }
 
@@ -700,112 +712,535 @@ export function conditionEditor(values = {}, packet = false, prefix = '') {
   </section>`;
 }
 
+export const DRAFT_QUOTE_MODES = [
+  ['fee', 'Somente cachê'],
+  ['breakdown', 'Cachê e logística · separados'],
+  ['client', 'Logística por conta do contratante'],
+  ['global', 'Valor global sem discriminação'],
+];
+
+function memberPortrait(artist) {
+  if (!artist) return '<span class="portrait week-portrait artist--1" aria-hidden="true">?</span>';
+  const idx = ARTISTS.indexOf(artist);
+  const initials = artist.split(/\s+/).map(word => word[0]).slice(0, 2).join('').toLocaleUpperCase('pt-BR');
+  return '<span class="portrait week-portrait artist-' + idx + '" aria-hidden="true">' + esc(initials || '?') + '</span>';
+}
+
+function memberHeader(artist, subtitle = '') {
+  return '<div class="member-head">' + memberPortrait(artist) +
+    '<div><b>' + esc(artist || 'Artista a selecionar') + '</b>' + (subtitle ? '<small>' + esc(subtitle) + '</small>' : '') + '</div></div>';
+}
+
+function draftCatalogField(kind, entries, current, { name = '', showId = '', draftOwner = null, label = '', emptyLabel = '' } = {}) {
+  const client = kind === 'client';
+  const noun = client ? 'cliente' : 'local';
+  const key = name || (client ? 'clientId' : 'common-venueId');
+  const selectedItem = entries.find(item => item.id === current);
+  const showWallet = client && draftOwner === 'admin';
+  const previewMarkup = client ? clientPrivateDetails(selectedItem, false, draftOwner) : venuePreview(selectedItem);
+  const errorId = 'client-error-' + (++fieldSequence);
+  const selectId = 'field-cat-' + (++fieldSequence);
+  const labelText = label || (client ? 'Cliente *' : 'Local');
+  const blank = emptyLabel || (client ? 'Selecionar' : 'Selecionar');
+  return `<div class="catalog-field r5-catalog" data-catalog="${kind}" data-catalog-for="${esc(showId)}">
+    <label for="${selectId}">${labelText}</label>
+    <div class="inline">
+      <select id="${selectId}" name="${esc(key)}" ${client ? 'data-client required aria-describedby="' + errorId + '"' : 'data-venue'}>
+        ${option('', blank, current)}
+        ${entries.map(item => option(item.id, client ? clientOptionLabel(item, entries, showWallet) : item.name, current)).join('')}
+      </select>
+      <button type="button" class="button small secondary" data-action="open-catalog" aria-haspopup="dialog">+ Novo ${noun}</button>
+    </div>
+    ${client ? '<p id="' + errorId + '" class="catalog-error" role="alert" data-client-error hidden></p>' : ''}
+    <details class="catalog-search"><summary>${icon('search', 14)} Buscar ${noun}</summary>
+      ${field(client ? 'Buscar cliente na carteira' : 'Buscar local compartilhado', '<input type="search" data-catalog-search autocomplete="off">')}
+      <p class="help" data-catalog-feedback aria-live="polite"></p>
+    </details>
+    ${client
+      ? `<div class="private-contact" data-client-contact>${previewMarkup}</div>`
+      : `<div class="venue-preview" data-venue-preview>${previewMarkup}</div>`}
+  </div>`;
+}
+
+function showOverrideSummary(draft, show, state) {
+  const common = draft.common || {};
+  const parts = [];
+  if (show.customTitle && show.title && show.title !== common.title) parts.push(show.title);
+  if (show.customDate && isDate(show.date) && show.date !== common.date) parts.push(formatDate(show.date));
+  if (show.customLocation) {
+    const v = state.venues.find(item => item.id === show.venueId);
+    const place = v?.name || show.city || 'Outro local';
+    if (show.venueId !== common.venueId || show.city !== common.city || show.address !== common.address) parts.push(place);
+  }
+  return parts.join(' · ');
+}
+
+function draftSelectMembers(draft, state, role) {
+  const shows = draft.shows;
+  const hasInitial = Boolean(shows[0]?.artist);
+  const common = draft.common || {};
+  let body = '';
+  if (!hasInitial && shows.length === 1) {
+    body = field('Artista *',
+      select('s0-artist', option('', 'Selecionar artista', '') + options(ARTISTS, ''), 'required data-schedule data-initial-artist'));
+  } else {
+    body = `<span class="r5-group-label">${shows.length > 1 ? 'Artistas *' : 'Artista *'}</span>
+      <div class="member-list">${shows.map((show, i) => {
+        const override = showOverrideSummary(draft, show, state);
+        const sub = override || show.title || common.title || 'Artista selecionado';
+        return `<div class="member-card" data-member-id="${esc(show.id)}">
+          ${memberPortrait(show.artist)}
+          <div><b>${esc(show.artist || 'Artista a selecionar')}</b><small>${esc(sub)}</small></div>
+          <button type="button" class="button small ghost" data-action="remove-show" data-id="${esc(show.id)}" aria-label="Remover ${esc(show.artist || 'apresentação ' + (i + 1))}">Remover</button>
+        </div>`;
+      }).join('')}</div>
+      <div class="r5-member-actions">
+        <button type="button" class="button small secondary add-show" data-action="open-add-artist">+ Adicionar artista</button>
+      </div>`;
+  }
+  if (role === 'admin') {
+    const ownerLabel = draft.owner === 'admin'
+      ? seller('admin') + ' (ADMIN · venda própria)'
+      : seller(draft.owner);
+    body += `<details class="inline-edit owner-context" ${draft.owner !== 'admin' ? 'open' : ''}>
+      <summary>Responsável comercial: ${esc(ownerLabel)}</summary>
+      ${field('Responsável comercial', select('owner',
+        option('admin', seller('admin') + ' (ADMIN · venda própria)', draft.owner) +
+        Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), draft.owner)).join('')))}
+      <p class="help">Por padrão a venda fica em seu nome. Selecione outro vendedor apenas quando registrar compromisso real em nome dele.</p>
+    </details>`;
+  }
+  return body;
+}
+
+function draftScheduleCards(draft, state, candidates) {
+  const packet = draft.shows.length > 1;
+  const common = draft.common || {};
+  return draft.shows.map((show, i) => {
+    const prefix = 's' + i + '-';
+    const relevant = nightRelevant(show);
+    const hintText = nightHint(show);
+    const hasOverride = Boolean(show.customTitle || show.customDate || show.customLocation);
+    const overrideOpen = packet && (Boolean(show.overrideOpen) || hasOverride);
+    const venueName = state.venues.find(item => item.id === show.venueId)?.name || show.city || '';
+    const subParts = [show.title || common.title || 'Apresentação', isDate(show.date) ? formatDate(show.date) : 'Data a definir', venueName].filter(Boolean);
+    return `<div class="member-section show-editor" data-editor="${esc(show.id)}" data-show-index="${i}">
+      <div class="row r5-member-row">
+        ${memberHeader(show.artist, subParts.join(' · '))}
+        ${packet ? `<button type="button" class="button small ghost" data-action="toggle-override" data-index="${i}">${overrideOpen ? (hasOverride ? 'Usar dados comuns' : 'Ocultar exceção') : 'Outra data / local'}</button>` : ''}
+      </div>
+      ${overrideOpen ? `<div class="r5-override-box" data-override-box="${i}">
+        <p class="help">Exceção individual desta apresentação. Alterar o evento/local comum acima não sobrescreve estes campos.</p>
+        <div class="two">
+          ${field('Evento desta apresentação', input(prefix + 'title', show.title, 'placeholder="Ex.: Palco alternativo" maxlength="100" data-override-field="title" data-index="' + i + '"'))}
+          ${field('Data comercial desta apresentação', dateField(prefix + 'date', show.date, 'data-schedule data-override-field="date" data-index="' + i + '"'))}
+        </div>
+        <div class="two">
+          ${field('Local desta apresentação', select(prefix + 'venueId', option('', 'Definir depois', show.venueId) + state.venues.map(v => option(v.id, v.name, show.venueId)).join(''), 'data-override-venue data-index="' + i + '"'))}
+          ${field('Cidade desta apresentação', input(prefix + 'city', show.city, 'placeholder="Cidade · UF" data-schedule data-override-field="city" data-index="' + i + '"'))}
+        </div>
+        ${field('Endereço desta apresentação', input(prefix + 'address', show.address, 'placeholder="Opcional" data-override-field="address" data-index="' + i + '"'))}
+      </div>` : ''}
+      <div class="two">
+        ${field('Horário da apresentação', timeField(prefix + 'time', show.time, 'placeholder="Ex.: 21:00" data-schedule'))}
+        ${field('Duração (minutos)', input(prefix + 'duration', show.duration, 'type="text" inputmode="numeric" data-numeric="duration" placeholder="Opcional" data-schedule'))}
+      </div>
+      <div class="night-settings r52-night ${relevant ? 'night-relevant' : ''}">
+        <strong class="r52-night-title" data-night-title ${relevant ? '' : 'hidden'}>Apresentação de madrugada</strong>
+        <p class="help r52-night-hint" data-night ${hintText ? '' : 'hidden'}>${hintText}</p>
+        ${check(prefix + 'overnight', show.overnight, '<span data-night-label>' + nightCheckboxLabel(show) + '</span>', 'data-schedule')}
+        <small class="r52-night-effective" data-night-effective>${effectiveHint(show)}</small>
+      </div>
+      ${radarBox(show, candidates, state, true)}
+    </div>`;
+  }).join('');
+}
+
+function draftQuoteModeOptions(current) {
+  const normalized = current === 'mixed' ? 'global' : (current || 'fee');
+  return DRAFT_QUOTE_MODES.map(([val, label]) => option(val, label, normalized)).join('');
+}
+
+function draftSinglePricingFields(show, i, { label = 'Composição do acordo', inPacket = false } = {}) {
+  const prefix = 's' + i + '-';
+  const mode = show.pricingMode === 'mixed' ? 'global' : (show.pricingMode || (inPacket ? 'global' : 'fee'));
+  const isGlobal = mode === 'global';
+  const isBreakdown = mode === 'breakdown';
+  const hasPartial = Boolean(show.globalFee || show.globalLogistics);
+  return `<div class="pricing-fields r52-draft-pricing" data-draft-pricing data-show-index="${i}">
+    ${field(label, select(prefix + 'pricingType', draftQuoteModeOptions(mode), 'data-draft-mode data-show-index="' + i + '"'))}
+    <div class="two r52-amount-grid">
+      <div data-quote-part="price" ${isGlobal ? '' : 'hidden'}>
+        ${field(inPacket ? 'Valor individual (R$)' : 'Valor negociado (R$)', input(prefix + 'price', show.price, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+      </div>
+      <div data-quote-part="fee" ${isGlobal ? 'hidden' : ''}>
+        ${field('Cachê (R$)', input(prefix + 'fee', show.fee, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+      </div>
+      <div data-quote-part="logistics" ${isBreakdown ? '' : 'hidden'}>
+        ${field('Logística (R$)', input(prefix + 'logistics', show.logistics, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+      </div>
+    </div>
+    <details class="inline-edit r52-optional quote-partial" data-quote-partial ${isGlobal ? '' : 'hidden'} ${hasPartial ? 'open' : ''}>
+      <summary>Componentes já conhecidos (opcional)</summary>
+      <div class="two">
+        <div data-quote-part="globalFee">${field('Cachê conhecido (R$)', input(prefix + 'globalFee', show.globalFee ?? '', 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}</div>
+        <div data-quote-part="globalLogistics">${field('Logística conhecida (R$)', input(prefix + 'globalLogistics', show.globalLogistics ?? '', 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}</div>
+      </div>
+    </details>
+  </div>`;
+}
+
+function draftPricingSection(draft) {
+  const packet = draft.shows.length > 1;
+  const activeMode = draft.priceMode === 'individual' ? 'individual' : 'package';
+  const packageMode = draft.packageMode || 'global';
+  const pkgIsGlobal = packageMode === 'global';
+  const pkgIsBreakdown = packageMode === 'breakdown';
+  const pkgHasPartial = Boolean(draft.packageGlobalFee || draft.packageGlobalLogistics);
+  const individualActive = activeMode === 'individual' || Boolean(draft.priceDetails);
+
+  let pricingHtml = '';
+  if (!packet) {
+    pricingHtml = draftSinglePricingFields(draft.shows[0], 0, { label: 'Composição do acordo', inPacket: false }) +
+      '<div class="r52-price-total"><small>Total da negociação</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p><div data-agreement-warnings></div></div>';
+  } else {
+    pricingHtml = `<fieldset class="r4-choice quote-choice"><legend>Como foi combinado o valor?</legend>
+      ${[['package', 'Preço do pacote', 'Um valor negociado para todos.'], ['individual', 'Por apresentação', 'O sistema soma os valores dos artistas.']].map(([key, text, desc]) =>
+        '<div class="r52-choice-card"><input id="pm-' + key + '" type="radio" name="priceMode" value="' + key + '" aria-describedby="pm-desc-' + key + '" ' + (activeMode === key ? 'checked' : '') + '><div><label for="pm-' + key + '">' + text + '</label><small id="pm-desc-' + key + '">' + desc + '</small></div></div>').join('')}
+    </fieldset>
+    <div class="r52-package-block" ${activeMode === 'individual' ? 'hidden data-inactive-pricing' : ''}>
+      ${field('Composição do preço', select('packageMode', draftQuoteModeOptions(packageMode), 'data-package-mode'))}
+      <div class="two r52-amount-grid">
+        <div data-pkg-part="total" ${pkgIsGlobal ? '' : 'hidden'}>
+          ${field('Total negociado (R$)', input('total', draft.total ?? '', 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        </div>
+        <div data-pkg-part="fee" ${pkgIsGlobal ? 'hidden' : ''}>
+          ${field('Cachê do pacote (R$)', input('packageFee', draft.packageFee ?? '', 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        </div>
+        <div data-pkg-part="logistics" ${pkgIsBreakdown ? '' : 'hidden'}>
+          ${field('Logística do pacote (R$)', input('packageLogistics', draft.packageLogistics ?? '', 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        </div>
+      </div>
+      <details class="inline-edit r52-optional quote-partial" data-package-partial ${pkgIsGlobal ? '' : 'hidden'} ${pkgHasPartial ? 'open' : ''}>
+        <summary>Componentes já conhecidos (opcional)</summary>
+        <div class="two">
+          ${field('Cachê conhecido do pacote (R$)', input('packageGlobalFee', draft.packageGlobalFee ?? '', 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}
+          ${field('Logística conhecida do pacote (R$)', input('packageGlobalLogistics', draft.packageGlobalLogistics ?? '', 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}
+        </div>
+      </details>
+      <div class="r52-optional-bar">
+        <button type="button" class="button small ghost" data-action="toggle-package-details" aria-expanded="${Boolean(draft.priceDetails)}">
+          ${draft.priceDetails ? 'Ocultar detalhamento individual' : 'Detalhar valores por artista (opcional)'}
+        </button>
+        ${draft.priceDetails ? '<p class="quote-note">Somente se os valores individuais fizerem parte do acordo. O total do pacote continua vigente.</p>' : ''}
+      </div>
+    </div>
+    <div class="r52-individual-block" ${individualActive ? '' : 'hidden data-inactive-pricing'}>
+      ${draft.shows.map((show, i) => `<div class="member-section pricing-scope" data-member-pricing="${i}">
+        ${memberHeader(show.artist, isDate(show.date) ? formatDate(show.date) : 'Data a definir')}
+        ${draftSinglePricingFields(show, i, { label: 'Composição individual', inPacket: true })}
+      </div>`).join('')}
+    </div>
+    <div class="r52-price-total">
+      <small>Total da negociação</small>
+      <div class="total" data-agreement-total aria-live="polite"></div>
+      <p class="quote-note" data-agreement-detail></p>
+      <div data-agreement-warnings></div>
+    </div>`;
+  }
+
+  const installmentsHtml = `<div class="payment-fields r52-payments">
+    <div class="installment-editor">
+      <div class="row payment-heading">
+        <div><h3>Parcelas combinadas</h3><small>Valor ou percentual, sem criar recebimentos.</small></div>
+        <button type="button" class="button small secondary" data-action="add-installment">+ Parcela</button>
+      </div>
+      <div class="installment-list" data-installments>${(draft.installments ?? []).map(installmentRow).join('')}</div>
+      <p class="help installment-status" data-installment-status aria-live="polite" hidden></p>
+    </div>
+    ${field('Condições negociadas (opcional)', '<textarea name="terms" rows="2" placeholder="Ex.: pagamento via transferência ou observações do acordo">' + esc(draft.terms ?? '') + '</textarea>')}
+    <p class="note r5-note">Sinal e contrato podem ser registrados na ficha depois de salvar ou pelo botão Salvar e confirmar. Parcelas são apenas condições combinadas.</p>
+  </div>`;
+
+  return pricingHtml + installmentsHtml;
+}
+
+function hasAnyValue(obj, keys) {
+  return keys.some(k => String(obj?.[k] ?? '').trim() !== '');
+}
+
+function draftConditionCard(show, i, state) {
+  const prefix = 's' + i + '-';
+  const cond = show.specialConditions ?? {};
+  const flags = show.conditionFlags ?? {};
+  const profile = state.artistProfiles?.[show.artist]?.at(-1);
+  const riderText = cond.rider || '';
+  const riderMode = cond.riderMode || '';
+  const exHasData = hasAnyValue(cond, ['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity']);
+  const soundHasData = hasAnyValue(cond, ['soundcheckDate', 'soundcheckTime', 'soundcheck']);
+  const rehHasData = hasAnyValue(cond, ['rehearsalDate', 'rehearsalTime', 'rehearsalContext']);
+  const exOn = flags.exclusive ?? exHasData;
+  const soundOn = flags.sound ?? soundHasData;
+  const rehOn = flags.rehearsal ?? rehHasData;
+
+  return `<div class="member-section" data-condition-card="${i}">
+    ${memberHeader(show.artist)}
+    <div class="special-box">
+      <div class="row">
+        <div>
+          <h3>Rider técnico</h3>
+          <small>${esc(riderText ? (riderMode ? riderMode + ' · ' : '') + riderText : profile?.rider ? 'Padrão do artista disponível: ' + profile.rider : 'Nenhum rider selecionado')}</small>
+        </div>
+        <div class="actions">
+          ${riderText ? `<button type="button" class="button small secondary" data-action="view-rider" data-index="${i}">Visualizar</button>` : ''}
+          <button type="button" class="button small secondary" data-action="open-rider" data-index="${i}">${riderText ? 'Personalizar' : 'Selecionar'}</button>
+        </div>
+      </div>
+    </div>
+    <div class="special-box">
+      ${check(prefix + 'exclusiveOn', exOn, 'Exclusividade negociada', 'data-condition-toggle="exclusive" data-index="' + i + '"')}
+      ${!exOn && exHasData ? '<small class="r5-preserved-hint">Dados mantidos no rascunho. Marque novamente para editar ou incluir ao salvar.</small>' : ''}
+      <div class="r5-cond-fields" ${exOn ? '' : 'hidden'}>
+        <div class="two">
+          ${field('Abrangência / cidade', input(prefix + 'exclusivityScope', cond.exclusivityScope ?? '', 'placeholder="Opcional" data-condition-note'))}
+          ${field('Condição acordada', input(prefix + 'exclusivity', cond.exclusivity ?? '', 'placeholder="Opcional" data-condition-note'))}
+          ${field('Início', dateField(prefix + 'exclusivityStart', cond.exclusivityStart ?? ''))}
+          ${field('Término', dateField(prefix + 'exclusivityEnd', cond.exclusivityEnd ?? ''))}
+        </div>
+      </div>
+    </div>
+    <div class="special-box">
+      ${check(prefix + 'soundOn', soundOn, 'Passagem de som', 'data-condition-toggle="sound" data-index="' + i + '"')}
+      ${!soundOn && soundHasData ? '<small class="r5-preserved-hint">Dados mantidos no rascunho. Marque novamente para editar ou incluir ao salvar.</small>' : ''}
+      <div class="r5-cond-fields" ${soundOn ? '' : 'hidden'}>
+        <div class="two">
+          ${field('Data da passagem', dateField(prefix + 'soundcheckDate', cond.soundcheckDate ?? ''))}
+          ${field('Horário da passagem', timeField(prefix + 'soundcheckTime', cond.soundcheckTime ?? ''))}
+        </div>
+        ${field('Observação / condições', input(prefix + 'soundcheck', cond.soundcheck ?? '', 'placeholder="Opcional" data-condition-note'))}
+      </div>
+    </div>
+    <div class="special-box">
+      ${check(prefix + 'rehearsalOn', rehOn, 'Ensaio', 'data-condition-toggle="rehearsal" data-index="' + i + '"')}
+      ${!rehOn && rehHasData ? '<small class="r5-preserved-hint">Dados mantidos no rascunho. Marque novamente para editar ou incluir ao salvar.</small>' : ''}
+      <div class="r5-cond-fields" ${rehOn ? '' : 'hidden'}>
+        <div class="two">
+          ${field('Data do ensaio', dateField(prefix + 'rehearsalDate', cond.rehearsalDate ?? ''))}
+          ${field('Horário do ensaio', timeField(prefix + 'rehearsalTime', cond.rehearsalTime ?? ''))}
+        </div>
+        ${field('Observação / condições', input(prefix + 'rehearsalContext', cond.rehearsalContext ?? '', 'placeholder="Opcional" data-condition-note'))}
+      </div>
+    </div>
+  </div>`;
+}
+
+export function addArtistDialog(draft) {
+  const present = new Set(draft.shows.map(s => s.artist).filter(Boolean));
+  const available = ARTISTS.filter(name => !present.has(name));
+  return `<header class="modal-heading">
+    <h2 id="add-artist-title">Adicionar artista</h2>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar">${icon('close')}</button>
+  </header>
+  <form class="catalog-controls" data-modal-form="add-artist" novalidate>
+    <p class="help">Os dados comuns de evento, data e local serão reaproveitados. Horário, condições e preço ficam independentes.</p>
+    ${available.length
+      ? field('Artista', select('artist', option('', 'Selecionar', '') + options(available, ''), 'required'))
+      : '<p class="notice">Todos os artistas do catálogo já estão presentes neste evento. Para uma nova apresentação ou outra data do mesmo artista, use <strong>+ Outra data</strong>.</p>'}
+    <p class="form-error" role="alert" hidden></p>
+    <div class="actions modalfoot">
+      <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+      ${available.length ? '<button type="submit" class="button primary">Adicionar</button>' : ''}
+    </div>
+  </form>`;
+}
+
+export function addPresentationDialog(draft, state) {
+  const common = draft.common || {};
+  return `<header class="modal-heading">
+    <h2 id="add-presentation-title">Adicionar apresentação</h2>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar">${icon('close')}</button>
+  </header>
+  <form class="catalog-controls" data-modal-form="add-presentation" novalidate>
+    <p class="help">Use quando o cliente contratou outra data, outro evento/local ou uma segunda apresentação real do mesmo artista no mesmo acordo.</p>
+    ${field('Artista', select('artist', option('', 'Selecionar', '') + options(ARTISTS, ''), 'required'))}
+    ${field('Evento', input('title', common.title || '', 'required placeholder="Ex.: Festival Tempo Azul · Dia 2" maxlength="100"'))}
+    ${field('Data comercial', dateField('date', '', ''))}
+    ${field('Local (opcional)', select('venueId', option('', 'Mesmo local do acordo', '') + state.venues.map(v => option(v.id, v.name, '')).join('')))}
+    <p class="form-error" role="alert" hidden></p>
+    <div class="actions modalfoot">
+      <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+      <button type="submit" class="button primary">Adicionar</button>
+    </div>
+  </form>`;
+}
+
+export function riderDialog(show, index, state) {
+  const cond = show.specialConditions ?? {};
+  const profile = state.artistProfiles?.[show.artist]?.at(-1);
+  const currentMode = cond.riderMode || (profile?.rider ? 'Padrão do artista (referência futura)' : 'Personalizado neste acordo');
+  const currentRider = cond.rider || profile?.rider || '';
+  return `<header class="modal-heading">
+    <h2 id="rider-title">Rider técnico</h2>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar">${icon('close')}</button>
+  </header>
+  <form class="catalog-controls" data-modal-form="rider" data-index="${index}" novalidate>
+    <p class="help">${esc(show.artist || 'Artista a definir')} · referência comercial somente nesta apresentação.</p>
+    ${field('Origem do rider', select('riderMode',
+      option('', 'A definir', currentMode) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo'], currentMode)))}
+    ${field('Referência do rider', '<textarea name="rider" rows="3" placeholder="Ex.: Rider técnico padrão · palco e som">' + esc(currentRider) + '</textarea>')}
+    <p class="help">Armazena a referência combinada para o acordo, sem simular documento jurídico oficial.</p>
+    <div class="actions modalfoot">
+      <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+      <button type="submit" class="button primary">Aplicar</button>
+    </div>
+  </form>`;
+}
+
+export function viewRiderDialog(show, state) {
+  const cond = show.specialConditions ?? {};
+  const profile = state.artistProfiles?.[show.artist]?.at(-1);
+  const mode = cond.riderMode || (profile?.rider ? 'Padrão do artista (referência futura)' : 'Referência comercial');
+  const text = cond.rider || profile?.rider || 'Nenhuma referência registrada.';
+  return `<header class="modal-heading">
+    <h2 id="view-rider-title">Rider técnico · ${esc(show.artist || 'Apresentação')}</h2>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon('close')}</button>
+  </header>
+  <div class="r5-rider-view">
+    <p class="help">${esc(mode)}</p>
+    <div class="rider-preview">${esc(text)}</div>
+    <p class="note r5-note">Referência textual registrada no cadastro comercial. Não substitui documento técnico oficial.</p>
+  </div>
+  <div class="actions modalfoot">
+    <button type="button" class="button primary" data-action="close-overlay">Fechar</button>
+  </div>`;
+}
+
+export function discardDraftDialog() {
+  return `<header class="modal-heading">
+    <h2 id="discard-draft-title">Descartar rascunho?</h2>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar">${icon('close')}</button>
+  </header>
+  <p class="help">As informações ainda não salvas deste Novo Show serão apagadas da sessão atual.</p>
+  <div class="actions modalfoot">
+    <button type="button" class="button secondary" data-action="close-overlay">Continuar editando</button>
+    <button type="button" class="button danger" data-action="confirm-discard">Descartar rascunho</button>
+  </div>`;
+}
+
 export function newView(state, ui, visible) {
   const draft = ui.draft;
   const packet = draft.shows.length > 1;
-  const activeMode = draft.priceMode === 'individual' ? 'individual' : 'package';
-  const artists = draft.shows.map((show, i) => `<div class="artist-row">
-    ${field(packet ? 'Artista da apresentação ' + (i + 1) : 'Artista',
-      select('s' + i + '-artist', option('', 'Selecionar artista', show.artist) + options(ARTISTS, show.artist), 'required data-schedule'))}
-    ${i ? '<button type="button" class="button quiet" data-action="remove-show" data-id="' + esc(show.id) + '">Remover</button>' : ''}
-  </div>`).join('');
-  const groupName = (show, i) => packet ? '<h3 data-show-label="' + esc(show.id) + '" data-number="' + (i + 1) + '">Apresentação ' + (i + 1) + (show.artist ? ' · ' + esc(show.artist) : '') + '</h3>' : '';
+  const common = draft.common ?? {
+    title: draft.shows[0]?.title || '',
+    date: draft.shows[0]?.date || '',
+    venueId: draft.shows[0]?.venueId || '',
+    city: draft.shows[0]?.city || '',
+    address: draft.shows[0]?.address || '',
+  };
+  const selectedVenue = state.venues.find(v => v.id === common.venueId);
+  const customLocationOpen = Boolean(
+    (!selectedVenue && (common.city || common.address)) ||
+    (selectedVenue && ((common.city && common.city !== selectedVenue.city) || (common.address && common.address !== selectedVenue.address)))
+  );
   const candidates = visible.concat(draft.shows.map(item => ({ ...item, owner: draft.owner })));
-  return `<div class="registration-layout">
+  return `<div class="registration-layout r5-new-layout">
     <a href="#comercial" class="back-link">${icon('back', 16)} Comercial</a>
     ${heading('Novo Show', 'Registre o que já está combinado. Complete os demais dados quando precisar.', '', 'Cadastro comercial')}
     <form id="new-form" class="editor new-editor" ${packet ? 'data-package' : ''} novalidate>
-      <div class="panel registration">
-        <section class="registration-section parties">
-          <p class="eyebrow">01 · Identificação</p>
-          <h2>${packet ? 'Artistas e cliente' : 'Artista e cliente'}</h2>
-          <div class="r5-identity">
-            <div class="r5-field identity-artists">
-              <div class="artist-controls">${artists}
-                <button type="button" class="button secondary small add-show" data-action="add-show">${icon('plus', 15)} Adicionar outra apresentação</button>
+      <div class="formgrid">
+        <div class="stack r5-form-main">
+          <div class="panel registration r5-sections-host">
+            <section class="formsection registration-section parties">
+              <p class="eyebrow">01 · Identificação</p>
+              <h2>${packet ? 'Artistas e cliente' : 'Artista e cliente'}</h2>
+              <div class="r5-identity">
+                <div class="r5-field identity-artists">${draftSelectMembers(draft, state, ui.role)}</div>
+                <div class="r5-field">${draftCatalogField('client', clientsFor(state, draft.owner), draft.clientId, { draftOwner: draft.owner, label: 'Cliente *' })}</div>
               </div>
-              ${ui.role === 'admin' ? `<details class="inline-edit owner-context" ${draft.owner !== 'ana' ? 'open' : ''}><summary>Carteira de ${seller(draft.owner)}</summary>
-                ${field('Vendedor responsável', select('owner', Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), draft.owner)).join('')))}</details>` : ''}
-            </div>
-            <div class="r5-field">${catalogField('client', clientsFor(state, draft.owner), draft.clientId)}</div>
-          </div>
-        </section>
-        <section class="registration-section">
-          <p class="eyebrow">02 · Evento</p>
-          <h2>Evento e local</h2>
-          ${draft.shows.map((show, i) => {
-            const prefix = 's' + i + '-';
-            return `<div class="registration-item">${groupName(show, i)}
+            </section>
+            <section class="formsection registration-section">
+              <p class="eyebrow">02 · Evento</p>
+              <h2>Evento e local</h2>
               <div class="r5-event">
                 <div class="r5-field">
-                  ${field('Nome do evento', input(prefix + 'title', show.title, 'required placeholder="Ex.: Festival Tempo Azul" maxlength="100" data-schedule'))}
-                  ${field('Data do evento', dateField(prefix + 'date', show.date, 'data-schedule'))}
+                  ${field('Nome do evento *', input('common-title', common.title, 'required placeholder="Ex.: Festival Tempo Azul" maxlength="100" data-common-field="title" data-schedule'))}
+                  ${field('Data do evento', dateField('common-date', common.date, 'data-common-field="date" data-schedule'))}
+                  ${packet ? '<p class="r5-summary-note">Informados uma vez para o evento. Exceções individuais podem ser ajustadas em cada apresentação abaixo.</p>' : ''}
                 </div>
-                <div class="r5-field">${locationFields(show, state, prefix)}</div>
+                <div class="r5-field">
+                  ${draftCatalogField('venue', state.venues, common.venueId, { name: 'common-venueId', showId: draft.shows[0]?.id || '', label: 'Local', emptyLabel: 'Selecionar' })}
+                  <details class="inline-edit r5-venue-override" ${customLocationOpen ? 'open' : ''}>
+                    <summary>Ajustar cidade ou endereço deste Show</summary>
+                    <div class="two">
+                      ${field('Cidade', input('common-city', common.city, 'placeholder="Cidade · UF" data-common-field="city" data-schedule'))}
+                      ${field('Endereço deste Show', input('common-address', common.address, 'placeholder="Opcional" data-common-field="address"'))}
+                    </div>
+                    <p class="help">Ajustes aqui valem somente para este Show e não alteram o cadastro do local compartilhado.</p>
+                  </details>
+                </div>
               </div>
-            </div>`;
-          }).join('')}
-        </section>
-        <section class="registration-section">
-          <p class="eyebrow">03 · Agenda</p>
-          <h2>Apresentação</h2>
-          ${draft.shows.map((show, i) => `<div class="registration-item show-editor" data-editor="${esc(show.id)}">
-            ${groupName(show, i)}
-            ${scheduleFields(show, 's' + i + '-', false)}
-            ${radarBox(show, candidates, state, true)}
-          </div>`).join('')}
-        </section>
-        <section class="registration-section">
-          <p class="eyebrow">04 · Valores</p>
-          <h2>Negociação</h2>
-          ${packet ? `<fieldset class="r4-choice quote-choice"><legend>Como foi combinado o valor?</legend>
-            ${[['package', 'Preço do pacote', 'Um valor negociado para todos.'], ['individual', 'Por apresentação', 'O sistema soma os valores dos artistas.']].map(([key, text, desc]) =>
-              '<div class="r52-choice-card"><input id="pm-' + key + '" type="radio" name="priceMode" value="' + key + '" aria-describedby="pm-desc-' + key + '" ' + (activeMode === key ? 'checked' : '') + '><div><label for="pm-' + key + '">' + text + '</label><small id="pm-desc-' + key + '">' + desc + '</small></div></div>').join('')}</fieldset>` : ''}
-          ${packet ? `<div class="r52-package-block" ${activeMode === 'individual' ? 'hidden' : ''}>
-            ${field('Valor global negociado (R$)', input('total', draft.total, 'inputmode="decimal" data-numeric="money" placeholder="Opcional"'))}
-            ${packageFields(draft.packageFee, draft.packageLogistics)}</div>` : ''}
-          ${packet && activeMode !== 'individual' ? `<details class="r4-price-details r52-optional" ${draft.priceDetails ? 'open' : ''}><summary>Detalhar valores por artista (opcional)</summary>
-            <p class="help">Somente se os valores individuais fizerem parte do acordo. O total do pacote continua vigente.</p>` : ''}
-          ${draft.shows.map((show, i) => '<div class="pricing-scope">' + groupName(show, i) + pricingFields(show, 's' + i + '-', true, packet) + '</div>').join('')}
-          ${packet && activeMode !== 'individual' ? '</details>' : ''}
-          ${packet ? '<div class="r52-price-total"><small>Total da negociação</small><p class="total" data-agreement-total aria-live="polite"></p><p class="help" data-agreement-detail></p></div>' : ''}
-          ${paymentFields(draft.installments, draft.terms, true)}
-        </section>
-        <section class="registration-section registration-special">
-          <p class="eyebrow">05 · Complementos</p>
-          ${packet ? '<h3>Condições especiais</h3>' + draft.shows.map((show, i) => '<details class="r4-conditions"><summary>' + esc(show.artist || 'Apresentação ' + (i + 1)) + ' · condições especiais</summary>' + conditionEditor(show.specialConditions, false, 's' + i + '-') + '</details>').join('') : conditionEditor(draft.specialConditions)}
-        </section>
-      </div>
-      <p class="form-error" role="alert" hidden></p>
-      <div class="editor-actions formfoot">
-        <a class="button secondary" href="#comercial">Voltar</a>
-        <button class="button primary" type="submit">Salvar negociação</button>
-        <details class="save-options"><summary class="button secondary">Salvar e confirmar ${icon('down', 15)}</summary>
-          <div class="save-menu"><button class="button quiet" type="submit" name="intent" value="signal">Informar sinal</button>
-          <button class="button quiet" type="submit" name="intent" value="contract">Anexar contrato assinado</button></div>
-        </details>
+            </section>
+            <section class="formsection registration-section">
+              <p class="eyebrow">03 · Agenda</p>
+              <h2>${packet ? 'Apresentações' : 'Apresentação'}</h2>
+              ${draftScheduleCards(draft, state, candidates)}
+            </section>
+            <section class="formsection registration-section">
+              <p class="eyebrow">04 · Valores</p>
+              <h2>Negociação</h2>
+              ${draftPricingSection(draft)}
+            </section>
+            <section class="formsection registration-section registration-special">
+              <p class="eyebrow">05 · Complementos</p>
+              <h2>Condições especiais</h2>
+              ${draft.shows.map((show, i) => draftConditionCard(show, i, state)).join('')}
+            </section>
+          </div>
+          <div class="panel pad r5-extra-card">
+            <div class="row">
+              <div>
+                <h3>Outra data no mesmo acordo</h3>
+                <small>Use apenas quando o cliente contratou mais de uma apresentação ou data.</small>
+              </div>
+              <button type="button" class="button small secondary" data-action="open-add-presentation">+ Outra data</button>
+            </div>
+          </div>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="editor-actions formfoot">
+            <button type="button" class="button secondary" data-action="discard-draft">Descartar rascunho</button>
+            <button class="button primary" type="submit">Salvar negociação</button>
+            <details class="save-options"><summary class="button secondary">Salvar e confirmar ${icon('down', 15)}</summary>
+              <div class="save-menu"><button class="button quiet" type="submit" name="intent" value="signal">Informar sinal</button>
+              <button class="button quiet" type="submit" name="intent" value="contract">Anexar contrato assinado</button></div>
+            </details>
+          </div>
+        </div>
+        <aside class="stack sticky r5-aside">
+          <div class="panel pad r4-preview">
+            <p class="eyebrow">Resumo do acordo</p>
+            <h2 data-preview-title></h2>
+            <p class="subtitle r5-preview-shows" data-preview-shows></p>
+            <div class="r5-value"><small>Valor comercial</small><div class="total" data-preview-price></div></div>
+            <div class="r5-side-items">
+              <div class="item"><span class="muted">Data comercial</span><b data-preview-date>A definir</b></div>
+              <div class="item"><span class="muted">Cliente</span><b data-preview-client>A selecionar</b></div>
+              <div class="item"><span class="muted">Local</span><b data-preview-venue>A definir</b></div>
+              <div class="item"><span class="muted">Parcelas combinadas</span><b data-preview-installments>R$ 0,00</b></div>
+            </div>
+            <div class="bar" data-preview-bar hidden><span data-preview-bar-fill style="width:0%"></span></div>
+            <p class="notice" data-preview-minimum hidden></p>
+            <p class="notice warn" data-preview-radar hidden></p>
+            <p class="error" data-preview-over hidden></p>
+          </div>
+          <div class="panel pad r5-draft-note">
+            <p class="eyebrow">Rascunho</p>
+            <h3>Continue de onde parou</h3>
+            <p class="help">Você pode navegar pela Agenda ou Comercial e voltar ao cadastro. O rascunho fica nesta sessão.</p>
+          </div>
+        </aside>
       </div>
     </form>
-    <aside class="r5-aside">
-      <div class="panel r4-preview">
-        <p class="eyebrow">Resumo do acordo</p>
-        <h2 data-preview-title></h2>
-        <div class="r5-preview-shows" data-preview-shows></div>
-        <div class="r5-value"><small>Valor comercial</small><div class="total" data-preview-price></div></div>
-        <dl class="facts">
-          <div><dt>Data comercial</dt><dd data-preview-date>A definir</dd></div>
-          <div><dt>Cliente</dt><dd data-preview-client></dd></div>
-          <div><dt>Local</dt><dd data-preview-venue>A definir</dd></div>
-          <div><dt>Parcelas combinadas</dt><dd data-preview-installments></dd></div>
-        </dl>
-        <p class="notice" data-preview-minimum hidden></p>
-      </div>
-      <div class="panel r5-draft-note">
-        <p class="eyebrow">Rascunho</p>
-        <h3>Continue de onde parou</h3>
-        <p class="help">Você pode navegar pela Agenda ou Comercial e voltar ao cadastro. O rascunho fica nesta sessão.</p>
-      </div>
-    </aside></div>`;
+  </div>`;
 }
 
 export function sectorLinks(role, show) {

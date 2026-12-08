@@ -28,7 +28,9 @@ export const canSee = (role, show) => {
   if (profile?.artist) return show.artist === profile.artist;
   return !profile?.producer || show.productionAssignment === role || (profile.seller && show.owner === role);
 };
-export const clientsFor = (state, owner) => state.clients.filter(client => client.owner === owner);
+export const clientsFor = (state, owner) =>
+  owner === 'admin' ? [...state.clients] :
+  ROLES[owner]?.seller ? state.clients.filter(client => client.owner === owner) : [];
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export function money(value) {
   if (value == null) return 'Total a definir';
@@ -371,7 +373,7 @@ function readChannels(input) {
 }
 
 export function createClient(state, role, owner, input) {
-  if (!ROLES[owner]?.seller || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
+  if (!canSell(owner) || !canRead(role, { owner })) throw new Error('Use a sua carteira ou um responsável autorizado.');
   const name = input.name.trim();
   if (!name) throw new Error('Informe o nome do cliente.');
   const channels = readChannels(input);
@@ -504,6 +506,23 @@ export function extendSignal(state, deal, role, input) {
   return signal;
 }
 
+export function projectPackageQuote(input = {}) {
+  const mode = input.packageMode || 'global';
+  if (!Object.hasOwn(COMPOSITIONS, mode)) throw new Error('Selecione a composição do pacote.');
+  const fee = cents(input.packageFee, 'Cachê do pacote');
+  const logistics = cents(input.packageLogistics, 'Logística do pacote');
+  if (mode === 'global' || mode === 'mixed') {
+    const total = cents(input.total, 'Valor global');
+    if (total != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(total)) {
+      throw new Error('Os componentes do pacote excedem seu preço acordado.');
+    }
+    return { mode, total, fee, logistics };
+  }
+  const effectiveLogistics = mode === 'breakdown' ? logistics : null;
+  const total = componentTotal({ mode, fee, logistics: effectiveLogistics });
+  return { mode, total, fee, logistics: effectiveLogistics };
+}
+
 function packageComponents(input, scope, limit, prior = null) {
   if (!Object.hasOwn(input, 'packageFee') && !Object.hasOwn(input, 'packageLogistics')) return prior;
   const fee = cents(input.packageFee, 'Cachê do pacote');
@@ -516,8 +535,8 @@ function packageComponents(input, scope, limit, prior = null) {
 
 export function addDeal(state, role, input) {
   if (!canSell(role)) throw new Error('Este perfil consulta a Agenda.');
-  const owner = role === 'admin' ? input.owner : role;
-  if (!ROLES[owner]?.seller) throw new Error('Selecione o vendedor responsável.');
+  const owner = role === 'admin' ? (input.owner || 'admin') : role;
+  if (!canSell(owner)) throw new Error('Selecione o vendedor responsável.');
   const client = requireClient(state, owner, input.clientId);
   if (!input.shows.length) throw new Error('Inclua uma apresentação.');
   const ids = input.shows.map(show => show.id);
@@ -533,18 +552,25 @@ export function addDeal(state, role, input) {
     throw new Error('Uma apresentação deste rascunho já foi registrada. Consulte o Comercial.');
   }
   const shows = input.shows.map(show => preparePresentation(state,show,client));
-  const explicitTotal = shows.length > 1 ? cents(input.total, 'Valor global') : null;
   const priceMode = shows.length > 1 && input.priceMode === 'individual' ? 'individual' : 'package';
+  const pkg = shows.length > 1 && priceMode === 'package' ? projectPackageQuote(input) : null;
+  const explicitTotal = shows.length > 1 ? (pkg ? pkg.total : cents(input.total, 'Valor global')) : null;
   const quote = agreementValue({shows,total:explicitTotal,priceMode,explicitTotal});
   const total = shows.length > 1 ? quote.total : null;
   const installments = readInstallments(input.installments, shows.length > 1 ? total : commercialValue(shows[0]));
   if (shows.length > 1 && explicitTotal != null && shows.reduce((n,s)=>n+BigInt(commercialValue(s) ?? 0),0n)>BigInt(explicitTotal))
     throw new Error('Valores individuais excedem o total acordado.');
+  const pkgComp = shows.length > 1
+    ? (pkg
+        ? (pkg.fee != null || pkg.logistics != null || pkg.mode !== 'global'
+            ? { scope: ids, ...(pkg.mode !== 'global' ? { mode: pkg.mode } : {}), fee: pkg.fee, logistics: pkg.logistics }
+            : null)
+        : (input.packageFee || input.packageLogistics ? packageComponents(input, ids, explicitTotal) : null))
+    : null;
   const deal = {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
     total, priceMode, explicitTotal,
-    ...(shows.length > 1 && (input.packageFee || input.packageLogistics)
-      ? {packageComposition:packageComponents(input, ids, explicitTotal)} : {}),
+    ...(pkgComp ? { packageComposition: pkgComp } : {}),
     installments,
     specialConditions: readSpecialConditions(input.specialConditions),
     shows, evidence: [], history: [],

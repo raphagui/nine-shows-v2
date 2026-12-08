@@ -44,7 +44,9 @@ function replacement(field, data) {
 
 export function checkNumericInputs(form) {
   for (const field of form.querySelectorAll('[data-numeric]')) {
-    if (field.closest('[hidden]')) continue;
+    if (field.closest('[hidden], [data-inactive-pricing]')) continue;
+    const closedPricingDetails = field.closest('details.r4-price-details:not([open]), details[data-inactive-pricing]:not([open])');
+    if (closedPricingDetails) continue;
     try {
       if (field.hasAttribute('data-numeric-rejected')) throw new Error('Revise o valor antes de salvar. ' + hint[field.dataset.numeric]);
       parsed(field, field.value);

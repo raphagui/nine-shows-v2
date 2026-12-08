@@ -67,7 +67,7 @@ try {
       if (route.startsWith('novo/')) {
         await page.getByRole('button', { name: 'Salvar negociação' }).click();
         await audit('novo · cliente obrigatório');
-        await page.getByText('Novo cliente', { exact: true }).click();
+        await page.locator('[data-catalog="client"] [data-action="open-catalog"]').click();
         await audit('novo · cadastro contextual');
         await page.getByLabel('Endereço do cliente').fill('Rua digitada');
         await page.getByLabel('CEP', { exact: true }).fill('00000-001');
@@ -77,8 +77,8 @@ try {
         await page.getByRole('button', { name: 'Abrir calendário: data do evento', exact: true }).click();
         await audit('novo · calendário');
         await page.getByRole('button', { name: 'Fechar calendário' }).click();
-        await page.getByLabel('Valor negociado').fill('5000');
-        await page.getByRole('button', { name: 'Adicionar parcela' }).click();
+        await page.locator('[name="s0-fee"]').fill('5000');
+        await page.locator('[data-action="add-installment"]').click();
         await page.getByLabel('Valor da parcela').fill('5000,01');
         await audit('novo · excesso de um centavo');
       }

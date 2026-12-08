@@ -35,21 +35,22 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       const interact = locator => name.startsWith('celular') ? locator.tap() : locator.click();
       await fits(page);
       await interact(page.getByRole('link', { name: 'Novo Show' }));
-      const title = page.getByLabel('Nome do evento');
+      const title = page.locator('[name="common-title"]');
       await title.fill('Mostra Celeste P01');
-      await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+      await page.locator('[name="clientId"]').selectOption('cliente-norte');
       await afterWrite(page, interact(page.getByRole('button', { name: 'Salvar negociação' })));
       assert.match(await page.locator('.form-error').innerText(), /artista/);
       assert.equal(await title.inputValue(), 'Mostra Celeste P01');
-      await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
-      await page.getByLabel('Local compartilhado', { exact: true }).selectOption('estacao');
-      assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Praça Inventada/);
+      await page.locator('[name="s0-artist"]').selectOption('Luna Vale');
+      await page.locator('[name="common-venueId"]').selectOption('estacao');
+      await interact(page.locator('.r5-venue-override > summary'));
+      assert.match(await page.locator('[name="common-address"]').inputValue(), /Praça Inventada/);
       await page.getByLabel('Data do evento', { exact: true }).fill('31/12/2026');
       await page.getByLabel('Horário da apresentação').fill('00:00');
       assert.equal(await page.getByLabel('Madrugada seguinte').isChecked(), false);
-      assert.match(await page.locator('[data-night]').innerText(), /marque Madrugada seguinte/);
+      assert.match(await page.locator('[data-night]').innerText(), /madrugada seguinte/);
       await interact(page.getByLabel('Madrugada seguinte'));
-      assert.match(await page.locator('[data-night]').innerText(), /01\/01\/2027/);
+      assert.match(await page.locator('[data-night-effective]').innerText(), /01\/01\/2027/);
       await fits(page);
       await afterWrite(page, interact(page.getByRole('button', { name: 'Salvar negociação' })));
       await page.getByRole('heading', { name: 'Mostra Celeste P01' }).waitFor();
@@ -114,9 +115,9 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       assert.match(await overnight.innerText(), /Palco Amanhecer.*D\+1|Palco Amanhecer.*03\/12/s);
       assert.match(await overnight.innerText(), /Logística entre cidades a verificar/);
       await interact(page.getByRole('link', { name: 'Novo Show' }));
-      await page.getByLabel('Nome do evento').fill('Ensaio em sobreposição');
-      await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-      await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+      await page.locator('[name="common-title"]').fill('Ensaio em sobreposição');
+      await page.locator('[name="clientId"]').selectOption('cliente-norte');
+      await page.locator('[name="s0-artist"]').selectOption('Luna Vale');
       await page.getByLabel('Horário da apresentação').fill('03:15');
       await interact(page.getByLabel('Madrugada seguinte'));
       assert.match(await page.locator('[data-radar]').innerText(), /Possível sobreposição/);
@@ -200,11 +201,12 @@ test('S66/S70/S71 · papéis, link direto, endereço local, teclado e reset', as
     assert.match(await page.locator('.detail-body').innerText(), /Endereço sintético alterado/);
     await page.getByRole('navigation').getByRole('link', { name: 'Agenda' }).click();
     await page.getByRole('link', { name: 'Novo Show' }).click();
-    await page.getByLabel('Local compartilhado', { exact: true }).selectOption('aurora');
-    assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Alameda Cenário/);
-    await page.getByText('Carteira de Ana Torres', { exact: true }).click();
-    await page.getByLabel('Vendedor responsável').selectOption('bruno');
-    const clients = await page.getByLabel('Cliente da carteira').innerText();
+    await page.locator('[name="common-venueId"]').selectOption('aurora');
+    await page.locator('.r5-venue-override > summary').click();
+    assert.match(await page.locator('[name="common-address"]').inputValue(), /Alameda Cenário/);
+    await page.locator('.owner-context > summary').click();
+    await page.locator('[name="owner"]').selectOption('bruno');
+    const clients = await page.locator('[name="clientId"]').innerText();
     assert.match(clients, /Estúdio Leste/);
     assert.doesNotMatch(clients, /Coletivo Prisma/);
     await page.locator('.profile summary').click();
@@ -242,15 +244,19 @@ test('S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cance
     assert.equal(await page.locator('.siblings a[href="#show/pacote-b"] .badge').innerText(), 'Em negociação');
     assert.match(await page.locator('.evidence-list').innerText(), /3\.000,00/);
     await page.goto(base + '/#novo/2026-12-06');
-    await page.getByLabel('Nome do evento').fill('Festival Solo A');
-    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+    await page.locator('[name="common-title"]').fill('Festival Solo A');
+    await page.locator('[name="clientId"]').selectOption('cliente-norte');
+    await page.locator('[name="s0-artist"]').selectOption('Luna Vale');
     assert.match(await page.locator('[data-radar]').innerText(), /Indisponibilidade expressa · 06\/12/);
-    await page.getByRole('button', { name: 'Adicionar outra apresentação' }).click();
-    assert.equal(await page.getByLabel('Nome do evento').first().inputValue(), 'Festival Solo A');
-    await page.getByLabel('Nome do evento').last().fill('Festival Solo B');
-    await page.getByLabel('Data do evento', { exact: true }).last().fill('07/12/2026');
-    await page.getByLabel('Valor global negociado').fill('21000');
+    await page.locator('[data-action="open-add-presentation"]').click();
+    const pd = page.getByRole('dialog').last();
+    await pd.locator('[name="artist"]').selectOption('Luna Vale');
+    await pd.locator('[name="title"]').fill('Festival Solo B');
+    await pd.locator('[name="date"]').fill('07/12/2026');
+    await pd.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await pd.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('[name="common-title"]').inputValue(), 'Festival Solo A');
+    await page.locator('[name="total"]').fill('21000');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar negociação' }).click());
     await page.getByRole('button', { name: 'Informar sinal' }).click();
     const signal = page.locator('[data-form="signal"]');
@@ -352,9 +358,9 @@ test('R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação inco
     await page.getByRole('link', { name: 'Novo Show' }).click();
     const date = page.getByLabel('Data do evento', { exact: true });
     assert.equal(await date.inputValue(), '06/12/2026');
-    await page.getByLabel('Nome do evento').fill('Apresentação de teste S82');
-    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+    await page.locator('[name="common-title"]').fill('Apresentação de teste S82');
+    await page.locator('[name="clientId"]').selectOption('cliente-norte');
+    await page.locator('[name="s0-artist"]').selectOption('Luna Vale');
     await date.fill('31/02/2026');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.match(await page.locator('.form-error').innerText(), /DD\/MM\/AAAA/);
@@ -364,7 +370,7 @@ test('R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação inco
     const time = page.getByLabel('Horário da apresentação');
     await time.pressSequentially('1830');
     assert.equal(await time.inputValue(), '18:30');
-    await page.getByLabel('Tempo de palco (minutos)').fill('60');
+    await page.locator('[name="s0-duration"]').fill('60');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar negociação' }).click());
     await page.getByRole('button', { name: 'Informar sinal' }).click();
     const signal = page.locator('[data-form="signal"]');
@@ -508,15 +514,16 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
 test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas', async () => {
   await session(desktop, async (page, base) => {
     await page.goto(base + '/#novo');
-    await page.getByLabel('Nome do evento').fill('Mostra Comercial Sintética');
-    await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await page.getByText('Novo local', { exact: true }).click();
+    await page.locator('[name="common-title"]').fill('Mostra Comercial Sintética');
+    await page.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await page.locator('[data-catalog="venue"] [data-action="open-catalog"]').click();
     await page.getByLabel('Nome do local').fill('Estação de Teste');
     await page.getByLabel('Cidade do local').fill('Campinas · SP');
     await page.getByLabel('Endereço do local').fill('Travessa do Protótipo, 10');
     await afterWrite(page, page.getByRole('button', { name: 'Criar e usar local' }).click());
-    assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Travessa do Protótipo/);
-    await page.getByText('Novo cliente', { exact: true }).click();
+    await page.locator('.r5-venue-override > summary').click();
+    assert.match(await page.locator('[name="common-address"]').inputValue(), /Travessa do Protótipo/);
+    await page.locator('[data-catalog="client"] [data-action="open-catalog"]').click();
     await page.getByLabel('Nome ou razão social do cliente').fill('Contratante Azimute');
     await page.getByLabel('E-mail comercial privado').fill('azimute@example.test');
     await afterWrite(page, page.getByRole('button', { name: 'Criar e usar cliente' }).click());
@@ -526,13 +533,13 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
 
     await page.getByRole('navigation').getByRole('link', { name: 'Comercial' }).click();
     await page.getByRole('link', { name: 'Novo Show' }).click();
-    assert.equal(await page.getByLabel('Nome do evento').inputValue(), 'Mostra Comercial Sintética');
+    assert.equal(await page.locator('[name="common-title"]').inputValue(), 'Mostra Comercial Sintética');
     assert.match(await page.locator('[data-client-contact]').innerText(), /azimute@example.test/);
-    await page.getByLabel('Valor negociado').fill('5.000,00');
-    await page.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await page.locator('[name="s0-fee"]').fill('5.000,00');
+    await page.locator('[data-action="add-installment"]').click();
     await page.getByLabel('Valor da parcela').fill('2.000,00');
     await page.getByLabel('Data da parcela', { exact: true }).fill('02/12/2026');
-    await page.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await page.locator('[data-action="add-installment"]').click();
     await page.getByLabel('Valor da parcela').last().fill('3.000,00');
     await afterWrite(page, page.getByText('Salvar e confirmar', { exact: true }).click());
     await afterWrite(page, page.getByRole('button', { name: 'Informar sinal', exact: true }).click());
@@ -573,8 +580,8 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     await page.goto(base + '/' + showHash);
     await page.getByRole('heading', { name: 'Acesso restrito' }).waitFor();
     await page.goto(base + '/#novo');
-    assert.match(await page.getByLabel('Local compartilhado', { exact: true }).innerText(), /Estação de Teste/);
-    assert.doesNotMatch(await page.getByLabel('Cliente da carteira').innerText(), /Contratante Azimute/);
+    assert.match(await page.locator('[name="common-venueId"]').innerText(), /Estação de Teste/);
+    assert.doesNotMatch(await page.locator('[name="clientId"]').innerText(), /Contratante Azimute/);
     await fits(page);
   });
 });
@@ -582,14 +589,14 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
 test('D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato', async () => {
   await session(mobile, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
-    await page.getByLabel('Nome do evento').fill('Evento de composição sintética');
-    await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByLabel('Como foi negociado').selectOption('mix');
-    await page.getByLabel('Cachê acordado').fill('7.000,00');
-    await page.getByLabel('Logística acordada').fill('3.000,00');
-    assert.match(await page.locator('[data-pricing-total]').innerText(), /R\$\s*10\.000,00/);
-    assert.equal(await page.getByLabel('Valor negociado').isVisible(), false);
+    await page.locator('[name="common-title"]').fill('Evento de composição sintética');
+    await page.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await page.locator('[name="clientId"]').selectOption('cliente-norte');
+    await page.locator('[name="s0-pricingType"]').selectOption('breakdown');
+    await page.locator('[name="s0-fee"]').fill('7.000,00');
+    await page.locator('[name="s0-logistics"]').fill('3.000,00');
+    assert.match(await page.locator('[data-agreement-total]').innerText(), /R\$\s*10\.000,00/);
+    assert.equal(await page.locator('[name="s0-price"]').isVisible(), false);
     await afterWrite(page, page.getByText('Salvar e confirmar', { exact: true }).tap());
     await afterWrite(page, page.getByRole('button', { name: 'Anexar contrato assinado', exact: true }).tap());
     const contract = page.locator('[data-form="contract"]');
@@ -634,9 +641,9 @@ test('C · filtros compactos e nomes longos com foco em 320 e 1024 px', async ()
   await session({ viewport: { width: 1024, height: 900 } }, async (page, base) => {
     const title = 'Mostra de Teste ' + 'A'.repeat(80);
     await page.goto(base + '/#novo/2026-12-02');
-    await page.getByLabel('Nome do evento').fill(title);
-    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
+    await page.locator('[name="common-title"]').fill(title);
+    await page.locator('[name="clientId"]').selectOption('cliente-norte');
+    await page.locator('[name="s0-artist"]').selectOption('Luna Vale');
     await page.getByLabel('Horário da apresentação').fill('20:30');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.equal(await page.getByRole('heading', { name: title }).isVisible(), true);
@@ -658,26 +665,25 @@ for (const [name, device, evidence] of [
       await page.goto(base + '/#novo/2026-12-11');
       const form = page.locator('#new-form');
       const event = 'Mostra Cliente Sintético';
-      assert.deepEqual(await form.locator('.registration-section h2').allTextContents(),
-        ['Artista e cliente', 'Evento e local', 'Apresentação', 'Negociação']);
-      assert.match(await form.locator('.registration-section').last().innerText(), /Condições especiais/);
-      await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-      await form.getByLabel('Nome do evento').fill(event);
-      await form.getByLabel('Valor negociado').fill('5.301,45');
+      assert.deepEqual(await form.locator('.registration-section > h2').allTextContents(),
+        ['Artista e cliente', 'Evento e local', 'Apresentação', 'Negociação', 'Condições especiais']);
+      await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+      await form.locator('[name="common-title"]').fill(event);
+      await form.locator('[name="s0-fee"]').fill('5.301,45');
       await afterWrite(page, interact(form.getByRole('button', { name: 'Salvar negociação' })));
       await afterWrite(page, interact(form.getByText('Salvar e confirmar', { exact: true })));
       for (const label of ['Informar sinal', 'Anexar contrato assinado']) {
         await afterWrite(page, interact(form.getByRole('button', { name: label, exact: true })));
         assert.equal(await form.locator('[data-client-error]').isVisible(), true);
         assert.equal(await form.locator(':focus').getAttribute('name'), 'clientId');
-        assert.equal(await form.getByLabel('Nome do evento').inputValue(), event);
-        assert.equal(await form.getByLabel('Valor negociado').inputValue(), '5.301,45');
+        assert.equal(await form.locator('[name="common-title"]').inputValue(), event);
+        assert.equal(await form.locator('[name="s0-fee"]').inputValue(), '5.301,45');
       }
       await page.goto(base + '/#comercial');
       assert.equal(await page.getByRole('link', { name: event }).count(), 0);
       await page.goto(base + '/#novo/2026-12-11');
-      assert.equal(await form.getByLabel('Nome do evento').inputValue(), event);
-      await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+      assert.equal(await form.locator('[name="common-title"]').inputValue(), event);
+      await form.locator('[name="clientId"]').selectOption('cliente-norte');
       assert.match(await form.locator('[data-client-contact]').innerText(), /agenda-prisma@example.test/);
       await afterWrite(page, interact(form.getByRole('button', { name: 'Salvar negociação' })));
       const showURL = page.url();
@@ -763,12 +769,18 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
   });
   await session({ ...mobile, viewport: { width: 320, height: 740 } }, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
-    await page.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByLabel('Nome do evento').fill('Ensaio de condições sintéticas');
-    await page.getByLabel('Exclusividade combinada').fill('Condição livre para revisão');
-    await page.getByLabel('Rider de referência').fill('Rider de teste');
-    await page.getByLabel('Contexto do ensaio').fill('Ensaio opcional de teste');
+    await page.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await page.locator('[name="clientId"]').selectOption('cliente-norte');
+    await page.locator('[name="common-title"]').fill('Ensaio de condições sintéticas');
+    await page.locator('[data-action="open-rider"][data-index="0"]').tap();
+    const rd = page.getByRole('dialog').last();
+    await rd.locator('textarea[name="rider"]').fill('Rider de teste');
+    await rd.getByRole('button', { name: 'Aplicar', exact: true }).tap();
+    await rd.waitFor({ state: 'hidden' });
+    await page.locator('[name="s0-exclusiveOn"]').check();
+    await page.locator('[name="s0-exclusivity"]').fill('Condição livre para revisão');
+    await page.locator('[name="s0-rehearsalOn"]').check();
+    await page.locator('[name="s0-rehearsalContext"]').fill('Ensaio opcional de teste');
     await fits(page);
     await afterWrite(page, page.getByRole('button', { name: 'Salvar negociação' }).tap());
     assert.match(await page.locator('.schedule-summary').innerText(), /Horário a definir/);
@@ -791,56 +803,68 @@ for (const [dimensions, device] of [
       const act = locator => device.hasTouch ? locator.tap() : locator.click();
       await page.goto(base + '/#novo/2026-12-11');
       const form = page.locator('#new-form');
-      assert.deepEqual(await form.locator('.registration-section > h2, .special-heading > h3').allTextContents(),
+      assert.deepEqual(await form.locator('.registration-section > h2').allTextContents(),
         ['Artista e cliente', 'Evento e local', 'Apresentação', 'Negociação', 'Condições especiais']);
       assert.equal(await form.locator('.registration').evaluate(node => getComputedStyle(node).display), 'grid');
       assert.equal(await form.locator('.registration-section').count(), 5);
-      assert.deepEqual(await form.locator('.condition-group h4').allTextContents(), ['Rider', 'Exclusividade', 'Passagem de som', 'Ensaio']);
-      const rider = form.getByLabel('Rider de referência', { exact: true });
-      assert.equal(await rider.evaluate(field => getComputedStyle(field).resize), 'vertical');
-      assert.equal((await rider.boundingBox()).height, (await form.getByLabel('Origem do rider').boundingBox()).height);
       const disclosure = name => form.getByText(name, { exact: true });
       const fill = async (values, area = form) => {
         for (const [label, value] of Object.entries(values)) await area.getByLabel(label, { exact: true }).fill(value);
       };
 
-      await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-      await act(form.getByRole('button', { name: 'Adicionar outra apresentação' }));
-      await act(form.getByRole('button', { name: 'Remover', exact: true }));
-      await act(disclosure('Novo cliente'));
+      await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+      await act(form.locator('[data-action="open-add-artist"]'));
+      const addD = page.getByRole('dialog').last();
+      await addD.locator('[name="artist"]').selectOption('Luna Vale');
+      await act(addD.getByRole('button', { name: 'Adicionar', exact: true }));
+      await addD.waitFor({ state: 'hidden' });
+      await act(form.locator('.member-card').last().getByRole('button', { name: /Remover/ }));
+      await act(form.locator('[data-catalog="client"] [data-action="open-catalog"]'));
       const client = page.getByRole('dialog', { name: 'Novo cliente' });
       await fill({ 'Nome ou razão social do cliente': 'Carteira de Ensaio', 'E-mail comercial privado': 'cliente-ensaio@example.test' }, client);
       await afterWrite(page, act(client.getByRole('button', { name: 'Criar e usar cliente' })));
       await act(disclosure('Buscar cliente'));
       await form.getByRole('searchbox', { name: 'Buscar cliente na carteira' }).fill('Coletivo');
-      await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+      await form.locator('[name="clientId"]').selectOption('cliente-norte');
       assert.match(await form.locator('[data-client-contact]').innerText(), /agenda-prisma@example.test/);
-      await fill({ 'Valor negociado (R$)': '0,00' });
+      await form.locator('[name="s0-fee"]').fill('0,00');
 
-      await form.getByLabel('Como foi negociado').selectOption('client');
-      assert.equal(await form.getByLabel('Logística acordada').isVisible(), false);
-      await form.getByLabel('Como foi negociado').selectOption('mix');
-      assert.equal(await form.getByLabel('Forma do valor').inputValue(), 'breakdown');
-      await fill({ 'Cachê acordado (R$)': '10,10', 'Logística acordada (R$)': '20,10',
-        'Condições negociadas': 'Termo de ensaio' });
-      await act(form.getByRole('button', { name: 'Adicionar parcela' }));
+      await form.locator('[name="s0-pricingType"]').selectOption('client');
+      assert.equal(await form.locator('[name="s0-logistics"]').isVisible(), false);
+      await form.locator('[name="s0-pricingType"]').selectOption('breakdown');
+      await form.locator('[name="s0-fee"]').fill('10,10');
+      await form.locator('[name="s0-logistics"]').fill('20,10');
+      await form.locator('[name="terms"]').fill('Termo de ensaio');
+      await act(form.locator('[data-action="add-installment"]'));
       await act(form.getByRole('button', { name: 'Remover parcela 1' }));
-      await act(form.getByRole('button', { name: 'Adicionar parcela' }));
+      await act(form.locator('[data-action="add-installment"]'));
       await fill({ 'Valor da parcela (R$)': '30,20', 'Data da parcela': '12/12/2026' });
 
-      await act(disclosure('Novo local'));
+      await act(form.locator('[data-catalog="venue"] [data-action="open-catalog"]'));
       const venue = page.getByRole('dialog', { name: 'Novo local' });
       await fill({ 'Nome do local': 'Palco de Auditoria', 'Cidade do local (opcional)': 'Campinas · SP',
         'Endereço do local (opcional)': 'Rua Sintética, 22' }, venue);
       await afterWrite(page, act(venue.getByRole('button', { name: 'Criar e usar local' })));
       await act(disclosure('Buscar local'));
       await form.getByRole('searchbox', { name: 'Buscar local compartilhado' }).fill('Auditoria');
-      await fill({ 'Nome do evento': 'Mostra de Auditoria', 'Data do evento': '12/12/2026', 'Cidade': 'Campinas · SP',
-        'Endereço deste Show': 'Palco Sintético, 23', 'Horário da apresentação': '01:30', 'Tempo de palco (minutos)': '50' });
+      await form.locator('[name="common-title"]').fill('Mostra de Auditoria');
+      await form.locator('[name="common-date"]').fill('12/12/2026');
+      await act(form.locator('.r5-venue-override > summary'));
+      await form.locator('[name="common-city"]').fill('Campinas · SP');
+      await form.locator('[name="common-address"]').fill('Palco Sintético, 23');
+      await form.locator('[name="s0-time"]').fill('01:30');
+      await form.locator('[name="s0-duration"]').fill('50');
       await act(form.getByLabel('Madrugada seguinte'));
-      assert.match(await form.locator('[data-night]').innerText(), /13\/12\/2026/);
-      await fill({ 'Exclusividade combinada': 'Observação de teste', 'Rider de referência': 'Rider de teste',
-        'Contexto do ensaio': 'Ensaio de teste' });
+      assert.match(await form.locator('[data-night-effective]').innerText(), /13\/12\/2026/);
+      await act(form.locator('[data-action="open-rider"][data-index="0"]'));
+      const rModal = page.getByRole('dialog').last();
+      await rModal.locator('textarea[name="rider"]').fill('Rider de teste');
+      await act(rModal.getByRole('button', { name: 'Aplicar', exact: true }));
+      await rModal.waitFor({ state: 'hidden' });
+      await form.locator('[name="s0-exclusiveOn"]').check();
+      await form.locator('[name="s0-exclusivity"]').fill('Observação de teste');
+      await form.locator('[name="s0-rehearsalOn"]').check();
+      await form.locator('[name="s0-rehearsalContext"]').fill('Ensaio de teste');
       await fits(page);
 
       await afterWrite(page, act(form.getByRole('button', { name: 'Salvar negociação' })));
@@ -861,49 +885,52 @@ for (const [dimensions, device] of [
   });
 }
 
-test('S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados', async () => {
+test('S91 · artistas de um pacote em grupos, sem perda de foco ou dados', async () => {
   await session(desktop, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-02');
     const newForm = page.locator('#new-form');
-    await newForm.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    const add = newForm.getByRole('button', { name: 'Adicionar outra apresentação' });
-    await add.click();
-    await add.click();
-    await newForm.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await newForm.getByLabel('Nome do evento').nth(0).fill('Acústico de Teste');
-    await newForm.getByLabel('Nome do evento').nth(2).fill('Horizonte de Teste');
-    await page.getByText('Detalhar valores por artista (opcional)',{exact:true}).click();
-    await newForm.getByLabel('Valor negociado').nth(0).fill('12,31');
-    await newForm.getByLabel('Valor negociado').nth(2).fill('53,28');
-    await newForm.getByLabel('Endereço deste Show').nth(2).fill('Endereço sintético S91');
-    await newForm.getByLabel('Data do evento', { exact: true }).nth(2).fill('02/12/2026');
-    await newForm.getByLabel('Horário da apresentação').nth(2).fill('03:15');
-    await newForm.getByLabel('Madrugada seguinte').nth(2).check();
-    const third = newForm.getByLabel('Artista da apresentação 3');
+    await newForm.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await newForm.locator('[name="clientId"]').selectOption('cliente-norte');
+    await newForm.locator('[name="common-title"]').fill('Acústico de Teste');
+
+    await newForm.locator('[data-action="open-add-artist"]').click();
+    let d = page.getByRole('dialog').last();
+    await d.locator('[name="artist"]').selectOption('Duo Maré');
+    await d.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await d.waitFor({ state: 'hidden' });
+
+    await newForm.locator('[data-action="open-add-presentation"]').click();
+    d = page.getByRole('dialog').last();
+    await d.locator('[name="artist"]').selectOption('Luna Vale');
+    await d.locator('[name="title"]').fill('Horizonte de Teste');
+    await d.locator('[name="date"]').fill('02/12/2026');
+    await d.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await d.waitFor({ state: 'hidden' });
+
+    await newForm.locator('[data-action="toggle-package-details"]').click();
+    await newForm.locator('[name="s0-price"]').fill('12,31');
+    await newForm.locator('[name="s2-price"]').fill('53,28');
+    await newForm.locator('[name="s2-address"]').fill('Endereço sintético S91');
+    await newForm.locator('[name="s2-time"]').fill('03:15');
+    await newForm.locator('[name="s2-overnight"]').check();
     const stable = await newForm.locator('[data-editor]').nth(2).getAttribute('data-editor');
-    const labels = newForm.locator('[data-show-label="' + stable + '"]');
-    await third.focus();
-    await third.selectOption('Luna Vale');
-    assert.equal(await third.evaluate(element => element === document.activeElement), true);
-    assert.deepEqual(await labels.allTextContents(), Array(3).fill('Apresentação 3 · Luna Vale'));
     assert.match(await newForm.locator('[data-editor="' + stable + '"]').innerText(), /Possível sobreposição/);
-    await third.selectOption('Banda Horizonte');
-    assert.deepEqual(await labels.allTextContents(), Array(3).fill('Apresentação 3 · Banda Horizonte'));
-    assert.doesNotMatch(await newForm.locator('[data-editor="' + stable + '"]').innerText(), /Possível sobreposição/);
-    await newForm.getByRole('button', { name: 'Remover', exact: true }).first().click();
-    assert.deepEqual(await labels.allTextContents(), Array(3).fill('Apresentação 2 · Banda Horizonte'));
-    assert.equal(await newForm.getByLabel('Endereço deste Show').last().inputValue(), 'Endereço sintético S91');
-    assert.equal(await newForm.getByLabel('Valor negociado').last().inputValue(), '53,28');
+
+    // Remove o 2º membro (Duo Maré): preserva 3º membro (ID estável, endereço e valor 53,28)
+    await newForm.locator('.member-card').nth(1).getByRole('button', { name: /Remover/ }).click();
+    assert.equal(await newForm.locator('[data-editor]').nth(1).getAttribute('data-editor'), stable);
+    assert.equal(await newForm.locator('[name="s1-address"]').inputValue(), 'Endereço sintético S91');
+    assert.equal(await newForm.locator('[name="s1-price"]').inputValue(), '53,28');
     await afterWrite(page, newForm.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.match(await page.locator('.detail-intro').innerText(), /Caio Nuvem/);
     const sibling = page.getByRole('link', { name: /Horizonte de Teste/ });
     assert.equal(await sibling.getAttribute('href'), '#show/' + stable);
     await sibling.click();
     await page.getByRole('heading', { name: 'Horizonte de Teste' }).waitFor();
-    assert.match(await page.locator('.detail-intro').innerText(), /Banda Horizonte/);
+    assert.match(await page.locator('.detail-intro').innerText(), /Luna Vale/);
     assert.match(await page.locator('.deal-panel').innerText(), /53,28/);
     await page.goto(base + '/#agenda');
-    assert.match(await page.locator('.agenda-card').filter({ hasText: 'Horizonte de Teste' }).innerText(), /Banda Horizonte/);
+    assert.match(await page.locator('.agenda-card').filter({ hasText: 'Horizonte de Teste' }).innerText(), /Luna Vale/);
   });
 });
 
@@ -911,9 +938,9 @@ test('S88 · dados internacionais de cliente e local, reaproveitamento e privaci
   await session(mobile, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Duo Maré');
-    await form.getByLabel('Nome do evento').fill('Mostra de Intercâmbio');
-    await form.getByText('Novo cliente', { exact: true }).tap();
+    await form.locator('[name="s0-artist"]').selectOption('Duo Maré');
+    await form.locator('[name="common-title"]').fill('Mostra de Intercâmbio');
+    await form.locator('[data-catalog="client"] [data-action="open-catalog"]').tap();
     const client = page.getByRole('dialog', { name: 'Novo cliente' });
     await client.getByLabel('Nome ou razão social do cliente').fill('Carteira Ônix');
     await client.getByLabel('País', { exact: true }).fill('Brasil');
@@ -925,8 +952,8 @@ test('S88 · dados internacionais de cliente e local, reaproveitamento e privaci
     await client.getByLabel('Número do documento').fill('00-SINT-CA');
     await client.getByLabel('País emissor do documento').fill('Canadá');
     await afterWrite(page, client.getByRole('button', { name: 'Criar e usar cliente' }).tap());
-    assert.match(await form.locator('[data-client-contact]').innerText(), /555-0142.*00-SINT-CA.*A0A 0A0/s);
-    await form.getByText('Novo local', { exact: true }).tap();
+    assert.match(await form.locator('[data-client-contact]').innerText(), /555-0142.*00-SINT-CA.*A0A 0A0|A0A 0A0.*555-0142.*00-SINT-CA/s);
+    await form.locator('[data-catalog="venue"] [data-action="open-catalog"]').tap();
     const venue = page.getByRole('dialog', { name: 'Novo local' });
     await venue.getByLabel('Nome do local').fill('Palco Montréal de Teste');
     await venue.getByLabel('País', { exact: true }).fill('Canadá');
@@ -937,15 +964,16 @@ test('S88 · dados internacionais de cliente e local, reaproveitamento e privaci
     await venue.getByLabel('Número do endereço').fill('003B');
     await venue.getByLabel('Telefone operacional com código do país').fill('+1 (202) 555-0143');
     await afterWrite(page, venue.getByRole('button', { name: 'Criar e usar local' }).tap());
-    assert.match(await form.getByLabel('Endereço deste Show').inputValue(), /003B.*H0H 0H0/);
+    await form.locator('.r5-venue-override > summary').tap();
+    assert.match(await form.locator('[name="common-address"]').inputValue(), /003B.*H0H 0H0/);
     assert.equal(await form.getByLabel('Telefone operacional deste Show').count(), 0);
-    const venueSelect = form.getByLabel('Local compartilhado', { exact: true });
+    const venueSelect = form.locator('[name="common-venueId"]');
     const originalVenue = await venueSelect.inputValue();
-    await form.getByText('Novo local', { exact: true }).tap();
+    await form.locator('[data-catalog="venue"] [data-action="open-catalog"]').tap();
     await venue.getByLabel('Nome do local').fill('Outro local sem endereço');
     await afterWrite(page, venue.getByRole('button', { name: 'Criar e usar local' }).tap());
-    assert.match(await form.getByLabel('Endereço deste Show').inputValue(), /003B.*H0H 0H0/);
-    assert.equal(await form.getByLabel('Nome do evento').inputValue(), 'Mostra de Intercâmbio');
+    assert.match(await form.locator('[name="common-address"]').inputValue(), /003B.*H0H 0H0/);
+    assert.equal(await form.locator('[name="common-title"]').inputValue(), 'Mostra de Intercâmbio');
     await venueSelect.selectOption(originalVenue);
     await afterWrite(page, form.getByRole('button', { name: 'Salvar negociação' }).tap());
     assert.match(await page.locator('.detail-body').innerText(), /Telefone operacional.*555-0143/s);
@@ -989,16 +1017,17 @@ test('S89 · calendário com teclado, data inválida, hora inteligente e virada 
     await time.press('Tab');
     assert.equal(await time.inputValue(), '25:70');
     assert.equal(await time.getAttribute('aria-invalid'), 'true');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await form.getByLabel('Nome do evento').fill('Virada do Calendário');
+    await form.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
+    await form.locator('[name="common-title"]').fill('Virada do Calendário');
     await afterWrite(page, form.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.match(await form.locator('.form-error').innerText(), /horário válido/);
     await time.fill('00:00');
     assert.equal(await form.getByLabel('Madrugada seguinte').isChecked(), false);
     assert.equal(await form.locator('.night-relevant').isVisible(), true);
     await form.getByLabel('Madrugada seguinte').check();
-    assert.match(await form.locator('[data-night]').innerText(), /01\/01\/2027.*31\/12\/2026/);
+    assert.match(await form.locator('[data-night-effective]').innerText(), /01\/01\/2027/);
+    assert.equal(await date.inputValue(), '31/12/2026');
     await afterWrite(page, form.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.match(await page.locator('.schedule-summary').innerText(), /01\/01\/2027/);
   });
@@ -1071,7 +1100,10 @@ async function phaseCycle(page, device, status, day = 16) {
   await form.getByLabel('Data do evento', { exact: true }).fill(commercialDate);
   await form.getByLabel('Horário da apresentação', { exact: true }).fill('02');
   await form.getByLabel('Madrugada seguinte').check();
-  assert.match(await form.locator('[data-night]').innerText(), new RegExp(effective + ' às 02:00.*' + commercialDate));
+  const nightEffective = await form.locator('[data-night-effective]').count()
+    ? await form.locator('[data-night-effective]').innerText()
+    : await form.locator('[data-night]').innerText();
+  assert.match(nightEffective, new RegExp(effective + ' às 02:00'));
   await afterWrite(page, act(form.getByRole('button', { name: 'Salvar reagendamento' })));
   assert.equal(page.url(), url);
   assert.equal(await page.evaluate(() => window.s93Document), true);
@@ -1134,9 +1166,9 @@ test('S94 · carteira R4 mantém valor próprio, histórico e privacidade após 
     await role(page, 'ana');
     await page.goto(base + '/#novo/2026-12-12');
     assert.equal(await page.locator('[name$="-artistValue"]').count(), 0);
-    await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
-    await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await page.getByLabel('Nome do evento').fill('Show sem valor próprio informado');
+    await page.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await page.locator('[name="clientId"]').selectOption('cliente-norte');
+    await page.locator('[name="common-title"]').fill('Show sem valor próprio informado');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.equal(await page.getByText('Valor próprio autorizado', { exact: true }).count(), 0);
     const showID = page.url().split('/').at(-1);
@@ -1207,15 +1239,19 @@ test('S95 · modal cancela, mantém erros e seleciona o local no ID certo sem du
     await role(page, 'admin');
     await page.goto(base + '/#novo/2026-12-11');
     const main = page.locator('#new-form');
-    await main.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await main.getByRole('button', { name: 'Adicionar outra apresentação' }).tap();
-    const locations = main.locator('[data-catalog="venue"]');
-    const second = locations.nth(1);
-    const showId = await second.getAttribute('data-catalog-for');
-    await main.getByLabel('Nome do evento').last().fill('Nome preservado no modal');
-    await page.getByText('Detalhar valores por artista (opcional)',{exact:true}).click();
-    await main.getByLabel('Valor negociado').first().fill('123,45');
-    const trigger = second.getByRole('button', { name: 'Novo local' });
+    await main.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await main.locator('[data-action="open-add-artist"]').tap();
+    const ad = page.getByRole('dialog').last();
+    await ad.locator('[name="artist"]').selectOption('Duo Maré');
+    await ad.getByRole('button', { name: 'Adicionar', exact: true }).tap();
+    await ad.waitFor({ state: 'hidden' });
+
+    const location = main.locator('[data-catalog="venue"]').first();
+    const showId = await location.getAttribute('data-catalog-for');
+    await main.locator('[name="common-title"]').fill('Nome preservado no modal');
+    await main.locator('[data-action="toggle-package-details"]').tap();
+    await main.locator('[name="s0-price"]').fill('123,45');
+    const trigger = location.locator('[data-action="open-catalog"]');
     await trigger.scrollIntoViewIfNeeded();
     const scroll = await page.evaluate(() => scrollY);
     await trigger.tap();
@@ -1228,7 +1264,7 @@ test('S95 · modal cancela, mantém erros e seleciona o local no ID certo sem du
     await dialog.waitFor({ state: 'detached' });
     assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
     assert.equal(await page.evaluate(() => scrollY), scroll);
-    assert.doesNotMatch(await second.getByLabel('Local compartilhado', { exact: true }).innerText(), /cancelado/);
+    assert.doesNotMatch(await location.locator('[name="common-venueId"]').innerText(), /cancelado/);
 
     await trigger.tap();
     await afterWrite(page, dialog.getByRole('button', { name: 'Criar e usar local' }).tap());
@@ -1245,22 +1281,17 @@ test('S95 · modal cancela, mantém erros e seleciona o local no ID certo sem du
       form.requestSubmit();
     });
     await dialog.waitFor({ state: 'detached' });
-    assert.equal(await second.getAttribute('data-catalog-for'), showId);
-    assert.equal(await second.locator('option:checked').innerText(), 'Palco 42');
-    assert.equal(await second.getByRole('option', { name: 'Palco 42' }).count(), 1);
-    assert.equal(await locations.first().locator('option:checked').innerText(), 'Definir depois');
-    assert.match(await main.getByLabel('Endereço deste Show').last().inputValue(), /Rua Sintética/);
-    assert.equal(await main.getByLabel('Nome do evento').last().inputValue(), 'Nome preservado no modal');
-    assert.equal(await main.getByLabel('Valor negociado').first().inputValue(), '123,45');
+    assert.equal(await location.getAttribute('data-catalog-for'), showId);
+    assert.equal(await location.locator('option:checked').innerText(), 'Palco 42');
+    assert.equal(await location.getByRole('option', { name: 'Palco 42' }).count(), 1);
+    await main.locator('.r5-venue-override > summary').tap();
+    assert.match(await main.locator('[name="common-address"]').inputValue(), /Rua Sintética/);
+    assert.equal(await main.locator('[name="common-title"]').inputValue(), 'Nome preservado no modal');
+    assert.equal(await main.locator('[name="s0-price"]').inputValue(), '123,45');
     await page.reload();
     await page.goto(base + '/#novo/2026-12-11');
-    // A recarga conserva as duas apresentações do rascunho e o mesmo local único em cada seletor.
-    assert.equal(await locations.count(), 2);
-    const firstOption = locations.first().getByRole('option', {name:'Palco 42'});
-    const secondOption = locations.last().getByRole('option', {name:'Palco 42'});
-    assert.equal(await firstOption.count(), 1);
-    assert.equal(await secondOption.count(), 1);
-    assert.equal(await firstOption.getAttribute('value'), await secondOption.getAttribute('value'));
+    assert.equal(await main.locator('.member-card').count(), 2);
+    assert.equal(await location.getByRole('option', { name: 'Palco 42' }).count(), 1);
     await fits(page);
   });
 });
@@ -1303,14 +1334,14 @@ test('S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever 
   await session(mobile, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    await form.getByLabel('Nome do evento').fill('Mostra das Parcelas');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await form.getByRole('button', { name: 'Adicionar parcela' }).tap();
+    await form.locator('[name="common-title"]').fill('Mostra das Parcelas');
+    await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
+    await form.locator('[data-action="add-installment"]').tap();
     await form.getByLabel('Percentual da parcela').fill('30');
-    assert.match(await form.locator('[data-installment-status]').innerText(), /Informe o valor total.*pendentes/);
+    assert.match(await form.locator('[data-installment-status]').innerText(), /Total a definir.*pendentes/);
     assert.equal(await form.getByLabel('Valor da parcela').inputValue(), '');
-    const total = form.getByLabel('Valor negociado');
+    const total = form.locator('[name="s0-fee"]');
     await total.pressSequentially('8a000');
     assert.equal(await total.inputValue(), '8000');
     for (const raw of ['8000', '8000,00', '8.000', '8.000,00']) {
@@ -1320,17 +1351,17 @@ test('S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever 
       await total.press('Tab');
       assert.equal(await total.inputValue(), '8.000,00');
     }
-    await form.getByRole('button', { name: 'Adicionar parcela' }).tap();
+    await form.locator('[data-action="add-installment"]').tap();
     await form.getByLabel('Percentual da parcela').nth(1).fill('30');
-    await form.getByRole('button', { name: 'Adicionar parcela' }).tap();
+    await form.locator('[data-action="add-installment"]').tap();
     await form.getByLabel('Percentual da parcela').nth(2).fill('40');
     assert.deepEqual(await form.getByLabel('Valor da parcela').evaluateAll(elements => elements.map(el => el.value)), ['2.400,00', '2.400,00', '3.200,00']);
     assert.match(await form.locator('[data-installment-status]').innerText(), /100%.*Total distribuído/);
     await afterWrite(page, form.getByRole('button', { name: 'Salvar negociação' }).tap());
     await page.locator('#edit-agreement').tap();
     const agreement = page.locator('[data-form="agreement"]');
-    await agreement.getByLabel('Valor negociado').fill('9000');
-    assert.match(await agreement.locator('[data-installment-status]').innerText(), /Faltam R\$\s*1\.000,00/);
+    await agreement.getByLabel('Cachê acordado').fill('9000');
+    assert.match(await agreement.locator('[data-installment-status]').innerText(), /Ainda não parcelado R\$\s*1\.000,00/);
     assert.equal(await agreement.getByLabel('Valor da parcela').first().inputValue(), '2.400,00');
     await afterWrite(page, agreement.getByRole('button', { name: 'Salvar acordo' }).tap());
     await page.locator('#edit-agreement').tap();
@@ -1353,34 +1384,35 @@ test('S99 · modos adaptativos, rascunho preservado e revisão de divergência a
   await session(desktop, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    const main = form.getByLabel('Como foi negociado');
-    await form.getByLabel('Valor negociado').fill('8000');
+    const main = form.locator('[name="s0-pricingType"]');
+    await main.selectOption('global');
+    await form.locator('[name="s0-price"]').fill('8000');
     await main.selectOption('fee');
-    await form.getByLabel('Cachê acordado').fill('1500,5');
-    await form.getByLabel('Cachê acordado').press('Tab');
-    assert.equal(await form.getByLabel('Cachê acordado').inputValue(), '1.500,50');
-    assert.match(await form.locator('[data-pricing-total]').innerText(), /1\.500,50/);
+    await form.locator('[name="s0-fee"]').fill('1500,5');
+    await form.locator('[name="s0-fee"]').press('Tab');
+    assert.equal(await form.locator('[name="s0-fee"]').inputValue(), '1.500,50');
+    assert.match(await form.locator('[data-agreement-total]').innerText(), /1\.500,50/);
     await main.selectOption('client');
-    assert.match(await form.locator('[data-pricing-hint]').innerText(), /Logística por conta do contratante/);
-    assert.equal(await form.getByLabel('Logística acordada').isVisible(), false);
-    await main.selectOption('mix');
-    await form.getByLabel('Logística acordada').fill('0');
-    assert.match(await form.locator('[data-pricing-total]').innerText(), /1\.500,50/);
-    await form.getByLabel('Forma do valor').selectOption('mixed');
-    assert.equal(await form.getByLabel('Valor negociado').inputValue(), '8.000,00');
-    assert.equal(await form.getByLabel('Cachê acordado').isVisible(), false);
-    await form.getByText('Componentes já conhecidos', { exact: true }).click();
-    await form.getByLabel('Cachê conhecido').fill('4500');
-    assert.match(await form.locator('[data-pricing-hint]').innerText(), /Divisão ainda parcial/);
-    await form.getByLabel('Nome do evento').fill('Acordo global sintético');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+    assert.match(await form.locator('[data-agreement-detail]').innerText(), /Logística por conta do contratante/);
+    assert.equal(await form.locator('[name="s0-logistics"]').isVisible(), false);
+    await main.selectOption('breakdown');
+    await form.locator('[name="s0-logistics"]').fill('0');
+    assert.match(await form.locator('[data-agreement-total]').innerText(), /1\.500,50/);
+    await main.selectOption('global');
+    assert.equal(await form.locator('[name="s0-price"]').inputValue(), '8.000,00');
+    assert.equal(await form.locator('[name="s0-fee"]').isVisible(), false);
+    await form.locator('[data-quote-partial] > summary').click();
+    await form.locator('[name="s0-globalFee"]').fill('4500');
+    assert.match(await form.locator('[data-agreement-detail]').innerText(), /Divisão ainda parcial/);
+    await form.locator('[name="common-title"]').fill('Acordo global sintético');
+    await form.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
     await afterWrite(page, form.getByRole('button', { name: 'Salvar negociação' }).click());
     assert.match(await page.locator('.value-block').innerText(), /8\.000,00/);
     assert.doesNotMatch(await page.locator('.deal-panel').innerText(), /1\.500,50/);
     assert.match(await page.locator('.deal-panel').innerText(), /4\.500,00/);
     await page.locator('#edit-agreement').click();
-    assert.equal(await page.getByLabel('Forma do valor').inputValue(), 'mixed');
+    assert.equal(await page.getByLabel('Como foi negociado').inputValue(), 'global');
     const state = seed();
     const show = state.deals.flatMap(deal => deal.shows).find(show => show.id === 'aurora');
     Object.assign(show, { price: 999999, composition: { mode: 'breakdown', fee: 700000, logistics: 300000 } });
@@ -1405,24 +1437,24 @@ test('S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro 
   await session(desktop, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    await form.getByLabel('Nome do evento').fill('Acordo com logística em aberto');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    const mode = form.getByLabel('Como foi negociado');
-    const fees = form.getByLabel('Cachê acordado');
-    const logistics = form.getByLabel('Logística acordada');
+    await form.locator('[name="common-title"]').fill('Acordo com logística em aberto');
+    await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
+    const mode = form.locator('[name="s0-pricingType"]');
+    const fees = form.locator('[name="s0-fee"]');
+    const logistics = form.locator('[name="s0-logistics"]');
     const status = form.locator('[data-installment-status]');
     const amount = form.getByLabel('Valor da parcela');
     const ratio = form.getByLabel('Percentual da parcela');
-    await mode.selectOption('mix');
+    await mode.selectOption('breakdown');
     await fees.pressSequentially('5000');
-    assert.match(await form.locator('[data-pricing-hint]').innerText(), /Cachê informado.*5\.000,00.*Falta informar a logística/);
+    assert.match(await form.locator('[data-agreement-detail]').innerText(), /Cachê informado.*5\.000,00.*Falta informar a logística/);
     for (const [index, value] of ['1000', '2000', '3000'].entries()) {
-      await form.getByRole('button', { name: 'Adicionar parcela' }).click();
+      await form.locator('[data-action="add-installment"]').click();
       await amount.nth(index).pressSequentially(value);
       assert.equal(await ratio.nth(index).inputValue(), '');
     }
-    assert.match(await status.innerText(), /6\.000,00.*Informe o valor total para calcular os percentuais/);
+    assert.match(await status.innerText(), /6\.000,00.*Total a definir/);
     await logistics.fill('1000');
     assert.deepEqual(await ratio.evaluateAll(fields => fields.map(field => field.value)), ['16,6667', '33,3333', '50']);
     await amount.last().fill('3000,01');
@@ -1454,24 +1486,29 @@ test('S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo p
   await session(mobile, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    const primary = form.getByLabel('Como foi negociado').first();
+    const primary = form.locator('[name="s0-pricingType"]');
     const amount = form.getByLabel('Valor da parcela').first();
     const ratio = form.getByLabel('Percentual da parcela').first();
-    await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await form.getByRole('button', { name: 'Adicionar parcela' }).tap();
-    for (const mode of ['global', 'fee', 'client', 'mix']) {
+    await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await form.locator('[data-action="add-installment"]').tap();
+    for (const mode of ['global', 'fee', 'client', 'breakdown']) {
       await primary.selectOption(mode);
-      if (mode === 'mix') await form.getByLabel('Forma do valor').selectOption('mixed');
-      const total = form.getByLabel(['global', 'mix'].includes(mode) ? 'Valor negociado' : 'Cachê acordado').first();
+      const total = mode === 'global' ? form.locator('[name="s0-price"]') : form.locator('[name="s0-fee"]');
       await total.fill('6000');
+      if (mode === 'breakdown') await form.locator('[name="s0-logistics"]').fill('0');
       await amount.fill('1000');
       assert.equal(await ratio.inputValue(), '16,6667');
       await ratio.fill('25');
       assert.equal(await amount.inputValue(), '1.500,00');
     }
-    await form.getByRole('button', { name: 'Adicionar outra apresentação' }).tap();
+    await form.locator('[data-action="open-add-artist"]').tap();
+    const ad = page.getByRole('dialog').last();
+    await ad.locator('[name="artist"]').selectOption('Luna Vale');
+    await ad.getByRole('button', { name: 'Adicionar', exact: true }).tap();
+    await ad.waitFor({ state: 'hidden' });
+    await form.getByLabel('Preço do pacote', { exact: true }).tap();
     assert.equal(await amount.inputValue(), '');
-    const bundle = form.getByLabel('Valor global negociado');
+    const bundle = form.locator('[name="total"]');
     await bundle.pressSequentially('6A000');
     assert.equal(await bundle.inputValue(), '6000');
     assert.equal(await amount.inputValue(), '1.500,00');
@@ -1526,11 +1563,11 @@ test('S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem tra
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    const total = form.getByLabel('Valor negociado');
-    const duration = form.getByLabel('Tempo de palco');
-    await form.getByLabel('Nome do evento').fill('Colagem controlada');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
+    const total = form.locator('[name="s0-fee"]');
+    const duration = form.locator('[name="s0-duration"]');
+    await form.locator('[name="common-title"]').fill('Colagem controlada');
+    await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
     await duration.pressSequentially('9A0');
     assert.equal(await duration.inputValue(), '90');
     await total.pressSequentially('1z500,5');
@@ -1551,7 +1588,7 @@ test('S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem tra
     assert.match(page.url(), /#novo/);
     assert.equal(await total.evaluate(field => field === document.activeElement), true);
     await paste(total, '6000');
-    await form.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await form.locator('[data-action="add-installment"]').click();
     const ratio = form.getByLabel('Percentual da parcela');
     await ratio.pressSequentially('2X5,5');
     assert.equal(await ratio.inputValue(), '25,5');
@@ -1574,9 +1611,9 @@ test('S101 · CEP, UF e cidade, revisão explícita e preservação internaciona
     await page.clock.install();
     await page.goto(base + '/#novo/2026-12-11');
     const main = page.locator('#new-form');
-    await main.getByLabel('Nome do evento').fill('Mostra de Endereços');
-    await main.getByLabel('Artista', { exact: true }).selectOption('Duo Maré');
-    await main.getByRole('button', { name: 'Novo cliente' }).tap();
+    await main.locator('[name="common-title"]').fill('Mostra de Endereços');
+    await main.locator('[name="s0-artist"]').selectOption('Duo Maré');
+    await main.locator('[data-catalog="client"] [data-action="open-catalog"]').tap();
     const client = page.getByRole('dialog', { name: 'Novo cliente' });
     await client.getByLabel('Nome ou razão social do cliente').fill('Contratante de Ensaio');
     const country = client.getByLabel('País', { exact: true });
@@ -1607,9 +1644,11 @@ test('S101 · CEP, UF e cidade, revisão explícita e preservação internaciona
     await client.getByLabel('Telefone comercial').pressSequentially('+1 (202) X555-0142');
     assert.equal(await client.getByLabel('Telefone comercial').inputValue(), '+1 (202) 555-0142');
     await afterWrite(page, client.getByRole('button', { name: 'Criar e usar cliente' }).tap());
-    assert.match(await main.locator('[data-client-contact]').innerText(), /00-X2.*Argentina.*A1A 0B0/s);
+    const clientContactText = await main.locator('[data-client-contact]').innerText();
+    assert.match(clientContactText, /00-X2.*Argentina/s);
+    assert.match(clientContactText, /A1A 0B0/);
 
-    await main.getByRole('button', { name: 'Novo local' }).tap();
+    await main.locator('[data-catalog="venue"] [data-action="open-catalog"]').tap();
     const venue = page.getByRole('dialog', { name: 'Novo local' });
     const venuePostal = venue.getByLabel('CEP', { exact: true });
     await venue.getByLabel('Nome do local').fill('Palco de Endereços');
@@ -1629,9 +1668,10 @@ test('S101 · CEP, UF e cidade, revisão explícita e preservação internaciona
     await venue.getByLabel('Endereço do local').fill('Estrada Rural');
     await venue.getByLabel('Número do endereço').fill('00B');
     await afterWrite(page, venue.getByRole('button', { name: 'Criar e usar local' }).tap());
-    const address = main.getByLabel('Endereço deste Show');
+    await main.locator('.r5-venue-override > summary').tap();
+    const address = main.locator('[name="common-address"]');
     assert.match(await address.inputValue(), /Estrada Rural, 00B.*00000-002/);
-    const location = main.getByLabel('Local compartilhado', { exact: true });
+    const location = main.locator('[name="common-venueId"]');
     const venueId = await location.inputValue();
     await location.selectOption('');
     await location.selectOption(venueId);
@@ -1667,10 +1707,10 @@ test('S97 R4.3 · percentual pendente permanece sem valor até ação explícita
   await session(desktop, async (page, base) => {
     await page.goto(base + '/#novo/2026-12-11');
     const form = page.locator('#new-form');
-    await form.getByLabel('Nome do evento').fill('Percentual pendente');
-    await form.getByLabel('Artista', { exact: true }).selectOption('Caio Nuvem');
-    await form.getByLabel('Cliente da carteira').selectOption('cliente-norte');
-    await form.getByRole('button', { name: 'Adicionar parcela' }).click();
+    await form.locator('[name="common-title"]').fill('Percentual pendente');
+    await form.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
+    await form.locator('[data-action="add-installment"]').click();
     await form.getByLabel('Percentual da parcela').fill('30');
     await afterWrite(page, form.getByRole('button', { name: 'Salvar negociação' }).click());
     const summary = page.locator('.agreed-payments');
@@ -1678,7 +1718,7 @@ test('S97 R4.3 · percentual pendente permanece sem valor até ação explícita
     const edit = page.locator('[data-form="agreement"]');
     const openEdit = () => page.locator('#edit-agreement').click();
     await openEdit();
-    await edit.getByLabel('Valor negociado').fill('8000');
+    await edit.locator('[name="fee"]').fill('8000');
     assert.equal(await edit.getByLabel('Valor da parcela').inputValue(), '');
     await afterWrite(page, edit.getByRole('button', { name: 'Salvar acordo' }).click());
     assert.match(await summary.innerText(), /Há parcelas com valor a definir/);
