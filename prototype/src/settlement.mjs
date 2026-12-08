@@ -427,8 +427,10 @@ export function financialInputs(state, id) {
     // Uma mudança de gestão do irmão pode motivar conferência numa conclusão futura.
     // Só os fatos do depósito ou as condições deste Show alteram sua versão já fechada.
     intake.issues.filter(issue => issue !== legacyOriginIssue),
-    intake.receipts.map(r => [r.id, r.amount, r.date, r.holder, r.book,
-      deal.receipts.find(entry => receiptKey(entry) === r.id)?.originShow]),
+    intake.receipts.map(r => {
+      const entry = deal.receipts.find(e => receiptKey(e) === r.id);
+      return [r.id, r.amount, r.date, r.holder, r.book, entry.originShow, entry.signalId ?? null];
+    }),
     p.costs.map((c) => [
       c.id,
       c.amount,
@@ -472,7 +474,8 @@ export function reviewImportedClosures(state) {
     });
     const invalidHistoricalLink = snapshot.receipts?.some(prior => {
       const entry = deal.receipts?.find(e => receiptKey(e) === prior.id && !e.voided);
-      return entry && receiptLink(deal,entry).issue;
+      return entry && (receiptLink(deal,entry).issue || (Object.hasOwn(prior,'signalId') &&
+        (entry.signalId ?? null) !== prior.signalId));
     });
     const material = (invalidHistoricalLink && 'Vínculo de sinal do recebimento fechado exige conciliação.') || (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
       (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');

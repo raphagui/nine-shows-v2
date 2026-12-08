@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setup, role, desktop, mobile } from './browser-support.mjs';
 import { r1Seed } from '../src/r1-demo.mjs';
 import { example, concert as id, day, finance, terms, settle } from './settlement-fixtures.mjs';
+import { changeScopes } from '../src/artist-profile.mjs';
 import { position, recordEconomicPayment, attributeReceipt } from '../src/settlement.mjs';
 import { saveReceipt } from '../src/receipts.mjs';
 import { findShow, addDeal, addEvidence, blankShow } from '../src/domain.mjs';
@@ -344,10 +345,14 @@ test('G0-1 · conferência pelas duas fichas, origem desconhecida e complemento 
 
 test('G0-3 · baixa direta pela ficha externa não presume origem ou titular, mesmo após recarga',async()=>{
   const s=example(), b='p03-b';
-  findShow(s,b).show.financeScope='external';
+  const {show}=findShow(s,b);
+  changeScopes(s,b,'admin',{finance:'external',assignment:show.productionAssignment});
   await session(s,'financeiro/'+b,finance,async(p,saved)=>{
     const mark=p.locator('[data-action=mark-received]');
+    const fold=mark.locator('xpath=ancestor::details[not(@open)]/summary').first();
+    if (await fold.count()) await fold.click();
     await mark.click();
+    await p.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.deals.some(d=>d.receipts?.length && d.id==='p03-circuito'),key);
     await p.reload();
     const entries=(await saved()).deals.find(d=>d.id==='p03-circuito').receipts;
     assert.equal(entries.length,1);
