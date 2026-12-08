@@ -1,5 +1,5 @@
 import {
-  DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
+  DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
@@ -13,7 +13,7 @@ import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
   agendaView, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, radarContent, quickSummary, icon,
-  shell, summaryView, esc, localToday,
+  shell, summaryView, conditionEditor, esc, localToday,
 } from './views.mjs';
 
 import { operationDetail, operationDialog, operationList, personDialog } from './production-views.mjs';
@@ -40,7 +40,7 @@ const CONTRACT_TEXT = [
 ].join('\n');
 const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeMode:'', financeTab: 'receipts' };
 const operationDrafts = new Map();
-const commercialFilters = { query: '', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
+const commercialFilters = { query: '', commercialDate:'', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
 const live = document.querySelector('#announcement');
 useNumericInputs(app);
@@ -181,7 +181,10 @@ function render(focus = '') {
       ? detailView(state, found.deal, found.show, visible, ui.role)
       : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
   } else if (area === 'novo' && canSell(ui.role)) {
-    ui.draft ??= makeDraft(id);
+    if (!ui.draft) {
+      try { ui.draft = JSON.parse(sessionStorage.getItem(ROLE_KEY + '-draft-' + ui.role)); } catch {}
+      if (!ui.draft?.shows?.length) ui.draft = makeDraft(id);
+    }
     content = newView(state, ui, visible);
   } else if (area === 'comercial' && canSell(ui.role)) {
     content = commercialView(state, ui, visible);
@@ -203,18 +206,31 @@ function render(focus = '') {
   const ux = area==='artistas' && (financeAccess(ui.role)||ui.role==='manager'||ROLES[ui.role]?.artist) || area==='financeiro' && financeAccess(ui.role);
   if (found) {
     if(area==='show' && canRead(ui.role,found.deal)) {
-      content=content.replace('<div class="detail-layout">',showSettings(state,found.show,ui.role,area)+'<div class="detail-layout">');
+      content += showSettings(state,found.show,ui.role,area);
     } else if ((ui.role==='admin'||ui.role==='manager') &&
         (area==='producao' && canOpenProduction(ui.role,found.show) || area==='financeiro' && canOpenFinance(ui.role,found.show) ||
         area==='resumo' && visible.some(s=>s.id===id))) content+=showSettings(state,found.show,ui.role,area);
   }
+  const r4 = ['agenda','comercial','novo','show','resumo'].includes(area);
+  if (r4) content = '<div class="r4-lab"><span>UX-02A-R4 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
   if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
   app.innerHTML = shell(content, area, ui.role, ui.flash);
-  document.body.classList.toggle('r1-shell',Boolean(ux));
+  document.body.classList.toggle('r1-shell',Boolean(ux || r4));
+  document.body.classList.toggle('r4-shell',r4);
+  if(r4) {
+    app.querySelector('.laboratory').remove();
+    const back = app.querySelector('.back-link');
+    const origin = history.state?.origin;
+    if (back && ['show','novo'].includes(area) && ['#agenda','#comercial'].includes(origin)) {
+      back.href=origin;
+      back.innerHTML=icon('left',16)+(origin==='#agenda'?' Agenda':' Comercial');
+    }
+  }
   if(ux) {app.querySelector('main').classList.add('r1-page');app.querySelector('.laboratory').remove();}
   app.querySelector('h1')?.setAttribute('tabindex','-1');
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
   for (const form of app.querySelectorAll('#new-form, [data-form="agreement"]')) refreshInstallments(form);
+  if (area==='novo') refreshDraftSummary(app.querySelector('#new-form'));
   hydrateOperation(app);
   storageNotice();
   if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
@@ -258,12 +274,40 @@ function restoreOperationDraft(form) {
   for (let details = form.closest('details'); details; details = details.parentElement.closest('details')) details.open = true;
 }
 
+const navigationKeys = ['day','month','view','agendaArtist','agendaStatus','agendaFiltersOpen','commercialFiltersOpen',...Object.keys(commercialFilters)];
+let nextOrigin = '';
+function rememberPage(trigger) {
+  if (!['agenda','comercial','novo','resumo','show'].includes(route().area)) return;
+  const link = trigger?.getAttribute('href');
+  const focus = trigger?.id ? '#' + CSS.escape(trigger.id) : link ? 'a[href="' + CSS.escape(link) + '"]' : '';
+  const values = Object.fromEntries(navigationKeys.map(key => [key, ui[key]]));
+  history.replaceState({...history.state, ninePage:{role:ui.role,values,scroll:scrollY,focus}},'');
+}
+app.addEventListener('click', event => {
+  const anchor = event.target.closest('a[href^="#"]');
+  if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (anchor.dataset.action==='quick-summary' || anchor.hash === location.hash) return;
+  if (anchor.classList.contains('back-link') && history.state?.origin === anchor.hash) {
+    event.preventDefault();
+    history.back();
+    return;
+  }
+  nextOrigin = location.hash || '#agenda';
+  const trigger = anchor.closest('dialog') && route().area === 'agenda'
+    ? app.querySelector('[data-action="quick-summary"][href="#resumo/'+CSS.escape(anchor.hash.split('/')[1] || '')+'"]') : anchor;
+  rememberPage(trigger);
+  const date = anchor.dataset.agendaDay;
+  if (isDate(date)) { ui.day = date; ui.month = date.slice(0,7); }
+},true);
+
 function go(hash, message = '') {
+  nextOrigin = '';
   ui.flash = message;
   if (message) live.textContent = message;
   if (location.hash === hash) render('h1');
   else {
-    history.pushState(null, '', hash);
+    rememberPage(document.activeElement);
+    history.pushState({origin:location.hash || '#agenda'}, '', hash);
     render('h1');
     window.scrollTo(0, 0);
   }
@@ -371,22 +415,38 @@ const installmentInputs = form => [...form.querySelectorAll('[data-installment]'
   date: parseLocalDate(row.querySelector('[name="installmentDate"]').value),
 }));
 
+function persistDraft() {
+  try {
+    const key = ROLE_KEY + '-draft-' + ui.role;
+    if (ui.draft) sessionStorage.setItem(key, JSON.stringify(ui.draft));
+    else sessionStorage.removeItem(key);
+  } catch { /* Rascunho disponível em memória. */ }
+}
+
 function syncDraft() {
   const form = document.querySelector('#new-form');
   if (!form || !ui.draft) return;
   const { draft } = ui;
-  for (const key of ['owner', 'clientId', 'total', 'terms']) {
+  for (const key of ['owner', 'clientId', 'total', 'terms','priceMode','packageFee','packageLogistics']) {
     const control = form.elements.namedItem(key);
     if (control) draft[key] = control.value;
   }
   draft.installments = installmentInputs(form);
-  draft.specialConditions = readConditions(form);
-  draft.shows = draft.shows.map((show, i) => readInputs(form, show, 's' + i + '-'));
+  if (draft.shows.length===1) draft.specialConditions = readConditions(form);
+  const details = form.querySelector('.r4-price-details');
+  if(details) draft.priceDetails = details.open;
+  draft.shows = draft.shows.map((show,i) => {
+    const fields=readInputs(form,show,'s'+i+'-');
+    if (draft.shows.length>1) fields.specialConditions=readConditions(form,'s'+i+'-');
+    return fields;
+  });
+  persistDraft();
+  refreshDraftSummary(form);
 }
 
-function readConditions(form) {
+function readConditions(form, prefix='') {
   return Object.fromEntries(Object.keys(SPECIAL_FIELDS).map(key =>
-    [key, form.elements.namedItem(key)?.value ?? '']));
+    [key, form.elements.namedItem(prefix+key)?.value ?? '']));
 }
 
 function refreshRadar(field) {
@@ -458,7 +518,7 @@ function refreshPricing(group) {
   const total = group.querySelector('[data-pricing-total]');
   const hint = group.querySelector('[data-pricing-hint]');
   const release = group.querySelector('[data-use-calculated]');
-  group.querySelector('[data-quote-form]').hidden = !['mixed', 'breakdown'].includes(mode);
+  group.querySelector('[data-quote-form]').hidden = group.querySelector('[data-pricing-mode]').value !== 'mix';
   group.querySelector('[data-quote-part="price"]').hidden = !global;
   group.querySelector('[data-quote-part="fee"]').hidden = global;
   group.querySelector('[data-quote-part="logistics"]').hidden = mode !== 'breakdown';
@@ -495,6 +555,40 @@ function refreshPricing(group) {
   if (release?.hidden) release.querySelector('input').checked = false;
 }
 
+function draftQuote(form) {
+  const shows=[...form.querySelectorAll('[data-pricing]')].map(group=>readQuote(pricingInputs(group)));
+  const explicitTotal=cents(form.elements.total?.value);
+  const individual=form.elements.priceMode?.value==='individual';
+  const value=agreementValue({shows,total:explicitTotal,explicitTotal,priceMode:individual?'individual':'package'});
+  return {...value,subtotal:shows.reduce((n,show)=>n+BigInt(commercialValue(show) ?? 0),0n)};
+}
+
+function refreshDraftSummary(form) {
+  const draft=ui.draft;
+  const preview=app.querySelector('.r4-preview');
+  if(!draft || !preview) return;
+  preview.querySelector('h2').textContent=draft.shows.map(s=>s.artist || 'Artista a definir').join(' · ');
+  const line=form.querySelector('[data-agreement-total]');
+  try {
+    const quote=draftQuote(form);
+    const price=quote.complete ? money(quote.total) : 'Preço final a definir · subtotal conhecido '+money(quote.subtotal);
+    if(line) line.textContent=price;
+    preview.querySelector('[data-preview-shows]').textContent = draft.shows.map(s=>[s.title,s.date && formatDate(s.date),s.time].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
+    preview.querySelector('[data-preview-price]').textContent = price;
+    preview.querySelector('[data-preview-client]').textContent = state.clients.find(c=>c.id===draft.clientId)?.name || 'A selecionar';
+    preview.querySelector('[data-preview-installments]').textContent = String(draft.installments.length);
+    const warnings = [];
+    for (const show of draft.shows) {
+      const fee = readQuote(show).composition.fee;
+      const minimum = state.artistProfiles?.[show.artist]?.at(-1)?.minimum;
+      if (fee != null && minimum != null && fee < minimum) warnings.push(show.artist+' · cachê abaixo da referência de '+money(minimum));
+    }
+    const warning = preview.querySelector('[data-preview-minimum]');
+    warning.hidden = !warnings.length;
+    warning.textContent = warnings.join(' / ');
+  } catch (error) { if(line) line.textContent=error.message; }
+}
+
 function refreshInstallments(form) {
   const status = form.querySelector('[data-installment-status]');
   const controls = [...form.querySelectorAll('[data-installment]')];
@@ -506,7 +600,7 @@ function refreshInstallments(form) {
     const group = form.querySelector('[data-pricing]');
     const current = form.id === 'new-form' ? null : currentShow();
     const previous = current?.deal.installments ?? [];
-    const total = form.hasAttribute('data-package') ? cents(form.elements.total.value, 'Valor global') :
+    const total = form.id === 'new-form' ? draftQuote(form).total : form.hasAttribute('data-package') ? cents(form.elements.total.value, 'Valor global') :
       commercialValue(readQuote(pricingInputs(group), quotePrior(group)));
     if (recalculate) recalculate.hidden = total == null || !controls.some(row => row.dataset.source === 'saved' && row.dataset.intent);
     const plan = calculateInstallments(installmentInputs(form), total, previous);
@@ -927,6 +1021,11 @@ app.addEventListener('change', event => {
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
   }
+  if (field.name==='priceMode') {
+    syncDraft();
+    render('[name="priceMode"]:checked');
+    return;
+  }
   if (field.id === 'role') {
     ui.role = field.value;
     ui.draft = null;
@@ -942,7 +1041,7 @@ app.addEventListener('change', event => {
         (show.artist ? ' · ' + show.artist : '');
     }
     refreshRadar(field);
-  } else if (field.matches('select[data-filter]')) {
+  } else if (field.matches('[data-filter]:not([type=search])')) {
     filter(field);
   } else if (field.name === 'owner' && field.closest('#new-form')) {
     syncDraft();
@@ -985,6 +1084,8 @@ async function downloadDraft(deal, show, valid) {
     deal.terms ? 'Condições negociadas: ' + deal.terms : '',
     show.riderOriginal?.name ? 'Rider do artista: ' + show.riderOriginal.name : '',
     ...(show.riderChanges??[]).map(c=>'Adaptação do rider: '+(c.note||'')+' '+(c.file?.name||'')),
+    ...Object.entries(SPECIAL_FIELDS).filter(([key]) => show.specialConditions?.[key])
+      .map(([key,label]) => 'Condição de '+show.artist+' · '+label+': '+show.specialConditions[key]),
     ...(deal.installments ?? []).map(item => 'Parcela acordada: ' + paymentText(item)),
     ...Object.entries(SPECIAL_FIELDS).flatMap(([key, label]) => {
       const value = deal.specialConditions?.[key];
@@ -1026,8 +1127,36 @@ function openEvidence(type) {
   form.scrollIntoView({ block: 'start' });
 }
 
+function openCommercialEditor(button) {
+  const section=button.dataset.section;
+  if (section === 'conditions') {
+    const {deal,show} = currentShow();
+    const packet = deal.shows.length > 1;
+    const values = packet ? show.specialConditions : deal.specialConditions;
+    const dialog = openOverlay(button,'r4-editor','conditions-title',
+      '<header><h2 id="conditions-title">Condições de '+esc(show.artist)+'</h2><button class="button quiet" data-action="close-overlay">Cancelar</button></header>'+
+      '<form class="context-form" data-form="conditions">'+conditionEditor(values)+
+      '<p class="form-error" role="alert" hidden></p><button class="button primary">Salvar condições</button></form>');
+    dialog.dataset.returnTo = '#edit-conditions';
+    return;
+  }
+  const original=app.querySelector('form[data-form="'+section+'"]');
+  if(!original) return;
+  const saved=original.cloneNode(true);
+  const marker=document.createComment('editor');
+  original.before(marker);
+  const dialog=openOverlay(button,'r4-editor','r4-editor-heading','<header><h2 id="r4-editor-heading"></h2><button class="button quiet" type="button" data-action="close-overlay">Cancelar</button></header>');
+  dialog.querySelector('h2').textContent=button.getAttribute('aria-label');
+  dialog.dataset.returnTo='#'+button.id;
+  dialog.append(original);
+  original.hidden=false;
+  dialog.addEventListener('close',()=>marker.replaceWith(saved),{once:true});
+  original.querySelector('input:not([type=hidden]),select,textarea')?.focus({preventScroll:true});
+}
+
 async function contextAction(action, button, found) {
   const { deal, show } = found;
+  if (action === 'r4-edit') {openCommercialEditor(button); return;}
   if (action === 'jump-confirm') {
     const title = app.querySelector('#confirmation h2');
     title.focus({ preventScroll: true });
@@ -1267,7 +1396,11 @@ app.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action } = button.dataset;
-  if (action === 'r1-link') {
+  if (action === 'clear-commercial') {
+    const group = ui.commercialGroup;
+    Object.assign(ui,commercialFilters,{commercialGroup:group});
+    render('[name="query"]');
+  } else if (action === 'r1-link') {
     if (button.dataset.hash.startsWith('#financeiro/')) ui.financeTab='receipts';
     go(button.dataset.hash);
   } else if(action==='r1-profile') {
@@ -1355,6 +1488,9 @@ app.addEventListener('click', async event => {
         await saveChange(() => {}, { reset: true, valid: () => dialog.isConnected });
         operationDrafts.clear();
         Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ...commercialFilters, ...operationFilters });
+        for (const role of Object.keys(ROLES)) {
+          try { sessionStorage.removeItem(ROLE_KEY + '-draft-' + role); } catch {}
+        }
         go('#agenda', 'Cenários sintéticos restaurados.');
       } catch (error) {
         storageMessage = error.message;
@@ -1365,12 +1501,21 @@ app.addEventListener('click', async event => {
   } else if (['add-show', 'remove-show'].includes(action)) {
     syncDraft();
     if (action === 'add-show') {
+      if (ui.draft.shows.length===1) {
+        ui.draft.shows[0].specialConditions = ui.draft.specialConditions;
+        ui.draft.specialConditions = {};
+      }
       const client = clientsFor(state, ui.draft.owner).find(item => item.id === ui.draft.clientId);
       ui.draft.shows.push({ ...blankShow(), artist: ui.draft.shows[0].artist,
         contact: client?.contact || '', contactSourceClientId: client?.contact ? client.id : null });
     } else {
       ui.draft.shows = ui.draft.shows.filter(show => show.id !== button.dataset.id);
+      if (ui.draft.shows.length===1) {
+        ui.draft.specialConditions=ui.draft.shows[0].specialConditions ?? {};
+        delete ui.draft.shows[0].specialConditions;
+      }
     }
+    persistDraft();
     render(action === 'add-show' ? '[name="s' + (ui.draft.shows.length - 1) + '-artist"]' : '.add-show');
   } else {
     const found = currentShow();
@@ -1440,6 +1585,19 @@ function editCommercial(state, id, role, form, data) {
   const { deal, show } = findShow(state, id);
   const kind = form.dataset.form;
   const result = (message, focus, keepEvidence = true) => ({ message, focus, keepEvidence });
+  if (kind === 'include-show') {
+    const member=includePresentation(state,deal,role,{id:form.dataset.requestId,title:data.get('title'),artist:data.get('artist'),date:parseLocalDate(data.get('date'))});
+    return {...result('Apresentação incluída em negociação.','h1'),destination:member.id};
+  }
+  if (kind === 'extend-signal') {
+    extendSignal(state,deal,role,{signalId:data.get('signalId'),showId:id,requestId:form.dataset.requestId});
+    return result('Abrangência ampliada. O recebimento e suas atribuições foram preservados.','#confirmation h2',false);
+  }
+  if (kind === 'conditions') {
+    const field = deal.shows.length > 1 ? 'showConditions' : 'specialConditions';
+    editAgreement(state,deal,show,role,{terms:deal.terms,[field]:readConditions(form)});
+    return result('Condições da apresentação salvas.','#edit-conditions');
+  }
   if (kind === 'schedule') {
     editSchedule(state, deal, show, role, readInputs(form, show));
     return result('Data e horário salvos. Radar atualizado.', '#schedule-heading');
@@ -1462,7 +1620,7 @@ function editCommercial(state, id, role, form, data) {
   }
   if (kind === 'agreement') {
     editAgreement(state, deal, show, role, { ...Object.fromEntries(data), ...pricingInputs(form.querySelector('[data-pricing]')),
-      installments: installmentInputs(form), specialConditions: readConditions(form) });
+      installments: installmentInputs(form), specialConditions: readConditions(form),showConditions:deal.shows.length>1?readConditions(form,'own-'):undefined });
     return result('Acordo salvo. Os registros anteriores foram preservados.', '#agreement-action');
   }
   if (kind === 'phase') {
@@ -1485,7 +1643,7 @@ function editCommercial(state, id, role, form, data) {
 
 app.addEventListener('submit', async event => {
   const form = event.target;
-  if (form.closest('dialog') && !form.dataset.operation) return;
+  if (form.closest('dialog') && !form.closest('.r4-editor') && !form.dataset.operation) return;
   event.preventDefault();
   const errorBox = form.querySelector(':scope > .form-error');
   if (!errorBox) return;
@@ -1513,6 +1671,7 @@ app.addEventListener('submit', async event => {
       const draft = structuredClone(ui.draft);
       const deal = await saveChange(next => addDeal(next, role, draft), { valid });
       ui.draft = null;
+      persistDraft();
       go('#show/' + deal.shows[0].id, 'Negociação salva.');
       if (['signal', 'contract'].includes(intent)) openEvidence(intent);
       return;
@@ -1520,7 +1679,12 @@ app.addEventListener('submit', async event => {
     if (!currentShow() || !canRead(role, currentShow().deal)) return;
     const data = new FormData(form);
     const result = await saveChange(next => editCommercial(next, id, role, form, data), { valid });
-    update(result.message, result.focus, result.keepEvidence);
+    if (result.destination) {go('#show/'+result.destination,result.message); return;}
+    const modal=form.closest('.r4-editor');
+    const anchor=modal?.dataset.returnTo;
+    const top=window.scrollY;
+    update(result.message, anchor || result.focus, result.keepEvidence);
+    if(anchor) {app.querySelector(anchor)?.focus({preventScroll:true}); window.scrollTo(0,top);}
     if (result.focus === '#reschedule-action') app.querySelector('#reschedule-action').closest('details').open = true;
   } catch (error) {
     const clientField = error.field === 'clientId' && form.querySelector('[data-client]');
@@ -1566,11 +1730,20 @@ document.querySelector('.skip').addEventListener('click', event => {
 });
 
 window.addEventListener('hashchange', () => {
+  if (nextOrigin) {
+    history.replaceState({...history.state,origin:nextOrigin},'');
+    nextOrigin = '';
+  }
   ui.flash = '';
-  ui.financeTab='receipts';
-  render('h1');
-  window.scrollTo(0, 0);
+  ui.financeTab = 'receipts';
+  const page = history.state?.ninePage;
+  const restore = page?.role === ui.role;
+  if (restore) Object.assign(ui, page.values);
+  render(restore && page.focus || 'h1');
+  window.scrollTo(0, restore ? page.scroll : 0);
 });
 
+window.addEventListener('pagehide',()=>rememberPage(document.activeElement));
+if (history.state?.ninePage?.role===ui.role) Object.assign(ui,history.state.ninePage.values);
 if (!location.hash && ui.role==='finance') history.replaceState(null,'','#financeiro');
 render();

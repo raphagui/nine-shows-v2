@@ -206,7 +206,10 @@ export function savePrices(state, id, role, input) {
     requireValue(group.total == null ? assigned === 0n : assigned <= BigInt(group.total),'Atribuição excede o total do acordo ou total desconhecido.');
   }
   const before = deal.shows.map(s=>[individual(deal,s),priceDependency(deal,s)]);
-  const sources = Object.fromEntries(deal.shows.map(s => [s.id,commercialValue(s)]));
+  const priorSources = last(deal.showPrices)?.sources;
+  const sources = Object.fromEntries(deal.shows.map(s => [s.id,
+    !Object.hasOwn(input.values,s.id) && Object.hasOwn(priorSources ?? {},s.id)
+      ? priorSources[s.id] : commercialValue(s)]));
   (deal.showPrices ??= []).push({id:uid(),values,sources,reason:input.reason.trim(),...stamp(role)});
   deal.shows.forEach((s,i) => {
     if (closed(s) && (before[i][0] !== individual(deal,s) || before[i][1] !== priceDependency(deal,s))) {

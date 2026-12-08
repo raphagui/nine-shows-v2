@@ -76,6 +76,26 @@ export function attributeReceipt(state, id, role, input) {
 }
 const legacyOriginIssue = 'Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.';
 
+// O teto anterior acompanha os fatos do extrato que já existiam quando o pacote foi ampliado.
+function exceedsOriginalPrice(deal, show, entries) {
+  const basis = deal.priceBasis;
+  if (basis?.amount == null || !basis.scope.includes(show.id)) return false;
+  const original = new Set(basis.receiptIds ?? []);
+  const members = new Set(basis.scope);
+  let received = 0n;
+  for (const entry of entries.filter(e => !e.voided)) {
+    const allocation = receiptAllocation(entry,deal);
+    const earlier = original.has(receiptKey(entry));
+    if (earlier) received += BigInt(entry.amount);
+    for (const s of deal.shows) {
+      const amount = BigInt(assignedCredit(deal,s,entry,allocation));
+      if (earlier && !members.has(s.id)) received -= amount;
+      if (!earlier && members.has(s.id)) received += amount;
+    }
+  }
+  return received > BigInt(basis.amount);
+}
+
 export function receiptPosition(deal, show) {
   const account = accountReceipts(deal, show);
   const issues = [];
@@ -120,7 +140,7 @@ export function receiptPosition(deal, show) {
   }
   if (account.signals.some((s) => signalScope(deal,s.evidence).includes(show.id) && s.status === 'pending' && (!s.incoherent || disputed)))
     issues.push('Confira o sinal informado neste escopo.');
-  if (deal.total != null && account.shared && account.received > BigInt(deal.total))
+  if (account.shared && ((deal.total != null && account.received > BigInt(deal.total)) || exceedsOriginalPrice(deal,show,account.entries)))
     issues.push('RF-04 · entrada excedente no acordo.');
   const validReceived = sum(receipts.map(e => e.amount));
   const gross = individual(deal, show);

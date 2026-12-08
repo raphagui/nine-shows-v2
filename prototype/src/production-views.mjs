@@ -139,6 +139,7 @@ function negotiated(deal, show, receiptsVisible) {
       ${show.composition?.fee != null ? fact('Cachê informado', money(show.composition.fee)) : ''}
       ${show.composition?.logistics != null ? fact('Logística informada', money(show.composition.logistics)) : ''}
       ${deal.terms ? fact('Condições acordadas', esc(deal.terms)) : ''}
+      ${Object.entries(SPECIAL_FIELDS).filter(([key]) => show.specialConditions?.[key]).map(([key,title]) => fact(title+' · '+esc(show.artist), esc(show.specialConditions[key]))).join('')}
       ${Object.entries(SPECIAL_FIELDS).filter(([key]) => deal.specialConditions?.[key]).map(([key, title]) => fact(title, esc(deal.specialConditions[key]))).join('')}
     </dl>
     ${deal.installments?.length ? `<section class="agreed-payments"><h3>Parcelas acordadas</h3>

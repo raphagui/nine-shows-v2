@@ -34,7 +34,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
     await session(device, async (page, base) => {
       const interact = locator => name.startsWith('celular') ? locator.tap() : locator.click();
       await fits(page);
-      await interact(page.getByRole('link', { name: 'Nova negociação' }));
+      await interact(page.getByRole('link', { name: 'Novo Show' }));
       const title = page.getByLabel('Nome do evento');
       await title.fill('Mostra Celeste P01');
       await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
@@ -113,7 +113,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       await interact(overnight.locator('summary'));
       assert.match(await overnight.innerText(), /Palco Amanhecer.*D\+1|Palco Amanhecer.*03\/12/s);
       assert.match(await overnight.innerText(), /Logística entre cidades a verificar/);
-      await interact(page.getByRole('link', { name: 'Nova negociação' }));
+      await interact(page.getByRole('link', { name: 'Novo Show' }));
       await page.getByLabel('Nome do evento').fill('Ensaio em sobreposição');
       await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
       await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
@@ -199,7 +199,7 @@ test('S66/S70/S71 · papéis, link direto, endereço local, teclado e reset', as
     await afterWrite(page, local.getByRole('button', { name: 'Salvar local e contato' }).click());
     assert.match(await page.locator('.detail-body').innerText(), /Endereço sintético alterado/);
     await page.getByRole('navigation').getByRole('link', { name: 'Agenda' }).click();
-    await page.getByRole('link', { name: 'Nova negociação' }).click();
+    await page.getByRole('link', { name: 'Novo Show' }).click();
     await page.getByLabel('Local compartilhado', { exact: true }).selectOption('aurora');
     assert.match(await page.getByLabel('Endereço deste Show').inputValue(), /Alameda Cenário/);
     await page.getByText('Carteira de Ana Torres', { exact: true }).click();
@@ -349,7 +349,7 @@ test('R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação inco
     assert.match(await dec06.getAttribute('aria-label'), /0 apresentações.*Luna Vale indisponível/);
     await dec06.click();
     await page.locator('.restriction').getByText('Luna Vale · Indisponível').waitFor();
-    await page.getByRole('link', { name: 'Nova negociação' }).click();
+    await page.getByRole('link', { name: 'Novo Show' }).click();
     const date = page.getByLabel('Data do evento', { exact: true });
     assert.equal(await date.inputValue(), '06/12/2026');
     await page.getByLabel('Nome do evento').fill('Apresentação de teste S82');
@@ -523,7 +523,7 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     assert.match(await page.locator('[data-catalog="client"] [data-catalog-feedback]').innerText(), /1 resultado/);
 
     await page.getByRole('navigation').getByRole('link', { name: 'Comercial' }).click();
-    await page.getByRole('link', { name: 'Nova negociação' }).click();
+    await page.getByRole('link', { name: 'Novo Show' }).click();
     assert.equal(await page.getByLabel('Nome do evento').inputValue(), 'Mostra Comercial Sintética');
     assert.match(await page.locator('[data-client-contact]').innerText(), /azimute@example.test/);
     await page.getByLabel('Valor negociado').fill('5.000,00');
@@ -753,8 +753,10 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
     assert.equal(await page.locator('.evidence-list').innerText(), proof);
     assert.deepEqual(await page.locator('.siblings .badge').allTextContents(), statuses);
     await page.locator('.siblings a[href="#show/pacote-b"]').click();
+    await page.getByRole('heading',{name:'Circuito Brisa · segunda noite',exact:true}).waitFor();
     assert.equal(await page.locator('.client-detail-name').innerText(), 'Coletivo Prisma');
     await page.goto(base + '/#show/aurora');
+    await page.getByRole('heading',{name:'Festival Aurora',exact:true}).waitFor();
     assert.equal(await page.locator('.client-detail-name').innerText(), 'Projeto Jardim Sonoro');
     await fits(page);
   });
@@ -868,6 +870,7 @@ test('S91 · artistas de um pacote em quatro grupos, sem perda de foco ou dados'
     await newForm.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await newForm.getByLabel('Nome do evento').nth(0).fill('Acústico de Teste');
     await newForm.getByLabel('Nome do evento').nth(2).fill('Horizonte de Teste');
+    await page.getByText('Informar valores por artista',{exact:true}).click();
     await newForm.getByLabel('Valor negociado').nth(0).fill('12,31');
     await newForm.getByLabel('Valor negociado').nth(2).fill('53,28');
     await newForm.getByLabel('Endereço deste Show').nth(2).fill('Endereço sintético S91');
@@ -1209,6 +1212,7 @@ test('S95 · modal cancela, mantém erros e seleciona o local no ID certo sem du
     const second = locations.nth(1);
     const showId = await second.getAttribute('data-catalog-for');
     await main.getByLabel('Nome do evento').last().fill('Nome preservado no modal');
+    await page.getByText('Informar valores por artista',{exact:true}).click();
     await main.getByLabel('Valor negociado').first().fill('123,45');
     const trigger = second.getByRole('button', { name: 'Novo local' });
     await trigger.scrollIntoViewIfNeeded();
@@ -1249,7 +1253,13 @@ test('S95 · modal cancela, mantém erros e seleciona o local no ID certo sem du
     assert.equal(await main.getByLabel('Valor negociado').first().inputValue(), '123,45');
     await page.reload();
     await page.goto(base + '/#novo/2026-12-11');
-    assert.equal(await page.locator('[data-catalog="venue"]').getByRole('option', { name: 'Palco 42' }).count(), 1);
+    // A recarga conserva as duas apresentações do rascunho e o mesmo local único em cada seletor.
+    assert.equal(await locations.count(), 2);
+    const firstOption = locations.first().getByRole('option', {name:'Palco 42'});
+    const secondOption = locations.last().getByRole('option', {name:'Palco 42'});
+    assert.equal(await firstOption.count(), 1);
+    assert.equal(await secondOption.count(), 1);
+    assert.equal(await firstOption.getAttribute('value'), await secondOption.getAttribute('value'));
     await fits(page);
   });
 });

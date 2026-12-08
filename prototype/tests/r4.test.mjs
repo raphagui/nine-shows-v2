@@ -73,3 +73,45 @@ test('R4 · unitário, sinal pendente/conferido, origem histórica, disponibilid
     assert.equal(deal.receipts?.length??0,confirmed?1:0);
   }
 });
+
+test('R4 · subtotal, total exato, pacote explícito e limite em centavos', () => {
+  function create(prices, total, priceMode) {
+    const state = example();
+    const input = {clientId:state.clients.find(c=>c.owner==='ana').id, terms:'', installments:[],
+      priceMode, total, shows:prices.map((price,i)=>({...blankShow(),title:'Feira',artist:i?'Duo Maré':'Luna Vale',price}))};
+    return addDeal(state,'ana',input);
+  }
+  assert.deepEqual(agreementValue(create(['10,20',''],'','individual')), {total:null,known:1020n,complete:false});
+  assert.equal(agreementValue(create(['10,20','0,01'],'','individual')).total,1021);
+  for (const mode of ['individual','package']) {
+    assert.equal(agreementValue(create(['10,20',''],'20',mode)).total,2000);
+    assert.throws(()=>create(['10,20','9,81'],'20',mode), /excedem/);
+  }
+  const deal = create(['',''],'50','package');
+  assert.deepEqual(deal.shows.map(s=>s.price),[null,null]);
+  assert.equal(deal.total,5000);
+});
+
+test('R4-1 · incluir uma apresentação não sana o excesso de um centavo anterior',()=>{
+  const {state,deal,holder}=mixedReceipt();
+  saveReceipt(state,'A','finance',{receiptId:'extrato',book:'internal',reason:'Origem comprovada'});
+  saveReceipt(state,'A','finance',{requestId:'centavo',amount:'0,01',date:day,book:'internal',holder});
+  assert.ok(position(state,'A').issues.some(issue=>issue.includes('RF-04')));
+  includePresentation(state,deal,'ana',extra);
+  assert.ok(position(state,'A').issues.some(issue=>issue.includes('RF-04')));
+  assert.throws(()=>closeAccount(state,'A','finance'));
+  assert.equal(position(state,'C').issues.some(issue=>issue.includes('RF-04')),false);
+});
+
+test('R4 · rider e condições do acordo unitário permanecem em A após a inclusão de C',()=>{
+  const state=example(),clientId=state.clients.find(c=>c.owner==='ana').id;
+  const deal=addDeal(state,'ana',{clientId, terms:'', installments:[], specialConditions:{rider:'Rider de A'},
+    shows:[{...blankShow(),id:'A',title:'Feira',artist:'Luna Vale'}]});
+  const c=includePresentation(state,deal,'ana',extra);
+  assert.equal(deal.shows[0].specialConditions.rider,'Rider de A');
+  assert.equal(deal.specialConditions?.rider,undefined);
+  assert.equal(c.specialConditions?.rider,undefined);
+  editAgreement(state,deal,c,'ana',{terms:'',showConditions:{rider:'Rider de C'}});
+  assert.equal(c.specialConditions.rider,'Rider de C');
+  assert.equal(deal.shows[0].specialConditions.rider,'Rider de A');
+});

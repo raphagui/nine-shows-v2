@@ -788,3 +788,110 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
   .week-row { padding: 12px; }
   .week-portrait { width: 39px; height: 39px; }
 }
+
+/* Agenda e Comercial · medidas e cores do estudo UX-02A-R4. */
+.r4-shell {
+  --bg:#f3f4ef; --paper:#fff; --ink:#202820; --muted:#626b60; --line:#dfe4da; --accent:#d4f477;
+  color:var(--ink); background:var(--bg); font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+.r4-shell .wrap { max-width:1320px; width:100%; margin:auto; padding:28px 30px 50px; }
+.r4-shell .topbar { padding-inline:max(24px,calc((100vw - 1260px)/2)); }
+.r4-shell .nav-link { border-radius:9px; color:var(--ink); font-weight:600; }
+.r4-lab { display:flex; gap:8px; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px; margin-bottom:22px; }
+.r4-lab span::before { content:'●'; margin-right:7px; color:#657c34; }
+.r4-shell .page-heading { margin:0 0 22px; }
+.r4-shell .page-heading h1 { font-size:39px; font-weight:550; line-height:1.12; letter-spacing:-1.7px; }
+.r4-shell h2 { font-size:21px; font-weight:650; letter-spacing:-.5px; }
+.r4-shell .panel { background:white; border:1px solid var(--line); border-radius:15px; box-shadow:none; min-width:0; }
+.r4-shell .button { border-radius:9px; min-height:40px; padding:9px 13px; font-weight:600; }
+.r4-shell .button.primary { background:#d4f477; color:#202820; border-color:#d4f477; }
+.r4-shell .segmented { background:white; border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px; }
+.r4-shell .segmented button { border-radius:7px; min-height:34px; font-size:12px; }
+.r4-shell .segmented button[aria-pressed=true] { background:#d4f477; color:#202820; box-shadow:none; }
+.r4-shell .agenda-layout,.r4-shell .detail-layout { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:16px; }
+.r4-shell .agenda-tools { display:flex; flex-direction:column; align-items:stretch; gap:10px; }
+.r4-shell .agenda-controls { order:-1; flex-wrap:wrap; justify-content:space-between; }
+.r4-shell .month-tools { justify-content:flex-start; }
+.r4-shell .calendar .day { min-height:99px; }
+.r4-shell .day.chosen { background:#edf5e4; box-shadow:inset 0 0 0 2px #719343; }
+.r4-shell .agenda-card { background:white; border-radius:0; box-shadow:none; }
+.r4-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:16px; border:1px solid var(--line); border-radius:15px; overflow:hidden; background:white; }
+.r4-metrics .panel { padding:16px 20px; border:0; border-radius:0; border-right:1px solid var(--line); }
+.r4-metrics .panel:last-child { border-right:0; }
+.r4-metrics strong { display:block; font-size:24px; line-height:1.3; }
+.r4-record { display:flex; align-items:center; gap:12px; padding:3px 0; }
+.r4-record>span:last-child { min-width:0; overflow-wrap:anywhere; }
+.r4-shell .commercial-row small { margin:0; }
+.r4-shell .registration-layout { max-width:none; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start; }
+.r4-shell .registration-layout>.back-link,.r4-shell .registration-layout>.page-heading { grid-column:1/-1; }
+.r4-shell .registration-layout .page-heading { margin:0 0 4px; }
+.r4-shell .new-editor { min-width:0; }
+.r4-preview { position:sticky; top:18px; padding:20px; overflow-wrap:anywhere; }
+.r4-preview h2 { margin:6px 0; }
+.r4-shell .registration-section { padding:20px; }
+.r4-shell .registration-section h2 { margin-bottom:14px; }
+.r4-shell .parties { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+.r4-shell .parties>h2,.r4-shell .owner-context { grid-column:1/-1; }
+.r4-choice { display:flex; gap:8px; border:0; flex-wrap:wrap; margin:0 0 16px; padding:0; }
+.r4-choice legend,.r4-choice label { font-weight:600; }
+.r4-choice label { display:flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--line); border-radius:9px; }
+.r4-choice input { width:16px; min-height:auto; accent-color:#315c40; }
+.r4-choice label:has(:checked) { background:#eaf2e6; border-color:#759164; }
+.r4-price-details,.r4-conditions { padding:12px 0; }
+.r4-shell .detail-body { display:grid; gap:16px; border:0; background:transparent; padding:0; }
+.r4-shell .detail-body>.detail-section,.r4-shell .detail-body>.client-section { border:1px solid var(--line); border-radius:15px; padding:20px; background:white; }
+.r4-members { margin:0 0 16px; padding:20px; }
+.r4-member { display:flex; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid var(--line); padding:10px 0; }
+.r4-member a { min-width:0; overflow-wrap:anywhere; }
+.r4-edit { margin:4px 0 8px; }
+.r4-editor { width:min(580px,calc(100% - 24px)); max-height:90dvh; padding:20px; border:1px solid var(--line); border-radius:16px; }
+.r4-editor::backdrop { background:#1d281e66; }
+.r4-editor>header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
+@media(max-width:1000px) {
+  .r4-shell .registration-layout { grid-template-columns:minmax(0,1fr) 250px; }
+}
+@media(max-width:740px) {
+  .r4-shell .wrap { padding:14px 12px 40px; }
+  .r4-shell .topbar { padding-inline:12px; }
+  .r4-shell .page-heading { align-items:flex-start; flex-wrap:wrap; gap:8px; }
+  .r4-shell .page-heading h1 { font-size:30px; }
+  .r4-shell .agenda-layout,.r4-shell .detail-layout,.r4-shell .registration-layout,.r4-shell .parties { grid-template-columns:minmax(0,1fr); }
+  .r4-preview { position:static; }
+  .r4-shell .calendar .day { min-height:46px; }
+  .r4-metrics .panel { padding:12px 8px; }
+  .r4-metrics strong { font-size:17px; overflow-wrap:anywhere; }
+  .r4-shell .registration-section,.r4-shell .detail-body>.detail-section,.r4-members { padding:14px; }
+  .r4-lab { margin-bottom:12px; }
+}
+.r4-shell .calendar .month-tools { padding:12px; border-bottom:1px solid var(--line); }
+.r4-shell .calendar .month-tools h2 { order:-1; margin-right:auto; }
+.r4-shell .r4-members { margin:0; }
+.r4-members .siblings a { display:flex; justify-content:space-between; align-items:center; gap:10px; min-width:0; }
+.r4-members .siblings small { display:block; overflow-wrap:anywhere; }
+.r4-shell .agenda-card { display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:14px; }
+.r4-shell .agenda-card .time { grid-column:3;grid-row:1;font-size:12px; }
+.r4-shell .agenda-card-body { grid-row:1;grid-column:2; }
+.r4-shell .agenda-card-body strong,.r4-shell .agenda-card-body a { display:block; }
+.r4-shell .agenda-card-body .event-link { font-size:14px; }
+.r4-shell .agenda-card .time strong { font-size:14px; }
+.r4-shell .agenda-card .week-portrait { width:40px;height:40px; }
+.r4-shell .detail-side { align-content:start; }
+.r4-shell .detail-side>#confirmation { border:1px solid var(--line);border-radius:15px;padding:18px;background:white; }
+.r4-shell .r4-metrics .panel:last-child { background:#ebf3df; }
+.r4-table-heading { display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-top:1px solid var(--line); }
+.r4-table-heading h2 { margin:0; }
+.r4-shell .commercial-extra .field { margin:0; }
+.r4-shell .parties .owner-context { order:2; }
+.r4-shell .r4-preview dl { margin-top:14px; }
+@media(min-width:761px) {
+  .r4-shell .agenda-controls { display:grid;gap:12px;justify-content:stretch; }
+  .r4-shell .agenda-controls .agenda-filters { display:flex; }
+  .r4-shell .agenda-filters select { flex:1; }
+  .r4-shell .agenda-controls .segmented { justify-self:start; }
+  .r4-shell .commercial-filters { display:grid;gap:8px; }
+  .r4-shell .commercial-search-line,.r4-shell .commercial-extra { width:100%; }
+  .r4-shell .commercial-search-line label,.r4-shell .commercial-extra select { flex:1; }
+  .r4-shell .commercial-extra { display:flex;align-items:end; }
+}
+.r4-shell .detail-intro>div,.r4-shell .detail-side,.r4-shell .detail-body>* { min-width:0;overflow-wrap:anywhere; }
+.r4-shell .r4-event-title { margin:4px 0;font-size:19px; }

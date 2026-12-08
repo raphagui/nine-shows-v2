@@ -434,7 +434,7 @@ test('A1 · Comercial desatualizado após pagamento e Financeiro desatualizado a
 
 test('A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho', async () => {
   await session(desktop, async (page, context) => {
-    await goto(page, 'novo/2026-12-03', 'Nova negociação');
+    await goto(page, 'novo/2026-12-03', 'Novo Show');
     await page.getByLabel('Artista', { exact: true }).selectOption('Luna Vale');
     await page.getByText('Novo cliente', { exact: true }).click();
     let dialog = page.getByRole('dialog', { name: 'Novo cliente' });

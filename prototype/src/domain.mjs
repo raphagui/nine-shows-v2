@@ -448,9 +448,15 @@ export function includePresentation(state, deal, role, input) {
   const show = preparePresentation(state,{...blankShow(),id:input.id,title:input.title,artist:input.artist,date:input.date},client);
   const at = now();
   if (!deal.priceBasis && (deal.priceMode !== 'individual' || deal.explicitTotal != null)) {
-    deal.priceBasis = {scope:deal.shows.map(s=>s.id),amount:installmentBase(deal,deal.shows[0]),at,by:role};
+    deal.priceBasis = {scope:deal.shows.map(s=>s.id),amount:installmentBase(deal,deal.shows[0]),
+      receiptIds:(deal.receipts ?? []).filter(r=>!r.voided).map(r=>r.legacyKey ?? r.id),at,by:role};
   }
   if (deal.shows.length === 1) {
+    // As condições do Show unitário continuam pertencendo a ele na venda ampliada.
+    if (Object.values(deal.specialConditions ?? {}).some(Boolean)) {
+      deal.shows[0].specialConditions = {...deal.specialConditions,...deal.shows[0].specialConditions};
+      deal.specialConditions = {};
+    }
     deal.unitaryOrigin = {showId:deal.shows[0].id, at,
       receipts:(deal.receipts ?? []).filter(r => !r.voided).map(r => r.legacyKey ?? r.id)};
   }
@@ -479,6 +485,16 @@ export function extendSignal(state, deal, role, input) {
   record(show,role,'Confirmação pelo sinal existente',signal.id,at);
   record(deal,role,'Abrangência do sinal ampliada',show.title+' · '+show.artist,at);
   return signal;
+}
+
+function packageComponents(input, scope, limit, prior = null) {
+  if (!Object.hasOwn(input, 'packageFee') && !Object.hasOwn(input, 'packageLogistics')) return prior;
+  const fee = cents(input.packageFee, 'Cachê do pacote');
+  const logistics = cents(input.packageLogistics, 'Logística do pacote');
+  if (fee == null && logistics == null) return null;
+  if (limit != null && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(limit))
+    throw new Error('Os componentes do pacote excedem seu preço acordado.');
+  return {scope, fee, logistics};
 }
 
 export function addDeal(state, role, input) {
@@ -510,6 +526,8 @@ export function addDeal(state, role, input) {
   const deal = {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
     total, priceMode, explicitTotal,
+    ...(shows.length > 1 && (input.packageFee || input.packageLogistics)
+      ? {packageComposition:packageComponents(input, ids, explicitTotal)} : {}),
     installments,
     specialConditions: readSpecialConditions(input.specialConditions),
     shows, evidence: [], history: [],
@@ -676,15 +694,22 @@ export function editAgreement(state, deal, show, role, input) {
     if (group.total != null && group.shows.reduce((n,s)=>n+BigInt(commercialValue(s) ?? 0),0n)>BigInt(group.total))
       throw new Error('Valores individuais excedem o total acordado.');
   }
+  const componentScope = deal.packageComposition?.scope ?? deal.shows.map(s => s.id);
+  const scopedPrice = deal.priceBasis && !revisedTotal && componentScope.every(id => deal.priceBasis.scope.includes(id))
+    ? deal.priceBasis.amount : total;
+  const packageComposition = packageComponents(input, componentScope, scopedPrice, deal.packageComposition);
   const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
   const installments = readInstallments(input.installments ?? null, base, oldPayments, installmentBase(deal, show));
   const terms = input.terms.trim();
+  const ownConditions = input.showConditions ? readSpecialConditions(input.showConditions) : null;
   const previousConditions = readSpecialConditions(deal.specialConditions);
   const specialConditions = input.specialConditions ? readSpecialConditions(input.specialConditions) : previousConditions;
   const changes = (label, before, after, format = value => value || 'A definir') =>
     before === after ? '' : label + ': ' + format(before) + ' → ' + format(after);
   const dealRevision = [
     changes('Valor global', deal.total, total, money),
+    changes('Cachê do pacote', deal.packageComposition?.fee, packageComposition?.fee, money),
+    changes('Logística do pacote', deal.packageComposition?.logistics, packageComposition?.logistics, money),
     changes('Condições', deal.terms, terms),
     changes('Parcelas acordadas', oldPayments.map(item => paymentText(item)).join(' / '), installments.map(item => paymentText(item)).join(' / ')),
     ...Object.entries(SPECIAL_FIELDS).map(([key, label]) => changes(label, previousConditions[key], specialConditions[key])),
@@ -702,8 +727,9 @@ export function editAgreement(state, deal, show, role, input) {
   if (revisedTotal) (deal.priceHistory ??= []).push({scope:deal.priceBasis?.scope ?? deal.shows.map(s=>s.id),
     amount:deal.priceBasis?.amount ?? deal.total,at:now(),by:role});
   Object.assign(deal, patch, { total, terms, installments, specialConditions });
-  if (input.showConditions) {
-    const next = readSpecialConditions(input.showConditions);
+  if (packageComposition || deal.packageComposition) deal.packageComposition = packageComposition;
+  if (ownConditions) {
+    const next = ownConditions;
     if (JSON.stringify(next) !== JSON.stringify(readSpecialConditions(show.specialConditions))) {
       record(show,role,'Condições desta apresentação corrigidas',Object.keys(SPECIAL_FIELDS).map(k =>
         changes(SPECIAL_FIELDS[k],show.specialConditions?.[k],next[k])).filter(Boolean).join(' · '));
