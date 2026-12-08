@@ -71,3 +71,11 @@ export function signalLabel({ status, returned, incoherent }) {
   if (returned) return 'Devolvido à conferência';
   return { confirmed: 'Recebimento confirmado', missing: 'Sinal não localizado', pending: 'Aguardando conferência' }[status];
 }
+
+export function reusableSignal(deal, evidence, show) {
+  return show?.phase === 'active' && !show.confirmedWith && evidence.type === 'signal' &&
+    Number.isSafeInteger(evidence.amount) && evidence.amount > 0 && isDate(evidence.paidAt) &&
+    !evidence.historical && evidence.clientAtRecord?.id === deal.clientId &&
+    signalScope(deal,evidence).length > 0 && !signalScope(deal,evidence).includes(show.id) &&
+    !signalConference(deal,evidence).incoherent;
+}

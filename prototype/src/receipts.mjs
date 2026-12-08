@@ -140,8 +140,15 @@ export function undoReceipt(state, showId, role, input) {
   }
 }
 
-export function eligibleForSignal(entry, evidence, scope = evidence.scope) {
-  const values = entry.attributions?.at(-1)?.values ?? {};
+export function receiptAssignments(entry, deal) {
+  const original=deal?.unitaryOrigin;
+  const recorded=entry.attributions?.at(-1)?.values;
+  if (recorded) return recorded;
+  return original?.receipts?.includes(receiptKey(entry)) ? {[original.showId]:entry.amount} : {};
+}
+
+export function eligibleForSignal(entry, evidence, scope = evidence.scope, deal) {
+  const values = receiptAssignments(entry,deal);
   return !entry.voided && !entry.signalId &&
     Object.entries(values).every(([id, amount]) => !amount || Array.isArray(scope) && scope.includes(id));
 }
@@ -160,7 +167,7 @@ export function reviewSignal(state, showId, role, input) {
     if (existing) {
       const check = receiptLink(deal,existing,evidence.id);
       if (check.issue) fail(check.issue);
-      if (!eligibleForSignal(existing, evidence,check.scope)) fail('O depósito já possui atribuição fora do escopo deste sinal.');
+      if (!eligibleForSignal(existing, evidence,check.scope,deal)) fail('O depósito já possui atribuição fora do escopo deste sinal.');
       const installmentId = text(input.installmentId) || existing.installmentId;
       if (installmentId && !installmentIds(deal).some(item => item.id === installmentId)) fail('Parcela indisponível.');
       const linked = { ...existing, installmentId, signalId: evidence.id,
@@ -196,7 +203,7 @@ export function reviseReceiptLink(state, showId, role, input) {
   if (target) {
     const check = receiptLink(deal,entry,target);
     if (check.issue) fail(check.issue);
-    const assigned = entry.attributions?.at(-1)?.values ?? {};
+    const assigned = receiptAssignments(entry,deal);
     if (Object.keys(assigned).some(id => assigned[id] && !check.scope.includes(id)))
       fail('O depósito possui atribuição fora do escopo deste sinal.');
   }

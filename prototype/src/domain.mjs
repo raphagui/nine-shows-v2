@@ -1,3 +1,4 @@
+import { reusableSignal, signalScope } from './signals.mjs';
 export const DEMO_DAY = '2026-12-02';
 export const ARTISTS = ['Luna Vale', 'Banda Horizonte', 'Duo Maré', 'Caio Nuvem'];
 export const ROLES = {
@@ -70,6 +71,26 @@ export function componentTotal(composition = defaultComposition) {
 }
 
 export const commercialValue = show => show.price ?? componentTotal(show.composition);
+// Each negotiated amount belongs to the presentations covered when it was agreed.
+export function priceGroups(deal) {
+  const basis = deal.priceBasis;
+  if (basis) {
+    const covered = deal.shows.filter(s => basis.scope.includes(s.id));
+    return [{shows:covered,total:basis.amount},
+      ...deal.shows.filter(s => !basis.scope.includes(s.id)).map(s => ({shows:[s],total:commercialValue(s)}))];
+  }
+  if (deal.priceMode === 'individual' && deal.explicitTotal == null)
+    return deal.shows.map(s => ({shows:[s],total:commercialValue(s)}));
+  return [{shows:deal.shows,total:deal.shows.length === 1 ? commercialValue(deal.shows[0]) : deal.total}];
+}
+
+export function agreementValue(deal) {
+  const groups = priceGroups(deal);
+  const known = groups.reduce((n,g)=>n + BigInt(g.total ?? 0),0n);
+  const complete = groups.every(g=>g.total != null);
+  return {total:complete ? safeAmount(known,'Valor do acordo excede o limite.') : null, known, complete};
+}
+
 export const installmentBase = (deal, show) => deal.shows.length > 1 ? deal.total : commercialValue(show);
 
 export function incompleteQuote({ price, composition = defaultComposition }) {
@@ -398,8 +419,66 @@ function readShow(input, client) {
     city: input.city.trim(), address: input.address.trim(), contact: input.contact.trim(),
     ...textFields(input, ['venueTelephone', 'venueEmail']),
     contactSourceClientId: input.contactSourceClientId === client.id && client.contact === input.contact.trim() ? client.id : null,
-    ...readQuote(input), artistValue: cents(input.artistValue, 'Valor do artista'),
+    ...(input.specialConditions && Object.values(input.specialConditions).some(Boolean) ? {specialConditions:readSpecialConditions(input.specialConditions)} : {}), ...readQuote(input), artistValue: cents(input.artistValue, 'Valor do artista'),
   };
+}
+
+function preparePresentation(state, input, client) {
+  const show = readShow(input,client);
+  show.productionAssignment = ['Luna Vale','Banda Horizonte'].includes(show.artist) ? 'lia' : 'unassigned';
+  const profile = state.artistProfiles?.[show.artist]?.at(-1);
+  if (profile) {
+    show.artistProfileVersion = profile.version;
+    show.riderOriginal = {name:profile.rider || '', file:profile.riderFile ?? null, version:profile.version};
+    show.minimumAgreedReference = profile.minimum;
+    show.financeScope = profile.finance ?? 'unknown';
+    if (['external','none'].includes(profile.production)) show.productionAssignment = profile.production;
+  }
+  if (show.venueId && !state.venues.some(venue => venue.id === show.venueId))
+    throw new Error('Selecione um local compartilhado disponível.');
+  return show;
+}
+
+export function includePresentation(state, deal, role, input) {
+  assertCommercial(deal,role);
+  const client = requireClient(state,deal.owner,deal.clientId);
+  const existing = findShow(state,input.id);
+  if (input.id && existing?.deal === deal && existing.show.inclusionId === input.id) return existing.show;
+  if (!input.id || existing || !deal.shows.some(active)) throw new Error('Confira a apresentação e o acordo ativo.');
+  const show = preparePresentation(state,{...blankShow(),id:input.id,title:input.title,artist:input.artist,date:input.date},client);
+  const at = now();
+  if (!deal.priceBasis && (deal.priceMode !== 'individual' || deal.explicitTotal != null)) {
+    deal.priceBasis = {scope:deal.shows.map(s=>s.id),amount:installmentBase(deal,deal.shows[0]),at,by:role};
+  }
+  if (deal.shows.length === 1) {
+    deal.unitaryOrigin = {showId:deal.shows[0].id, at,
+      receipts:(deal.receipts ?? []).filter(r => !r.voided).map(r => r.legacyKey ?? r.id)};
+  }
+  show.inclusionId = input.id;
+  deal.shows.push(show);
+  deal.total = agreementValue(deal).total;
+  record(show,role,'Apresentação incluída em negociação',client.name,at);
+  record(deal,role,'Apresentação incluída',show.title+' · '+show.artist,at);
+  return show;
+}
+
+export function extendSignal(state, deal, role, input) {
+  assertCommercial(deal,role);
+  requireClient(state,deal.owner,deal.clientId);
+  const signal = deal.evidence.find(e => e.id === input.signalId);
+  const show = deal.shows.find(s => s.id === input.showId);
+  const prior = signal?.scopeHistory?.find(r => r.requestId === input.requestId);
+  if (prior && prior.after.at(-1) === show?.id && show.confirmedWith === signal.id) return signal;
+  if (prior || !show?.date || !input.requestId || !signal || !reusableSignal(deal,signal,show))
+    throw new Error('Confira a data, o cliente e a abrangência do sinal neste acordo.');
+  if (availability(state,show)?.definite) throw new Error('Artista indisponível na data da apresentação.');
+  const before = signalScope(deal,signal);
+  const at = now();
+  (signal.scopeHistory ??= []).push({before:[...before],after:[...before,show.id],at,by:role,signalId:signal.id,requestId:input.requestId});
+  show.confirmedWith = signal.id;
+  record(show,role,'Confirmação pelo sinal existente',signal.id,at);
+  record(deal,role,'Abrangência do sinal ampliada',show.title+' · '+show.artist,at);
+  return signal;
 }
 
 export function addDeal(state, role, input) {
@@ -420,27 +499,18 @@ export function addDeal(state, role, input) {
   if (new Set(ids).size !== ids.length || ids.some(id => !id || findShow(state, id))) {
     throw new Error('Uma apresentação deste rascunho já foi registrada. Consulte o Comercial.');
   }
-  const shows = input.shows.map(show => ({
-    ...readShow(show, client),
-    productionAssignment: ['Luna Vale', 'Banda Horizonte'].includes(show.artist) ? 'lia' : 'unassigned',
-  }));
-  for (const show of shows) {
-    const profile = state.artistProfiles?.[show.artist]?.at(-1);
-    if (!profile) continue;
-    show.artistProfileVersion = profile.version;
-    show.riderOriginal = {name:profile.rider || '', file:profile.riderFile ?? null, version:profile.version};
-    show.minimumAgreedReference = profile.minimum;
-    show.financeScope = profile.finance ?? 'unknown';
-    if (['external','none'].includes(profile.production)) show.productionAssignment = profile.production;
-  }
-  if (shows.some(show => show.venueId && !state.venues.some(venue => venue.id === show.venueId))) {
-    throw new Error('Selecione um local compartilhado disponível.');
-  }
-  const total = shows.length > 1 ? cents(input.total, 'Valor global') : null;
+  const shows = input.shows.map(show => preparePresentation(state,show,client));
+  const explicitTotal = shows.length > 1 ? cents(input.total, 'Valor global') : null;
+  const priceMode = shows.length > 1 && input.priceMode === 'individual' ? 'individual' : 'package';
+  const quote = agreementValue({shows,total:explicitTotal,priceMode,explicitTotal});
+  const total = shows.length > 1 ? quote.total : null;
+  const installments = readInstallments(input.installments, shows.length > 1 ? total : commercialValue(shows[0]));
+  if (shows.length > 1 && explicitTotal != null && shows.reduce((n,s)=>n+BigInt(commercialValue(s) ?? 0),0n)>BigInt(explicitTotal))
+    throw new Error('Valores individuais excedem o total acordado.');
   const deal = {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
-    total,
-    installments: readInstallments(input.installments, shows.length > 1 ? total : commercialValue(shows[0])),
+    total, priceMode, explicitTotal,
+    installments,
     specialConditions: readSpecialConditions(input.specialConditions),
     shows, evidence: [], history: [],
   };
@@ -597,7 +667,15 @@ export function editAgreement(state, deal, show, role, input) {
   const previous = show.composition ?? defaultComposition;
   const oldPayments = deal.installments ?? [];
   const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
-  const total = deal.shows.length > 1 && Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : deal.total;
+  const proposed = Object.hasOwn(input,'total') ? cents(input.total,'Valor global') : deal.total;
+  const revisedTotal = deal.shows.length > 1 && proposed !== deal.total;
+  const patch = revisedTotal ? {total:proposed, explicitTotal:proposed, priceBasis:null} : {};
+  const nextDeal = {...deal,...patch,shows:deal.shows.map(s => s.id === show.id ? {...s,price,composition} : s)};
+  const total = deal.shows.length > 1 ? agreementValue(nextDeal).total : null;
+  for (const group of priceGroups(nextDeal)) {
+    if (group.total != null && group.shows.reduce((n,s)=>n+BigInt(commercialValue(s) ?? 0),0n)>BigInt(group.total))
+      throw new Error('Valores individuais excedem o total acordado.');
+  }
   const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
   const installments = readInstallments(input.installments ?? null, base, oldPayments, installmentBase(deal, show));
   const terms = input.terms.trim();
@@ -621,7 +699,17 @@ export function editAgreement(state, deal, show, role, input) {
   if (changingClient) replaceClient(state, deal, role, input.clientId);
   if (dealRevision.length) record(deal, role, 'Dados do acordo corrigidos', dealRevision.join(' · '));
   if (showRevision.length) record(show, role, 'Valores desta apresentação corrigidos', showRevision.join(' · '));
-  Object.assign(deal, { total, terms, installments, specialConditions });
+  if (revisedTotal) (deal.priceHistory ??= []).push({scope:deal.priceBasis?.scope ?? deal.shows.map(s=>s.id),
+    amount:deal.priceBasis?.amount ?? deal.total,at:now(),by:role});
+  Object.assign(deal, patch, { total, terms, installments, specialConditions });
+  if (input.showConditions) {
+    const next = readSpecialConditions(input.showConditions);
+    if (JSON.stringify(next) !== JSON.stringify(readSpecialConditions(show.specialConditions))) {
+      record(show,role,'Condições desta apresentação corrigidas',Object.keys(SPECIAL_FIELDS).map(k =>
+        changes(SPECIAL_FIELDS[k],show.specialConditions?.[k],next[k])).filter(Boolean).join(' · '));
+      show.specialConditions = next;
+    }
+  }
   Object.assign(show, { price, artistValue, composition });
 }
 

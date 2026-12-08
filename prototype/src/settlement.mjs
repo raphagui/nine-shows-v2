@@ -1,7 +1,7 @@
 import { receiptLink, signalScope } from './signals.mjs';
-import { amountInput, cents, findShow, isDate, money, ROLES, status, uid } from './domain.mjs';
+import { amountInput, cents, findShow, isDate, money, priceGroups, ROLES, status, uid } from './domain.mjs';
 import { activePayments, balance, financeAccess, paymentDivergence, person, receiver } from './production.mjs';
-import { accountReceipts, receiptKey } from './receipts.mjs';
+import { accountReceipts, receiptAssignments, receiptKey } from './receipts.mjs';
 import {
   closed,
   economic,
@@ -16,8 +16,8 @@ import {
 } from './economics.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-export function receiptAllocation(entry) {
-  const values = last(entry.attributions)?.values ?? {};
+export function receiptAllocation(entry, deal) {
+  const values = receiptAssignments(entry,deal);
   const assigned = sum(Object.values(values).map(v => v ?? 0));
   const difference = BigInt(entry.amount) - assigned;
   return { values, difference };
@@ -54,12 +54,12 @@ export function attributeReceipt(state, id, role, input) {
   );
   const others = deal.receipts.filter((e) => e !== entry && !e.voided);
   const byShow = deal.shows.map(
-    (s) => sum(others.map(e => assignedCredit(deal, s, e, receiptAllocation(e)))) + BigInt(values[s.id] ?? 0),
+    (s) => sum(others.map(e => assignedCredit(deal, s, e, receiptAllocation(e,deal)))) + BigInt(values[s.id] ?? 0),
   );
-  requireValue(
-    deal.total != null && sum(byShow) <= BigInt(deal.total),
-    'Atribuições excedem o total válido do acordo.',
-  );
+  for (const group of priceGroups(deal)) {
+    const assigned = sum(group.shows.map(s=>byShow[deal.shows.indexOf(s)]));
+    requireValue(group.total == null ? assigned === 0n : assigned <= BigInt(group.total),'Atribuições excedem o total válido do acordo.');
+  }
   requireValue(
     deal.shows.every((s, i) => individual(deal, s) == null || byShow[i] <= BigInt(individual(deal, s))),
     'Atribuição excede o valor individual conhecido.',
@@ -83,7 +83,7 @@ export function receiptPosition(deal, show) {
   let unassigned = false;
   let disputed = false;
   for (const e of account.entries.filter((e) => !e.voided)) {
-    const allocation = receiptAllocation(e);
+    const allocation = receiptAllocation(e,deal);
     const link = receiptLink(deal,e);
     const applies = link.scope.includes(show.id);
     const previousAmount = allocation.values[show.id];
@@ -477,7 +477,8 @@ export function reviewImportedClosures(state) {
       return entry && (receiptLink(deal,entry).issue || (Object.hasOwn(prior,'signalId') &&
         (entry.signalId ?? null) !== prior.signalId));
     });
-    const material = (invalidHistoricalLink && 'Vínculo de sinal do recebimento fechado exige conciliação.') || (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
+    const priceChanged = snapshot.gross !== p.gross || p.issues.includes('Atribuição econômica do pacote incompleta.');
+    const material = (priceChanged && 'Preço ou atribuição econômica do Show exige revisão.') || (invalidHistoricalLink && 'Vínculo de sinal do recebimento fechado exige conciliação.') || (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
       (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');
     if(material) show.financialReview={version:last(show.closures).version,...stamp('lab'),reason:material};
   }

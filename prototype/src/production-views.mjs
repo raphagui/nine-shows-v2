@@ -451,7 +451,7 @@ function receiptHistory(state, entry) {
 }
 
 function signalForm(state, deal, account, evidence) {
-  const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence,signalScope(deal,evidence)));
+  const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence,signalScope(deal,evidence),deal));
   return form('signal-review', 'Confirmar recebimento do sinal', `
     ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
     <p><strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong></p>

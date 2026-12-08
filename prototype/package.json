@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test --test-isolation=none tests/domain.test.mjs tests/production.test.mjs tests/settlement.test.mjs tests/r1.test.mjs tests/signal-origin.test.mjs tests/receipt-attribution.test.mjs tests/receipt-edit.test.mjs tests/receipt-integrity.test.mjs",
+    "test": "node --test --test-isolation=none tests/domain.test.mjs tests/production.test.mjs tests/settlement.test.mjs tests/r1.test.mjs tests/signal-origin.test.mjs tests/receipt-attribution.test.mjs tests/receipt-edit.test.mjs tests/receipt-integrity.test.mjs tests/r4.test.mjs",
     "test:browser": "node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs tests/settlement.browser.test.mjs tests/r1.browser.test.mjs",
     "evidence": "node tests/settlement-evidence.mjs",
     "build:offline": "node scripts/build-offline.mjs",

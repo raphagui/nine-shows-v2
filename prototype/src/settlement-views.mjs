@@ -2,7 +2,7 @@ import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from
 import { financeAccess, peopleCatalog, person } from './production.mjs';
 import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
 import { position } from './settlement.mjs';
-import { receiptKey } from './receipts.mjs';
+import { receiptAssignments, receiptKey } from './receipts.mjs';
 import { check, esc, fact, field, heading, icon, input, localToday, option, rowMenu, select } from './views.mjs';
 
 const button = (title, action, id = '', item = '', cls = 'secondary') =>
@@ -458,7 +458,7 @@ export function economicDialog(state, role, cmd, id, item) {
           amountField(
             esc(s.title),
             'value-' + s.id,
-            cmd === 'prices' ? individual(d, s) : last(receipt?.attributions)?.values[s.id],
+            cmd === 'prices' ? individual(d, s) : receiptAssignments(receipt,d)[s.id],
           ),
         )
         .join('') +

@@ -1,4 +1,4 @@
-import { ARTISTS, cents, commercialValue, componentTotal, findShow, isDate, percentUnits, uid } from './domain.mjs';
+import { ARTISTS, priceGroups, cents, commercialValue, componentTotal, findShow, isDate, percentUnits, uid } from './domain.mjs';
 import {
   activeEntries,
   canEditFinance,
@@ -179,6 +179,15 @@ export function classify(state, id, role, input) {
 }
 export const categoryOf = (e) => last(e.classifications)?.category ?? (e.kind === 'team' ? 'own' : null);
 export const individual = (deal, show) => last(deal.showPrices)?.values[show.id] ?? commercialValue(show);
+function priceDependency(deal, show) {
+  const group = priceGroups(deal).find(g => g.shows.some(s=>s.id===show.id));
+  const prices = group.shows.map(s=>individual(deal,s));
+  const known = sum(prices.map(n=>n ?? 0));
+  if (individual(deal,show) == null || group.total == null || known > BigInt(group.total) ||
+      (prices.every(n=>n!=null) && known !== BigInt(group.total))) return 'Atribuição econômica do pacote incompleta.';
+  return '';
+}
+
 export function savePrices(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
   requireValue(
@@ -190,19 +199,17 @@ export function savePrices(state, id, role, input) {
       input.reason?.trim(),
     'Informe o acordo que sustenta a atribuição por Show.',
   );
-  const values = Object.fromEntries(deal.shows.map((s) => [s.id, cents(input.values[s.id])]));
-  requireValue(
-    deal.total != null &&
-      sum(deal.shows.map((s) => values[s.id] ?? commercialValue(s) ?? 0)) <= checkedAmount(deal.total),
-    'Atribuição excede o total do acordo ou total desconhecido.',
-  );
-  const before = deal.shows.map((s) => individual(deal, s));
-  const complete = (prices) => prices.every((n) => n != null) && sum(prices) === BigInt(deal.total);
+  const priorValues = last(deal.showPrices)?.values ?? {};
+  const values = Object.fromEntries(deal.shows.map(s => [s.id,Object.hasOwn(input.values,s.id) ? cents(input.values[s.id]) : priorValues[s.id] ?? null]));
+  for (const group of priceGroups(deal)) {
+    const assigned = sum(group.shows.map(s=>values[s.id] ?? commercialValue(s) ?? 0));
+    requireValue(group.total == null ? assigned === 0n : assigned <= BigInt(group.total),'Atribuição excede o total do acordo ou total desconhecido.');
+  }
+  const before = deal.shows.map(s=>[individual(deal,s),priceDependency(deal,s)]);
   const sources = Object.fromEntries(deal.shows.map(s => [s.id,commercialValue(s)]));
-  (deal.showPrices ??= []).push({ id:uid(), values, sources, reason: input.reason.trim(), ...stamp(role) });
-  const after = deal.shows.map((s) => individual(deal, s));
-  deal.shows.forEach((s, i) => {
-    if (closed(s) && (before[i] !== after[i] || complete(before) !== complete(after))) {
+  (deal.showPrices ??= []).push({id:uid(),values,sources,reason:input.reason.trim(),...stamp(role)});
+  deal.shows.forEach((s,i) => {
+    if (closed(s) && (before[i][0] !== individual(deal,s) || before[i][1] !== priceDependency(deal,s))) {
       s.financialReview = { version: last(s.closures).version, reason: input.reason.trim(), ...stamp(role) };
     }
   });
@@ -246,13 +253,8 @@ export function economic(state, id) {
         comp.logistics != null &&
         sum([base, comp.logistics]) === BigInt(gross)));
   if (!known) issues.push('Concilie cachê e logística com o valor individual acordado.');
-  if (
-    deal.shows.length > 1 &&
-    (deal.total == null ||
-      deal.shows.some((s) => individual(deal, s) == null) ||
-      sum(deal.shows.map((s) => individual(deal, s) ?? 0)) !== BigInt(deal.total))
-  )
-    issues.push('Atribuição econômica do pacote incompleta.');
+  const priceIssue = priceDependency(deal,show);
+  if (deal.shows.length > 1 && priceIssue) issues.push(priceIssue);
   if (costs.some((c) => !c.category || c.category === 'unknown')) issues.push('Classifique a finalidade dos custos na ficha.');
   if (relevant.some((c) => c.amount == null)) issues.push('Há custo com valor a definir.');
   if (legacyShared(state, id).length) issues.push('Custo compartilhado histórico exige conciliação específica.');
