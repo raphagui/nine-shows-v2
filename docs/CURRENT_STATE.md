@@ -1,3 +1,5 @@
-# Nine Shows 2.0 · checkpoint experimental UX-02A
+# Nine Shows 2.0 · laboratório UX-02A-R4
 
-O Portão 0 de G0-3/4/5 passou em `25b681b`. A visão semanal da Agenda entrou em `df2dd87`. A integração do adendo revelou R4-1. Incluir uma apresentação sem preço em um acordo previamente individualizado impede o fechamento de uma irmã quitada e, se ela já estiver fechada, abre revisão. O operador precisa decidir como a completude do pacote deve afetar essa irmã. O HTML publicado é um checkpoint parcial. C5, o renderizador legado, RF-04 e UX-03 continuam separados. [Relatório e decisão](../reviews/PROTOTYPE_UX_02A_R4_CHECKPOINT.md) · [Portão 0](../reviews/PROTOTYPE_UX_02A_GATE_CONSOLIDATED.md) · [Matriz](../reviews/PROTOTYPE_UX_02A_MATRIX.md)
+A branch experimental `prototype/e5-ux02a-commercial-agenda` integra Agenda, Comercial, Novo Show e ficha comercial ao motor P03-R1. O parecer de 08/12 resolveu R4-1 pela dependência econômica de cada apresentação. O Portão 0 consolidado em `25b681b` continua satisfeito no recorte. A próxima etapa é a revisão do checkpoint e a avaliação visual e operacional pelo operador.
+
+[HTML offline](../prototype/offline/nine-shows-p03-r1.html) · [Relatório e roteiro](../reviews/PROTOTYPE_UX_02A_R4_INTEGRADO.md) · [Matriz](../reviews/PROTOTYPE_UX_02A_MATRIX.md) · [Reconciliação do Portão 0](../reviews/PROTOTYPE_UX_02A_GATE_CONSOLIDATED.md)

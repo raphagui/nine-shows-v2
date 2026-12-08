@@ -1,0 +1,12 @@
+
+> build:offline
+> node scripts/build-offline.mjs
+
+/workspace/work/ux02a/prototype/offline/nine-shows-p03-r1.html
+
+> build:offline
+> node scripts/build-offline.mjs
+
+/workspace/work/ux02a/prototype/offline/nine-shows-p03-r1.html
+917d77d0ea2d07c8d032d9e9213117da4917ac90985e64b9a9b7a012ee71a7a5  offline/nine-shows-p03-r1.html
+917d77d0ea2d07c8d032d9e9213117da4917ac90985e64b9a9b7a012ee71a7a5  ../../r4final/repro.html

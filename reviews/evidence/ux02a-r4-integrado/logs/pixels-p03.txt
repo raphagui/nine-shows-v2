@@ -1,0 +1,29 @@
+r1-lista-320.png | pixels diferentes 58024 | região (14, 375, 306, 844)
+r1-lista-390.png | pixels diferentes 1513 | região (28, 354, 343, 365)
+r1-lista-1024.png | pixels diferentes 1868 | região (45, 350, 436, 363)
+r1-lista-1440.png | pixels diferentes 1868 | região (111, 359, 573, 372)
+r1-recebimentos-320.png | pixels diferentes 0 | região None
+r1-recebimentos-390.png | pixels diferentes 0 | região None
+r1-recebimentos-1024.png | pixels diferentes 0 | região None
+r1-recebimentos-1440.png | pixels diferentes 0 | região None
+r1-pagamentos-320.png | pixels diferentes 0 | região None
+r1-pagamentos-390.png | pixels diferentes 0 | região None
+r1-pagamentos-1024.png | pixels diferentes 0 | região None
+r1-pagamentos-1440.png | pixels diferentes 0 | região None
+r1-fee-320.png | pixels diferentes 0 | região None
+r1-fee-390.png | pixels diferentes 0 | região None
+r1-fee-1024.png | pixels diferentes 0 | região None
+r1-fee-1440.png | pixels diferentes 0 | região None
+r1-artistas-320.png | pixels diferentes 0 | região None
+r1-artistas-390.png | pixels diferentes 0 | região None
+r1-artistas-1024.png | pixels diferentes 0 | região None
+r1-artistas-1440.png | pixels diferentes 0 | região None
+r1-perfil-320.png | pixels diferentes 0 | região None
+r1-perfil-390.png | pixels diferentes 0 | região None
+r1-perfil-1024.png | pixels diferentes 0 | região None
+r1-perfil-1440.png | pixels diferentes 0 | região None
+r1-participacoes-320.png | pixels diferentes 56 | região (79, 689, 87, 698)
+r1-participacoes-390.png | pixels diferentes 56 | região (79, 679, 87, 688)
+r1-participacoes-1024.png | pixels diferentes 56 | região (314, 707, 322, 716)
+r1-participacoes-1440.png | pixels diferentes 56 | região (522, 707, 530, 716)
+Imagens idênticas 20/28
