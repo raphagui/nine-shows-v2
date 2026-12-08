@@ -1,0 +1,4 @@
+{"ficha":"gate-0","abrangencia":["gate-0"],"origem":null,"livro":"unknown","titular":null,"centavos":300000}
+Linha visível após recarga: R$ 3.000,00 · 01/12/2026 · origem a conferir
+{"ficha":"gate-1","abrangencia":["gate-0"],"origem":null,"livro":"unknown","titular":null,"centavos":300000}
+Linha visível após recarga: R$ 3.000,00 · 01/12/2026 · origem a conferir

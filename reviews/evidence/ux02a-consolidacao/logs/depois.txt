@@ -1,0 +1,8 @@
+{"op":"registro","route":"p03-a","livro":null,"titular":"titular do ensaio","valor":500000,"parcela":"parcela-p03-circuito"}
+{"op":"registro","route":"p03-b","livro":null,"titular":"titular do ensaio","valor":500000,"parcela":"parcela-p03-circuito"}
+{"op":"baixa","route":"p03-a","livro":null,"titular":null,"valor":500000,"parcela":"parcela-p03-circuito"}
+{"op":"baixa","route":"p03-b","livro":null,"titular":null,"valor":500000,"parcela":"parcela-p03-circuito"}
+Baixa sem titular informado, conta homogênea: titular efetivo permanece a conferir.
+{"op":"vínculo com extrato importado","referencia":["internal","r1-palco"],"extrato":["external","r1-vereda"],"conferencia":"pending","incoerente":true}
+{"op":"vínculo importado","tipoReferenciado":"contract","recebido":"null","pendencias":["Vínculo a conferir: o sinal ou sua abrangência não é válido neste acordo."],"versao":1,"sinalNoFechamento":null}
+Controle de duplicidade: dois depósitos ativos no mesmo sinal, incoerência indicada, sem confirmação automática ou fechamento.

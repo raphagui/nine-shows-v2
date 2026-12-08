@@ -1,5 +1,9 @@
 # Reconciliação UX-02A · Portão 0
 
+## Quarta reconciliação
+
+G0-3 a G0-5 satisfeitos no recorte do quarto parecer. A tabela de invariantes contém as fontes, os consumidores, os resultados antes e depois e as evidências de regressão. [Relatório e evidências](PROTOTYPE_UX_02A_GATE_CONSOLIDATED.md)
+
 ## Terceira reconciliação com R1-C4 corrigido
 
 Base `fa1dd1f`, parecer `5e6a84a6`, edição corrigida em `69c4afb` e revisão independente refinada em `4858b9d`. A fundação manteve as fontes de produto e os estudos R4/UX-01-A das matrizes abaixo. O Portão 0 ficou bloqueado por **UX02A-G0-3, G0-4 e G0-5**, reproduzidos juntos nas duas versões do motor. [Resultado consolidado](PROTOTYPE_UX_02A_GATE_C4.md)

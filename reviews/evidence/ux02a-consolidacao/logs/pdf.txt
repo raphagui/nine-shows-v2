@@ -1,0 +1,7 @@
+
+> test:pdf
+> node tests/settlement-pdf.mjs
+
+demonstrativo-artista 1 página(s) 4060 bytes 111 palavras dentro das margens; texto, valores, acentos e privacidade verificados.
+demonstrativo-longo 5 página(s) 24007 bytes 883 palavras dentro das margens; texto, valores, acentos e privacidade verificados.
+veredas-r1 1 página(s) 4475 bytes 122 palavras dentro das margens; texto, valores, acentos e privacidade verificados.
