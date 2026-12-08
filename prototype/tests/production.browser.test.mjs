@@ -13,7 +13,8 @@ after(async () => { await runtime?.close(); });
 
 const narrow = { ...mobile, viewport: { width: 320, height: 740 } };
 const medium = { viewport: { width: 1024, height: 900 } };
-const heading = (page, name) => page.getByRole('heading', { level: 1, name, exact: true });
+// A ficha R4 identifica o artista no h1 e o evento logo abaixo. As áreas setoriais conservam o h1 original.
+const heading = (page, name) => page.getByRole('heading', {level:page.url().includes('#show/') && name !== 'Acesso restrito' ? 2 : 1, name, exact:true});
 const goto = async (page, route, title) => {
   await page.goto(runtime.base + '/#' + route);
   await heading(page, title).waitFor();
