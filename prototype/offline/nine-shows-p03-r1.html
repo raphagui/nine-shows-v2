@@ -1357,11 +1357,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function agreementValue(deal) {
     const groups = priceGroups(deal);
-    const known = groups.reduce((subtotal, group) => {
-      if (group.total != null) return subtotal + BigInt(group.total);
-      return group.shows.reduce((amount2, show) => amount2 + BigInt(commercialValue(show) ?? 0), subtotal);
-    }, 0n);
-    const complete = groups.every((g) => g.total != null);
+    const amounts = groups.flatMap((group) => group.total != null ? [group.total] : group.shows.map(commercialValue).filter((amount2) => amount2 != null));
+    const known = amounts.length ? amounts.reduce((subtotal, amount2) => subtotal + BigInt(amount2), 0n) : null;
+    const complete = known != null && groups.every((g) => g.total != null);
     return { total: complete ? safeAmount(known, "Valor do acordo excede o limite.") : null, known, complete };
   }
   var installmentBase = (deal, show) => deal.shows.length > 1 ? deal.total : commercialValue(show);
@@ -4019,13 +4017,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const available = [...new Set(own.map((row) => row.deal))];
     const confirmed2 = available.filter((d) => d.shows.every((s) => status(s) === "confirmed"));
+    const quotes = confirmed2.map(agreementValue);
+    const confirmedKnown = quotes.map((q) => q.known).filter((value) => value != null);
+    const confirmedValue = confirmedKnown.length || !confirmed2.length ? confirmedKnown.reduce((sum4, n) => sum4 + n, 0n) : null;
     const cards = [
       ["Em negocia\xE7\xE3o", available.filter((d) => d.shows.some((s) => status(s) === "negotiation")).length, "Oportunidades abertas"],
       ["Confirmados", confirmed2.length, "Sinal ou contrato"],
       [
         "Valor confirmado",
-        money(confirmed2.reduce((n, d) => n + agreementValue(d).known, 0n)),
-        confirmed2.some((d) => !agreementValue(d).complete) ? "Subtotal conhecido \xB7 h\xE1 pre\xE7o a definir" : "Acordos com valor conhecido"
+        money(confirmedValue),
+        quotes.some((q) => !q.complete) ? confirmedValue == null ? "Pre\xE7o a definir" : "Subtotal conhecido \xB7 h\xE1 pre\xE7o a definir" : "Acordos com valor conhecido"
       ]
     ];
     const admin = ui2.role === "admin";
@@ -4062,7 +4063,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const statuses = [...new Set(deal.shows.map(status))];
       return `<tr class="commercial-row"><td class="row-title">${group2.map(({ show: s }) => '<a class="r4-record" href="#show/' + esc(s.id) + '"><span class="week-portrait artist-' + ARTISTS.indexOf(s.artist) + '">' + esc(s.artist.split(" ").map((w) => w[0]).slice(0, 2).join("")) + "</span><span><b>" + esc(s.artist) + "</b><small>" + esc(s.title) + "</small><small>" + esc(s.city) + "</small>" + (packet ? badge(status(s)) : "") + "</span></a>").join("")}</td>
             <td class="commercial-date">${group2.map(({ show: s }) => s.date ? formatDate(s.date) + "<small>" + localTime(s) + "</small>" : "Sem data").join("<br>")}</td>
-            <td class="row-client">${esc(client || "A definir")}</td><td class="row-value">${packet ? money(deal.total) + (deal.total == null && agreementValue(deal).known ? "<small>Subtotal conhecido " + money(agreementValue(deal).known) + "</small>" : "") : displayPrice(deal, show)}</td>
+            <td class="row-client">${esc(client || "A definir")}</td><td class="row-value">${packet ? money(deal.total) + (deal.total == null && agreementValue(deal).known != null ? "<small>Subtotal conhecido " + money(agreementValue(deal).known) + "</small>" : "") : displayPrice(deal, show)}</td>
             <td class="row-status">${statuses.length === 1 ? badge(statuses[0]) : '<span class="badge neutral">Confirma\xE7\xE3o parcial</span>'}
             <small>${packet ? deal.shows.length + " apresenta\xE7\xF5es" : show.confirmedWith ? "Ver comprova\xE7\xE3o" : "Revisar confirma\xE7\xE3o"}</small>
             ${group2.some(({ show: s }) => radar(s, shows).some(needsAttention)) ? attentionTag("Aten\xE7\xE3o") : ""}</td>
@@ -7276,8 +7277,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const shows = [...form3.querySelectorAll("[data-pricing]")].map((group) => readQuote(pricingInputs(group)));
     const explicitTotal = cents(form3.elements.total?.value);
     const individual2 = form3.elements.priceMode?.value === "individual";
-    const value = agreementValue({ shows, total: explicitTotal, explicitTotal, priceMode: individual2 ? "individual" : "package" });
-    return { ...value, subtotal: shows.reduce((n, show) => n + BigInt(commercialValue(show) ?? 0), 0n) };
+    return agreementValue({ shows, total: explicitTotal, explicitTotal, priceMode: individual2 ? "individual" : "package" });
   }
   function refreshDraftSummary(form3) {
     const draft = ui.draft;
@@ -7287,7 +7287,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const line = form3.querySelector("[data-agreement-total]");
     try {
       const quote = draftQuote(form3);
-      const price2 = quote.complete ? money(quote.total) : "Pre\xE7o final a definir \xB7 subtotal conhecido " + money(quote.subtotal);
+      const price2 = quote.complete ? money(quote.total) : "Pre\xE7o final a definir" + (quote.known == null ? "" : " \xB7 subtotal conhecido " + money(quote.known));
       if (line) line.textContent = price2;
       preview.querySelector("[data-preview-shows]").textContent = draft.shows.map((s) => [s.title, s.date && formatDate(s.date), s.time].filter(Boolean).join(" \xB7 ")).filter(Boolean).join(" / ");
       preview.querySelector("[data-preview-price]").textContent = price2;

@@ -86,11 +86,10 @@ export function priceGroups(deal) {
 
 export function agreementValue(deal) {
   const groups = priceGroups(deal);
-  const known = groups.reduce((subtotal,group) => {
-    if (group.total != null) return subtotal + BigInt(group.total);
-    return group.shows.reduce((amount,show) => amount + BigInt(commercialValue(show) ?? 0),subtotal);
-  },0n);
-  const complete = groups.every(g=>g.total != null);
+  const amounts = groups.flatMap(group => group.total != null ? [group.total] :
+    group.shows.map(commercialValue).filter(amount => amount != null));
+  const known = amounts.length ? amounts.reduce((subtotal,amount) => subtotal + BigInt(amount),0n) : null;
+  const complete = known != null && groups.every(g=>g.total != null);
   return {total:complete ? safeAmount(known,'Valor do acordo excede o limite.') : null, known, complete};
 }
 

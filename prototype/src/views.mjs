@@ -309,10 +309,13 @@ export function commercialView(state, ui, shows) {
   }
   const available = [...new Set(own.map(row=>row.deal))];
   const confirmed = available.filter(d=>d.shows.every(s=>status(s)==='confirmed'));
+  const quotes = confirmed.map(agreementValue);
+  const confirmedKnown = quotes.map(q=>q.known).filter(value=>value!=null);
+  const confirmedValue = confirmedKnown.length || !confirmed.length ? confirmedKnown.reduce((sum,n)=>sum+n,0n) : null;
   const cards = [['Em negociação',available.filter(d=>d.shows.some(s=>status(s)==='negotiation')).length,'Oportunidades abertas'],
     ['Confirmados',confirmed.length,'Sinal ou contrato'],
-    ['Valor confirmado', money(confirmed.reduce((n,d)=>n+agreementValue(d).known,0n)),
-      confirmed.some(d=>!agreementValue(d).complete) ? 'Subtotal conhecido · há preço a definir' : 'Acordos com valor conhecido']];
+    ['Valor confirmado', money(confirmedValue),
+      quotes.some(q=>!q.complete) ? (confirmedValue==null?'Preço a definir':'Subtotal conhecido · há preço a definir') : 'Acordos com valor conhecido']];
   const admin = ui.role === 'admin';
   const codes = ui.commercialGroup === 'history' ? ['postponed', 'canceled', 'expired', 'historical'] : ['negotiation', 'confirmed'];
   return `
@@ -346,7 +349,7 @@ export function commercialView(state, ui, shows) {
             '<a class="r4-record" href="#show/'+esc(s.id)+'"><span class="week-portrait artist-'+ARTISTS.indexOf(s.artist)+'">'+
             esc(s.artist.split(' ').map(w=>w[0]).slice(0,2).join(''))+'</span><span><b>'+esc(s.artist)+'</b><small>'+esc(s.title)+'</small><small>'+esc(s.city)+'</small>'+(packet?badge(status(s)):'')+'</span></a>').join('')}</td>
             <td class="commercial-date">${group.map(({show:s})=>s.date ? formatDate(s.date)+'<small>'+localTime(s)+'</small>' : 'Sem data').join('<br>')}</td>
-            <td class="row-client">${esc(client || 'A definir')}</td><td class="row-value">${packet?money(deal.total)+(deal.total==null && agreementValue(deal).known ? '<small>Subtotal conhecido '+money(agreementValue(deal).known)+'</small>':''):displayPrice(deal,show)}</td>
+            <td class="row-client">${esc(client || 'A definir')}</td><td class="row-value">${packet?money(deal.total)+(deal.total==null && agreementValue(deal).known!=null ? '<small>Subtotal conhecido '+money(agreementValue(deal).known)+'</small>':''):displayPrice(deal,show)}</td>
             <td class="row-status">${statuses.length===1?badge(statuses[0]):'<span class="badge neutral">Confirmação parcial</span>'}
             <small>${packet?deal.shows.length+' apresentações':show.confirmedWith?'Ver comprovação':'Revisar confirmação'}</small>
             ${group.some(({show:s})=>radar(s,shows).some(needsAttention))?attentionTag('Atenção'):''}</td>

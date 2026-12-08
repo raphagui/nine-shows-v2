@@ -81,6 +81,8 @@ test('R4 · subtotal, total exato, pacote explícito e limite em centavos', () =
       priceMode, total, shows:prices.map((price,i)=>({...blankShow(),title:'Feira',artist:i?'Duo Maré':'Luna Vale',price}))};
     return addDeal(state,'ana',input);
   }
+  assert.deepEqual(agreementValue(create(['',''],'','individual')), {total:null,known:null,complete:false});
+  assert.deepEqual(agreementValue(create(['0',''],'','individual')), {total:null,known:0n,complete:false});
   assert.deepEqual(agreementValue(create(['10,20',''],'','individual')), {total:null,known:1020n,complete:false});
   assert.deepEqual(agreementValue(create(['10,20',''],'','package')), {total:null,known:1020n,complete:false});
   assert.equal(agreementValue(create(['10,20','0,01'],'','individual')).total,1021);

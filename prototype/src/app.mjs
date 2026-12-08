@@ -559,8 +559,7 @@ function draftQuote(form) {
   const shows=[...form.querySelectorAll('[data-pricing]')].map(group=>readQuote(pricingInputs(group)));
   const explicitTotal=cents(form.elements.total?.value);
   const individual=form.elements.priceMode?.value==='individual';
-  const value=agreementValue({shows,total:explicitTotal,explicitTotal,priceMode:individual?'individual':'package'});
-  return {...value,subtotal:shows.reduce((n,show)=>n+BigInt(commercialValue(show) ?? 0),0n)};
+  return agreementValue({shows,total:explicitTotal,explicitTotal,priceMode:individual?'individual':'package'});
 }
 
 function refreshDraftSummary(form) {
@@ -571,7 +570,8 @@ function refreshDraftSummary(form) {
   const line=form.querySelector('[data-agreement-total]');
   try {
     const quote=draftQuote(form);
-    const price=quote.complete ? money(quote.total) : 'Preço final a definir · subtotal conhecido '+money(quote.subtotal);
+    const price=quote.complete ? money(quote.total) : 'Preço final a definir'+
+      (quote.known==null ? '' : ' · subtotal conhecido '+money(quote.known));
     if(line) line.textContent=price;
     preview.querySelector('[data-preview-shows]').textContent = draft.shows.map(s=>[s.title,s.date && formatDate(s.date),s.time].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
     preview.querySelector('[data-preview-price]').textContent = price;

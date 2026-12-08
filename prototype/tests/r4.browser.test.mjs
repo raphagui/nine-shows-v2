@@ -84,6 +84,7 @@ test('R4 HTML offline · escolha de valores, rascunho, histórico e edição por
   const {state}=mixedReceipt();
   await offline(state,390,'novo',async(page,saved,capture)=>{
     const f=page.locator('#new-form');
+    assert.equal(await page.locator('[data-preview-price]').innerText(),'Preço final a definir');
     await f.locator('[name=s0-title]').fill('Festival de Inverno com programação e nome extensos');
     await f.locator('[name=s0-artist]').selectOption('Luna Vale');
     await f.locator('[name=clientId]').selectOption({index:1});
