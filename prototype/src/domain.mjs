@@ -696,8 +696,9 @@ function readSpecialConditions(input = {}) {
 
 export function projectAgreementEdit(deal, show, input) {
   const { price, composition } = readQuote(input, show);
-  const proposed = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : deal.total;
-  const revisedTotal = deal.shows.length > 1 && proposed !== deal.total;
+  const implicitIndividual = deal.shows.length > 1 && deal.priceMode === 'individual' && deal.explicitTotal == null;
+  const proposed = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : (implicitIndividual ? null : deal.total);
+  const revisedTotal = deal.shows.length > 1 && (implicitIndividual ? proposed != null : proposed !== deal.total);
   const patch = revisedTotal ? { total: proposed, explicitTotal: proposed, priceBasis: null } : {};
   const nextDeal = { ...deal, ...patch, shows: deal.shows.map(s => s.id === show.id ? { ...s, price, composition } : s) };
   const quote = deal.shows.length > 1 ? agreementValue(nextDeal) : null;

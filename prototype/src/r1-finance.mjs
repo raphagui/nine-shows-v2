@@ -598,8 +598,10 @@ export function financeShow(state, ui, show) {
   const showBal = difference(p.gross, p.received);
   const closingActions = [];
   if (!isExternal && !frozen && !canClose && editable) {
-    for (const s of acc.signals.filter((item) => !item.confirmed && !item.incoherent)) {
-      closingActions.push(op('signal-confirm', 'Conferir sinal · ' + fmt(s.evidence.amount), s.evidence.id, '', 'small'));
+    if (ui.financeTab !== 'receipts') {
+      for (const s of acc.signals.filter((item) => !item.confirmed && !item.incoherent)) {
+        closingActions.push(op('signal-confirm', 'Conferir sinal · ' + fmt(s.evidence.amount), s.evidence.id, '', 'small'));
+      }
     }
     const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno/i.test(t));
     if (needsOrigin) {

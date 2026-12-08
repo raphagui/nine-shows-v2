@@ -1,0 +1,277 @@
+{
+  "generatedAt": "2026-12-08T20:08:21.569Z",
+  "comparisons": [
+    {
+      "file": "cmp-r52-agenda-mes-1440.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "agenda-mes",
+      "viewport": 1440,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-agenda-mes-1024.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "agenda-mes",
+      "viewport": 1024,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-agenda-mes-390.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "agenda-mes",
+      "viewport": 390,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-agenda-mes-320.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "agenda-mes",
+      "viewport": 320,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-agenda-semana-1440.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "agenda-semana",
+      "viewport": 1440,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-agenda-semana-390.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "agenda-semana",
+      "viewport": 390,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-comercial-1440.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "comercial",
+      "viewport": 1440,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-comercial-1024.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "comercial",
+      "viewport": 1024,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-comercial-390.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "comercial",
+      "viewport": 390,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-comercial-320.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "comercial",
+      "viewport": 320,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-novo-1440.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "novo",
+      "viewport": 1440,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-novo-1024.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "novo",
+      "viewport": 1024,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-novo-390.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "novo",
+      "viewport": 390,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-novo-320.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "novo",
+      "viewport": 320,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-ficha-1440.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "ficha",
+      "viewport": 1440,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-ficha-1024.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "ficha",
+      "viewport": 1024,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-ficha-390.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "ficha",
+      "viewport": 390,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-ficha-320.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "ficha",
+      "viewport": 320,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-modal-edicao-1440.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "modal-edicao",
+      "viewport": 1440,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-r52-modal-edicao-390.png",
+      "group": "R5.2 vs Integrado",
+      "screen": "modal-edicao",
+      "viewport": 390,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-financeiro-lista-1440.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "financeiro-lista",
+      "viewport": 1440,
+      "diffPct": 34.93,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-financeiro-lista-390.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "financeiro-lista",
+      "viewport": 390,
+      "diffPct": 44.15,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-financeiro-ficha-1440.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "financeiro-ficha",
+      "viewport": 1440,
+      "diffPct": 13.91,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-financeiro-ficha-1024.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "financeiro-ficha",
+      "viewport": 1024,
+      "diffPct": 14.37,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-financeiro-ficha-390.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "financeiro-ficha",
+      "viewport": 390,
+      "diffPct": 39.48,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-financeiro-ficha-320.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "financeiro-ficha",
+      "viewport": 320,
+      "diffPct": 36.55,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-artistas-1440.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "artistas",
+      "viewport": 1440,
+      "diffPct": 7.73,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-artistas-390.png",
+      "group": "Estudo UX-01-A vs Integrado",
+      "screen": "artistas",
+      "viewport": 390,
+      "diffPct": 29.73,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-baseline-artistas-1440.png",
+      "group": "Baseline b2c2d16 vs Integrado",
+      "screen": "baseline-artistas",
+      "viewport": 1440,
+      "diffPct": 0,
+      "integratedOverflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "cmp-ux01a-baseline-financeiro-320-320.png",
+      "group": "Baseline b2c2d16 (M-06 antes) vs Integrado",
+      "screen": "baseline-financeiro-320",
+      "viewport": 320,
+      "diffPct": 29.83,
+      "integratedOverflow": false,
+      "axeViolations": []
+    }
+  ],
+  "focus": [
+    {
+      "file": "focus-r5-h01-preco-alternancia.png",
+      "overflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "focus-r5-h02-madrugada-destaque.png",
+      "overflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "focus-h04-h05-h06-financeiro-quitado.png",
+      "overflow": false,
+      "axeViolations": []
+    },
+    {
+      "file": "focus-h04-excedente-positivo.png",
+      "overflow": false,
+      "axeViolations": []
+    }
+  ]
+}

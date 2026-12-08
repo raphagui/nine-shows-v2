@@ -1006,7 +1006,7 @@ function agreementEditor(deal, show) {
   const packet = deal.shows.length > 1;
   return `<form data-form="agreement" class="context-form" ${packet ? 'data-package' : ''} hidden novalidate>
     <p class="help">${packet ? 'Condições, parcelas e valor global valem para o acordo. A composição é individual. ' : ''}Os documentos e os sinais registrados ficam preservados.</p>
-    ${packet ? field('Valor global negociado (R$)', input('total', amountInput(deal.total), 'inputmode="decimal" data-numeric="money" placeholder="Calculado por apresentação"')) : ''}
+    ${packet ? field('Valor global negociado (R$)', input('total', amountInput(deal.priceMode === 'individual' && deal.explicitTotal == null ? null : deal.total), 'inputmode="decimal" data-numeric="money" placeholder="Calculado por apresentação"')) : ''}
     ${packet ? packageFields(amountInput(deal.packageComposition?.fee), amountInput(deal.packageComposition?.logistics),
       deal.shows.filter(s => deal.packageComposition?.scope.includes(s.id)).map(s => s.artist).join(' · ')) : ''}
     ${pricingFields(show)}

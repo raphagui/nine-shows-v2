@@ -1038,6 +1038,9 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 @media (max-width: 1050px) {
   .r4-shell .registration-layout { grid-template-columns: minmax(0,1fr) 260px; }
 }
+@media (max-width: 760px) {
+  .r4-shell .r5-list .commercial-row { display: block; padding: 0; border-top: 0; }
+}
 @media (max-width: 740px) {
   .r4-shell .registration-layout { grid-template-columns: minmax(0,1fr); }
   .r5-aside { position: static; }
