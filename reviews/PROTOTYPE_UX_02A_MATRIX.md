@@ -1,5 +1,12 @@
 # Reconciliação UX-02A · Portão 0
 
+## Integração R4 após o Portão 0
+
+| Requisito | Fonte e verificação | Resultado |
+|---|---|---|
+| D09, Semana e navegação contextual | [Visão semanal](../prototype/src/views.mjs#L221) · [Teste de navegador](../prototype/tests/browser.test.mjs#L1683) · [Comparação acessível em quatro larguras](evidence/ux02a-r4/semana.mjs) | Sete datas, mudança de mês, dia selecionado, acesso ao resumo e retorno ao foco verificados. Demais superfícies em aberto. |
+| Adendo A, D02/D05.4/5, S49 · inclusão posterior e impacto individual | [Motor econômico](../prototype/src/economics.mjs#L250) · [Ensaio e controle](evidence/ux02a-r4/ampliacao.mjs) | R4-1 reproduzido na base e na integração. A nova integrante sem preço altera a completude coletiva e afeta fechamento ou revisão de A. [Checkpoint e decisão](PROTOTYPE_UX_02A_R4_CHECKPOINT.md) |
+
 ## Quarta reconciliação
 
 G0-3 a G0-5 satisfeitos no recorte do quarto parecer. A tabela de invariantes contém as fontes, os consumidores, os resultados antes e depois e as evidências de regressão. [Relatório e evidências](PROTOTYPE_UX_02A_GATE_CONSOLIDATED.md)

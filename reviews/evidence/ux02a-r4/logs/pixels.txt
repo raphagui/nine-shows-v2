@@ -1,0 +1,25 @@
+lista 320 None
+lista 390 None
+lista 1024 None
+lista 1440 None
+recebimentos 320 None
+recebimentos 390 None
+recebimentos 1024 None
+recebimentos 1440 None
+pagamentos 320 None
+pagamentos 390 None
+pagamentos 1024 None
+pagamentos 1440 None
+fee 320 None
+fee 390 None
+fee 1024 None
+fee 1440 None
+artistas 320 None
+artistas 390 None
+artistas 1024 None
+artistas 1440 None
+perfil 320 None
+perfil 390 None
+perfil 1024 None
+perfil 1440 None
+participacoes 320 (79, 689, 86, 698)
