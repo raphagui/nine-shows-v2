@@ -29,8 +29,9 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02A-R1 navegável](design/NINE_UX_STUDY_02_A_R1.html) | Refinamento experimental entregue 06/12/2026, aceite visual inicial, refinado no R2 |
 | [UX-02A-R2 navegável](design/NINE_UX_STUDY_02_A_R2.html) | Paridade de artistas, ficha e edição contextual; aceite visual inicial, refinado no R3 |
 | [UX-02A-R3 navegável](design/NINE_UX_STUDY_02_A_R3.html) | Alinhamento, pop-ups de edição, valores individuais; aceite visual com ressalvas, refinado no R4 |
+| [UX-02A-R5.1 navegável](design/NINE_UX_STUDY_02_A_R5_1.html) | Ajuste focal R5-H01 autorizado: escolha de preço no rascunho; aceite e ensaio real pendentes |
 | [UX-02A-R5 navegável](design/NINE_UX_STUDY_02_A_R5.html) | Refinamento ChatGPT derivado do R4, aceite humano inicial desktop com ressalva R5-H01; ensaio controlado pendente |
-| [Retomada e triagem UX-02A-R5](../reviews/PROTOTYPE_UX_02A_R5_REVIEW.md) | Comparação de fontes, H/A/M/B consolidados, retorno humano R5-H01 e proposta; sem autorização funcional |
+| [Retomada e triagem UX-02A-R5](../reviews/PROTOTYPE_UX_02A_R5_REVIEW.md) | Comparação de fontes, H/A/M/B consolidados, retorno humano R5-H01, autorização focal e entrega R5.1; sem autorização de integração |
 | [UX-02A-R4 navegável](design/NINE_UX_STUDY_02_A_R4.html) | Negociação simplificada, confirmação individual e retorno; teste humano parcial com ressalvas |
 | [Registro UX-02A-R4](../reviews/PROTOTYPE_UX_02A_R4_REVIEW.md) | Feedback R3, entrega, testes e limites |
 | [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Portão 0 satisfeito; R4 integrado, parecer independente e avaliação humana recebidos; refinamento pendente |
