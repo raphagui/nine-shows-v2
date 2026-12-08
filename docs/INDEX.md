@@ -37,7 +37,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Registro UX-02A-R4](../reviews/PROTOTYPE_UX_02A_R4_REVIEW.md) | Feedback R3, entrega, testes e limites |
 | [Missão focal UX-02A-R5.2](../reviews/PROTOTYPE_UX_02A_R52_INTEGRATION_MISSION.md) | Recorte autorizado e publicado pelo Antigravity; avaliação humana reprovou Novo Show |
 | [Entrega UX-02A-R5.2 integrada](https://github.com/raphagui/nine-shows-v2/blob/5720fd8f451ec70f7554756bc5d731921db979a6/reviews/PROTOTYPE_UX_02A_R52_INTEGRADO.md) | Entrega Antigravity 5720fd8, relatório/matriz/evidências/testes |
-| [Portão focal de paridade Novo Show](../reviews/PROTOTYPE_UX_02A_PARITY_GATE.md) | Especificação P01–P12/T01–T09 preparada; primeiro recorte a autorizar, sem código nem redesign |
+| [Portão focal de paridade Novo Show](../reviews/PROTOTYPE_UX_02A_PARITY_GATE.md) | Missão Antigravity autorizada: P01–P12/T01–T09, exclusivamente Novo Show, envio/execução pendentes |
 | [Revisão ChatGPT R5.2 integrada](../reviews/PROTOTYPE_UX_02A_R52_CHATGPT_REVIEW.md) | Revisão focal, R52-C01, reprovação humana R52-H01–06, mudança de método proposta e limites |
 | [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Portão 0 satisfeito; R4 integrado, parecer independente e avaliação humana recebidos; refinamento pendente |
 | [Retorno Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_GATE.md) | Checkpoint experimental f27c5d9; evidência de origem do sinal dependente da ficha, base e limites |
