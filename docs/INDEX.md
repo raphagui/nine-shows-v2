@@ -54,8 +54,9 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Registro UX-02A](../reviews/PROTOTYPE_UX_02A_REVIEW.md) | Entrega, evidência técnica focal, feedback humano U02A-F1–F9 e propostas R1; não homologação |
 | [UX-02B Produção navegável](design/NINE_UX_STUDY_02_B.html) | Estudo ChatGPT isolado, aceite humano inicial com ressalvas |
 | [UX-02B-R1 Produção navegável](design/NINE_UX_STUDY_02_B_R1.html) | Cadastro direto e melhoria visual aceitos no recorte humano; ressalvas refinadas na R2 |
-| [UX-02B-R2 Produção navegável](design/NINE_UX_STUDY_02_B_R2.html) | Busca com estados claros, incentivo e anexo visível sem obrigatoriedade, Pix na Produção autorizada; avaliação focal pendente |
-| [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2; sem autorização de integração |
+| [UX-02B-R2 Produção navegável](design/NINE_UX_STUDY_02_B_R2.html) | Busca com estados claros, incentivo e anexo visível sem obrigatoriedade, Pix na Produção autorizada; aceite humano inicial desktop |
+| [UX-02B-R2.1 Produção navegável](design/NINE_UX_STUDY_02_B_R2_1.html) | Microacabamento derivado da R2 aceita, histórico/reuso/entrega, ensaio focal pendente |
+| [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
 | [Missão P03-R1](../reviews/PROTOTYPE_P03_R1_MISSION.md) | Autorizada: UX-01-A obrigatório, U1–U5, C1–C3, integração externa mínima e testes |
