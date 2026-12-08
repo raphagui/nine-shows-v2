@@ -154,7 +154,7 @@ test('S72 · emulação touch, comprovante, validação contextual, foco e rascu
     await editor.getByLabel('Valor da despesa').fill('60');
     const input = editor.getByLabel('Comprovante fictício (opcional)');
     await input.setInputFiles({ name: 'recibo-teste.txt', mimeType: 'text/plain', buffer: Buffer.from('Recibo fictício') });
-    await page.getByRole('link', { name: 'Ver resumo na Agenda' }).tap();
+    await page.getByRole('link', { name: 'Resumo na Agenda' }).tap();
     await heading(page, 'Festival Aurora').waitFor();
     await page.getByRole('link', { name: 'Abrir Produção' }).tap();
     editor = operation(page, 'entry');
@@ -393,7 +393,7 @@ test('A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino hi
 test('A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal', async () => {
   await session(desktop, async (commercial, context) => {
     await goto(commercial, 'show/aurora', 'Festival Aurora');
-    await commercial.getByText('Editar nome do evento', { exact: true }).click();
+    await commercial.locator('#edit-identity').click();
     await commercial.getByLabel('Nome do evento', { exact: true }).fill('Aurora · revisão concorrente');
     const finance = await context.newPage();
     await finance.goto(runtime.base);
@@ -718,7 +718,7 @@ test('B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complemen
     await prepare(page, data);
     await role(page, 'admin');
     await goto(page, 'show/amanhecer', 'Palco Amanhecer');
-    await page.getByText('Editar nome do evento', { exact: true }).click();
+    await page.locator('#edit-identity').click();
     const adminName = page.locator('form[data-form="identity"]');
     await adminName.getByLabel('Nome do evento', { exact: true }).fill('Palco Amanhecer · revisão ADMIN');
     await adminName.getByRole('button', { name: 'Salvar nome do evento' }).click();

@@ -442,12 +442,27 @@ function preparePresentation(state, input, client) {
 }
 
 export function includePresentation(state, deal, role, input) {
-  assertCommercial(deal,role);
-  const client = requireClient(state,deal.owner,deal.clientId);
-  const existing = findShow(state,input.id);
+  assertCommercial(deal, role);
+  const client = requireClient(state, deal.owner, deal.clientId);
+  const existing = findShow(state, input.id);
   if (input.id && existing?.deal === deal && existing.show.inclusionId === input.id) return existing.show;
   if (!input.id || existing || !deal.shows.some(active)) throw new Error('Confira a apresentação e o acordo ativo.');
-  const show = preparePresentation(state,{...blankShow(),id:input.id,title:input.title,artist:input.artist,date:input.date},client);
+  const commonField = key => {
+    const values = deal.shows.map(s => String(s[key] ?? '').trim());
+    return values[0] && values.every(v => v === values[0]) ? values[0] : '';
+  };
+  const inheritLocation = !input.differentLocation;
+  const venueId = Object.hasOwn(input, 'venueId') ? input.venueId : (inheritLocation ? commonField('venueId') : '');
+  const city = Object.hasOwn(input, 'city') ? input.city : (inheritLocation ? commonField('city') : '');
+  const address = Object.hasOwn(input, 'address') ? input.address : (inheritLocation ? commonField('address') : '');
+  const contact = Object.hasOwn(input, 'contact') ? input.contact : (client.contact || '');
+  const contactSourceClientId = Object.hasOwn(input, 'contact')
+    ? (input.contactSourceClientId ?? null)
+    : (client.contact ? client.id : null);
+  const show = preparePresentation(state, {
+    ...blankShow(), id: input.id, title: input.title, artist: input.artist, date: input.date,
+    venueId, city, address, contact, contactSourceClientId,
+  }, client);
   const at = now();
   if (!deal.priceBasis && (deal.priceMode !== 'individual' || deal.explicitTotal != null)) {
     deal.priceBasis = {scope:deal.shows.map(s=>s.id),amount:installmentBase(deal,deal.shows[0]),
@@ -679,19 +694,26 @@ function readSpecialConditions(input = {}) {
   }));
 }
 
+export function projectAgreementEdit(deal, show, input) {
+  const { price, composition } = readQuote(input, show);
+  const proposed = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : deal.total;
+  const revisedTotal = deal.shows.length > 1 && proposed !== deal.total;
+  const patch = revisedTotal ? { total: proposed, explicitTotal: proposed, priceBasis: null } : {};
+  const nextDeal = { ...deal, ...patch, shows: deal.shows.map(s => s.id === show.id ? { ...s, price, composition } : s) };
+  const quote = deal.shows.length > 1 ? agreementValue(nextDeal) : null;
+  const total = deal.shows.length > 1 ? quote.total : null;
+  const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
+  return { price, composition, proposed, revisedTotal, patch, nextDeal, quote, total, base };
+}
+
 export function editAgreement(state, deal, show, role, input) {
   assertCommercial(deal, role);
   const changingClient = Object.hasOwn(input, 'clientId');
   if (changingClient) requireClient(state, deal.owner, input.clientId);
-  const { price, composition } = readQuote(input, show);
+  const { price, composition, revisedTotal, patch, nextDeal, total, base } = projectAgreementEdit(deal, show, input);
   const previous = show.composition ?? defaultComposition;
   const oldPayments = deal.installments ?? [];
   const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
-  const proposed = Object.hasOwn(input,'total') ? cents(input.total,'Valor global') : deal.total;
-  const revisedTotal = deal.shows.length > 1 && proposed !== deal.total;
-  const patch = revisedTotal ? {total:proposed, explicitTotal:proposed, priceBasis:null} : {};
-  const nextDeal = {...deal,...patch,shows:deal.shows.map(s => s.id === show.id ? {...s,price,composition} : s)};
-  const total = deal.shows.length > 1 ? agreementValue(nextDeal).total : null;
   for (const group of priceGroups(nextDeal)) {
     if (group.total != null && group.shows.reduce((n,s)=>n+BigInt(commercialValue(s) ?? 0),0n)>BigInt(group.total))
       throw new Error('Valores individuais excedem o total acordado.');
@@ -700,7 +722,6 @@ export function editAgreement(state, deal, show, role, input) {
   const scopedPrice = deal.priceBasis && !revisedTotal && componentScope.every(id => deal.priceBasis.scope.includes(id))
     ? deal.priceBasis.amount : total;
   const packageComposition = packageComponents(input, componentScope, scopedPrice, deal.packageComposition);
-  const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
   const installments = readInstallments(input.installments ?? null, base, oldPayments, installmentBase(deal, show));
   const terms = input.terms.trim();
   const ownConditions = input.showConditions ? readSpecialConditions(input.showConditions) : null;

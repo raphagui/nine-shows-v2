@@ -1,7 +1,7 @@
 import {
   DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, suggestsOvernight,
+  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { r1Seed as seed } from './r1-demo.mjs';
@@ -12,8 +12,8 @@ import { openDatePicker, openOverlay } from './overlays.mjs';
 import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
-  agendaView, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, installmentRow, newView, nightHint, normalize, radarContent, quickSummary, icon,
-  shell, summaryView, conditionEditor, esc, localToday,
+  agendaView, agreementOverviewDialog, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, effectiveHint, installmentRow, newView, nightHint, nightRelevant, normalize, radarContent, quickSummary, icon,
+  shell, summaryView, conditionEditor, esc, localToday, venuePreview,
 } from './views.mjs';
 
 import { operationDetail, operationDialog, operationList, personDialog } from './production-views.mjs';
@@ -212,7 +212,7 @@ function render(focus = '') {
         area==='resumo' && visible.some(s=>s.id===id))) content+=showSettings(state,found.show,ui.role,area);
   }
   const r4 = ['agenda','comercial','novo','show','resumo'].includes(area);
-  if (r4) content = '<div class="r4-lab"><span>UX-02A-R4 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
+  if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
   if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
   app.innerHTML = shell(content, area, ui.role, ui.flash);
   document.body.classList.toggle('r1-shell',Boolean(ux || r4));
@@ -464,9 +464,13 @@ function refreshRadar(field) {
     const radar = section.querySelector('[data-radar]');
     const night = section.querySelector('[data-night]');
     if (night) {
+      const relevant = nightRelevant(show);
       night.innerHTML = nightHint(show);
-      night.parentElement.classList.toggle('night-relevant', show.overnight ||
-        (isTime(show.time) && suggestsOvernight(show.time)));
+      night.parentElement.classList.toggle('night-relevant', relevant);
+      const title = night.parentElement.querySelector('[data-night-title]');
+      if (title) title.hidden = !relevant;
+      const eff = night.parentElement.querySelector('[data-night-effective]');
+      if (eff) eff.innerHTML = effectiveHint(show);
     }
     if (radar) {
       const box = radar.closest('[data-form-radar]');
@@ -498,6 +502,9 @@ function finalizeTime(field) {
 
 function reuseVenue(control) {
   const venue = state.venues.find(item => item.id === control.value);
+  const region = control.closest('[data-catalog]');
+  const preview = region?.querySelector('[data-venue-preview]');
+  if (preview) preview.innerHTML = venuePreview(venue);
   const form = control.form;
   const prefix = control.name.replace('venueId', '');
   if (!venue) return;
@@ -556,37 +563,89 @@ function refreshPricing(group) {
 }
 
 function draftQuote(form) {
-  const shows=[...form.querySelectorAll('[data-pricing]')].map(group=>readQuote(pricingInputs(group)));
-  const explicitTotal=cents(form.elements.total?.value);
-  const individual=form.elements.priceMode?.value==='individual';
-  return agreementValue({shows,total:explicitTotal,explicitTotal,priceMode:individual?'individual':'package'});
+  const groups = [...form.querySelectorAll('[data-pricing]')];
+  const packet = form.hasAttribute('data-package');
+  if (!packet) {
+    const show = readQuote(pricingInputs(groups[0]));
+    const value = commercialValue(show);
+    return { total: value, known: value == null ? null : BigInt(value), complete: value != null, activeMode: 'unit', shows: [show], explicitTotal: null, detailsOpen: false };
+  }
+  const mode = form.elements.priceMode?.value === 'individual' ? 'individual' : 'package';
+  if (mode === 'individual') {
+    const shows = groups.map(group => readQuote(pricingInputs(group)));
+    const q = agreementValue({ shows, total: null, explicitTotal: null, priceMode: 'individual' });
+    return { ...q, activeMode: 'individual', shows, explicitTotal: null, detailsOpen: true };
+  }
+  const explicitTotal = cents(form.elements.total?.value, 'Valor global');
+  const detailsOpen = Boolean(form.querySelector('.r4-price-details')?.open);
+  const shows = detailsOpen ? groups.map(group => readQuote(pricingInputs(group)))
+    : groups.map(() => ({ price: null, composition: { mode: 'global', fee: null, logistics: null } }));
+  const q = agreementValue({ shows, total: explicitTotal, explicitTotal, priceMode: 'package' });
+  return { ...q, activeMode: 'package', shows, explicitTotal, detailsOpen };
 }
 
 function refreshDraftSummary(form) {
-  const draft=ui.draft;
-  const preview=app.querySelector('.r4-preview');
-  if(!draft || !preview) return;
-  preview.querySelector('h2').textContent=draft.shows.map(s=>s.artist || 'Artista a definir').join(' · ');
-  const line=form.querySelector('[data-agreement-total]');
+  const draft = ui.draft;
+  const preview = app.querySelector('.r4-preview');
+  if (!draft || !preview) return;
+  const packet = draft.shows.length > 1;
+  preview.querySelector('h2').textContent = draft.shows.map(s => s.artist || 'Artista a definir').join(' · ');
+  const line = form.querySelector('[data-agreement-total]');
+  const detail = form.querySelector('[data-agreement-detail]');
   try {
-    const quote=draftQuote(form);
-    const price=quote.complete ? money(quote.total) : 'Preço final a definir'+
-      (quote.known==null ? '' : ' · subtotal conhecido '+money(quote.known));
-    if(line) line.textContent=price;
-    preview.querySelector('[data-preview-shows]').textContent = draft.shows.map(s=>[s.title,s.date && formatDate(s.date),s.time].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
-    preview.querySelector('[data-preview-price]').textContent = price;
-    preview.querySelector('[data-preview-client]').textContent = state.clients.find(c=>c.id===draft.clientId)?.name || 'A selecionar';
+    const quote = draftQuote(form);
+    const individualVals = quote.shows.map(commercialValue);
+    const knownCount = individualVals.filter(v => v != null).length;
+    const individualSum = individualVals.reduce((sum, v) => sum + BigInt(v ?? 0), 0n);
+    const price = quote.complete ? money(quote.total) : 'Preço final a definir' +
+      (quote.known == null ? '' : ' · subtotal conhecido ' + money(quote.known));
+    if (line) line.textContent = quote.complete ? money(quote.total) : 'Preço final a definir' +
+      (quote.known == null ? '' : ' · subtotal conhecido ' + money(quote.known));
+    if (detail) {
+      if (quote.activeMode === 'individual') {
+        detail.textContent = quote.complete
+          ? 'Calculado automaticamente a partir dos valores por apresentação.'
+          : knownCount
+            ? 'Subtotal conhecido: ' + money(quote.known) + ' · ' + knownCount + ' de ' + draft.shows.length + ' apresentações.'
+            : 'Preencha os valores conhecidos por apresentação.';
+      } else if (quote.detailsOpen && knownCount && quote.explicitTotal != null) {
+        const diff = BigInt(quote.explicitTotal) - individualSum;
+        detail.textContent = diff < 0n
+          ? 'Excesso sobre o pacote: ' + money(-diff) + '. Revise os valores individuais ou o total do pacote.'
+          : diff === 0n ? 'Valores individuais distribuem 100% do pacote.' : 'Ainda sem detalhamento individual: ' + money(diff) + '.';
+      } else if (quote.detailsOpen && knownCount && quote.explicitTotal == null) {
+        detail.textContent = 'Subtotal individual conhecido: ' + money(individualSum) + '. Informe o total do pacote ou mude para Por apresentação.';
+      } else {
+        detail.textContent = quote.complete ? 'Valor global negociado para o pacote.' : 'Informe o valor do pacote quando definido.';
+      }
+      detail.classList.toggle('attention-text', Boolean(quote.activeMode === 'package' && quote.detailsOpen && quote.explicitTotal != null && individualSum > BigInt(quote.explicitTotal)));
+    }
+    preview.querySelector('[data-preview-shows]').textContent = draft.shows.map(s => [s.title, s.date && formatDate(s.date), s.time].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
+    const priceEl = preview.querySelector('[data-preview-price]');
+    priceEl.textContent = price;
+    priceEl.classList.toggle('r5-undetermined', !quote.complete);
+    const dateEl = preview.querySelector('[data-preview-date]');
+    if (dateEl) dateEl.textContent = draft.shows[0]?.date ? formatDate(draft.shows[0].date) : 'A definir';
+    preview.querySelector('[data-preview-client]').textContent = state.clients.find(c => c.id === draft.clientId)?.name || 'A selecionar';
+    const venueEl = preview.querySelector('[data-preview-venue]');
+    if (venueEl) venueEl.textContent = state.venues.find(v => v.id === draft.shows[0]?.venueId)?.name || draft.shows[0]?.city || 'A definir';
     preview.querySelector('[data-preview-installments]').textContent = String(draft.installments.length);
     const warnings = [];
-    for (const show of draft.shows) {
-      const fee = readQuote(show).composition.fee;
-      const minimum = state.artistProfiles?.[show.artist]?.at(-1)?.minimum;
-      if (fee != null && minimum != null && fee < minimum) warnings.push(show.artist+' · cachê abaixo da referência de '+money(minimum));
+    const checkIndividualMinimums = !packet || quote.activeMode === 'individual' || quote.detailsOpen;
+    if (checkIndividualMinimums) {
+      for (const show of draft.shows) {
+        const fee = readQuote(show).composition.fee;
+        const minimum = state.artistProfiles?.[show.artist]?.at(-1)?.minimum;
+        if (fee != null && minimum != null && fee < minimum) warnings.push(show.artist + ' · cachê abaixo da referência de ' + money(minimum));
+      }
     }
     const warning = preview.querySelector('[data-preview-minimum]');
     warning.hidden = !warnings.length;
     warning.textContent = warnings.join(' / ');
-  } catch (error) { if(line) line.textContent=error.message; }
+  } catch (error) {
+    if (line) line.textContent = error.message;
+    if (detail) detail.textContent = '';
+  }
 }
 
 function refreshInstallments(form) {
@@ -600,8 +659,12 @@ function refreshInstallments(form) {
     const group = form.querySelector('[data-pricing]');
     const current = form.id === 'new-form' ? null : currentShow();
     const previous = current?.deal.installments ?? [];
-    const total = form.id === 'new-form' ? draftQuote(form).total : form.hasAttribute('data-package') ? cents(form.elements.total.value, 'Valor global') :
-      commercialValue(readQuote(pricingInputs(group), quotePrior(group)));
+    const total = form.id === 'new-form'
+      ? draftQuote(form).total
+      : projectAgreementEdit(current.deal, current.show, {
+          ...(form.hasAttribute('data-package') ? { total: form.elements.total.value } : {}),
+          ...pricingInputs(group),
+        }).base;
     if (recalculate) recalculate.hidden = total == null || !controls.some(row => row.dataset.source === 'saved' && row.dataset.intent);
     const plan = calculateInstallments(installmentInputs(form), total, previous);
     const { items, sum, adjustment, percentExcess, percentSum, overLimit } = plan;
@@ -661,7 +724,7 @@ function showClientContact(select) {
   const region = select.closest('[data-catalog]');
   const contact = region.querySelector('[data-client-contact]');
   contact.innerHTML = clientPrivateDetails(client);
-  contact.hidden = !contact.innerHTML;
+  contact.hidden = false;
   region.querySelector('[data-client-error]').hidden = true;
   select.removeAttribute('aria-invalid');
   applyDraftContact(form, client);
@@ -958,6 +1021,15 @@ function updateInstallments(action, button) {
 
 function filter(field) {
   const { name, value } = field;
+  if (name === 'commercialDate') {
+    const trimmed = value.trim();
+    const parsed = parseLocalDate(trimmed);
+    if (trimmed && !isDate(parsed)) return;
+    ui.commercialDate = trimmed ? parsed : '';
+    ui.flash = '';
+    render('[name="commercialDate"]');
+    return;
+  }
   ui[name] = value;
   ui.flash = '';
   render('[name="' + name + '"]');
@@ -967,6 +1039,15 @@ function filter(field) {
   }
 }
 
+app.addEventListener('toggle', event => {
+  const details = event.target;
+  if (!details.matches?.('.r4-price-details')) return;
+  const form = details.closest('#new-form');
+  if (!form) return;
+  syncDraft();
+  refreshInstallments(form);
+}, true);
+
 app.addEventListener('input', event => {
   const field = event.target;
   if (field.matches('[data-person-query]')) {
@@ -975,7 +1056,8 @@ app.addEventListener('input', event => {
     syncPersonPicker(picker, true);
   }
   rememberOperationDraft(field.form);
-  if (['query', 'operationQuery'].includes(field.name)) {
+  if (['query', 'operationQuery', 'commercialDate'].includes(field.name)) {
+    if (field.matches('[data-mask]')) maskDateOrTime(field);
     filter(field);
     return;
   }
@@ -1128,35 +1210,46 @@ function openEvidence(type) {
 }
 
 function openCommercialEditor(button) {
-  const section=button.dataset.section;
+  if (!button) return;
+  const section = button.dataset.section;
   if (section === 'conditions') {
-    const {deal,show} = currentShow();
+    const { deal, show } = currentShow();
     const packet = deal.shows.length > 1;
     const values = packet ? show.specialConditions : deal.specialConditions;
-    const dialog = openOverlay(button,'r4-editor','conditions-title',
-      '<header><h2 id="conditions-title">Condições de '+esc(show.artist)+'</h2><button class="button quiet" data-action="close-overlay">Cancelar</button></header>'+
-      '<form class="context-form" data-form="conditions">'+conditionEditor(values)+
-      '<p class="form-error" role="alert" hidden></p><button class="button primary">Salvar condições</button></form>');
+    const dialog = openOverlay(button, 'r4-editor section-editor', 'conditions-title',
+      '<div class="edit-top"><div class="row"><div><p class="eyebrow">Editar seção</p><h2 id="conditions-title">Condições de ' + esc(show.artist) + '</h2></div><button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Cancelar">' + icon('close') + '</button></div></div>' +
+      '<div class="edit-body"><form class="context-form" data-form="conditions">' + conditionEditor(values) +
+      '<p class="form-error" role="alert" hidden></p><div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar condições</button></div></form></div>');
     dialog.dataset.returnTo = '#edit-conditions';
     return;
   }
-  const original=app.querySelector('form[data-form="'+section+'"]');
-  if(!original) return;
-  const saved=original.cloneNode(true);
-  const marker=document.createComment('editor');
+  const original = app.querySelector('form[data-form="' + section + '"]');
+  if (!original) return;
+  const saved = original.cloneNode(true);
+  const marker = document.createComment('editor');
   original.before(marker);
-  const dialog=openOverlay(button,'r4-editor','r4-editor-heading','<header><h2 id="r4-editor-heading"></h2><button class="button quiet" type="button" data-action="close-overlay">Cancelar</button></header>');
-  dialog.querySelector('h2').textContent=button.getAttribute('aria-label');
-  dialog.dataset.returnTo='#'+button.id;
-  dialog.append(original);
-  original.hidden=false;
-  dialog.addEventListener('close',()=>marker.replaceWith(saved),{once:true});
-  original.querySelector('input:not([type=hidden]),select,textarea')?.focus({preventScroll:true});
+  const dialog = openOverlay(button, 'r4-editor section-editor', 'r4-editor-heading',
+    '<div class="edit-top"><div class="row"><div><p class="eyebrow">Editar seção</p><h2 id="r4-editor-heading"></h2></div><button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Cancelar">' + icon('close') + '</button></div></div><div class="edit-body"></div>');
+  dialog.querySelector('h2').textContent = button.getAttribute('aria-label');
+  dialog.dataset.returnTo = '#' + button.id;
+  dialog.querySelector('.edit-body').append(original);
+  original.hidden = false;
+  if (section === 'agreement') {
+    const pricing = original.querySelector('[data-pricing]');
+    if (pricing) refreshPricing(pricing);
+    refreshInstallments(original);
+  }
+  if (section === 'schedule') {
+    const time = original.querySelector('[data-schedule]');
+    if (time) refreshRadar(time);
+  }
+  dialog.addEventListener('close', () => marker.replaceWith(saved), { once: true });
+  original.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true });
 }
 
 async function contextAction(action, button, found) {
   const { deal, show } = found;
-  if (action === 'r4-edit') {openCommercialEditor(button); return;}
+  if (action === 'r4-edit') { openCommercialEditor(button); return; }
   if (action === 'jump-confirm') {
     const title = app.querySelector('#confirmation h2');
     title.focus({ preventScroll: true });
@@ -1166,29 +1259,24 @@ async function contextAction(action, button, found) {
   if (action === 'draft-contract') await downloadDraft(deal, show, valid);
   if (action === 'evidence-panel') openEvidence(button.dataset.panel);
   if (action === 'jump-agreement') {
-    const editor = app.querySelector('[data-agreement-editor]');
-    editor.open = true;
-    editor.scrollIntoView({ block: 'start' });
-    editor.querySelector('summary').focus({ preventScroll: true });
+    openCommercialEditor(app.querySelector('#edit-agreement'));
   }
   if (action === 'jump-client') {
-    const editor = app.querySelector('[data-form="client"]');
-    editor.hidden = false;
-    editor.elements.clientId.focus();
+    openCommercialEditor(app.querySelector('#edit-client'));
   }
   if (action === 'close-client') {
     const dialog = button.closest('dialog');
     if (dialog) { dialog.close(); return; }
     button.closest('form').hidden = true;
-    app.querySelector('.client-section [data-action="jump-client"]')?.focus();
+    app.querySelector('#edit-client')?.focus();
   }
   if (action === 'jump-location') {
-    app.querySelector('#location-heading').focus();
+    const dialog = button.closest('dialog');
+    if (dialog) dialog.close();
+    app.querySelector('#location-heading')?.focus();
   }
   if (action === 'jump-schedule') {
-    const section = app.querySelector('[data-form="schedule"]');
-    section.closest('details').open = true;
-    section.elements.date.focus();
+    openCommercialEditor(app.querySelector('#edit-schedule'));
   }
   if (action === 'close-panel') {
     const panel = button.closest('form');
@@ -1205,6 +1293,11 @@ async function contextAction(action, button, found) {
 }
 
 app.addEventListener('keydown', event => {
+  if (event.key === ' ' && event.target.matches('a[data-action="quick-summary"]')) {
+    event.preventDefault();
+    event.target.click();
+    return;
+  }
   if (!event.target.matches('[data-action="day"]')) return;
   const days = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
   if (!Object.hasOwn(days, event.key)) return;
@@ -1453,6 +1546,10 @@ app.addEventListener('click', async event => {
     }
   } else if (action === 'pick-date') {
     openDatePicker(button);
+  } else if (action === 'agreement-overview') {
+    const deal = state.deals.find(item => item.id === button.dataset.deal);
+    if (!deal || !canRead(ui.role, deal)) return;
+    openOverlay(button, 'quick-modal r5-overview-modal', 'agreement-overview-title', agreementOverviewDialog(state, ui, deal));
   } else if (action === 'quick-summary') {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const id = button.hash.split('/')[1];
@@ -1588,8 +1685,16 @@ function editCommercial(state, id, role, form, data) {
   const kind = form.dataset.form;
   const result = (message, focus, keepEvidence = true) => ({ message, focus, keepEvidence });
   if (kind === 'include-show') {
-    const member=includePresentation(state,deal,role,{id:form.dataset.requestId,title:data.get('title'),artist:data.get('artist'),date:parseLocalDate(data.get('date'))});
-    return {...result('Apresentação incluída em negociação.','h1'),destination:member.id};
+    const member = includePresentation(state, deal, role, {
+      id: form.dataset.requestId,
+      title: data.get('title'),
+      artist: data.get('artist'),
+      date: parseLocalDate(data.get('date')),
+      venueId: data.get('venueId') ?? '',
+      city: data.get('city') ?? '',
+      address: data.get('address') ?? '',
+    });
+    return { ...result('Apresentação incluída em negociação.', 'h1'), destination: member.id };
   }
   if (kind === 'extend-signal') {
     extendSignal(state,deal,role,{signalId:data.get('signalId'),showId:id,requestId:form.dataset.requestId});
@@ -1623,7 +1728,7 @@ function editCommercial(state, id, role, form, data) {
   if (kind === 'agreement') {
     editAgreement(state, deal, show, role, { ...Object.fromEntries(data), ...pricingInputs(form.querySelector('[data-pricing]')),
       installments: installmentInputs(form), specialConditions: readConditions(form),showConditions:deal.shows.length>1?readConditions(form,'own-'):undefined });
-    return result('Acordo salvo. Os registros anteriores foram preservados.', '#agreement-action');
+    return result('Acordo salvo. Os registros anteriores foram preservados.', '#edit-agreement');
   }
   if (kind === 'phase') {
     const phase = data.get('phase');
@@ -1671,6 +1776,23 @@ app.addEventListener('submit', async event => {
       syncDraft();
       const intent = event.submitter?.value;
       const draft = structuredClone(ui.draft);
+      if (draft.shows.length > 1) {
+        if ((draft.priceMode || 'package') === 'individual') {
+          draft.total = '';
+          draft.packageFee = '';
+          draft.packageLogistics = '';
+        } else if (!draft.priceDetails) {
+          for (const s of draft.shows) {
+            s.pricingMode = 'global';
+            s.pricingForm = 'breakdown';
+            s.price = '';
+            s.fee = '';
+            s.logistics = '';
+            s.globalFee = '';
+            s.globalLogistics = '';
+          }
+        }
+      }
       const deal = await saveChange(next => addDeal(next, role, draft), { valid });
       ui.draft = null;
       persistDraft();

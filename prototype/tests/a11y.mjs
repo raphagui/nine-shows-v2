@@ -83,8 +83,9 @@ try {
         await audit('novo · excesso de um centavo');
       }
       if (route === 'show/virada') {
-        await page.getByRole('button', { name: 'Trocar cliente' }).click();
+        await page.locator('#edit-client').click();
         await audit('show · troca de cliente');
+        await page.keyboard.press('Escape');
         await page.getByText('Adiar apresentação', { exact: true }).click();
         await page.getByRole('button', { name: 'Confirmar adiamento', exact: true }).click();
         await audit('show · reagendamento aberto após adiar');

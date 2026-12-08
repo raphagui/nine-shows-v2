@@ -95,13 +95,13 @@ test('R4 HTML offline · escolha de valores, rascunho, histórico e edição por
     await f.getByLabel('Por apresentação',{exact:true}).tap();
     assert.equal(await f.locator('[name=total]').isVisible(),false);
     await f.locator('[name=s0-price]').fill('3500');
-    await capture('total-explicito',f.locator('.r4-choice'));
-    await f.getByLabel('Um preço para o pacote').tap();
-    assert.equal(await f.locator('[name=total]').inputValue(),'5.000,00');
-    await f.locator('[name=total]').fill('');
-    await f.getByLabel('Por apresentação',{exact:true}).tap();
     assert.match(await f.locator('[data-agreement-total]').innerText(),/subtotal conhecido.*3.500,00/);
     await capture('preco-parcial',f.locator('[data-agreement-total]'));
+    await f.getByLabel('Preço do pacote',{exact:true}).tap();
+    assert.equal(await f.locator('[name=total]').inputValue(),'5.000,00');
+    await capture('total-explicito',f.locator('.r4-choice'));
+    await f.getByLabel('Por apresentação',{exact:true}).tap();
+    assert.match(await f.locator('[data-agreement-total]').innerText(),/subtotal conhecido.*3.500,00/);
     await f.locator('[name=s1-price]').fill('1500');
     assert.match(await f.locator('[data-agreement-total]').innerText(),/5.000,00/);
     await page.reload();

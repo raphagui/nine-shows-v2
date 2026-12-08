@@ -197,8 +197,8 @@ body.r1-shell .brand span {font-family:system-ui,sans-serif;font-size:27px;lette
 .r1-shell .r2-operation-modal {border-radius:18px;width:min(520px,calc(100% - 28px));font-family:system-ui,sans-serif}
 @media(max-width:700px){
 body.r1-shell .topbar {position:relative;display:flex;flex-wrap:wrap;height:auto;gap:5px;padding:8px 14px}
-body.r1-shell .top-nav {order:3;display:flex;width:100%;overflow-x:auto;min-width:0;justify-content:flex-start}
-body.r1-shell .top-nav a {flex:none;font-size:12px;min-height:38px}
+body.r1-shell .top-nav {order:3;display:flex;flex-wrap:wrap;width:100%;overflow-x:visible;min-width:0;justify-content:flex-start;gap:3px}
+body.r1-shell .top-nav a {flex:1 1 auto;text-align:center;justify-content:center;font-size:12px;padding:7px 8px;min-height:38px}
 body.r1-shell .mobile-nav {display:none}
 body.r1-shell .profile {margin-left:auto}
 }
