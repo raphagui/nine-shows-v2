@@ -35,7 +35,9 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Retomada e triagem UX-02A-R5](../reviews/PROTOTYPE_UX_02A_R5_REVIEW.md) | Comparação de fontes, H/A/M/B consolidados, retorno humano R5-H01/H02, rejeição R5.1, entrega R5.2 e próximos recortes; autorização na missão focal |
 | [UX-02A-R4 navegável](design/NINE_UX_STUDY_02_A_R4.html) | Negociação simplificada, confirmação individual e retorno; teste humano parcial com ressalvas |
 | [Registro UX-02A-R4](../reviews/PROTOTYPE_UX_02A_R4_REVIEW.md) | Feedback R3, entrega, testes e limites |
-| [Missão focal UX-02A-R5.2](../reviews/PROTOTYPE_UX_02A_R52_INTEGRATION_MISSION.md) | Recorte autorizado ao Antigravity; em execução segundo operador, entrega e revisão pendentes |
+| [Missão focal UX-02A-R5.2](../reviews/PROTOTYPE_UX_02A_R52_INTEGRATION_MISSION.md) | Recorte autorizado e publicado pelo Antigravity; revisão focal ChatGPT e avaliação humana pendente |
+| [Entrega UX-02A-R5.2 integrada](https://github.com/raphagui/nine-shows-v2/blob/5720fd8f451ec70f7554756bc5d731921db979a6/reviews/PROTOTYPE_UX_02A_R52_INTEGRADO.md) | Entrega Antigravity 5720fd8, relatório/matriz/evidências/testes |
+| [Revisão ChatGPT R5.2 integrada](../reviews/PROTOTYPE_UX_02A_R52_CHATGPT_REVIEW.md) | Revisão focal, ressalva R52-C01, avaliação humana dirigida e limites |
 | [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Portão 0 satisfeito; R4 integrado, parecer independente e avaliação humana recebidos; refinamento pendente |
 | [Retorno Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_GATE.md) | Checkpoint experimental f27c5d9; evidência de origem do sinal dependente da ficha, base e limites |
 | [Matriz Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_MATRIX.md) | Reconciliação publicada pelo executor; atualização após correção pendente |
