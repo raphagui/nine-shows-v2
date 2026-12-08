@@ -1085,7 +1085,7 @@ async function downloadDraft(deal, show, valid) {
     show.riderOriginal?.name ? 'Rider do artista: ' + show.riderOriginal.name : '',
     ...(show.riderChanges??[]).map(c=>'Adaptação do rider: '+(c.note||'')+' '+(c.file?.name||'')),
     ...Object.entries(SPECIAL_FIELDS).filter(([key]) => show.specialConditions?.[key])
-      .map(([key,label]) => 'Condição de '+show.artist+' · '+label+': '+show.specialConditions[key]),
+      .map(([key,label]) => { const val = show.specialConditions[key]; return 'Condição de '+show.artist+' · '+label+': '+(isDate(val) ? formatDate(val) : val); }),
     ...(deal.installments ?? []).map(item => 'Parcela acordada: ' + paymentText(item)),
     ...Object.entries(SPECIAL_FIELDS).flatMap(([key, label]) => {
       const value = deal.specialConditions?.[key];
@@ -1177,8 +1177,10 @@ async function contextAction(action, button, found) {
     editor.elements.clientId.focus();
   }
   if (action === 'close-client') {
+    const dialog = button.closest('dialog');
+    if (dialog) { dialog.close(); return; }
     button.closest('form').hidden = true;
-    app.querySelector('.client-section [data-action="jump-client"]').focus();
+    app.querySelector('.client-section [data-action="jump-client"]')?.focus();
   }
   if (action === 'jump-location') {
     app.querySelector('#location-heading').focus();

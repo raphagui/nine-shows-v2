@@ -151,7 +151,7 @@ function agendaCard(show, alerts, visible, state) {
       ${portrait(show.artist)}<div class="time"><strong>${show.time || 'A definir'}</strong>${show.overnight ? '<small class="night">D+1 · ' + shortDate(effectiveDate(show)) + '</small>' : ''}</div>
       <div class="agenda-card-body"><strong>${esc(show.artist)}</strong>
         <a class="event-link" data-action="quick-summary" aria-haspopup="dialog" href="#resumo/${esc(show.id)}">${esc(show.title)} ${icon('right', 15)}</a>
-        <p class="agenda-meta">${show.city ? ' · ' + esc(show.city) : ''}</p>
+        <p class="agenda-meta">${show.city ? esc(show.city) : ''}</p>
         <div class="row-tags">${badge(status(show))}${attention.length ? attentionTag(attentionLabel(attention)) : ''}</div>
         ${attention.length ? `<details class="row-radar"><summary>Ver aviso de agenda</summary>${radarContent(show, visible, state, true)}</details>` : ''}
       </div>
@@ -239,7 +239,7 @@ export function agendaView(state, ui, visible) {
     const restrictions = blocks.filter(block => week.includes(block.date));
     return `<section class="panel week-view" aria-label="Programação da semana">
       <header><div><h2>${formatDate(week[0])} a ${formatDate(week[6])}</h2>
-      <small>${shows.length} apresentações · ${restrictions.length} indisponibilidades</small></div>
+      <small>${shows.length} ${shows.length === 1 ? 'apresentação' : 'apresentações'} · ${restrictions.length} ${restrictions.length === 1 ? 'indisponibilidade' : 'indisponibilidades'}</small></div>
       <div class="actions"><button class="button secondary" aria-label="Período anterior" data-action="period" data-step="-1">‹</button>
       <button class="button secondary" data-action="today">Hoje</button>
       <button class="button secondary" aria-label="Próximo período" data-action="period" data-step="1">›</button></div></header>
@@ -816,7 +816,7 @@ function agreementPanel(state, deal, show) {
       </dl>
       ${pending ? '<p class="help">' + pending + '</p>' : ''}
       <div class="section-head"><h3>Condições desta apresentação</h3>${editSection('conditions','condições especiais')}</div>
-      ${Object.values(show.specialConditions??{}).some(Boolean)?'<section><h3>Condições de '+esc(show.artist)+'</h3><dl class="facts">'+Object.entries(show.specialConditions).filter(([,v])=>v).map(([k,v])=>fact(SPECIAL_FIELDS[k],esc(v))).join('')+'</dl></section>':''}
+      ${Object.values(show.specialConditions??{}).some(Boolean)?'<section><h3>Condições de '+esc(show.artist)+'</h3><dl class="facts">'+Object.entries(SPECIAL_FIELDS).filter(([k])=>show.specialConditions[k]).map(([k,label])=>fact(label,isDate(show.specialConditions[k])?formatDate(show.specialConditions[k]):esc(show.specialConditions[k]))).join('')+'</dl></section>':''}
       ${Object.values(deal.specialConditions ?? {}).some(Boolean) ? `<section class="special-summary"><h3>Condições especiais</h3>
         <dl class="facts">${Object.entries(SPECIAL_FIELDS).filter(([key]) => deal.specialConditions[key]).map(([key, label]) => fact(label, isDate(deal.specialConditions[key]) ? formatDate(deal.specialConditions[key]) : esc(deal.specialConditions[key]))).join('')}</dl></section>` : ''}
       ${deal.installments?.length ? `<section class="agreed-payments"><h3>Parcelas acordadas</h3>

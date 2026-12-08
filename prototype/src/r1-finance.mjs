@@ -485,8 +485,8 @@ function receipts(state, p, editable) {
           ' · ' +
           esc(formatDate(e.date)) +
           (e.book === 'external' ? ' · recebido externamente' : e.book === 'internal' ? ' · recebido internamente' : e.book === 'unknown' ? ' · origem a conferir' : ' · origem não registrada') +
-          (!e.voided && a.shared && receiptAllocation(e).difference < 0n ?
-            ' · Atribuição excedente ' + fmt(-receiptAllocation(e).difference) : '') +
+          (!e.voided && a.shared && receiptAllocation(e, p.deal).difference < 0n ?
+            ' · Atribuição excedente ' + fmt(-receiptAllocation(e, p.deal).difference) : '') +
           (receiptLink(p.deal,e).issue ? ' · ' + esc(receiptLink(p.deal,e).issue) : '') +
           (e.voided ? ' · anotação desfeita' : '') +
           '</span>' +
