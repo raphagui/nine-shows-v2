@@ -57,6 +57,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02B-R2 Produção navegável](design/NINE_UX_STUDY_02_B_R2.html) | Busca com estados claros, incentivo e anexo visível sem obrigatoriedade, Pix na Produção autorizada; aceite humano inicial desktop |
 | [UX-02B-R2.1 Produção navegável](design/NINE_UX_STUDY_02_B_R2_1.html) | Microacabamento derivado da R2 aceita, histórico/reuso/entrega, ensaio focal pendente |
 | [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
+| [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana pendente |
+| [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas e limites; sem autorização de integração |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
 | [Missão P03-R1](../reviews/PROTOTYPE_P03_R1_MISSION.md) | Autorizada: UX-01-A obrigatório, U1–U5, C1–C3, integração externa mínima e testes |
