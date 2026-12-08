@@ -32,10 +32,10 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02A-R5.2 navegável](design/NINE_UX_STUDY_02_A_R5_2.html) | Aceite humano inicial de preço ativo e madrugada; referência visual vigente, ensaio independente pendente |
 | [UX-02A-R5.1 navegável](design/NINE_UX_STUDY_02_A_R5_1.html) | Experimento R5-H01 reprovado pelo operador por excesso de escolhas; preservar como evidência, não integrar |
 | [UX-02A-R5 navegável](design/NINE_UX_STUDY_02_A_R5.html) | Refinamento ChatGPT derivado do R4, aceite humano inicial desktop com ressalva R5-H01; ensaio controlado pendente |
-| [Retomada e triagem UX-02A-R5](../reviews/PROTOTYPE_UX_02A_R5_REVIEW.md) | Comparação de fontes, H/A/M/B consolidados, retorno humano R5-H01/H02, rejeição R5.1, entrega R5.2 e próximos recortes; sem autorização de integração |
+| [Retomada e triagem UX-02A-R5](../reviews/PROTOTYPE_UX_02A_R5_REVIEW.md) | Comparação de fontes, H/A/M/B consolidados, retorno humano R5-H01/H02, rejeição R5.1, entrega R5.2 e próximos recortes; autorização na missão focal |
 | [UX-02A-R4 navegável](design/NINE_UX_STUDY_02_A_R4.html) | Negociação simplificada, confirmação individual e retorno; teste humano parcial com ressalvas |
 | [Registro UX-02A-R4](../reviews/PROTOTYPE_UX_02A_R4_REVIEW.md) | Feedback R3, entrega, testes e limites |
-| [Missão focal UX-02A-R5.2](../reviews/PROTOTYPE_UX_02A_R52_INTEGRATION_MISSION.md) | Recorte e matriz incremental preparados, aguardam autorização específica e execução |
+| [Missão focal UX-02A-R5.2](../reviews/PROTOTYPE_UX_02A_R52_INTEGRATION_MISSION.md) | Recorte e matriz incremental autorizados ao Antigravity, encaminhamento/execução pendentes |
 | [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Portão 0 satisfeito; R4 integrado, parecer independente e avaliação humana recebidos; refinamento pendente |
 | [Retorno Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_GATE.md) | Checkpoint experimental f27c5d9; evidência de origem do sinal dependente da ficha, base e limites |
 | [Matriz Portão 0](https://github.com/raphagui/nine-shows-v2/blob/f27c5d9b2d13aad40e2a3c915d58537b7e33c46d/reviews/PROTOTYPE_UX_02A_MATRIX.md) | Reconciliação publicada pelo executor; atualização após correção pendente |
