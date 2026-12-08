@@ -68,10 +68,12 @@ for (const [width,closed] of [[320,false],[390,true],[1024,true],[1440,false]]) 
       assert.equal(position(data,id).validReceived,0n);
       await page.goto(html+'#financeiro/A');
       if(!closed) {
+        await capture('fechamento-apto',page.locator('.closing'));
         await page.getByRole('button',{name:'Concluir fechamento',exact:true}).tap();
         await page.getByRole('button',{name:'Confirmar fechamento',exact:true}).tap();
       }
       await page.getByRole('heading',{name:'Fechamento concluído'}).waitFor();
+      await capture('fechamento-v1',page.locator('.closing'));
       const final=await saved();
       assert.equal(findShow(final,'A').show.closures.length,1);
       if(closed) assert.deepEqual(artistPdf(statement(final,'A','artist',1)),pdf);
@@ -92,12 +94,13 @@ test('R4 HTML offline · escolha de valores, rascunho, histórico e edição por
     await f.getByLabel('Por apresentação',{exact:true}).tap();
     assert.equal(await f.locator('[name=total]').isVisible(),false);
     await f.locator('[name=s0-price]').fill('3500');
-    await capture('preco-parcial',f.locator('.r4-choice'));
+    await capture('total-explicito',f.locator('.r4-choice'));
     await f.getByLabel('Um preço para o pacote').tap();
     assert.equal(await f.locator('[name=total]').inputValue(),'5.000,00');
     await f.locator('[name=total]').fill('');
     await f.getByLabel('Por apresentação',{exact:true}).tap();
     assert.match(await f.locator('[data-agreement-total]').innerText(),/subtotal conhecido.*3.500,00/);
+    await capture('preco-parcial',f.locator('[data-agreement-total]'));
     await f.locator('[name=s1-price]').fill('1500');
     assert.match(await f.locator('[data-agreement-total]').innerText(),/5.000,00/);
     await page.reload();
@@ -116,6 +119,14 @@ test('R4 HTML offline · escolha de valores, rascunho, histórico e edição por
     await editor.locator('[name=title]').fill('Identificação corrigida');await editor.locator('button[type=submit],button.primary').last().tap();
     await editor.waitFor({state:'detached'});
     assert.equal(findShow(await saved(),id).show.title,'Identificação corrigida');
+    await page.locator('#edit-conditions').tap();
+    const conditions=page.locator('dialog.r4-editor');
+    await conditions.getByLabel('Contexto do ensaio').fill('Preparação exclusiva do primeiro palco');
+    await conditions.getByRole('button',{name:'Salvar condições'}).tap();
+    await conditions.waitFor({state:'detached'});
+    const members=findShow(await saved(),id).deal.shows;
+    assert.match(members[0].specialConditions.rehearsalContext,/primeiro palco/);
+    assert.equal(members[1].specialConditions?.rehearsalContext,undefined);
     await page.goto(html+'#comercial');
     await page.getByRole('button',{name:/Sem data/}).tap();
     const link=page.locator('.r4-record[href="#show/'+id+'"]');
