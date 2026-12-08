@@ -215,6 +215,29 @@ export function agendaView(state, ui, visible) {
       ${restrictions.map(block => `<article class="restriction">${icon('block', 18)}<div><strong>${esc(block.artist)} · Indisponível</strong><p>Dia inteiro · restrição de disponibilidade</p></div></article>`).join('')}
       ${!shows.length && !restrictions.length ? empty('Nenhuma apresentação', 'Escolha outro dia ou revise os filtros.') : ''}`;
   };
+  const weekStart = addDays(ui.day, -((new Date(ui.day + 'T12:00Z').getUTCDay() + 6) % 7));
+  const week = Array.from({length:7}, (_, i) => addDays(weekStart, i));
+  const weekPanel = () => {
+    const shows = filtered.filter(show => week.includes(show.date));
+    const restrictions = blocks.filter(block => week.includes(block.date));
+    const portrait = artist => '<span class="week-portrait artist-' + ARTISTS.indexOf(artist) +
+      '" aria-hidden="true">' + esc(artist.split(' ').map(word => word[0]).slice(0,2).join('')) + '</span>';
+    return `<section class="panel week-view" aria-label="Programação da semana">
+      <header><div><h2>${formatDate(week[0])} a ${formatDate(week[6])}</h2>
+      <small>${shows.length} apresentações · ${restrictions.length} indisponibilidades</small></div>
+      <div class="actions"><button class="button secondary" aria-label="Período anterior" data-action="period" data-step="-1">‹</button>
+      <button class="button secondary" data-action="today">Hoje</button>
+      <button class="button secondary" aria-label="Próximo período" data-action="period" data-step="1">›</button></div></header>
+      ${week.map(date => `<section class="list-day"><h3>${formatDate(date)} · ${formatDate(date,{weekday:'long'})}</h3>
+        ${dayShows(shows,date).map(show => `<a class="week-row" data-action="quick-summary" aria-haspopup="dialog" href="#resumo/${esc(show.id)}">
+          ${portrait(show.artist)}<div><strong>${esc(show.artist)}</strong><span>${esc(show.title)}</span>
+          <small>${[esc(show.city),localTime(show)].filter(Boolean).join(' · ')}</small>
+          <div class="row-tags">${badge(status(show))}${alerts.get(show.id)?.length ? attentionTag('Radar') : ''}</div></div>
+          ${icon('right',16)}</a>`).join('')}
+        ${restrictions.filter(block=>block.date===date).map(block=>`<div class="week-row">${portrait(block.artist)}
+          <div><strong>${esc(block.artist)}</strong><small>Indisponibilidade expressa</small></div>${blockedTag}</div>`).join('')}</section>`).join('')}
+    </section>`;
+  };
   const dayPanel = `<section class="panel day-panel" aria-labelledby="day-title">
     <header class="day-heading"><p class="eyebrow">${shortDate(ui.day)} · ${formatDate(ui.day, { weekday: 'long' })}</p>
       <h2 id="day-title" tabindex="-1">Programação do dia</h2><p>${selectedDay.length} ${selectedDay.length === 1 ? 'apresentação' : 'apresentações'} · ${selectedDay.filter(show => show.confirmedWith).length} confirmadas</p></header>
@@ -224,7 +247,7 @@ export function agendaView(state, ui, visible) {
     ${heading('Agenda', ownArtist ? 'Suas apresentações e negociações em andamento.' : 'Compromissos, negociações e disponibilidade.', newLink(ui.role, ui.day), capital(dateLong(ui.day)))}
     ${ui.role === 'manager' ? '<p class="notice">Gestor · visão comum da Agenda. Campos e alçadas contextuais aguardam validação.</p>' : ''}
     <div class="agenda-tools">
-      <div class="month-tools">
+      <div class="month-tools" ${ui.view === 'week' ? 'hidden' : ''}>
         <button class="button secondary icon-button" aria-label="Período anterior" data-action="period" data-step="-1">${icon('left')}</button>
         <h2>${ui.view === 'day' ? formatDate(ui.day, { day: 'numeric', month: 'short', year: 'numeric' }) : capital(formatDate(ui.month + '-01', { month: 'long' })) + ' ' + ui.month.slice(0, 4)}</h2>
         <button class="button secondary icon-button" aria-label="Próximo período" data-action="period" data-step="1">${icon('right')}</button>
@@ -237,11 +260,12 @@ export function agendaView(state, ui, visible) {
           ${select('agendaStatus', option('', 'Agenda ativa', ui.agendaStatus) + ['confirmed', 'negotiation'].map(key => option(key, LABELS[key], ui.agendaStatus)).join(''), 'aria-label="Filtrar situação na Agenda" data-filter')}
         </div>
         <div class="segmented" role="group" aria-label="Visualização">
-          ${[['month', 'Mês'], ['day', 'Dia'], ['list', 'Lista']].map(([key, value]) => `<button aria-pressed="${ui.view === key}" data-action="view" data-view="${key}">${value}</button>`).join('')}
+          ${[['month', 'Mês'], ['week', 'Semana'], ['day', 'Dia'], ['list', 'Lista']].map(([key, value]) => `<button aria-pressed="${ui.view === key}" data-action="view" data-view="${key}">${value}</button>`).join('')}
         </div>
       </div>
     </div>
     ${ui.view === 'month' ? '<div class="agenda-layout">' + calendar(ui, filtered, blocks, alerts) + dayPanel + '</div>'
+      : ui.view === 'week' ? weekPanel()
       : ui.view === 'day' ? dayPanel
       : '<section class="panel agenda-list"><h2>Programação do mês</h2>' + (monthDays.length
         ? monthDays.map(date => `<section class="list-day"><h3>${capital(dateLong(date))}</h3><div class="list-grid">${program(date, dayShows(filtered, date))}</div></section>`).join('')

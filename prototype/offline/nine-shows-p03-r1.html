@@ -777,6 +777,26 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
 
 }
 
+/* Semana do estudo UX-02A-R4 */
+.month-tools[hidden] { display: none; }
+.week-view { overflow: hidden; border: 1px solid #dfe4da; border-radius: 15px; color: #202820; background: white; font: 14px/1.5 system-ui, sans-serif; }
+.week-view header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 20px; }
+.week-view h2 { font-size: 21px; letter-spacing: -.5px; margin: 0; }
+.week-view small { display: block; color: #626b60; font-size: 12px; }
+.week-view .list-day { margin: 0; }
+.week-view .list-day h3 { font-size: 14px; font-weight: 600; margin: 0; background: #f2f5ed; border-bottom: 1px solid #dfe4da; padding: 10px 16px; }
+.week-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: center; color: inherit; text-decoration: none; padding: 15px 18px; border-top: 1px solid #dfe4da; overflow-wrap: anywhere; }
+.week-row strong, .week-row div > span { display: block; }
+.week-portrait { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: #e0e8d3; color: #536344; font-size: 15px; font-weight: 750; }
+.week-portrait.artist-1 { background: #e4e1ef; color: #665780; }
+.week-portrait.artist-2 { background: #dce9ec; color: #3c6570; }
+@media (max-width: 640px) {
+  .week-view header { padding: 14px; }
+  .week-view .list-day h3 { padding: 9px 12px; }
+  .week-row { padding: 12px; }
+  .week-portrait { width: 39px; height: 39px; }
+}
+
 /* Transposição do estudo UX-01-A, blob a12cbc1. Escopo restrito às duas áreas aprovadas. */
 @scope (.r1-page, .r1-modal) {
 :where(*),:where(:scope){all:revert;box-sizing:border-box}
@@ -3654,6 +3674,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ${restrictions.map((block) => `<article class="restriction">${icon("block", 18)}<div><strong>${esc(block.artist)} \xB7 Indispon\xEDvel</strong><p>Dia inteiro \xB7 restri\xE7\xE3o de disponibilidade</p></div></article>`).join("")}
       ${!shows.length && !restrictions.length ? empty2("Nenhuma apresenta\xE7\xE3o", "Escolha outro dia ou revise os filtros.") : ""}`;
     };
+    const weekStart = addDays(ui2.day, -(((/* @__PURE__ */ new Date(ui2.day + "T12:00Z")).getUTCDay() + 6) % 7));
+    const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+    const weekPanel = () => {
+      const shows = filtered.filter((show) => week.includes(show.date));
+      const restrictions = blocks.filter((block) => week.includes(block.date));
+      const portrait2 = (artist) => '<span class="week-portrait artist-' + ARTISTS.indexOf(artist) + '" aria-hidden="true">' + esc(artist.split(" ").map((word) => word[0]).slice(0, 2).join("")) + "</span>";
+      return `<section class="panel week-view" aria-label="Programa\xE7\xE3o da semana">
+      <header><div><h2>${formatDate(week[0])} a ${formatDate(week[6])}</h2>
+      <small>${shows.length} apresenta\xE7\xF5es \xB7 ${restrictions.length} indisponibilidades</small></div>
+      <div class="actions"><button class="button secondary" aria-label="Per\xEDodo anterior" data-action="period" data-step="-1">\u2039</button>
+      <button class="button secondary" data-action="today">Hoje</button>
+      <button class="button secondary" aria-label="Pr\xF3ximo per\xEDodo" data-action="period" data-step="1">\u203A</button></div></header>
+      ${week.map((date2) => `<section class="list-day"><h3>${formatDate(date2)} \xB7 ${formatDate(date2, { weekday: "long" })}</h3>
+        ${dayShows(shows, date2).map((show) => `<a class="week-row" data-action="quick-summary" aria-haspopup="dialog" href="#resumo/${esc(show.id)}">
+          ${portrait2(show.artist)}<div><strong>${esc(show.artist)}</strong><span>${esc(show.title)}</span>
+          <small>${[esc(show.city), localTime(show)].filter(Boolean).join(" \xB7 ")}</small>
+          <div class="row-tags">${badge(status(show))}${alerts.get(show.id)?.length ? attentionTag("Radar") : ""}</div></div>
+          ${icon("right", 16)}</a>`).join("")}
+        ${restrictions.filter((block) => block.date === date2).map((block) => `<div class="week-row">${portrait2(block.artist)}
+          <div><strong>${esc(block.artist)}</strong><small>Indisponibilidade expressa</small></div>${blockedTag}</div>`).join("")}</section>`).join("")}
+    </section>`;
+    };
     const dayPanel = `<section class="panel day-panel" aria-labelledby="day-title">
     <header class="day-heading"><p class="eyebrow">${shortDate(ui2.day)} \xB7 ${formatDate(ui2.day, { weekday: "long" })}</p>
       <h2 id="day-title" tabindex="-1">Programa\xE7\xE3o do dia</h2><p>${selectedDay.length} ${selectedDay.length === 1 ? "apresenta\xE7\xE3o" : "apresenta\xE7\xF5es"} \xB7 ${selectedDay.filter((show) => show.confirmedWith).length} confirmadas</p></header>
@@ -3663,7 +3705,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${heading("Agenda", ownArtist ? "Suas apresenta\xE7\xF5es e negocia\xE7\xF5es em andamento." : "Compromissos, negocia\xE7\xF5es e disponibilidade.", newLink(ui2.role, ui2.day), capital(dateLong(ui2.day)))}
     ${ui2.role === "manager" ? '<p class="notice">Gestor \xB7 vis\xE3o comum da Agenda. Campos e al\xE7adas contextuais aguardam valida\xE7\xE3o.</p>' : ""}
     <div class="agenda-tools">
-      <div class="month-tools">
+      <div class="month-tools" ${ui2.view === "week" ? "hidden" : ""}>
         <button class="button secondary icon-button" aria-label="Per\xEDodo anterior" data-action="period" data-step="-1">${icon("left")}</button>
         <h2>${ui2.view === "day" ? formatDate(ui2.day, { day: "numeric", month: "short", year: "numeric" }) : capital(formatDate(ui2.month + "-01", { month: "long" })) + " " + ui2.month.slice(0, 4)}</h2>
         <button class="button secondary icon-button" aria-label="Pr\xF3ximo per\xEDodo" data-action="period" data-step="1">${icon("right")}</button>
@@ -3676,11 +3718,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ${select("agendaStatus", option("", "Agenda ativa", ui2.agendaStatus) + ["confirmed", "negotiation"].map((key) => option(key, LABELS[key], ui2.agendaStatus)).join(""), 'aria-label="Filtrar situa\xE7\xE3o na Agenda" data-filter')}
         </div>
         <div class="segmented" role="group" aria-label="Visualiza\xE7\xE3o">
-          ${[["month", "M\xEAs"], ["day", "Dia"], ["list", "Lista"]].map(([key, value]) => `<button aria-pressed="${ui2.view === key}" data-action="view" data-view="${key}">${value}</button>`).join("")}
+          ${[["month", "M\xEAs"], ["week", "Semana"], ["day", "Dia"], ["list", "Lista"]].map(([key, value]) => `<button aria-pressed="${ui2.view === key}" data-action="view" data-view="${key}">${value}</button>`).join("")}
         </div>
       </div>
     </div>
-    ${ui2.view === "month" ? '<div class="agenda-layout">' + calendar(ui2, filtered, blocks, alerts) + dayPanel + "</div>" : ui2.view === "day" ? dayPanel : '<section class="panel agenda-list"><h2>Programa\xE7\xE3o do m\xEAs</h2>' + (monthDays.length ? monthDays.map((date2) => `<section class="list-day"><h3>${capital(dateLong(date2))}</h3><div class="list-grid">${program(date2, dayShows(filtered, date2))}</div></section>`).join("") : empty2("Nenhuma apresenta\xE7\xE3o neste m\xEAs", "Mude o per\xEDodo ou revise os filtros.")) + "</section>"}
+    ${ui2.view === "month" ? '<div class="agenda-layout">' + calendar(ui2, filtered, blocks, alerts) + dayPanel + "</div>" : ui2.view === "week" ? weekPanel() : ui2.view === "day" ? dayPanel : '<section class="panel agenda-list"><h2>Programa\xE7\xE3o do m\xEAs</h2>' + (monthDays.length ? monthDays.map((date2) => `<section class="list-day"><h3>${capital(dateLong(date2))}</h3><div class="list-grid">${program(date2, dayShows(filtered, date2))}</div></section>`).join("") : empty2("Nenhuma apresenta\xE7\xE3o neste m\xEAs", "Mude o per\xEDodo ou revise os filtros.")) + "</section>"}
     <p class="agenda-foot">Data do evento \xB7 D+1 indica madrugada seguinte. Indisponibilidade \xE9 uma restri\xE7\xE3o distinta do radar entre Shows.</p>`;
   }
   var displayPrice = (deal, show) => commercialValue(show) == null && deal.shows.length > 1 && deal.total != null ? "N\xE3o atribu\xEDdo" : money(commercialValue(show));
@@ -6671,11 +6713,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const step = Number(button2.dataset.step);
       const initial = /* @__PURE__ */ new Date(ui.month + "-01T12:00:00Z");
       initial.setUTCMonth(initial.getUTCMonth() + step);
-      ui.day = ui.view === "day" ? addDays(ui.day, step) : initial.toISOString().slice(0, 10);
+      ui.day = ui.view === "week" ? addDays(ui.day, 7 * step) : ui.view === "day" ? addDays(ui.day, step) : initial.toISOString().slice(0, 10);
       ui.month = ui.day.slice(0, 7);
     }
     const selector = action2 === "day" ? '[data-date="' + ui.day + '"]' : action2 === "view" ? '[data-view="' + ui.view + '"]' : action2 === "period" ? '[data-step="' + button2.dataset.step + '"]' : '[data-action="today"]';
-    render(selector);
+    const weekNavigation = ui.view === "week" && ["period", "today"].includes(action2);
+    render((weekNavigation ? ".week-view " : "") + selector);
   }
   function readInputs(container, show, prefix = "") {
     const copy = { ...show };

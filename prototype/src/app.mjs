@@ -332,13 +332,14 @@ function changeCalendar(action, button) {
     const step = Number(button.dataset.step);
     const initial = new Date(ui.month + '-01T12:00:00Z');
     initial.setUTCMonth(initial.getUTCMonth() + step);
-    ui.day = ui.view === 'day' ? addDays(ui.day, step) : initial.toISOString().slice(0, 10);
+    ui.day = ui.view === 'week' ? addDays(ui.day, 7 * step) : ui.view === 'day' ? addDays(ui.day, step) : initial.toISOString().slice(0, 10);
     ui.month = ui.day.slice(0, 7);
   }
   const selector = action === 'day' ? '[data-date="' + ui.day + '"]' :
     action === 'view' ? '[data-view="' + ui.view + '"]' :
     action === 'period' ? '[data-step="' + button.dataset.step + '"]' : '[data-action="today"]';
-  render(selector);
+  const weekNavigation = ui.view === 'week' && ['period','today'].includes(action);
+  render((weekNavigation ? '.week-view ' : '') + selector);
 }
 
 function readInputs(container, show, prefix = '') {

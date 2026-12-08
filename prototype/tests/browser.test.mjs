@@ -1679,3 +1679,19 @@ test('S97 R4.3 · percentual pendente permanece sem valor até ação explícita
     assert.match(await summary.innerText(), /Saldo sem previsão de R\$\s*5\.600,00/);
   });
 });
+
+test('R4 · Semana atravessa a virada do mês e conserva o dia ao voltar ao calendário', async () => {
+  const {context,page,check} = await open(environment.browser,environment.base,desktop);
+  try {
+    await page.getByRole('button',{name:'Semana',exact:true}).click();
+    const week = page.getByRole('region',{name:'Programação da semana'});
+    assert.equal(await week.locator('.list-day').count(),7);
+    assert.match(await week.locator('h2').innerText(),/30\/11\/2026.*06\/12\/2026/);
+    await page.getByRole('button',{name:'Próximo período'}).click();
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Próximo período');
+    assert.match(await week.locator('h2').innerText(),/07\/12\/2026.*13\/12\/2026/);
+    await page.getByRole('button',{name:'Mês',exact:true}).click();
+    assert.equal(await page.locator('.day[aria-pressed=true]').getAttribute('data-date'),'2026-12-09');
+    check();
+  } finally {await context.close();}
+});
