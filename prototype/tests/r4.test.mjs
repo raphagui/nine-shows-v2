@@ -82,6 +82,7 @@ test('R4 · subtotal, total exato, pacote explícito e limite em centavos', () =
     return addDeal(state,'ana',input);
   }
   assert.deepEqual(agreementValue(create(['10,20',''],'','individual')), {total:null,known:1020n,complete:false});
+  assert.deepEqual(agreementValue(create(['10,20',''],'','package')), {total:null,known:1020n,complete:false});
   assert.equal(agreementValue(create(['10,20','0,01'],'','individual')).total,1021);
   for (const mode of ['individual','package']) {
     assert.equal(agreementValue(create(['10,20',''],'20',mode)).total,2000);
