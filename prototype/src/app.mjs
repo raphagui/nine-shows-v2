@@ -1,7 +1,7 @@
 import {
   DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
+  editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { r1Seed as seed } from './r1-demo.mjs';
@@ -12,7 +12,7 @@ import { openDatePicker, openOverlay } from './overlays.mjs';
 import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
-  addArtistDialog, addPresentationDialog, agendaView, agreementOverviewDialog, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, deniedView, detailView, discardDraftDialog, effectiveHint, installmentRow, newView, nightCheckboxLabel, nightHint, nightRelevant, normalize, radarContent, quickSummary, riderDialog, icon,
+  addArtistDialog, addPresentationDialog, agendaView, agreementDialog, agreementOverviewDialog, catalogEditor, clientPrivateDetails, clientOptionLabel, commercialView, conditionsModalDialog, deniedView, detailView, discardDraftDialog, effectiveHint, evidenceDialog, installmentRow, installmentsDialog, newView, nightCheckboxLabel, nightHint, nightRelevant, normalize, pactedValuesDialog, partialCompositionDialog, radarContent, quickSummary, reuseSignalDialog, riderDialog, icon,
   shell, summaryView, conditionEditor, esc, localToday, venuePreview, viewRiderDialog,
 } from './views.mjs';
 
@@ -270,12 +270,13 @@ function render(focus = '') {
   }
   const r4 = ['agenda','comercial','novo','show','resumo'].includes(area);
   if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
-  if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
+  else if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
+  else content = '<div class="r4-lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
   app.innerHTML = shell(content, area, ui.role, ui.flash);
-  document.body.classList.toggle('r1-shell',Boolean(ux || r4));
+  document.body.classList.add('r1-shell');
   document.body.classList.toggle('r4-shell',r4);
+  app.querySelector('.laboratory')?.remove();
   if(r4) {
-    app.querySelector('.laboratory').remove();
     const back = app.querySelector('.back-link');
     const origin = history.state?.origin;
     if (back && ['show','novo'].includes(area) && ['#agenda','#comercial'].includes(origin)) {
@@ -283,7 +284,7 @@ function render(focus = '') {
       back.innerHTML=icon('left',16)+(origin==='#agenda'?' Agenda':' Comercial');
     }
   }
-  if(ux) {app.querySelector('main').classList.add('r1-page');app.querySelector('.laboratory').remove();}
+  if(ux) {app.querySelector('main').classList.add('r1-page');}
   app.querySelector('h1')?.setAttribute('tabindex','-1');
   for (const group of app.querySelectorAll('[data-pricing]')) refreshPricing(group);
   if (area === 'novo') refreshDraftPricingVisibility(app.querySelector('#new-form'));
@@ -476,6 +477,9 @@ function pricingInputs(group) {
 function draftPricingInputs(group) {
   const mode = group.querySelector('[data-draft-mode]').value;
   const field = key => group.querySelector('[data-quote-part="' + key + '"] input')?.value ?? '';
+  const globalFeeEl = group.querySelector('[data-quote-part="globalFee"] input');
+  const globalLogEl = group.querySelector('[data-quote-part="globalLogistics"] input');
+  const replaceEl = group.closest('form')?.querySelector('[data-pricing-replace]');
   return {
     adaptivePricing: true,
     pricingMode: mode,
@@ -483,9 +487,9 @@ function draftPricingInputs(group) {
     price: field('price'),
     fee: field('fee'),
     logistics: field('logistics'),
-    globalFee: field('globalFee'),
-    globalLogistics: field('globalLogistics'),
-    useCalculatedTotal: false,
+    ...(globalFeeEl ? { globalFee: globalFeeEl.value } : {}),
+    ...(globalLogEl ? { globalLogistics: globalLogEl.value } : {}),
+    useCalculatedTotal: Boolean(replaceEl?.checked),
   };
 }
 
@@ -495,28 +499,49 @@ function refreshDraftPricingVisibility(form) {
     const mode = group.querySelector('[data-draft-mode]').value;
     const isGlobal = mode === 'global';
     const isBreakdown = mode === 'breakdown';
+    const isClient = mode === 'client';
     const pricePart = group.querySelector('[data-quote-part="price"]');
     const feePart = group.querySelector('[data-quote-part="fee"]');
     const logPart = group.querySelector('[data-quote-part="logistics"]');
     const partial = group.querySelector('[data-quote-partial]');
+    const clientNote = group.querySelector('[data-client-logistics-note]');
     if (pricePart) pricePart.hidden = !isGlobal;
     if (feePart) feePart.hidden = isGlobal;
     if (logPart) logPart.hidden = !isBreakdown;
     if (partial) partial.hidden = !isGlobal;
+    if (clientNote) clientNote.hidden = !isClient;
   }
   const pkgSelect = form.querySelector('[data-package-mode]');
   if (pkgSelect) {
     const mode = pkgSelect.value || 'global';
     const isGlobal = mode === 'global';
     const isBreakdown = mode === 'breakdown';
+    const isClient = mode === 'client';
     const totalPart = form.querySelector('[data-pkg-part="total"]');
     const feePart = form.querySelector('[data-pkg-part="fee"]');
     const logPart = form.querySelector('[data-pkg-part="logistics"]');
     const partial = form.querySelector('[data-package-partial]');
+    const pkgClientNote = form.querySelector('[data-pkg-client-note]');
     if (totalPart) totalPart.hidden = !isGlobal;
     if (feePart) feePart.hidden = isGlobal;
     if (logPart) logPart.hidden = !isBreakdown;
     if (partial) partial.hidden = !isGlobal;
+    if (pkgClientNote) pkgClientNote.hidden = !isClient;
+  }
+  if (form.dataset.form === 'agreement' && form.hasAttribute('data-package')) {
+    const mode = form.elements.priceMode?.value === 'individual' ? 'individual' : 'package';
+    const pkgBlock = form.querySelector('.r52-package-block');
+    const indBlock = form.querySelector('.r52-individual-block');
+    if (pkgBlock) {
+      pkgBlock.hidden = mode === 'individual';
+      if (mode === 'individual') pkgBlock.setAttribute('data-inactive-pricing', '');
+      else pkgBlock.removeAttribute('data-inactive-pricing');
+    }
+    if (indBlock) {
+      indBlock.hidden = mode !== 'individual';
+      if (mode !== 'individual') indBlock.setAttribute('data-inactive-pricing', '');
+      else indBlock.removeAttribute('data-inactive-pricing');
+    }
   }
 }
 
@@ -718,11 +743,13 @@ function refreshPricing(group) {
 function packageQuoteInputFromForm(form) {
   const packageMode = form.elements.packageMode?.value || 'global';
   if (packageMode === 'global') {
+    const gf = form.elements.packageGlobalFee;
+    const gl = form.elements.packageGlobalLogistics;
     return {
       packageMode,
       total: form.elements.total?.value ?? '',
-      packageFee: form.elements.packageGlobalFee?.value ?? '',
-      packageLogistics: form.elements.packageGlobalLogistics?.value ?? '',
+      ...(gf ? { packageFee: gf.value } : {}),
+      ...(gl ? { packageLogistics: gl.value } : {}),
     };
   }
   return {
@@ -731,6 +758,96 @@ function packageQuoteInputFromForm(form) {
     packageFee: form.elements.packageFee?.value ?? '',
     packageLogistics: packageMode === 'breakdown' ? (form.elements.packageLogistics?.value ?? '') : '',
   };
+}
+
+function agreementEditInput(form, deal, show) {
+  const packet = deal.shows.length > 1;
+  if (!packet) {
+    const group = form.querySelector('[data-draft-pricing]');
+    return {
+      terms: form.elements.terms?.value ?? deal.terms ?? '',
+      ...(group ? draftPricingInputs(group) : {}),
+    };
+  }
+  const priceMode = form.elements.priceMode?.value === 'individual' ? 'individual' : 'package';
+  if (priceMode === 'individual') {
+    const showQuotes = {};
+    for (const block of form.querySelectorAll('[data-member-pricing][data-show-id]')) {
+      const group = block.querySelector('[data-draft-pricing]');
+      if (group) showQuotes[block.dataset.showId] = draftPricingInputs(group);
+    }
+    return {
+      terms: form.elements.terms?.value ?? deal.terms ?? '',
+      priceMode: 'individual',
+      showQuotes,
+    };
+  }
+  return {
+    terms: form.elements.terms?.value ?? deal.terms ?? '',
+    priceMode: 'package',
+    ...packageQuoteInputFromForm(form),
+  };
+}
+
+function refreshAgreementModal(form) {
+  const found = currentShow();
+  if (!form || !found || form.dataset.form !== 'agreement') return;
+  const { deal, show } = found;
+  refreshDraftPricingVisibility(form);
+  const line = form.querySelector('[data-agreement-total]');
+  const detail = form.querySelector('[data-agreement-detail]');
+  const release = form.querySelector('[data-use-calculated]');
+  if (release) release.hidden = true;
+  try {
+    const input = agreementEditInput(form, deal, show);
+    const proj = projectAgreementEdit(deal, show, input);
+    const val = proj.base;
+    if (line) line.textContent = val != null ? money(val) : 'A definir';
+    const notes = [];
+    if (deal.shows.length === 1) {
+      const mode = proj.composition.mode;
+      const components = componentTotal(proj.composition);
+      const same = mode === (show.composition?.mode ?? 'global');
+      if (mode === 'client') notes.push('Logística por conta do contratante.');
+      const inc = incompleteQuote({ price: proj.price, composition: proj.composition });
+      if (inc) notes.push(inc);
+      else if (mode === 'breakdown' && val != null) notes.push('Soma de cachê e logística.');
+      if (!['global', 'mixed'].includes(mode) && same && show.price != null && show.price !== components) {
+        notes.push('Total registrado ' + money(show.price) + ' · composição ' + money(components) + '.');
+        if (release && components != null) release.hidden = false;
+      }
+      if (show.composition && !same) notes.push('Ao salvar, a composição anterior fica no histórico.');
+    } else if (input.priceMode === 'individual') {
+      const q = proj.quote;
+      const knownCount = proj.nextDeal.shows.filter(s => commercialValue(s) != null).length;
+      notes.push(q.complete
+        ? 'Calculado automaticamente a partir dos valores por apresentação.'
+        : knownCount
+          ? 'Subtotal conhecido: ' + money(q.known) + ' · ' + knownCount + ' de ' + deal.shows.length + ' apresentações.'
+          : 'Preencha os valores conhecidos por apresentação.');
+    } else {
+      const pkg = proj.pkgQuote;
+      if (pkg?.mode === 'client') notes.push('Logística por conta do contratante.');
+      else if (pkg?.mode === 'breakdown' && pkg.total == null) {
+        notes.push('Informe cachê e logística do pacote para calcular o total.');
+      } else if (pkg?.total != null) {
+        notes.push('Valor vigente para o pacote.');
+      } else {
+        notes.push('Informe o valor do pacote quando definido.');
+      }
+    }
+    if (detail) {
+      detail.textContent = notes.join(' ');
+      detail.classList.remove('attention-text');
+    }
+  } catch (error) {
+    if (line) line.textContent = 'Revisar valor';
+    if (detail) {
+      detail.textContent = error.message;
+      detail.classList.add('attention-text');
+    }
+  }
+  if (release?.hidden && release.querySelector('input')) release.querySelector('input').checked = false;
 }
 
 function draftQuote(form) {
@@ -748,10 +865,8 @@ function draftQuote(form) {
     return { ...q, activeMode: 'individual', shows, explicitTotal: null, detailsOpen: true, packageQuote: null };
   }
   const pkg = projectPackageQuote(packageQuoteInputFromForm(form));
-  const detailsOpen = Boolean(ui.draft?.priceDetails);
-  const shows = detailsOpen
-    ? groups.map(group => readQuote(draftPricingInputs(group)))
-    : groups.map(() => ({ price: null, composition: { mode: 'global', fee: null, logistics: null } }));
+  const detailsOpen = false;
+  const shows = groups.map(() => ({ price: null, composition: { mode: 'global', fee: null, logistics: null } }));
   const q = agreementValue({ shows, total: pkg.total, explicitTotal: pkg.total, priceMode: 'package' });
   return { ...q, activeMode: 'package', shows, explicitTotal: pkg.total, detailsOpen, packageQuote: pkg };
 }
@@ -919,22 +1034,36 @@ function refreshDraftSummary(form) {
 }
 
 function refreshInstallments(form) {
+  if (!form) return;
   const status = form.querySelector('[data-installment-status]');
+  const partsTotal = form.querySelector('[data-parts-total]');
+  const partsLeft = form.querySelector('[data-parts-left]');
+  const baseDisplay = form.querySelector('[data-installment-base-display]');
   const controls = [...form.querySelectorAll('[data-installment]')];
   const recalculate = form.querySelector('[data-action="recalculate-installments"]');
   if (recalculate) recalculate.hidden = true;
-  status.hidden = controls.length === 0;
-  if (status.hidden) return;
+  if (status) status.hidden = controls.length === 0;
   try {
-    const group = form.querySelector('[data-pricing]');
     const current = form.id === 'new-form' ? null : currentShow();
     const previous = current?.deal.installments ?? [];
-    const total = form.id === 'new-form'
-      ? draftQuote(form).total
-      : projectAgreementEdit(current.deal, current.show, {
-          ...(form.hasAttribute('data-package') ? { total: form.elements.total.value } : {}),
-          ...pricingInputs(group),
-        }).base;
+    let total;
+    if (form.id === 'new-form') {
+      total = draftQuote(form).total;
+    } else if (form.dataset.form === 'installments') {
+      const jointBox = form.querySelector('[data-joint-price]');
+      const jointInput = form.querySelector('[data-joint-total-input]');
+      const jointVal = jointBox?.open && jointInput && jointInput.value.trim() !== '' ? cents(jointInput.value, 'Valor do acordo') : undefined;
+      total = jointVal !== undefined ? jointVal : installmentBase(current.deal, current.show);
+      if (baseDisplay) baseDisplay.textContent = money(total);
+    } else if (form.dataset.form === 'agreement') {
+      total = projectAgreementEdit(current.deal, current.show, agreementEditInput(form, current.deal, current.show)).base;
+    } else {
+      const group = form.querySelector('[data-pricing]');
+      total = projectAgreementEdit(current.deal, current.show, {
+        ...(form.hasAttribute('data-package') ? { total: form.elements.total.value } : {}),
+        ...pricingInputs(group),
+      }).base;
+    }
     if (recalculate) recalculate.hidden = total == null || !controls.some(row => row.dataset.source === 'saved' && row.dataset.intent);
     const plan = calculateInstallments(installmentInputs(form), total, previous);
     const { items, sum, adjustment, percentExcess, percentSum, overLimit } = plan;
@@ -950,16 +1079,24 @@ function refreshInstallments(form) {
       ? 'Ainda não parcelado ' + money(BigInt(total) - sum) : 'Excedem ' + money(sum - BigInt(total));
     const pending = items.some(item => item.percent != null && item.amount == null);
     const known = items.some(item => item.amount != null);
-    status.classList.toggle('has-excess', overLimit);
-    status.textContent = [known ? 'Parcelado: ' + money(sum) + (share ? ' · ' + share + '%' : '') : 'Parcelado: a definir', balance,
-      percentExcess ? 'Percentuais informados somam ' + percentText(percentSum) + '%; o limite é 100%.' : '',
-      inherited ? 'Pendência de conciliação de parcelamento anterior.' : overLimit ? 'Revise as parcelas ou o total negociado antes de salvar.' : '',
-      pending ? 'Há percentuais pendentes de cálculo.' : '',
-      adjustment ? 'Ajuste na última parcela percentual: ' + (adjustment < 0n ? '−' : '+') +
-        money(adjustment < 0n ? -adjustment : adjustment) + '.' : ''].filter(Boolean).join(' · ');
+    if (partsTotal) partsTotal.textContent = known || !controls.length ? money(sum) : 'A definir';
+    if (partsLeft) partsLeft.textContent = total == null ? 'Total do acordo a definir' : sum > BigInt(total) ? 'Excedente de ' + money(sum - BigInt(total)) : sum === BigInt(total) ? 'Total distribuído' : 'Falta distribuir ' + money(BigInt(total) - sum);
+    if (status && controls.length) {
+      status.classList.toggle('has-excess', overLimit);
+      status.textContent = [known ? 'Parcelado: ' + money(sum) + (share ? ' · ' + share + '%' : '') : 'Parcelado: a definir', balance,
+        percentExcess ? 'Percentuais informados somam ' + percentText(percentSum) + '%; o limite é 100%.' : '',
+        inherited ? 'Pendência de conciliação de parcelamento anterior.' : overLimit ? 'Revise as parcelas ou o total negociado antes de salvar.' : '',
+        pending ? 'Há percentuais pendentes de cálculo.' : '',
+        adjustment ? 'Ajuste na última parcela percentual: ' + (adjustment < 0n ? '−' : '+') +
+          money(adjustment < 0n ? -adjustment : adjustment) + '.' : ''].filter(Boolean).join(' · ');
+    }
   } catch (error) {
-    status.classList.remove('has-excess');
-    status.textContent = error.message;
+    if (partsTotal) partsTotal.textContent = 'Revisar valores';
+    if (partsLeft) partsLeft.textContent = error.message;
+    if (status) {
+      status.classList.remove('has-excess');
+      status.textContent = error.message;
+    }
     for (const row of controls) {
       const derived = row.dataset.source === 'percent' ? '[data-parcel-amount]' : '[data-parcel-percent]';
       row.querySelector(derived).value = '';
@@ -1586,7 +1723,8 @@ app.addEventListener('input', event => {
       }
     }
   }
-  if (pricing || draftPricing || field.matches('[data-pricing-value]') || field.name === 'total' || field.closest('[data-installment]')) {
+  if (pricing || draftPricing || field.matches('[data-pricing-value], [data-joint-total-input]') || field.name === 'total' || field.closest('[data-installment]')) {
+    if (field.form?.dataset.form === 'agreement') refreshAgreementModal(field.form);
     refreshInstallments(field.form);
     if (field.closest('#new-form')) refreshDraftSummary(field.form);
   }
@@ -1617,9 +1755,29 @@ app.addEventListener('change', event => {
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
   }
-  if (field.name === 'priceMode') {
+  if (field.name === 'priceMode' && field.closest('#new-form')) {
     syncDraft();
     render('[name="priceMode"]:checked');
+    return;
+  }
+  if (field.name === 'priceMode' && field.form?.dataset.form === 'agreement') {
+    refreshAgreementModal(field.form);
+    refreshInstallments(field.form);
+    return;
+  }
+  if (field.matches('[data-draft-mode], [data-package-mode]') && field.form?.dataset.form === 'agreement') {
+    refreshAgreementModal(field.form);
+    refreshInstallments(field.form);
+    return;
+  }
+  if (field.matches('[data-pricing-replace]') && field.form?.dataset.form === 'agreement') {
+    refreshAgreementModal(field.form);
+    refreshInstallments(field.form);
+    return;
+  }
+  if (field.matches('[data-modal-cond]') && field.form) {
+    const box = field.form.querySelector('[data-modal-cond-fields="' + field.dataset.modalCond + '"]');
+    if (box) box.hidden = !field.checked;
     return;
   }
   if (field.matches('[data-draft-mode], [data-package-mode]') && field.closest('#new-form')) {
@@ -1754,27 +1912,71 @@ function useSampleContract(form) {
   }
 }
 
-function openEvidence(type) {
-  const form = app.querySelector('#confirmation [data-form="' + type + '"]');
-  if (!form) return;
-  for (const panel of app.querySelectorAll('.evidence-form')) panel.hidden = panel !== form;
-  form.dataset.requestId ||= uid();
-  form.querySelector('input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
-  form.scrollIntoView({ block: 'start' });
+function openEvidence(type, trigger = null) {
+  const found = currentShow();
+  if (!found || !canRead(ui.role, found.deal)) return;
+  const { deal, show } = found;
+  const historical = show.phase === 'expired';
+  const activeShows = historical ? [show] : deal.shows.filter(item => item.phase === 'active');
+  const allowSignal = activeShows.some(item => !item.confirmedWith);
+  if ((type === 'signal' && !allowSignal) || !activeShows.length) return;
+  const anchor = trigger || app.querySelector('#confirmation [data-panel="' + type + '"]') || app.querySelector('#confirmation h2');
+  const dialog = openOverlay(anchor, 'r4-editor section-editor h-modal', 'evidence-modal-title', evidenceDialog(deal, show, type, uid()));
+  dialog.dataset.returnTo = '#confirmation [data-panel="' + type + '"]';
+  dialog.querySelector('input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
+}
+
+function openReuseSignal(signalId, trigger) {
+  const found = currentShow();
+  if (!found || !canRead(ui.role, found.deal)) return;
+  const { deal, show } = found;
+  const signal = deal.evidence.find(e => e.id === signalId);
+  if (!signal) return;
+  const dialog = openOverlay(trigger, 'r4-editor section-editor h-modal', 'reuse-signal-title', reuseSignalDialog(deal, show, signal, uid()));
+  dialog.dataset.returnTo = '#confirmation h2';
+  dialog.querySelector('input:not([type="hidden"]), button[type="submit"]')?.focus({ preventScroll: true });
 }
 
 function openCommercialEditor(button) {
   if (!button) return;
   const section = button.dataset.section;
-  if (section === 'conditions') {
-    const { deal, show } = currentShow();
-    const packet = deal.shows.length > 1;
-    const values = packet ? show.specialConditions : deal.specialConditions;
-    const dialog = openOverlay(button, 'r4-editor section-editor', 'conditions-title',
-      '<div class="edit-top"><div class="row"><div><p class="eyebrow">Editar seção</p><h2 id="conditions-title">Condições de ' + esc(show.artist) + '</h2></div><button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Cancelar">' + icon('close') + '</button></div></div>' +
-      '<div class="edit-body"><form class="context-form" data-form="conditions">' + conditionEditor(values) +
-      '<p class="form-error" role="alert" hidden></p><div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar condições</button></div></form></div>');
-    dialog.dataset.returnTo = '#edit-conditions';
+  const found = currentShow();
+  if (!found) return;
+  const { deal, show } = found;
+  if (section === 'agreement') {
+    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'r4-editor-heading', agreementDialog(deal, show));
+    dialog.dataset.returnTo = '#edit-agreement';
+    const form = dialog.querySelector('form');
+    refreshAgreementModal(form);
+    refreshInstallments(form);
+    form.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true });
+    return;
+  }
+  if (section === 'installments') {
+    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'installments-modal-title', installmentsDialog(deal, show));
+    dialog.dataset.returnTo = '#edit-installments';
+    const form = dialog.querySelector('form');
+    refreshInstallments(form);
+    form.querySelector('input:not([type=hidden]),button[data-action="add-installment"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (section === 'partial') {
+    const target = button.dataset.target || (deal.shows.length > 1 ? 'package' : 'show');
+    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'partial-title', partialCompositionDialog(deal, show, target));
+    dialog.dataset.returnTo = '#edit-partial';
+    dialog.querySelector('input:not([type=hidden])')?.focus({ preventScroll: true });
+    return;
+  }
+  if (section === 'pacts') {
+    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'pacts-title', pactedValuesDialog(deal));
+    dialog.dataset.returnTo = '#edit-pacts';
+    dialog.querySelector('input:not([type=hidden])')?.focus({ preventScroll: true });
+    return;
+  }
+  if (section === 'conditions' || section === 'deal-conditions') {
+    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'conditions-title', conditionsModalDialog(deal, show, section));
+    dialog.dataset.returnTo = '#' + button.id;
+    dialog.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true });
     return;
   }
   const original = app.querySelector('form[data-form="' + section + '"]');
@@ -1788,11 +1990,6 @@ function openCommercialEditor(button) {
   dialog.dataset.returnTo = '#' + button.id;
   dialog.querySelector('.edit-body').append(original);
   original.hidden = false;
-  if (section === 'agreement') {
-    const pricing = original.querySelector('[data-pricing]');
-    if (pricing) refreshPricing(pricing);
-    refreshInstallments(original);
-  }
   if (section === 'schedule') {
     const time = original.querySelector('[data-schedule]');
     if (time) refreshRadar(time);
@@ -1804,6 +2001,14 @@ function openCommercialEditor(button) {
 async function contextAction(action, button, found) {
   const { deal, show } = found;
   if (action === 'r4-edit') { openCommercialEditor(button); return; }
+  if (action === 'reuse-signal') { openReuseSignal(button.dataset.signalId, button); return; }
+  if (action === 'view-detail-rider') {
+    const isDeal = button.dataset.target === 'deal-conditions' || deal.shows.length === 1;
+    const conds = (isDeal ? deal.specialConditions : show.specialConditions) ?? {};
+    const label = isDeal && deal.shows.length > 1 ? deal.shows.map(s => s.artist).join(' · ') : show.artist;
+    openOverlay(button, 'catalog-modal r5-modal', 'view-rider-title', viewRiderDialog({ artist: label, specialConditions: conds }, state));
+    return;
+  }
   if (action === 'jump-confirm') {
     const title = app.querySelector('#confirmation h2');
     title.focus({ preventScroll: true });
@@ -1811,7 +2016,7 @@ async function contextAction(action, button, found) {
   }
   const valid = () => button.isConnected && route().id === show.id;
   if (action === 'draft-contract') await downloadDraft(deal, show, valid);
-  if (action === 'evidence-panel') openEvidence(button.dataset.panel);
+  if (action === 'evidence-panel') openEvidence(button.dataset.panel, button);
   if (action === 'jump-agreement') {
     openCommercialEditor(app.querySelector('#edit-agreement'));
   }
@@ -2312,13 +2517,79 @@ function editCommercial(state, id, role, form, data) {
     return { ...result('Apresentação incluída em negociação.', 'h1'), destination: member.id };
   }
   if (kind === 'extend-signal') {
-    extendSignal(state,deal,role,{signalId:data.get('signalId'),showId:id,requestId:form.dataset.requestId});
-    return result('Abrangência ampliada. O recebimento e suas atribuições foram preservados.','#confirmation h2',false);
+    const targets = data.getAll('scope').filter(Boolean);
+    const showIds = targets.length ? targets : [id];
+    const baseReq = form.dataset.requestId;
+    for (const showId of showIds) {
+      extendSignal(state, deal, role, {
+        signalId: data.get('signalId'),
+        showId,
+        requestId: showIds.length === 1 ? baseReq : baseReq + ':' + showId,
+      });
+    }
+    return result('Abrangência ampliada. O recebimento e suas atribuições foram preservados.', '#confirmation h2', false);
   }
-  if (kind === 'conditions') {
-    const field = deal.shows.length > 1 ? 'showConditions' : 'specialConditions';
-    editAgreement(state,deal,show,role,{terms:deal.terms,[field]:readConditions(form)});
-    return result('Condições da apresentação salvas.','#edit-conditions');
+  if (kind === 'partial') {
+    editPartialComposition(state, deal, show, role, {
+      target: data.get('target'),
+      fee: data.get('fee') ?? '',
+      logistics: data.get('logistics') ?? '',
+    });
+    return result('Composição conhecida atualizada. Total preservado.', '#edit-partial');
+  }
+  if (kind === 'pacts') {
+    const values = Object.fromEntries(deal.shows.map(s => [s.id, data.get('pact-' + s.id) ?? '']));
+    editPactedShowValues(state, deal, role, { values });
+    return result('Valores individuais pactuados salvos. Total do pacote preservado.', '#edit-pacts');
+  }
+  if (kind === 'conditions' || kind === 'deal-conditions') {
+    const raw = readConditions(form);
+    const cleaned = {
+      riderMode: raw.riderMode || '',
+      rider: raw.rider || '',
+      exclusivityScope: form.elements.exclusiveOn?.checked ? (raw.exclusivityScope || '') : '',
+      exclusivityStart: form.elements.exclusiveOn?.checked ? (raw.exclusivityStart || '') : '',
+      exclusivityEnd: form.elements.exclusiveOn?.checked ? (raw.exclusivityEnd || '') : '',
+      exclusivity: form.elements.exclusiveOn?.checked ? (raw.exclusivity || '') : '',
+      soundcheckDate: form.elements.soundOn?.checked ? (raw.soundcheckDate || '') : '',
+      soundcheckTime: form.elements.soundOn?.checked ? (raw.soundcheckTime || '') : '',
+      soundcheck: form.elements.soundOn?.checked ? (raw.soundcheck || '') : '',
+      rehearsalDate: form.elements.rehearsalOn?.checked ? (raw.rehearsalDate || '') : '',
+      rehearsalTime: form.elements.rehearsalOn?.checked ? (raw.rehearsalTime || '') : '',
+      rehearsalContext: form.elements.rehearsalOn?.checked ? (raw.rehearsalContext || '') : '',
+      rehearsal: form.elements.rehearsalOn?.checked ? (raw.rehearsal || '') : '',
+    };
+    const targetField = kind === 'deal-conditions' || deal.shows.length === 1 ? 'specialConditions' : 'showConditions';
+    editAgreement(state, deal, show, role, { terms: deal.terms, [targetField]: cleaned });
+    return result(kind === 'deal-conditions' ? 'Condições do acordo salvas.' : 'Condições da apresentação salvas.',
+      kind === 'deal-conditions' ? '#edit-deal-conditions' : '#edit-conditions');
+  }
+  if (kind === 'installments') {
+    const jointBox = form.querySelector('[data-joint-price]');
+    const jointInput = form.querySelector('[data-joint-total-input]');
+    const jointPatch = {};
+    if (jointBox?.open && jointInput && jointInput.value.trim() !== '') {
+      if (deal.shows.length > 1) {
+        jointPatch.total = jointInput.value;
+      } else {
+        const mode = show.composition?.mode ?? 'global';
+        if (['fee', 'client'].includes(mode)) {
+          jointPatch.adaptivePricing = true;
+          jointPatch.pricingMode = mode;
+          jointPatch.fee = jointInput.value;
+          jointPatch.useCalculatedTotal = true;
+        } else {
+          jointPatch.adaptivePricing = true;
+          jointPatch.pricingMode = 'global';
+          jointPatch.price = jointInput.value;
+        }
+      }
+    }
+    editAgreement(state, deal, show, role, {
+      ...jointPatch,
+      installments: installmentInputs(form),
+    });
+    return result('Parcelas combinadas salvas. Nenhum recebimento foi criado.', '#edit-installments');
   }
   if (kind === 'schedule') {
     editSchedule(state, deal, show, role, readInputs(form, show));
@@ -2341,8 +2612,11 @@ function editCommercial(state, id, role, form, data) {
     return result(replacement ? 'Cliente atualizado. O vínculo anterior ficou no histórico.' : 'Cliente mantido.', '#client-heading');
   }
   if (kind === 'agreement') {
-    editAgreement(state, deal, show, role, { ...Object.fromEntries(data), ...pricingInputs(form.querySelector('[data-pricing]')),
-      installments: installmentInputs(form), specialConditions: readConditions(form),showConditions:deal.shows.length>1?readConditions(form,'own-'):undefined });
+    const jointOpen = Boolean(form.querySelector('[data-joint-installments]')?.open);
+    editAgreement(state, deal, show, role, {
+      ...agreementEditInput(form, deal, show),
+      ...(jointOpen ? { installments: installmentInputs(form) } : {}),
+    });
     return result('Acordo salvo. Os registros anteriores foram preservados.', '#edit-agreement');
   }
   if (kind === 'phase') {
@@ -2367,7 +2641,9 @@ app.addEventListener('submit', async event => {
   const form = event.target;
   if (form.closest('dialog') && !form.closest('.r4-editor') && !form.dataset.operation) return;
   event.preventDefault();
-  const errorBox = form.id === 'new-form' ? form.querySelector('.form-error') : form.querySelector(':scope > .form-error');
+  const errorBox = form.id === 'new-form' || form.classList.contains('h-modal-form')
+    ? form.querySelector('.form-error')
+    : form.querySelector(':scope > .form-error');
   if (!errorBox) return;
   errorBox.hidden = true;
   if (form.dataset.operation) {
@@ -2472,6 +2748,13 @@ app.addEventListener('submit', async event => {
     errorBox.textContent = error.message;
     errorBox.hidden = false;
     attachRefresh(form);
+    if (error.field === 'installments') {
+      const jointBox = form.querySelector('[data-joint-installments]');
+      if (jointBox && !jointBox.open) {
+        jointBox.open = true;
+        refreshInstallments(form);
+      }
+    }
     const installment = error.field === 'installments' && form.querySelector('[data-installment] input');
     const firstRequired = installment || form.querySelector('[data-mask="time"][aria-invalid="true"]') ||
       (form.id === 'new-form' && form.querySelector('[required]:invalid'));

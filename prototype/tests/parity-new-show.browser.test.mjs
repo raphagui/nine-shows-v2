@@ -231,15 +231,19 @@ test('T03 (P06) · Solo: quatro caminhos no único seletor (sem Forma do valor),
     assert.equal(await form.locator('[name="s0-logistics"]').isVisible(), false);
     assert.match(await form.locator('[data-agreement-total]').innerText(), /7\.000,00/);
 
-    // Global conhecido 10.000 com componente parcial real Cachê conhecido 7.000 (sem inventar logística)
+    // Global conhecido 10.000 (sem atalho duplicado no Novo Show — HARM-02); complementação parcial real na ficha
     await modeSelect.selectOption('global');
     await form.locator('[name="s0-price"]').fill('10000');
-    await form.locator('[data-quote-partial] > summary').click();
-    await form.locator('[name="s0-globalFee"]').fill('7000');
+    assert.equal(await form.locator('[data-quote-partial]').count(), 0);
     assert.match(await form.locator('[data-agreement-total]').innerText(), /10\.000,00/);
 
     await form.getByRole('button', { name: 'Salvar negociação' }).click();
     await page.locator('.detail-body').waitFor();
+    await page.locator('#edit-partial').click();
+    const partialDlg = page.getByRole('dialog').last();
+    await partialDlg.locator('[name="fee"]').fill('7000');
+    await partialDlg.getByRole('button', { name: 'Salvar composição' }).click();
+    await partialDlg.waitFor({ state: 'hidden' });
     const data = await saved();
     const deal = data.deals.find(d => d.shows.some(x => x.title === 'Solo T03'));
     assert.equal(deal.shows[0].price, 1000000);
@@ -317,16 +321,9 @@ test('T04 + R52-C01 E2E (P07) · alternância 3000<->3500, pacote split/incomple
     assert.match(page.url(), /#novo/);
     assert.equal(await f2.locator('[name="s0-price"]').getAttribute('aria-invalid'), 'true');
 
-    // Volta para Preço do pacote (detalhe fechado): inválido agora está INATIVO -> deve salvar 3000 limpo!
+    // Volta para Preço do pacote (sem atalho duplicado — HARM-02): inválido agora está INATIVO -> deve salvar 3000 limpo!
     await f2.getByLabel('Preço do pacote', { exact: true }).check();
-    // Mas se abrir explicitamente o detalhe individual com 150,009 -> deve bloquear!
-    await f2.locator('[data-action="toggle-package-details"]').click();
-    await f2.getByRole('button', { name: 'Salvar negociação' }).click();
-    assert.match(page.url(), /#novo/);
-    assert.equal(await f2.locator('[name="s0-price"]').getAttribute('aria-invalid'), 'true');
-
-    // Recolhe o detalhe individual e salva -> sucesso com 3000 e sem persistir s0-price inválido!
-    await f2.locator('[data-action="toggle-package-details"]').click();
+    assert.equal(await f2.locator('[data-action="toggle-package-details"]').count(), 0);
     await f2.getByRole('button', { name: 'Salvar negociação' }).click();
     await page.locator('.detail-body').waitFor();
     data = await saved();

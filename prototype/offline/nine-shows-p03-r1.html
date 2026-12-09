@@ -1146,6 +1146,83 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .r4-editor.section-editor .edit-body { padding: 18px 22px; }
 .r4-editor.section-editor .context-form { background: transparent; padding: 0; }
 
+/* Harmonia Comercial (HARM-02..HARM-05) */
+.r52-client-note { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.h-member { display: flex; align-items: center; gap: 11px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; min-width: 0; background: white; }
+.h-member > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.h-member strong { display: block; font-size: 14px; line-height: 1.3; }
+.h-member small { display: block; color: var(--muted); font-size: 12px; }
+.h-member .portrait { width: 39px; height: 39px; border-radius: 9px; font-size: 13px; flex: none; }
+.h-block { margin-top: 12px; }
+.h-block > .h-member { margin: 0 0 8px; background: transparent; border: 0; padding: 0; }
+.h-subtle { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 9px 0; margin-top: 8px; }
+.h-subtle > small, .h-subtle > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.h-rider-row { border-top: 0; padding-top: 2px; margin-top: 0; }
+.h-cond-facts { margin-top: 8px; }
+.h-fact { background: #f5f7f1; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0 0 12px; }
+.h-fact > small, .h-fact > strong { display: block; }
+.h-fact > strong { font-size: 18px; color: var(--ink); margin-top: 2px; }
+.h-fact .h-member { border: 0; margin: 0; padding: 0; background: transparent; }
+.h-confirm { margin: 14px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.h-reuse-actions { margin: 6px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.h-evidence-card .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.h-evidence-card .evidence-list { margin-top: 12px; }
+.detail-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.detail-side .panel.pad { padding: 20px; }
+.detail-side .agreed-payments .bar { height: 8px; background: #e5e8e1; border-radius: 4px; overflow: hidden; margin: 12px 0 8px; }
+.detail-side .agreed-payments .bar span { display: block; height: 100%; background: #90b477; }
+.h-plan-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.h-conditions-panel > h2 { margin-bottom: 6px; }
+.h-condition { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 6px; }
+.h-condition .check { margin: 4px 0; font-weight: 600; }
+.h-cond-fields { margin-top: 8px; display: grid; gap: 10px; }
+.h-scope { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.h-scope > .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.h-scope legend { font-size: 13px; font-weight: 650; padding: 0; color: var(--ink); }
+.h-checkcard { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: white; cursor: pointer; font-weight: 400; }
+.h-checkcard:has(:checked) { border-color: var(--green); background: #f5f9f1; }
+.h-checkcard input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--green); flex: none; }
+.h-checkcard > span { flex: 1; min-width: 0; }
+.h-checkcard .h-member { border: 0; margin: 0; padding: 0; background: transparent; }
+.h-upload-block { margin: 10px 0; }
+.h-upload { border: 1px dashed #b9c9b0; border-radius: 10px; background: #f7f9f4; padding: 13px; display: grid; gap: 7px; }
+.h-upload strong { font-size: 13px; color: var(--ink); }
+.h-upload input[type="file"] { padding: 6px; font-size: 12px; max-width: 100%; background: white; }
+.h-joint-box { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fafbf8; }
+.h-joint-box > summary { font-size: 12.5px; font-weight: 650; color: var(--green); cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.h-joint-box .installment-editor, .h-joint-box .field { margin-top: 10px; }
+
+/* Harmonia Modal Frame (sticky head + scrollable body + sticky footer) */
+dialog.h-modal {
+  width: min(620px, calc(100% - 28px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: hidden;
+  background: white;
+  color: var(--ink);
+}
+dialog.h-modal[open] { display: flex; flex-direction: column; }
+.h-modalhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 20px; border-bottom: 1px solid var(--line); background: white; flex: none;
+}
+.h-modalhead h2 { font-size: 20px; margin: 0; }
+.h-modalhead .eyebrow { margin-bottom: 2px; }
+.h-modal-form { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
+.h-modalbody { padding: 16px 20px; overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; display: grid; gap: 12px; align-content: start; }
+.h-modalbody .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.h-modalbody .two > * { min-width: 0; }
+.h-modalbody .form-error:not([hidden]) {
+  padding: 10px 12px; background: #f8e6e2; border: 1px solid #e7c6bf; border-radius: 9px; color: #88392d; font-size: 13px; font-weight: 600; margin: 0;
+}
+.h-modalfoot {
+  display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+  padding: 12px 20px; border-top: 1px solid var(--line); background: white; flex: none;
+}
+
 @media (max-width: 1050px) {
   .r4-shell .r5-new-layout .formgrid { grid-template-columns: minmax(0, 1fr) 250px; }
 }
@@ -1184,6 +1261,15 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .r4-shell .editor-actions.formfoot > * { flex: 1 1 auto; }
   .r4-editor.section-editor { width: calc(100% - 16px); max-height: 94dvh; }
   .r4-editor.section-editor .edit-top, .r4-editor.section-editor .edit-body { padding: 14px; }
+  dialog.h-modal { width: calc(100% - 16px); max-height: 94dvh; }
+  .h-modalhead, .h-modalbody, .h-modalfoot { padding-inline: 14px; }
+  .h-modalhead h2 { font-size: 18px; }
+  .h-modalbody .two { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .h-modalfoot button { flex: 1 1 auto; }
+  .h-checkcard .h-member { flex-wrap: wrap; }
+  .h-checkcard .portrait { display: none; }
+  .h-member { padding: 9px; gap: 8px; }
+  .detail-side .panel.pad { padding: 15px; }
 }
 @media (max-width: 530px) {
   .r4-shell .quote-choice { grid-template-columns: 1fr; }
@@ -1395,21 +1481,47 @@ button, select, input {max-width:100%}
 .person, .metric, .listrow, .item, .catalog, .right, .pad, .group, .line {overflow-wrap:anywhere}
 .r1-modal {background:white}
 }
-body.r1-shell {background:#f3f4ef}
-body.r1-shell .topbar {background:white;min-height:72px;box-shadow:none}
+body.r1-shell {background:#f3f4ef;color:#202820}
+body.r1-shell .topbar {
+  background:white;
+  min-height:72px;
+  height:auto;
+  border-bottom:1px solid #dfe4da;
+  box-shadow:none;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:14px max(24px,calc((100vw - 1260px)/2));
+}
+body.r1-shell .wrap {max-width:1320px;width:100%;margin:auto;padding:28px 30px 50px}
+body.r1-shell .top-nav {display:flex;align-items:center;gap:4px}
+body.r1-shell .nav-link {border-radius:9px;padding:9px 13px;color:#202820;font-weight:600;font-size:14px}
 body.r1-shell .top-nav .current {background:#d4f477;color:#202820}
 body.r1-shell .nav-link>span {display:none}
 body.r1-shell .top-nav .future-area {display:none}
-body.r1-shell .brand span {font-family:system-ui,sans-serif;font-size:27px;letter-spacing:-2px}
+body.r1-shell .brand {font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:27px;font-weight:800;letter-spacing:-2px;white-space:nowrap}
+body.r1-shell .brand span {font-family:inherit;font-size:inherit;letter-spacing:inherit;font-weight:800}
+body.r1-shell .brand small {font-size:10px;letter-spacing:2px;margin-left:4px;font-weight:650}
+body.r1-shell .profile {margin-left:0;justify-self:auto}
+body.r1-shell .profile summary {color:#626b60;font-size:12px}
+body.r1-shell .avatar {width:34px;height:34px;background:#e4eadb;color:#43543d;font-weight:700}
 .r1-modal {border:1px solid #dfe4da;border-radius:18px;width:min(520px,calc(100% - 28px));max-height:90vh;padding:22px;background:white;color:#202820}
 .r1-modal::backdrop {background:#1d281e66}
 .r1-shell .r2-operation-modal {border-radius:18px;width:min(520px,calc(100% - 28px));font-family:system-ui,sans-serif}
+@media(max-width:1050px){
+body.r1-shell .wrap {padding:24px}
+}
 @media(max-width:700px){
-body.r1-shell .topbar {position:relative;display:flex;flex-wrap:wrap;height:auto;gap:5px;padding:8px 14px}
+body.r1-shell .topbar {position:relative;display:flex;flex-wrap:wrap;height:auto;gap:6px;padding:10px 14px}
+body.r1-shell .wrap {padding:18px 14px 30px}
+body.r1-shell .brand {font-size:24px}
 body.r1-shell .top-nav {order:3;display:flex;flex-wrap:wrap;width:100%;overflow-x:visible;min-width:0;justify-content:flex-start;gap:3px}
 body.r1-shell .top-nav a {flex:1 1 auto;text-align:center;justify-content:center;font-size:12px;padding:7px 8px;min-height:38px}
 body.r1-shell .mobile-nav {display:none}
 body.r1-shell .profile {margin-left:auto}
+body.r1-shell .profile summary {font-size:11px;min-height:38px}
+body.r1-shell .avatar {width:30px;height:30px}
 }
 
 </style>
@@ -2276,22 +2388,40 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }));
   }
   function projectAgreementEdit(deal, show, input2) {
-    const { price: price2, composition: composition2 } = readQuote(input2, show);
-    const implicitIndividual = deal.shows.length > 1 && deal.priceMode === "individual" && deal.explicitTotal == null;
-    const proposed = Object.hasOwn(input2, "total") ? cents(input2.total, "Valor global") : implicitIndividual ? null : deal.total;
-    const revisedTotal = deal.shows.length > 1 && (implicitIndividual ? proposed != null : proposed !== deal.total);
-    const patch = revisedTotal ? { total: proposed, explicitTotal: proposed, priceBasis: null } : {};
-    const nextDeal = { ...deal, ...patch, shows: deal.shows.map((s) => s.id === show.id ? { ...s, price: price2, composition: composition2 } : s) };
-    const quote = deal.shows.length > 1 ? agreementValue(nextDeal) : null;
-    const total = deal.shows.length > 1 ? quote.total : null;
-    const base = deal.shows.length > 1 ? total : commercialValue({ price: price2, composition: composition2 });
-    return { price: price2, composition: composition2, proposed, revisedTotal, patch, nextDeal, quote, total, base };
+    const { price: price2, composition: composition2 } = Object.hasOwn(input2, "pricingMode") || Object.hasOwn(input2, "price") || Object.hasOwn(input2, "adaptivePricing") ? readQuote(input2, show) : { price: show.price, composition: show.composition ?? defaultComposition };
+    const packet = deal.shows.length > 1;
+    const nextPriceMode = packet && Object.hasOwn(input2, "priceMode") ? input2.priceMode === "individual" ? "individual" : "package" : deal.priceMode;
+    const implicitIndividual = packet && nextPriceMode === "individual" && !Object.hasOwn(input2, "total") && !Object.hasOwn(input2, "packageMode") && (deal.priceMode === "individual" ? deal.explicitTotal == null : true);
+    let pkgQuote = null;
+    let proposed;
+    if (packet && nextPriceMode === "package" && Object.hasOwn(input2, "packageMode")) {
+      pkgQuote = projectPackageQuote(input2);
+      proposed = pkgQuote.total;
+    } else if (packet && nextPriceMode === "individual" && Object.hasOwn(input2, "priceMode")) {
+      proposed = null;
+    } else {
+      proposed = Object.hasOwn(input2, "total") ? cents(input2.total, "Valor global") : implicitIndividual ? null : deal.total;
+    }
+    const revisedTotal = packet && (Object.hasOwn(input2, "priceMode") && nextPriceMode !== deal.priceMode || (implicitIndividual ? proposed != null : proposed !== deal.total));
+    const patch = revisedTotal ? { priceMode: nextPriceMode, total: proposed, explicitTotal: nextPriceMode === "individual" ? null : proposed, priceBasis: null } : Object.hasOwn(input2, "priceMode") ? { priceMode: nextPriceMode } : {};
+    const nextShows = deal.shows.map((s) => {
+      if (input2.showQuotes && Object.hasOwn(input2.showQuotes, s.id)) {
+        const q = readQuote(input2.showQuotes[s.id], s);
+        return { ...s, price: q.price, composition: q.composition };
+      }
+      return s.id === show.id ? { ...s, price: price2, composition: composition2 } : s;
+    });
+    const nextDeal = { ...deal, ...patch, shows: nextShows };
+    const quote = packet ? agreementValue(nextDeal) : null;
+    const total = packet ? quote.total : null;
+    const base = packet ? total : commercialValue({ price: price2, composition: composition2 });
+    return { price: price2, composition: composition2, proposed, revisedTotal, patch, nextDeal, quote, total, base, pkgQuote };
   }
   function editAgreement(state2, deal, show, role, input2) {
     assertCommercial(deal, role);
     const changingClient = Object.hasOwn(input2, "clientId");
     if (changingClient) requireClient(state2, deal.owner, input2.clientId);
-    const { price: price2, composition: composition2, revisedTotal, patch, nextDeal, total, base } = projectAgreementEdit(deal, show, input2);
+    const { price: price2, composition: composition2, revisedTotal, patch, nextDeal, total, base, pkgQuote } = projectAgreementEdit(deal, show, input2);
     const previous = show.composition ?? defaultComposition;
     const oldPayments = deal.installments ?? [];
     const artistValue = Object.hasOwn(input2, "artistValue") ? cents(input2.artistValue, "Valor do artista") : show.artistValue;
@@ -2301,15 +2431,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const componentScope = deal.packageComposition?.scope ?? deal.shows.map((s) => s.id);
     const scopedPrice = deal.priceBasis && !revisedTotal && componentScope.every((id) => deal.priceBasis.scope.includes(id)) ? deal.priceBasis.amount : total;
-    const packageComposition = packageComponents(input2, componentScope, scopedPrice, deal.packageComposition);
+    let packageComposition;
+    if (pkgQuote) {
+      if (pkgQuote.mode === "global" || pkgQuote.mode === "mixed") {
+        const keepPrior = !Object.hasOwn(input2, "packageFee") && !Object.hasOwn(input2, "packageLogistics") && (!deal.packageComposition?.mode || ["global", "mixed"].includes(deal.packageComposition.mode));
+        const fee = keepPrior ? deal.packageComposition?.fee ?? null : pkgQuote.fee;
+        const logistics = keepPrior ? deal.packageComposition?.logistics ?? null : pkgQuote.logistics;
+        if (scopedPrice != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(scopedPrice)) {
+          throw new Error("Os componentes do pacote excedem seu pre\xE7o acordado.");
+        }
+        packageComposition = fee != null || logistics != null ? { scope: componentScope, fee, logistics } : null;
+      } else {
+        packageComposition = { scope: componentScope, mode: pkgQuote.mode, fee: pkgQuote.fee, logistics: pkgQuote.logistics };
+      }
+    } else if (patch.priceMode === "individual") {
+      packageComposition = null;
+    } else {
+      packageComposition = packageComponents(input2, componentScope, scopedPrice, deal.packageComposition);
+    }
     const installments = readInstallments(input2.installments ?? null, base, oldPayments, installmentBase(deal, show));
-    const terms = input2.terms.trim();
+    const terms = Object.hasOwn(input2, "terms") ? String(input2.terms ?? "").trim() : deal.terms ?? "";
     const ownConditions = input2.showConditions ? readSpecialConditions(input2.showConditions) : null;
     const previousConditions = readSpecialConditions(deal.specialConditions);
     const specialConditions = input2.specialConditions ? readSpecialConditions(input2.specialConditions) : previousConditions;
     const changes = (label2, before, after, format = (value) => value || "A definir") => before === after ? "" : label2 + ": " + format(before) + " \u2192 " + format(after);
     const dealRevision = [
       changes("Valor global", deal.total, total, money),
+      changes("Composi\xE7\xE3o do pacote", deal.packageComposition?.mode ?? "global", packageComposition?.mode ?? "global", (value) => COMPOSITIONS[value] || value),
       changes("Cach\xEA do pacote", deal.packageComposition?.fee, packageComposition?.fee, money),
       changes("Log\xEDstica do pacote", deal.packageComposition?.logistics, packageComposition?.logistics, money),
       changes("Condi\xE7\xF5es", deal.terms, terms),
@@ -2341,7 +2489,88 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         show.specialConditions = next;
       }
     }
+    if (input2.showQuotes) {
+      for (const target of deal.shows) {
+        if (!Object.hasOwn(input2.showQuotes, target.id)) continue;
+        const prev = target.composition ?? defaultComposition;
+        const next = nextDeal.shows.find((s) => s.id === target.id);
+        const rev = [
+          changes("Valor comercial informado", target.price, next.price, money),
+          changes("Composi\xE7\xE3o", prev.mode, next.composition.mode, (value) => COMPOSITIONS[value]),
+          changes("Cach\xEA", prev.fee, next.composition.fee, money),
+          changes("Log\xEDstica", prev.logistics, next.composition.logistics, money)
+        ].filter(Boolean);
+        if (rev.length && target.id !== show.id) record(target, role, "Valores desta apresenta\xE7\xE3o corrigidos", rev.join(" \xB7 "));
+        Object.assign(target, { price: next.price, composition: next.composition });
+      }
+    }
     Object.assign(show, { price: price2, artistValue, composition: composition2 });
+  }
+  function editPartialComposition(state2, deal, show, role, input2 = {}) {
+    assertCommercial(deal, role);
+    const isPackage = input2.target === "package" && deal.shows.length > 1;
+    const fee = cents(input2.fee, "Cach\xEA conhecido");
+    const logistics = cents(input2.logistics, "Log\xEDstica conhecida");
+    const changes = (label2, before, after) => before === after ? "" : label2 + ": " + money(before) + " \u2192 " + money(after);
+    if (isPackage) {
+      const mode = deal.packageComposition?.mode || "global";
+      if (deal.priceMode === "individual" || !["global", "mixed"].includes(mode)) {
+        throw new Error("A complementa\xE7\xE3o parcial aplica-se apenas a pacotes em valor global.");
+      }
+      const scope = deal.packageComposition?.scope ?? deal.shows.map((s) => s.id);
+      const limit2 = deal.priceBasis && scope.every((id) => deal.priceBasis.scope.includes(id)) ? deal.priceBasis.amount : deal.total;
+      if (limit2 != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(limit2)) {
+        throw new Error("Os componentes conhecidos excedem o total acordado do pacote.");
+      }
+      const prior2 = deal.packageComposition;
+      const rev2 = [changes("Cach\xEA conhecido", prior2?.fee ?? null, fee), changes("Log\xEDstica conhecida", prior2?.logistics ?? null, logistics)].filter(Boolean);
+      deal.packageComposition = fee != null || logistics != null ? { scope, fee, logistics } : null;
+      if (rev2.length) record(deal, role, "Composi\xE7\xE3o conhecida do pacote complementada", rev2.join(" \xB7 "));
+      return deal.packageComposition;
+    }
+    const prior = show.composition ?? defaultComposition;
+    if (!["global", "mixed"].includes(prior.mode)) {
+      throw new Error("A complementa\xE7\xE3o parcial aplica-se apenas a composi\xE7\xF5es em valor global.");
+    }
+    const limit = show.price;
+    if (limit != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(limit)) {
+      throw new Error("Os componentes conhecidos excedem o valor negociado desta apresenta\xE7\xE3o.");
+    }
+    const rev = [changes("Cach\xEA conhecido", prior.fee ?? null, fee), changes("Log\xEDstica conhecida", prior.logistics ?? null, logistics)].filter(Boolean);
+    show.composition = { ...prior, fee, logistics };
+    if (rev.length) record(show, role, "Composi\xE7\xE3o conhecida complementada", rev.join(" \xB7 "));
+    return show.composition;
+  }
+  function editPactedShowValues(state2, deal, role, input2 = {}) {
+    assertCommercial(deal, role);
+    if (deal.shows.length < 2) throw new Error("Valores individuais pactuados aplicam-se a acordos com mais de uma apresenta\xE7\xE3o.");
+    const values = input2.values ?? {};
+    const nextPrices = /* @__PURE__ */ new Map();
+    for (const s of deal.shows) {
+      if (!Object.hasOwn(values, s.id)) continue;
+      nextPrices.set(s.id, cents(values[s.id], "Valor pactuado de " + s.artist));
+    }
+    const nextDeal = {
+      ...deal,
+      shows: deal.shows.map((s) => nextPrices.has(s.id) ? { ...s, price: nextPrices.get(s.id) } : s)
+    };
+    for (const group of priceGroups(nextDeal)) {
+      if (group.total != null && group.shows.reduce((n, s) => n + BigInt(commercialValue(s) ?? 0), 0n) > BigInt(group.total)) {
+        throw new Error("Valores individuais pactuados excedem o total acordado.");
+      }
+    }
+    const diffs = [];
+    for (const s of deal.shows) {
+      if (!nextPrices.has(s.id)) continue;
+      const nextPrice = nextPrices.get(s.id);
+      if (s.price !== nextPrice) {
+        diffs.push(s.artist + ": " + money(s.price) + " \u2192 " + money(nextPrice));
+        record(s, role, "Valor individual pactuado atualizado", money(s.price) + " \u2192 " + money(nextPrice));
+        s.price = nextPrice;
+      }
+    }
+    if (diffs.length) record(deal, role, "Valores individuais pactuados registrados", diffs.join(" \xB7 "));
+    return deal;
   }
   function changePhase(state2, deal, show, role, action2, note2 = "", proposal = null) {
     assertCommercial(deal, role);
@@ -4163,10 +4392,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return `
     <header class="topbar">
       <a href="#agenda" class="brand" aria-label="Nine Shows, in\xEDcio"><span>nine<i>.</i></span><small>SHOWS</small></a>
-      <nav class="top-nav" aria-label="\xC1reas de trabalho">${links}
-        ${!productionAccess(role) ? '<span class="future-area">Produ\xE7\xE3o</span>' : ""}${!financeAccess(role) ? '<span class="future-area">Financeiro</span>' : ""}
-        ${!financeAccess(role) && role !== "manager" && !ROLES[role].artist ? '<span class="future-area" title="\xC1rea futura">Artistas</span>' : ""}<span class="future-area" title="\xC1rea futura">Gest\xE3o</span>
-      </nav>
+      <nav class="top-nav" aria-label="\xC1reas de trabalho">${links}</nav>
       <details class="profile">
         <summary aria-label="Op\xE7\xF5es do laborat\xF3rio \xB7 ${ROLES[role].label}"><span class="avatar">${ROLES[role].initials}</span><span class="profile-name">${seller(role)} \xB7 ${ROLES[role].label}</span>${icon("down", 14)}</summary>
         <div class="profile-menu">
@@ -4660,58 +4886,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
   </div>`;
   }
-  function packageFields(fee, logistics, artists = "") {
-    return `<details class="inline-edit"><summary>Composi\xE7\xE3o do pacote</summary>
-    ${artists ? "<p>" + esc(artists) + "</p>" : ""}
-    <div class="field-grid">${field("Cach\xEA do pacote (R$)", input("packageFee", fee, 'inputmode="decimal" data-numeric="money"'))}
-    ${field("Log\xEDstica do pacote (R$)", input("packageLogistics", logistics, 'inputmode="decimal" data-numeric="money"'))}</div></details>`;
-  }
-  function pricingFields(show, prefix = "", draft = false, direct2 = false) {
-    const composition2 = show.composition ?? defaultComposition;
-    const mode = draft ? show.pricingMode || "global" : composition2.mode;
-    const primary = mode === "mixed" || mode === "breakdown" ? "mix" : mode;
-    const form3 = draft ? show.pricingForm || "breakdown" : mode === "mixed" ? "mixed" : "breakdown";
-    const storedGlobal = ["global", "mixed"].includes(composition2.mode);
-    const partial = (key) => draft ? show[key === "fee" ? "globalFee" : "globalLogistics"] : storedGlobal ? amountInput(composition2[key]) : "";
-    const knownFee = partial("fee");
-    const knownLogistics = partial("logistics");
-    const amount2 = (label2, key, value) => '<div data-quote-part="' + key + '">' + field(label2, input(prefix + key, value, 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value')) + "</div>";
-    return `<div class="pricing-fields" data-pricing>
-    <div class="pricing-controls">
-      ${field("Como foi negociado", select(prefix + "pricingType", [
-      ["global", "A definir \xB7 valor global"],
-      ["fee", "Somente cach\xEA"],
-      ...direct2 ? [["breakdown", "Cach\xEA e log\xEDstica separados"], ["mixed", "Cach\xEA e log\xEDstica em valor global"]] : [["mix", "Cach\xEA e log\xEDstica"]],
-      ["client", "Log\xEDstica por conta do contratante"]
-    ].map(([key, label2]) => option(key, label2, direct2 ? mode : primary)).join(""), "data-pricing-mode"))}
-      <div data-quote-form>${field("Forma do valor", select(
-      prefix + "pricingForm",
-      option("breakdown", "Valores separados", form3) + option("mixed", "Valor global sem divis\xE3o", form3),
-      "data-pricing-form"
-    ))}</div>
-    </div>
-    <div class="field-grid price-grid">
-      ${amount2("Valor negociado (R$)", "price", draft ? show.price : amountInput(show.price))}
-      ${amount2("Cach\xEA acordado (R$)", "fee", draft ? show.fee : amountInput(composition2.fee))}
-      ${amount2("Log\xEDstica acordada (R$)", "logistics", draft ? show.logistics : amountInput(composition2.logistics))}
-    </div>
-    <details class="inline-edit quote-partial" data-quote-partial ${knownFee || knownLogistics ? "open" : ""}>
-      <summary>Componentes j\xE1 conhecidos</summary>
-      <div class="field-grid">
-        ${amount2("Cach\xEA conhecido (R$)", "globalFee", knownFee)}
-        ${amount2("Log\xEDstica conhecida (R$)", "globalLogistics", knownLogistics)}
-      </div>
-    </details>
-    <p class="quote-total" data-pricing-total aria-live="polite"></p>
-    <p class="help" data-pricing-hint></p>
-    ${!draft && show.price != null ? `<div data-use-calculated hidden>${check(
-      "useCalculatedTotal",
-      false,
-      "Usar os valores da composi\xE7\xE3o no lugar do total anterior",
-      "data-pricing-replace"
-    )}</div>` : ""}
-  </div>`;
-  }
   function installmentRow(item2 = {}, index = 0) {
     const source = item2.source || "amount";
     return `<div class="installment-row" data-installment data-source="${source}" data-id="${esc(item2.id)}" data-intent="${esc(item2.intent)}">
@@ -4722,57 +4896,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <button type="button" class="button quiet" data-action="remove-installment" aria-label="Remover parcela ${index + 1}">${icon("close", 16)}</button>
   </div>`;
   }
-  function paymentFields(rows, terms, draft = false) {
-    const items = rows.map((item2, i) => draft ? item2 : {
-      ...item2,
-      id: item2.id || "anterior-" + (i + 1),
-      amount: amountInput(item2.amount),
-      percent: item2.amount == null ? percentText(item2.percent) : "",
-      intent: percentText(item2.percent),
-      source: "saved"
-    });
-    return `<div class="payment-fields">
-    ${field("Condi\xE7\xF5es negociadas", '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(terms) + "</textarea>")}
-    <div class="installment-editor">
-      <div class="payment-heading"><h3>Parcelas acordadas</h3>
-        <button type="button" class="button quiet" data-action="add-installment">${icon("plus", 15)} Adicionar parcela</button></div>
-      <div class="installment-list" data-installments>${items.map(installmentRow).join("")}</div>
-      <p class="help installment-status" data-installment-status aria-live="polite" hidden></p>
-      ${!draft && items.some((item2) => item2.intent) ? '<button type="button" class="button secondary" data-action="recalculate-installments">Recalcular pelos percentuais registrados</button>' : ""}
-    </div>
-  </div>`;
-  }
   function radarBox(show, candidates, state2, editor2 = false, compact = false) {
     const tracking = editor2 ? "data-form-radar " + (!isDate(show.date) || !show.artist ? "hidden" : "") : "";
     const content = radarContent(show, candidates, state2, compact, editor2 || compact);
     if (!content && compact && !editor2) return "";
     return `<section class="editor-radar" ${tracking}><h3>${icon("alert", 17)} Radar de agenda</h3>
     <div data-radar aria-live="${editor2 ? "polite" : "off"}">${content}</div>
-  </section>`;
-  }
-  function conditionEditor(values = {}, packet = false, prefix = "") {
-    const control = (key) => {
-      const label2 = SPECIAL_FIELDS[key];
-      if (key.endsWith("Date") || ["exclusivityStart", "exclusivityEnd"].includes(key)) return field(label2, dateField(prefix + key, values[key]));
-      if (key.endsWith("Time")) return field(label2, timeField(prefix + key, values[key]));
-      if (key === "riderMode") return field(label2, select(
-        prefix + key,
-        option("", "A definir", values[key]) + options(["Padr\xE3o do artista (refer\xEAncia futura)", "Personalizado neste acordo"], values[key])
-      ));
-      if (key === "exclusivityScope") return field(label2, input(prefix + key, values[key], 'placeholder="Opcional" data-condition-note'));
-      return field(label2, '<textarea name="' + prefix + key + '" rows="2" placeholder="Opcional" data-condition-note>' + esc(values[key]) + "</textarea>");
-    };
-    return `<section class="special-editor" aria-label="Condi\xE7\xF5es especiais">
-    <div class="special-heading"><h3>Condi\xE7\xF5es especiais</h3><span class="small-label">Opcional</span></div>
-    ${packet ? '<p class="help">Condi\xE7\xF5es do acordo. Indique quais apresenta\xE7\xF5es est\xE3o abrangidas nos termos.</p>' : ""}
-    <div class="condition-group"><h4>Rider</h4><div class="field-grid">${["riderMode", "rider"].map(control).join("")}</div></div>
-    <div class="condition-group"><h4>Exclusividade</h4><div class="field-grid">
-      ${["exclusivityScope", "exclusivityStart", "exclusivityEnd", "exclusivity"].map(control).join("")}</div></div>
-    <div class="condition-group"><h4>Passagem de som</h4><div class="field-grid">
-      ${["soundcheckDate", "soundcheckTime", "soundcheck"].map(control).join("")}</div></div>
-    <div class="condition-group"><h4>Ensaio</h4><div class="field-grid">
-      ${["rehearsalDate", "rehearsalTime", "rehearsalContext"].map(control).join("")}</div></div>
-    ${values.rehearsal ? control("rehearsal") : ""}
   </section>`;
   }
   var DRAFT_QUOTE_MODES = [
@@ -4914,17 +5043,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const normalized = current2 === "mixed" ? "global" : current2 || "fee";
     return DRAFT_QUOTE_MODES.map(([val, label2]) => option(val, label2, normalized)).join("");
   }
-  function draftSinglePricingFields(show, i, { label: label2 = "Composi\xE7\xE3o do acordo", inPacket = false } = {}) {
-    const prefix = "s" + i + "-";
+  function draftSinglePricingFields(show, i, { label: label2 = "Como foi negociado?", inPacket = false, prefixOverride = null } = {}) {
+    const prefix = prefixOverride != null ? prefixOverride : "s" + i + "-";
     const mode = show.pricingMode === "mixed" ? "global" : show.pricingMode || (inPacket ? "global" : "fee");
     const isGlobal = mode === "global";
     const isBreakdown = mode === "breakdown";
-    const hasPartial = Boolean(show.globalFee || show.globalLogistics);
+    const isClient = mode === "client";
     return `<div class="pricing-fields r52-draft-pricing" data-draft-pricing data-show-index="${i}">
     ${field(label2, select(prefix + "pricingType", draftQuoteModeOptions(mode), 'data-draft-mode data-show-index="' + i + '"'))}
     <div class="two r52-amount-grid">
       <div data-quote-part="price" ${isGlobal ? "" : "hidden"}>
-        ${field(inPacket ? "Valor individual (R$)" : "Valor negociado (R$)", input(prefix + "price", show.price, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        ${field(inPacket ? "Valor individual (R$)" : "Valor total negociado (R$)", input(prefix + "price", show.price, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
       </div>
       <div data-quote-part="fee" ${isGlobal ? "hidden" : ""}>
         ${field("Cach\xEA (R$)", input(prefix + "fee", show.fee, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
@@ -4933,13 +5062,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ${field("Log\xEDstica (R$)", input(prefix + "logistics", show.logistics, 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
       </div>
     </div>
-    <details class="inline-edit r52-optional quote-partial" data-quote-partial ${isGlobal ? "" : "hidden"} ${hasPartial ? "open" : ""}>
-      <summary>Componentes j\xE1 conhecidos (opcional)</summary>
-      <div class="two">
-        <div data-quote-part="globalFee">${field("Cach\xEA conhecido (R$)", input(prefix + "globalFee", show.globalFee ?? "", 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}</div>
-        <div data-quote-part="globalLogistics">${field("Log\xEDstica conhecida (R$)", input(prefix + "globalLogistics", show.globalLogistics ?? "", 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}</div>
-      </div>
-    </details>
+    <small class="r52-client-note" data-client-logistics-note ${isClient ? "" : "hidden"}>A log\xEDstica ser\xE1 assumida pelo contratante.</small>
   </div>`;
   }
   function draftPricingSection(draft) {
@@ -4948,20 +5071,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const packageMode = draft.packageMode || "global";
     const pkgIsGlobal = packageMode === "global";
     const pkgIsBreakdown = packageMode === "breakdown";
-    const pkgHasPartial = Boolean(draft.packageGlobalFee || draft.packageGlobalLogistics);
-    const individualActive = activeMode === "individual" || Boolean(draft.priceDetails);
+    const pkgIsClient = packageMode === "client";
+    const individualActive = activeMode === "individual";
     let pricingHtml = "";
     if (!packet) {
       pricingHtml = draftSinglePricingFields(draft.shows[0], 0, { label: "Composi\xE7\xE3o do acordo", inPacket: false }) + '<div class="r52-price-total"><small>Total da negocia\xE7\xE3o</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p><div data-agreement-warnings></div></div>';
     } else {
-      pricingHtml = `<fieldset class="r4-choice quote-choice"><legend>Como foi combinado o valor?</legend>
+      pricingHtml = `<fieldset class="r4-choice quote-choice"><legend>Como o pre\xE7o foi combinado?</legend>
       ${[["package", "Pre\xE7o do pacote", "Um valor negociado para todos."], ["individual", "Por apresenta\xE7\xE3o", "O sistema soma os valores dos artistas."]].map(([key, text3, desc]) => '<div class="r52-choice-card"><input id="pm-' + key + '" type="radio" name="priceMode" value="' + key + '" aria-describedby="pm-desc-' + key + '" ' + (activeMode === key ? "checked" : "") + '><div><label for="pm-' + key + '">' + text3 + '</label><small id="pm-desc-' + key + '">' + desc + "</small></div></div>").join("")}
     </fieldset>
     <div class="r52-package-block" ${activeMode === "individual" ? "hidden data-inactive-pricing" : ""}>
       ${field("Composi\xE7\xE3o do pre\xE7o", select("packageMode", draftQuoteModeOptions(packageMode), "data-package-mode"))}
       <div class="two r52-amount-grid">
         <div data-pkg-part="total" ${pkgIsGlobal ? "" : "hidden"}>
-          ${field("Total negociado (R$)", input("total", draft.total ?? "", 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+          ${field("Valor total negociado (R$)", input("total", draft.total ?? "", 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
         </div>
         <div data-pkg-part="fee" ${pkgIsGlobal ? "hidden" : ""}>
           ${field("Cach\xEA do pacote (R$)", input("packageFee", draft.packageFee ?? "", 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
@@ -4970,19 +5093,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ${field("Log\xEDstica do pacote (R$)", input("packageLogistics", draft.packageLogistics ?? "", 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
         </div>
       </div>
-      <details class="inline-edit r52-optional quote-partial" data-package-partial ${pkgIsGlobal ? "" : "hidden"} ${pkgHasPartial ? "open" : ""}>
-        <summary>Componentes j\xE1 conhecidos (opcional)</summary>
-        <div class="two">
-          ${field("Cach\xEA conhecido do pacote (R$)", input("packageGlobalFee", draft.packageGlobalFee ?? "", 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}
-          ${field("Log\xEDstica conhecida do pacote (R$)", input("packageGlobalLogistics", draft.packageGlobalLogistics ?? "", 'inputmode="decimal" data-numeric="money" placeholder="Opcional" data-pricing-value'))}
-        </div>
-      </details>
-      <div class="r52-optional-bar">
-        <button type="button" class="button small ghost" data-action="toggle-package-details" aria-expanded="${Boolean(draft.priceDetails)}">
-          ${draft.priceDetails ? "Ocultar detalhamento individual" : "Detalhar valores por artista (opcional)"}
-        </button>
-        ${draft.priceDetails ? '<p class="quote-note">Somente se os valores individuais fizerem parte do acordo. O total do pacote continua vigente.</p>' : ""}
-      </div>
+      <small class="r52-client-note" data-pkg-client-note ${pkgIsClient ? "" : "hidden"}>A log\xEDstica ser\xE1 assumida pelo contratante.</small>
     </div>
     <div class="r52-individual-block" ${individualActive ? "" : "hidden data-inactive-pricing"}>
       ${draft.shows.map((show, i) => `<div class="member-section pricing-scope" data-member-pricing="${i}">
@@ -5328,24 +5439,97 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       `<a class="button secondary" href="#${area}">${icon("back")} Voltar \xE0 ${area === "agenda" ? "Agenda" : "lista"}</a>`
     );
   }
+  function showScopeLine(item2) {
+    const day = item2.date ? formatDate(item2.date) : "Data a definir";
+    const eff = item2.overnight && item2.date && item2.time ? " \xB7 D+1 (efetiva " + formatDate(effectiveDate(item2)) + ")" : item2.overnight ? " \xB7 D+1" : "";
+    return [item2.title, day, item2.time || "Hor\xE1rio a definir"].filter(Boolean).join(" \xB7 ") + eff;
+  }
+  function showScopeSummary(item2) {
+    return item2.artist + " \xB7 " + showScopeLine(item2);
+  }
+  function showScopeCard(item2) {
+    return `<div class="h-member">${memberPortrait(item2.artist)}<div><strong>${esc(item2.artist)}</strong><small>${esc(showScopeLine(item2))}</small></div>${badge(status(item2))}</div>`;
+  }
+  function evidenceDialog(deal, show, type, requestId) {
+    const historical = show.phase === "expired";
+    const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
+    const signal = type === "signal";
+    const title = signal ? "Informar sinal" : "Anexar contrato assinado";
+    const scopeHtml = activeShows.length > 1 ? `<fieldset class="scope h-scope"><div class="row"><legend>Apresenta\xE7\xF5es abrangidas</legend>
+        <button class="button small quiet" type="button" data-action="all-scope">Selecionar todas as ativas</button></div>
+        ${activeShows.map((item2) => `<label class="h-checkcard"><input type="checkbox" name="scope" value="${esc(item2.id)}" ${item2.id === show.id ? "checked" : ""}><span>${showScopeCard(item2)}</span></label>`).join("")}
+      </fieldset>` : `<div class="h-fact">${showScopeCard(activeShows[0])}<input type="hidden" name="scope" value="${esc(activeShows[0].id)}"></div>`;
+    const fieldsHtml = signal ? `<div class="two">
+        ${field("Valor do sinal ocorrido (R$)", input("amount", "", 'required inputmode="decimal" data-numeric="money" placeholder="0,00"'))}
+        ${field("Data do pagamento", dateField("paidAt", "", "required"))}
+      </div>
+      <div class="h-upload-block">
+        ${field("Comprovante de teste (opcional)", '<div class="h-upload"><strong>Anexe para facilitar a confer\xEAncia</strong><input type="file" name="file"><small>Opcional. Apenas o nome do arquivo sint\xE9tico \xE9 registrado neste laborat\xF3rio.</small></div>')}
+      </div>
+      ${field("Observa\xE7\xE3o (opcional)", '<textarea name="note" rows="2"></textarea>')}
+      <p class="help">O sinal ocorrido confirma comercialmente as apresenta\xE7\xF5es selecionadas. A confer\xEAncia financeira \xE9 posterior.</p>` : `<div class="h-upload-block">
+        ${field("Arquivo assinado de teste", '<div class="h-upload"><strong>Anexe o documento assinado correspondente ao acordo</strong><input type="file" name="file"><small>Apenas o nome do arquivo sint\xE9tico \xE9 registrado neste laborat\xF3rio.</small></div>')}
+      </div>
+      <div class="actions"><button type="button" class="button small quiet" data-action="sample-contract">Usar arquivo assinado de exemplo</button></div>
+      <p data-file-name class="help"></p>
+      ${check("signed", false, "O arquivo representa um contrato assinado nesta simula\xE7\xE3o.")}`;
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="evidence-modal-title">${title}</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="${type}" data-historical="${historical}" data-request-id="${esc(requestId)}" novalidate>
+      <div class="h-modalbody">${scopeHtml}${fieldsHtml}<p class="form-error" role="alert" hidden></p></div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">${signal ? "Registrar sinal" : "Vincular contrato"}</button>
+      </div>
+    </form>`;
+  }
+  function reuseSignalDialog(deal, show, signal, requestId) {
+    const conf = signalConference(deal, signal);
+    const currentIds = signalScope(deal, signal);
+    const currentLabels = currentIds.map((id) => deal.shows.find((s) => s.id === id)).filter(Boolean).map(showScopeSummary).join("; ");
+    const candidates = deal.shows.filter((s) => reusableSignal(deal, signal, s));
+    const scopeHtml = candidates.length > 1 ? `<fieldset class="scope h-scope"><legend>Apresenta\xE7\xF5es a incluir na abrang\xEAncia</legend>
+        ${candidates.map((item2) => `<label class="h-checkcard"><input type="checkbox" name="scope" value="${esc(item2.id)}" ${item2.id === show.id ? "checked" : ""}><span>${showScopeCard(item2)}</span></label>`).join("")}
+      </fieldset>` : `<div class="h-fact">${showScopeCard(show)}<input type="hidden" name="scope" value="${esc(show.id)}"></div>`;
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="reuse-signal-title">Utilizar sinal existente</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="extend-signal" data-request-id="${esc(requestId)}" novalidate>
+      <div class="h-modalbody">
+        <div class="h-fact"><small>Sinal j\xE1 registrado \xB7 ${formatDate(signal.paidAt)} \xB7 ${esc(signalLabel(conf))}</small><strong>${money(signal.amount)}</strong>
+        <small>Abrang\xEAncia atual: ${esc(currentLabels)}</small></div>
+        <p class="help">Selecione somente as apresenta\xE7\xF5es que este compromisso realmente passou a abranger.</p>
+        ${scopeHtml}
+        <input type="hidden" name="signalId" value="${esc(signal.id)}">
+        <p class="note r5-note">Nenhum novo recebimento ser\xE1 criado. O hist\xF3rico e as atribui\xE7\xF5es anteriores s\xE3o preservados.</p>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">Confirmar amplia\xE7\xE3o da abrang\xEAncia</button>
+      </div>
+    </form>`;
+  }
   function evidenceView(deal, show, currentClient) {
     const historical = show.phase === "expired";
     const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
     const allowSignal = activeShows.some((item2) => !item2.confirmedWith);
     const labels2 = (entries) => (Array.isArray(entries) ? entries : []).map((id) => {
       const s = deal.shows.find((item2) => item2.id === id);
-      return s && s.title + " \xB7 " + s.artist;
-    }).filter(Boolean).join(", ");
+      return s ? showScopeSummary(s) : "";
+    }).filter(Boolean).join("; ");
+    const reusable = deal.evidence.filter((e) => reusableSignal(deal, e, show));
     return `
-    <section class="detail-section" id="confirmation">
+    <section class="panel pad detail-section h-evidence-card" id="confirmation">
       <h2 tabindex="-1">Confirma\xE7\xE3o e documentos</h2>
-      <p>${historical ? "Registre um fato ocorrido na data hist\xF3rica. A apresenta\xE7\xE3o fica fora da Agenda ativa." : "Sinal ocorrido ou contrato assinado s\xE3o as duas vias de confirma\xE7\xE3o."}</p>
-      ${!currentClient ? '<p>Selecione um cliente da carteira para registrar uma evid\xEAncia.</p><button type="button" class="button quiet" data-action="jump-client">Selecionar cliente</button>' : ""}
-      ${!show.date && show.phase === "active" ? '<p>Para confirmar, informe a data do evento. O hor\xE1rio pode ficar a definir.</p><button type="button" class="button quiet" data-action="jump-schedule">Informar data do evento</button>' : ""}
-      ${deal.evidence.filter((e) => reusableSignal(deal, e, show)).map((e) => `<details class="inline-edit"><summary>Utilizar sinal existente \xB7 ${money(e.amount)}</summary>
-      <form data-form="extend-signal" data-request-id="${uid()}"><p>${signalLabel(signalConference(deal, e))} \xB7 ${formatDate(e.paidAt)} \xB7 ${esc(labels2(signalScope(deal, e)))}</p><p>O compromisso passa a abranger ${esc(show.artist)} \xB7 ${esc(show.title)}.</p>
-      <input type="hidden" name="signalId" value="${esc(e.id)}"><p class="form-error" role="alert" hidden></p>
-      <button class="button primary">Confirmar amplia\xE7\xE3o da abrang\xEAncia</button></form></details>`).join("")}
+      <p class="subtitle">${historical ? "Registre um fato ocorrido na data hist\xF3rica. A apresenta\xE7\xE3o fica fora da Agenda ativa." : "Sinal ocorrido ou contrato assinado s\xE3o as duas vias de confirma\xE7\xE3o."}</p>
+      ${!currentClient ? '<p class="help">Selecione um cliente da carteira para registrar uma evid\xEAncia.</p><button type="button" class="button quiet" data-action="jump-client">Selecionar cliente</button>' : ""}
+      ${!show.date && show.phase === "active" ? '<p class="help">Para confirmar, informe a data do evento. O hor\xE1rio pode ficar a definir.</p><button type="button" class="button quiet" data-action="jump-schedule">Informar data do evento</button>' : ""}
+      <div class="actions evidence-actions h-confirm">
+        ${allowSignal ? '<button class="button primary" type="button" data-action="evidence-panel" data-panel="signal">Informar sinal</button>' : ""}
+        ${activeShows.length ? '<button class="button secondary" type="button" data-action="evidence-panel" data-panel="contract">Anexar contrato assinado</button>' : ""}
+        <button class="button quiet" type="button" data-action="draft-contract">${icon("file", 16)} Gerar rascunho de teste</button>
+      </div>
+      ${reusable.length ? `<div class="actions h-reuse-actions">${reusable.map((e) => `<button type="button" class="button small secondary" data-action="reuse-signal" data-signal-id="${esc(e.id)}">Utilizar sinal existente \xB7 ${money(e.amount)}</button>`).join("")}</div>` : ""}
       ${deal.evidence.length ? '<ul class="evidence-list">' + deal.evidence.map((entry) => {
       const conference = entry.type === "signal" ? signalConference(deal, entry) : null;
       return `
@@ -5358,33 +5542,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ${conference ? `<p data-signal-status="${esc(entry.id)}" class="${conference.status === "missing" || conference.incoherent ? "attention-text" : ""}">${signalLabel(conference)}${conference.status === "missing" ? " \xB7 compromisso preservado" : ""}</p>` : ""}
         </div></div></li>`;
     }).join("") + "</ul>" : '<p class="help">Nenhuma evid\xEAncia registrada.</p>'}
-      <div class="actions evidence-actions">
-        ${allowSignal ? '<button class="button primary" type="button" data-action="evidence-panel" data-panel="signal">Informar sinal</button>' : ""}
-        ${activeShows.length ? '<button class="button secondary" type="button" data-action="evidence-panel" data-panel="contract">Anexar contrato assinado</button>' : ""}
-        <button class="button quiet" type="button" data-action="draft-contract">${icon("file", 16)} Gerar rascunho de teste</button>
-      </div>
-      ${["signal", "contract"].map((type) => {
-      const eligible = type === "signal" && !allowSignal ? [] : activeShows;
-      if (!eligible.length) return "";
-      return `<form class="context-form evidence-form" data-form="${type}" data-historical="${historical}" hidden novalidate>
-          <h3>${type === "signal" ? "Sinal informado" : "Contrato assinado"}</h3>
-          ${activeShows.length > 1 ? `<fieldset class="scope"><legend>Apresenta\xE7\xF5es abrangidas</legend>
-            <button class="button quiet" type="button" data-action="all-scope">Selecionar todas as ativas</button>
-            ${eligible.map((item2) => `<label class="check"><input type="checkbox" name="scope" value="${esc(item2.id)}" ${item2.id === show.id ? "checked" : ""}><span>${esc(item2.title)} \xB7 ${LABELS[status(item2)]}</span></label>`).join("")}</fieldset>` : `<input type="hidden" name="scope" value="${eligible[0].id}">`}
-          ${type === "signal" ? `<div class="field-grid">
-            ${field("Valor do sinal ocorrido (R$)", input("amount", "", 'required inputmode="decimal" data-numeric="money" placeholder="0,00"'))}
-            ${field("Data do pagamento", dateField("paidAt", "", "required"))}
-          </div>
-            ${field("Comprovante de teste (opcional)", '<input type="file" name="file">')}
-            ${field("Observa\xE7\xE3o (opcional)", '<textarea name="note" rows="2"></textarea>')}` : `${field("Arquivo assinado de teste", '<input type="file" name="file">')}
-            <button type="button" class="button quiet" data-action="sample-contract">Usar arquivo assinado de exemplo</button>
-            <p data-file-name class="help"></p>
-            ${check("signed", false, "O arquivo representa um contrato assinado nesta simula\xE7\xE3o.")}`}
-          <p class="form-error" role="alert" hidden></p>
-          <div class="actions"><button class="button secondary" type="button" data-action="close-panel">Voltar</button>
-            <button class="button primary">${type === "signal" ? "Registrar sinal" : "Vincular contrato"}</button></div>
-        </form>`;
-    }).join("")}
     </section>`;
   }
   function timeline(deal, show) {
@@ -5396,6 +5553,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   </ol></section>`;
   }
   var fact = (label2, value, large = false) => `<div><dt>${label2}</dt><dd${large ? ' class="large"' : ""}>${value}</dd></div>`;
+  function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName, { artist = "", riderIndex = null, showRiderButton = false } = {}) {
+    const rider = values.rider || "";
+    const riderMode = values.riderMode || "";
+    const nonRiderEntries = Object.entries(SPECIAL_FIELDS).filter(([key]) => !["rider", "riderMode"].includes(key) && values[key]);
+    const groups = [
+      ["Exclusividade negociada", ["exclusivityScope", "exclusivityStart", "exclusivityEnd", "exclusivity"]],
+      ["Passagem de som", ["soundcheckDate", "soundcheckTime", "soundcheck"]],
+      ["Ensaio", ["rehearsalDate", "rehearsalTime", "rehearsalContext", "rehearsal"]]
+    ].filter(([, keys]) => keys.some((k) => values[k]));
+    return `<div class="r5-field h-block">
+    <div class="section-head r5-panel-head">
+      <div><h3>${esc(headingTitle)}</h3>${artist ? "<small>" + esc(artist) + "</small>" : ""}</div>
+      <button type="button" class="button secondary small r4-edit" id="${esc(buttonId)}" data-action="r4-edit" data-section="${esc(sectionName)}" aria-label="Editar ${esc(headingTitle.toLowerCase())}">Editar</button>
+    </div>
+    <div class="h-subtle h-rider-row">
+      <div><strong>Rider t\xE9cnico</strong><small>${esc(rider ? (riderMode ? riderMode + " \xB7 " : "") + rider : "A definir")}</small></div>
+      ${showRiderButton && rider ? `<button type="button" class="button small ghost" data-action="view-detail-rider" data-target="${esc(sectionName)}">Visualizar</button>` : ""}
+    </div>
+    ${nonRiderEntries.length ? `<dl class="facts h-cond-facts">${nonRiderEntries.map(([key, label2]) => fact(label2, isDate(values[key]) ? formatDate(values[key]) : esc(values[key]))).join("")}</dl>` : `<small class="muted">${groups.length ? groups.map(([g]) => g).join(" \xB7 ") : "Nenhuma outra condi\xE7\xE3o especial informada."}</small>`}
+  </div>`;
+  }
   function agreementPanel(state2, deal, show) {
     const client = state2.clients.find((item2) => item2.id === deal.clientId);
     const packet = deal.shows.length > 1;
@@ -5403,42 +5581,214 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const composition2 = show.composition ?? defaultComposition;
     const components = componentTotal(composition2);
     const discrepancy = show.price != null && components != null && show.price !== components;
-    const pending = incompleteQuote(show);
+    const pending = packet && deal.total != null ? "" : incompleteQuote(show);
     const base = installmentBase(deal, show);
     const plan = installmentLimits(deal.installments ?? [], base);
     const remaining = base == null ? null : BigInt(base) - plan.sum;
-    return `<section class="panel deal-panel" aria-labelledby="deal-heading">
-    <div class="value-block"><p>${packet ? "Valor global negociado" : "Valor comercial acordado"}</p>
-      <strong>${packet ? money(deal.total) : value}</strong>${deal.priceBasis ? "<small>Pre\xE7o anterior " + money(deal.priceBasis.amount) + " \xB7 " + (deal.total == null ? "subtotal conhecido " + money(agreementValue(deal).known) + " \xB7 adicional a definir" : "amplia\xE7\xE3o considerada") + "</small>" : ""}<span class="badge neutral">${packet ? "Pacote comercial" : "Acordo individual"}</span></div>
-    <div class="deal-body">
-      <div class="section-head r5-panel-head"><h2 id="deal-heading" tabindex="-1">Acordo comercial</h2>${editSection("agreement", "negocia\xE7\xE3o e parcelas")}</div>
-      <dl class="facts">
-        ${fact("Cliente atual", esc(client?.name || "Sem v\xEDnculo"))}
-        ${packet ? fact("Valor comercial desta apresenta\xE7\xE3o", value) : ""}
-        ${deal.packageComposition ? fact("Componentes do pacote", esc(deal.shows.filter((s) => deal.packageComposition.scope.includes(s.id)).map((s) => s.artist).join(" \xB7 ")) + [deal.packageComposition.fee != null && "cach\xEA " + money(deal.packageComposition.fee), deal.packageComposition.logistics != null && "log\xEDstica " + money(deal.packageComposition.logistics)].filter(Boolean).map((v) => " \xB7 " + v).join("")) : ""}
-        ${fact("Composi\xE7\xE3o", COMPOSITIONS[composition2.mode])}
-        ${composition2.fee != null ? fact(composition2.mode === "global" ? "Cach\xEA informado \xE0 parte" : "Cach\xEA acordado", money(composition2.fee)) : ""}
-        ${composition2.logistics != null ? fact(composition2.mode === "breakdown" ? "Log\xEDstica acordada" : "Log\xEDstica informada \xE0 parte", money(composition2.logistics)) : ""}
-        ${discrepancy ? fact("Valores informados", "Total " + money(show.price) + " \xB7 componentes " + money(components)) : ""}
-        ${show.artistValue != null ? fact("Valor pr\xF3prio autorizado", money(show.artistValue)) : ""}
-        ${fact("Vendedor respons\xE1vel", seller(deal.owner))}
-        ${deal.terms ? fact("Condi\xE7\xF5es negociadas", esc(deal.terms)) : ""}
-      </dl>
-      ${pending ? '<p class="help">' + pending + "</p>" : ""}
-      <div class="section-head r5-panel-head"><h3>Condi\xE7\xF5es desta apresenta\xE7\xE3o</h3>${editSection("conditions", "condi\xE7\xF5es especiais")}</div>
-      ${Object.values(show.specialConditions ?? {}).some(Boolean) ? "<section><h3>Condi\xE7\xF5es de " + esc(show.artist) + '</h3><dl class="facts">' + Object.entries(SPECIAL_FIELDS).filter(([k]) => show.specialConditions[k]).map(([k, label2]) => fact(label2, isDate(show.specialConditions[k]) ? formatDate(show.specialConditions[k]) : esc(show.specialConditions[k]))).join("") + "</dl></section>" : ""}
-      ${Object.values(deal.specialConditions ?? {}).some(Boolean) ? `<section class="special-summary"><h3>Condi\xE7\xF5es especiais</h3>
-        <dl class="facts">${Object.entries(SPECIAL_FIELDS).filter(([key]) => deal.specialConditions[key]).map(([key, label2]) => fact(label2, isDate(deal.specialConditions[key]) ? formatDate(deal.specialConditions[key]) : esc(deal.specialConditions[key]))).join("")}</dl></section>` : ""}
-      ${deal.installments?.length ? `<section class="agreed-payments"><h3>Parcelas acordadas</h3>
-        <ul>${deal.installments.map((item2, index) => "<li><strong>" + (index + 1) + "\xAA</strong> \xB7 " + paymentText(item2, base) + "</li>").join("")}</ul>
-        ${plan.overLimit ? '<p class="notice">Parcelamento anterior com pend\xEAncia de concilia\xE7\xE3o.' + (plan.excess ? " Excesso de " + money(plan.excess) + "." : "") + (plan.percentExcess ? " Percentuais informados acima de 100%." : "") + "</p>" : ""}
-        ${remaining > 0n ? '<p class="help">Saldo sem previs\xE3o de ' + money(remaining) + ".</p>" : ""}
-        ${base == null ? '<p class="help">Informe o valor total para calcular os percentuais.</p>' : ""}
-        ${base != null && deal.installments.some((item2) => item2.amount == null && item2.percent != null) ? '<p class="help">H\xE1 parcelas com valor a definir. O c\xE1lculo pode ser solicitado na edi\xE7\xE3o do acordo.</p>' : ""}
-      </section>` : ""}
-
+    const pkgMode = deal.packageComposition?.mode || "global";
+    const canPartialPackage = packet && deal.priceMode !== "individual" && ["global", "mixed"].includes(pkgMode);
+    const canPartialShow = ["global", "mixed"].includes(composition2.mode) && (!packet || deal.priceMode === "individual");
+    const canPacts = packet && (deal.priceMode !== "individual" || deal.explicitTotal != null);
+    const pactList = deal.shows.filter((s) => s.price != null).map((s) => s.artist + ": " + money(s.price)).join(" \xB7 ");
+    const barPct = base != null && base > 0 ? Math.min(100, Number(plan.sum * 10000n / BigInt(base)) / 100) : 0;
+    const activeCompLabel = packet ? deal.priceMode === "individual" && deal.explicitTotal == null ? "Por apresenta\xE7\xE3o" : COMPOSITIONS[pkgMode] || "Valor global" : COMPOSITIONS[composition2.mode];
+    const primaryConds = packet ? show.specialConditions ?? {} : { ...deal.specialConditions ?? {}, ...Object.fromEntries(Object.entries(show.specialConditions ?? {}).filter(([, v]) => v)) };
+    const hasDealCondsInPacket = packet && Object.values(deal.specialConditions ?? {}).some(Boolean);
+    return `<section class="panel pad deal-panel" aria-labelledby="deal-heading">
+    <div class="section-head r5-panel-head">
+      <div><h2 id="deal-heading" tabindex="-1">Negocia\xE7\xE3o</h2><small>${esc(activeCompLabel)} \xB7 ${packet ? "Pacote comercial" : "Acordo individual"}</small></div>
+      ${editSection("agreement", "negocia\xE7\xE3o")}
     </div>
+    <div class="r5-value">
+      <small>${packet ? "Valor global negociado" : "Valor comercial acordado"}</small>
+      <div class="total">${packet ? money(deal.total) : value}</div>
+      ${deal.priceBasis ? "<small>Pre\xE7o anterior " + money(deal.priceBasis.amount) + " \xB7 " + (deal.total == null ? "subtotal conhecido " + money(agreementValue(deal).known) + " \xB7 adicional a definir" : "amplia\xE7\xE3o considerada") + "</small>" : ""}
+    </div>
+    <dl class="facts">
+      ${fact("Cliente atual", esc(client?.name || "Sem v\xEDnculo"))}
+      ${packet ? fact("Valor comercial desta apresenta\xE7\xE3o", value) : ""}
+      ${deal.packageComposition && (deal.packageComposition.fee != null || deal.packageComposition.logistics != null) ? fact("Componentes do pacote", esc(deal.shows.filter((s) => deal.packageComposition.scope.includes(s.id)).map((s) => s.artist).join(" \xB7 ")) + [deal.packageComposition.fee != null && "cach\xEA " + money(deal.packageComposition.fee), deal.packageComposition.logistics != null && "log\xEDstica " + money(deal.packageComposition.logistics)].filter(Boolean).map((v) => " \xB7 " + v).join("")) : ""}
+      ${!packet || deal.priceMode === "individual" ? fact("Composi\xE7\xE3o", COMPOSITIONS[composition2.mode]) : ""}
+      ${composition2.fee != null ? fact(composition2.mode === "global" ? "Cach\xEA informado \xE0 parte" : "Cach\xEA acordado", money(composition2.fee)) : ""}
+      ${composition2.logistics != null ? fact(composition2.mode === "breakdown" ? "Log\xEDstica acordada" : "Log\xEDstica informada \xE0 parte", money(composition2.logistics)) : ""}
+      ${discrepancy ? fact("Valores informados", "Total " + money(show.price) + " \xB7 componentes " + money(components)) : ""}
+      ${show.artistValue != null ? fact("Valor pr\xF3prio autorizado", money(show.artistValue)) : ""}
+      ${fact("Vendedor respons\xE1vel", seller(deal.owner))}
+      ${deal.terms ? fact("Condi\xE7\xF5es negociadas", esc(deal.terms)) : ""}
+    </dl>
+    ${pending ? '<p class="help">' + pending + "</p>" : ""}
+    ${canPartialPackage ? `<div class="h-subtle"><small>${deal.packageComposition?.fee != null || deal.packageComposition?.logistics != null ? "Cach\xEA conhecido: " + money(deal.packageComposition.fee) + " \xB7 log\xEDstica: " + money(deal.packageComposition.logistics) : "Composi\xE7\xE3o n\xE3o discriminada"}</small>
+      <button type="button" class="button small ghost" id="edit-partial" data-action="r4-edit" data-section="partial" data-target="package">Complementar composi\xE7\xE3o</button></div>` : ""}
+    ${canPartialShow ? `<div class="h-subtle"><small>${composition2.fee != null || composition2.logistics != null ? "Cach\xEA conhecido: " + money(composition2.fee) + " \xB7 log\xEDstica: " + money(composition2.logistics) : "Composi\xE7\xE3o n\xE3o discriminada"}</small>
+      <button type="button" class="button small ghost" id="edit-partial" data-action="r4-edit" data-section="partial" data-target="show">Complementar composi\xE7\xE3o</button></div>` : ""}
+    ${canPacts ? `<div class="h-subtle"><small>${pactList ? esc(pactList) : "Valores individuais n\xE3o discriminados"}</small>
+      <button type="button" class="button small ghost" id="edit-pacts" data-action="r4-edit" data-section="pacts">Registrar valores individuais pactuados</button></div>` : ""}
+  </section>
+  <section class="panel pad agreed-payments" aria-labelledby="installments-heading">
+    <div class="section-head r5-panel-head">
+      <h2 id="installments-heading" tabindex="-1">Parcelas combinadas</h2>
+      <button type="button" class="button secondary small r4-edit" id="edit-installments" data-action="r4-edit" data-section="installments" aria-label="Editar parcelas">Editar parcelas</button>
+    </div>
+    ${deal.installments?.length ? `<ul>${deal.installments.map((item2, index) => "<li><strong>" + (index + 1) + "\xAA</strong> \xB7 " + paymentText(item2, base) + "</li>").join("")}</ul>` : '<p class="help">Nenhuma parcela combinada.</p>'}
+    <div class="bar"><span style="width:${barPct}%"></span></div>
+    <div class="row h-plan-total"><small>Total combinado</small><strong>${money(plan.sum)}</strong></div>
+    ${plan.overLimit ? '<p class="notice">Parcelamento anterior com pend\xEAncia de concilia\xE7\xE3o.' + (plan.excess ? " Excesso de " + money(plan.excess) + "." : "") + (plan.percentExcess ? " Percentuais informados acima de 100%." : "") + "</p>" : ""}
+    ${remaining != null && remaining > 0n ? '<p class="help">Saldo sem previs\xE3o de ' + money(remaining) + ".</p>" : ""}
+    ${remaining === 0n && deal.installments?.length ? '<p class="help">Total distribu\xEDdo.</p>' : ""}
+    ${base == null && deal.installments?.length ? '<p class="help">Informe o valor total para calcular os percentuais.</p>' : ""}
+    ${base != null && deal.installments?.some((item2) => item2.amount == null && item2.percent != null) ? '<p class="help">H\xE1 parcelas com valor a definir. O c\xE1lculo pode ser solicitado na edi\xE7\xE3o de parcelas.</p>' : ""}
+  </section>
+  <section class="panel pad h-conditions-panel" aria-labelledby="conditions-heading">
+    <h2 id="conditions-heading" tabindex="-1">Condi\xE7\xF5es especiais</h2>
+    ${conditionsSummaryBlock(primaryConds, packet ? "Condi\xE7\xF5es desta apresenta\xE7\xE3o" : "Condi\xE7\xF5es do acordo", "edit-conditions", "conditions", { artist: show.artist, showRiderButton: true })}
+    ${hasDealCondsInPacket ? conditionsSummaryBlock(deal.specialConditions, "Condi\xE7\xF5es comuns do acordo", "edit-deal-conditions", "deal-conditions", { artist: "Acordo \xB7 " + deal.shows.length + " apresenta\xE7\xF5es", showRiderButton: true }) : packet ? '<div class="h-subtle"><small>Condi\xE7\xF5es comuns do acordo n\xE3o informadas</small><button type="button" class="button small ghost" id="edit-deal-conditions" data-action="r4-edit" data-section="deal-conditions">Editar condi\xE7\xF5es do acordo</button></div>' : ""}
   </section>`;
+  }
+  function partialCompositionDialog(deal, show, target) {
+    const isPkg = target === "package" && deal.shows.length > 1;
+    const totalRef = isPkg ? deal.total : show.price;
+    const feeVal = isPkg ? amountInput(deal.packageComposition?.fee) : amountInput(show.composition?.fee);
+    const logVal = isPkg ? amountInput(deal.packageComposition?.logistics) : amountInput(show.composition?.logistics);
+    const contextLabel = isPkg ? "Pacote \xB7 " + deal.shows.map((s) => s.artist).join(" \xB7 ") : show.artist + " \xB7 " + show.title;
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(contextLabel)}</p><h2 id="partial-title">Composi\xE7\xE3o conhecida</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="partial" novalidate>
+      <input type="hidden" name="target" value="${isPkg ? "package" : "show"}">
+      <div class="h-modalbody">
+        <div class="h-fact"><small>Total negociado preservado</small><strong>${money(totalRef)}</strong></div>
+        <p class="help">Informe somente componentes efetivamente conhecidos. O restante n\xE3o ser\xE1 calculado por suposi\xE7\xE3o.</p>
+        <div class="two">
+          ${field("Cach\xEA conhecido (R$)", input("fee", feeVal, 'inputmode="decimal" data-numeric="money" placeholder="A definir"'))}
+          ${field("Log\xEDstica conhecida (R$)", input("logistics", logVal, 'inputmode="decimal" data-numeric="money" placeholder="A definir"'))}
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">Salvar composi\xE7\xE3o</button>
+      </div>
+    </form>`;
+  }
+  function pactedValuesDialog(deal) {
+    return `<div class="h-modalhead"><div><p class="eyebrow">Pacote \xB7 ${deal.shows.length} apresenta\xE7\xF5es</p><h2 id="pacts-title">Valores individuais pactuados</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="pacts" novalidate>
+      <div class="h-modalbody">
+        <div class="h-fact"><small>Pre\xE7o do pacote preservado</small><strong>${money(deal.total)}</strong></div>
+        <p class="help">Informe somente valores efetivamente acordados por artista. N\xE3o \xE9 um rateio.</p>
+        ${deal.shows.map((s) => `<div class="h-block">${showScopeCard(s)}
+          ${field("Valor individual conhecido (R$)", input("pact-" + s.id, amountInput(s.price), 'inputmode="decimal" data-numeric="money" placeholder="A definir"'))}
+        </div>`).join("")}
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">Salvar valores</button>
+      </div>
+    </form>`;
+  }
+  function installmentsDialog(deal, show) {
+    const base = installmentBase(deal, show);
+    const packet = deal.shows.length > 1;
+    const rows = (deal.installments ?? []).map((item2, i) => ({
+      ...item2,
+      id: item2.id || "anterior-" + (i + 1),
+      amount: amountInput(item2.amount),
+      percent: item2.amount == null ? percentText(item2.percent) : "",
+      intent: percentText(item2.percent),
+      source: "saved"
+    }));
+    const jointShowInput = packet ? field("Valor global negociado (R$)", input("jointTotal", amountInput(deal.priceMode === "individual" && deal.explicitTotal == null ? null : deal.total), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input')) : field("Novo valor comercial (R$)", input("jointPrice", amountInput(commercialValue(show)), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input'));
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="installments-modal-title">Editar parcelas</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="installments" ${packet ? "data-package" : ""} novalidate>
+      <div class="h-modalbody">
+        <div class="h-fact"><small>Valor do acordo</small><strong data-installment-base-display>${money(base)}</strong></div>
+        <div class="installment-editor">
+          <div class="row payment-heading">
+            <div><h3>Parcelas combinadas</h3><small>Valor ou percentual, sem criar recebimentos.</small></div>
+            <button type="button" class="button small secondary" data-action="add-installment">+ Parcela</button>
+          </div>
+          <div class="installment-list" data-installments>${rows.map(installmentRow).join("")}</div>
+          <p class="help installment-status" data-installment-status aria-live="polite" hidden></p>
+          ${rows.some((item2) => item2.intent) ? '<button type="button" class="button small secondary" data-action="recalculate-installments">Recalcular pelos percentuais registrados</button>' : ""}
+        </div>
+        <div class="r52-price-total">
+          <small>Parcelas combinadas</small>
+          <div class="total" data-parts-total aria-live="polite"></div>
+          <small data-parts-left></small>
+        </div>
+        <details class="inline-edit h-joint-box" data-joint-price>
+          <summary>Ajustar valor do acordo junto nesta revis\xE3o (opcional)</summary>
+          <p class="help">Use quando uma renegocia\xE7\xE3o leg\xEDtima exigir atualizar o total e as parcelas ao mesmo tempo.</p>
+          ${jointShowInput}
+        </details>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">Salvar parcelas</button>
+      </div>
+    </form>`;
+  }
+  function conditionsModalDialog(deal, show, target = "conditions") {
+    const isDeal = target === "deal-conditions";
+    const packet = deal.shows.length > 1;
+    const values = isDeal ? deal.specialConditions ?? {} : packet ? show.specialConditions ?? {} : { ...deal.specialConditions ?? {}, ...Object.fromEntries(Object.entries(show.specialConditions ?? {}).filter(([, v]) => v)) };
+    const contextEyebrow = isDeal ? "Acordo \xB7 " + deal.shows.length + " apresenta\xE7\xF5es" : packet ? "Apresenta\xE7\xE3o \xB7 " + show.artist : show.artist + " \xB7 " + show.title;
+    const title = isDeal ? "Editar condi\xE7\xF5es do acordo" : "Editar condi\xE7\xF5es especiais";
+    const exOn = hasAnyValue(values, ["exclusivityScope", "exclusivityStart", "exclusivityEnd", "exclusivity"]);
+    const soundOn = hasAnyValue(values, ["soundcheckDate", "soundcheckTime", "soundcheck"]);
+    const rehOn = hasAnyValue(values, ["rehearsalDate", "rehearsalTime", "rehearsalContext", "rehearsal"]);
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(contextEyebrow)}</p><h2 id="conditions-title">${title}</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="${isDeal ? "deal-conditions" : "conditions"}" novalidate>
+      <div class="h-modalbody">
+        <div class="two">
+          ${field("Origem do rider", select("riderMode", option("", "A definir", values.riderMode) + options(["Padr\xE3o do artista (refer\xEAncia futura)", "Personalizado neste acordo"], values.riderMode)))}
+          ${field("Refer\xEAncia do rider", input("rider", values.rider ?? "", 'placeholder="Ex.: Rider t\xE9cnico padr\xE3o"'))}
+        </div>
+        <div class="h-condition">
+          ${check("exclusiveOn", exOn, "Exclusividade negociada", 'data-modal-cond="exclusive"')}
+          <div class="h-cond-fields" data-modal-cond-fields="exclusive" ${exOn ? "" : "hidden"}>
+            <div class="two">
+              ${field("Abrang\xEAncia da exclusividade", input("exclusivityScope", values.exclusivityScope ?? "", 'placeholder="Opcional"'))}
+              ${field("Exclusividade combinada", input("exclusivity", values.exclusivity ?? "", 'placeholder="Opcional"'))}
+            </div>
+            <div class="two">
+              ${field("In\xEDcio da exclusividade", dateField("exclusivityStart", values.exclusivityStart ?? ""))}
+              ${field("Fim da exclusividade", dateField("exclusivityEnd", values.exclusivityEnd ?? ""))}
+            </div>
+          </div>
+        </div>
+        <div class="h-condition">
+          ${check("soundOn", soundOn, "Passagem de som", 'data-modal-cond="sound"')}
+          <div class="h-cond-fields" data-modal-cond-fields="sound" ${soundOn ? "" : "hidden"}>
+            <div class="two">
+              ${field("Data da passagem de som", dateField("soundcheckDate", values.soundcheckDate ?? ""))}
+              ${field("Hora da passagem de som", timeField("soundcheckTime", values.soundcheckTime ?? ""))}
+            </div>
+            ${field("Contexto da passagem de som", '<textarea name="soundcheck" rows="2" placeholder="Opcional">' + esc(values.soundcheck ?? "") + "</textarea>")}
+          </div>
+        </div>
+        <div class="h-condition">
+          ${check("rehearsalOn", rehOn, "Ensaio", 'data-modal-cond="rehearsal"')}
+          <div class="h-cond-fields" data-modal-cond-fields="rehearsal" ${rehOn ? "" : "hidden"}>
+            <div class="two">
+              ${field("Data do ensaio", dateField("rehearsalDate", values.rehearsalDate ?? ""))}
+              ${field("Hora do ensaio", timeField("rehearsalTime", values.rehearsalTime ?? ""))}
+            </div>
+            ${field("Contexto do ensaio", '<textarea name="rehearsalContext" rows="2" placeholder="Opcional">' + esc(values.rehearsalContext ?? "") + "</textarea>")}
+            ${values.rehearsal ? field("Registro anterior de passagem ou ensaio", '<textarea name="rehearsal" rows="2">' + esc(values.rehearsal) + "</textarea>") : ""}
+          </div>
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">Salvar condi\xE7\xF5es</button>
+      </div>
+    </form>`;
   }
   function clientEditor(state2, deal, currentClient) {
     const scope = deal.shows.length;
@@ -5460,23 +5810,91 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </form>
   </section>`;
   }
-  function agreementEditor(deal, show) {
+  function showToDraftPricing(show) {
+    const c = show.composition ?? defaultComposition;
+    const mode = c.mode === "mixed" ? "global" : c.mode || "global";
+    return {
+      pricingMode: mode,
+      price: amountInput(show.price),
+      fee: amountInput(c.fee),
+      logistics: amountInput(c.logistics)
+    };
+  }
+  function agreementDialog(deal, show) {
     const packet = deal.shows.length > 1;
-    return `<form data-form="agreement" class="context-form" ${packet ? "data-package" : ""} hidden novalidate>
-    <p class="help">${packet ? "Condi\xE7\xF5es, parcelas e valor global valem para o acordo. A composi\xE7\xE3o \xE9 individual. " : ""}Os documentos e os sinais registrados ficam preservados.</p>
-    ${packet ? field("Valor global negociado (R$)", input("total", amountInput(deal.priceMode === "individual" && deal.explicitTotal == null ? null : deal.total), 'inputmode="decimal" data-numeric="money" placeholder="Calculado por apresenta\xE7\xE3o"')) : ""}
-    ${packet ? packageFields(
-      amountInput(deal.packageComposition?.fee),
-      amountInput(deal.packageComposition?.logistics),
-      deal.shows.filter((s) => deal.packageComposition?.scope.includes(s.id)).map((s) => s.artist).join(" \xB7 ")
-    ) : ""}
-    ${pricingFields(show)}
-    ${paymentFields(deal.installments ?? [], deal.terms)}
-    ${conditionEditor(deal.specialConditions, packet)}
-    ${packet ? conditionEditor(show.specialConditions, false, "own-") : ""}
-    <p class="form-error" role="alert" hidden></p>
-    <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar acordo</button></div>
-  </form>`;
+    const base = installmentBase(deal, show);
+    const plan = installmentLimits(deal.installments ?? [], base);
+    const hasPendingPercent = base != null && (deal.installments ?? []).some((item2) => item2.amount == null && item2.percent != null);
+    const openJoint = Boolean(plan.overLimit || hasPendingPercent);
+    const rows = (deal.installments ?? []).map((item2, i) => ({
+      ...item2,
+      id: item2.id || "anterior-" + (i + 1),
+      amount: amountInput(item2.amount),
+      percent: item2.amount == null ? percentText(item2.percent) : "",
+      intent: percentText(item2.percent),
+      source: "saved"
+    }));
+    let pricingHtml = "";
+    if (!packet) {
+      pricingHtml = draftSinglePricingFields(showToDraftPricing(show), 0, { label: "Como foi negociado?", inPacket: false, prefixOverride: "" }) + (show.price != null ? `<div data-use-calculated hidden>${check("useCalculatedTotal", false, "Usar os valores da composi\xE7\xE3o no lugar do total anterior", "data-pricing-replace")}</div>` : "") + '<div class="r52-price-total"><small>Total da negocia\xE7\xE3o</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p></div>';
+    } else {
+      const activeMode = deal.priceMode === "individual" && deal.explicitTotal == null ? "individual" : "package";
+      const pkgMode = deal.packageComposition?.mode === "mixed" ? "global" : deal.packageComposition?.mode || "global";
+      const pkgIsGlobal = pkgMode === "global";
+      const pkgIsBreakdown = pkgMode === "breakdown";
+      const pkgIsClient = pkgMode === "client";
+      pricingHtml = `<fieldset class="r4-choice quote-choice"><legend>Como o pre\xE7o foi combinado?</legend>
+      ${[["package", "Pre\xE7o do pacote", "Um valor negociado para todos."], ["individual", "Por apresenta\xE7\xE3o", "O sistema soma os valores dos artistas."]].map(([key, text3, desc]) => '<div class="r52-choice-card"><input id="epm-' + key + '" type="radio" name="priceMode" value="' + key + '" ' + (activeMode === key ? "checked" : "") + '><div><label for="epm-' + key + '">' + text3 + "</label><small>" + desc + "</small></div></div>").join("")}
+    </fieldset>
+    <div class="r52-package-block" ${activeMode === "individual" ? "hidden data-inactive-pricing" : ""}>
+      ${field("Composi\xE7\xE3o do pre\xE7o", select("packageMode", draftQuoteModeOptions(pkgMode), "data-package-mode"))}
+      <div class="two r52-amount-grid">
+        <div data-pkg-part="total" ${pkgIsGlobal ? "" : "hidden"}>
+          ${field("Valor global negociado (R$)", input("total", amountInput(deal.priceMode === "individual" && deal.explicitTotal == null ? null : deal.total), 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        </div>
+        <div data-pkg-part="fee" ${pkgIsGlobal ? "hidden" : ""}>
+          ${field("Cach\xEA do pacote (R$)", input("packageFee", amountInput(deal.packageComposition?.fee), 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        </div>
+        <div data-pkg-part="logistics" ${pkgIsBreakdown ? "" : "hidden"}>
+          ${field("Log\xEDstica do pacote (R$)", input("packageLogistics", amountInput(deal.packageComposition?.logistics), 'inputmode="decimal" data-numeric="money" placeholder="A definir" data-pricing-value'))}
+        </div>
+      </div>
+      <small class="r52-client-note" data-pkg-client-note ${pkgIsClient ? "" : "hidden"}>A log\xEDstica ser\xE1 assumida pelo contratante.</small>
+    </div>
+    <div class="r52-individual-block" ${activeMode === "individual" ? "" : "hidden data-inactive-pricing"}>
+      ${deal.shows.map((s, idx) => `<div class="member-section pricing-scope" data-member-pricing="${idx}" data-show-id="${esc(s.id)}">
+        ${memberHeader(s.artist, (s.date ? formatDate(s.date) : "Data a definir") + (s.id === show.id ? " \xB7 ficha atual" : ""))}
+        ${draftSinglePricingFields(showToDraftPricing(s), idx, { label: "Composi\xE7\xE3o individual", inPacket: true, prefixOverride: "sh-" + idx + "-" })}
+      </div>`).join("")}
+    </div>
+    <div class="r52-price-total"><small>Total da negocia\xE7\xE3o</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p></div>`;
+    }
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="r4-editor-heading">Editar negocia\xE7\xE3o</h2></div>
+    <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
+    <form class="h-modal-form" data-form="agreement" ${packet ? "data-package" : ""} novalidate>
+      <div class="h-modalbody">
+        <p class="help">Os documentos, sinais e recebimentos registrados ficam preservados.</p>
+        ${pricingHtml}
+        ${field("Condi\xE7\xF5es negociadas (opcional)", '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(deal.terms ?? "") + "</textarea>")}
+        <details class="inline-edit h-joint-box" data-joint-installments ${openJoint ? "open" : ""}>
+          <summary>Ajustar parcelas nesta revis\xE3o (${rows.length ? rows.length + " combinada" + (rows.length > 1 ? "s" : "") : "opcional"})</summary>
+          <div class="installment-editor">
+            <div class="row payment-heading">
+              <div><h3>Parcelas combinadas</h3><small>Permite conciliar valor e parcelas na mesma revis\xE3o.</small></div>
+              <button type="button" class="button small secondary" data-action="add-installment">+ Parcela</button>
+            </div>
+            <div class="installment-list" data-installments>${rows.map(installmentRow).join("")}</div>
+            <p class="help installment-status" data-installment-status aria-live="polite" hidden></p>
+            ${rows.some((item2) => item2.intent) ? '<button type="button" class="button small secondary" data-action="recalculate-installments">Recalcular pelos percentuais registrados</button>' : ""}
+          </div>
+        </details>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="h-modalfoot">
+        <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
+        <button type="submit" class="button primary">Salvar acordo</button>
+      </div>
+    </form>`;
   }
   function phasePanel(show) {
     const actions2 = show.phase === "active" ? [["postponed", "Adiar apresenta\xE7\xE3o"], ["canceled", "Cancelar apresenta\xE7\xE3o"]] : ["postponed", "expired"].includes(show.phase) ? [["active", show.phase === "expired" ? "Recuperar negocia\xE7\xE3o" : "Reagendar apresenta\xE7\xE3o"]] : [];
@@ -5585,7 +6003,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar nome do evento</button></div>
           </form>
         </section>
-        ${agreementEditor(deal, show)}
       </div>
       <aside class="detail-side">
         ${evidenceView(deal, show, currentClient)}
@@ -7962,12 +8379,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const r4 = ["agenda", "comercial", "novo", "show", "resumo"].includes(area);
     if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><button class="button quiet" aria-label="Reiniciar laborat\xF3rio" data-action="reset">Reiniciar</button></div>' + content;
-    if (ux) content = '<div class="lab"><span>Laborat\xF3rio P03-R1 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>' + content;
+    else if (ux) content = '<div class="lab"><span>Laborat\xF3rio P03-R1 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>' + content;
+    else content = '<div class="r4-lab"><span>Laborat\xF3rio P03-R1 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><button class="button quiet" aria-label="Reiniciar laborat\xF3rio" data-action="reset">Reiniciar</button></div>' + content;
     app.innerHTML = shell(content, area, ui.role, ui.flash);
-    document.body.classList.toggle("r1-shell", Boolean(ux || r4));
+    document.body.classList.add("r1-shell");
     document.body.classList.toggle("r4-shell", r4);
+    app.querySelector(".laboratory")?.remove();
     if (r4) {
-      app.querySelector(".laboratory").remove();
       const back = app.querySelector(".back-link");
       const origin = history.state?.origin;
       if (back && ["show", "novo"].includes(area) && ["#agenda", "#comercial"].includes(origin)) {
@@ -7977,7 +8395,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     if (ux) {
       app.querySelector("main").classList.add("r1-page");
-      app.querySelector(".laboratory").remove();
     }
     app.querySelector("h1")?.setAttribute("tabindex", "-1");
     for (const group of app.querySelectorAll("[data-pricing]")) refreshPricing(group);
@@ -8166,6 +8583,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function draftPricingInputs(group) {
     const mode = group.querySelector("[data-draft-mode]").value;
     const field3 = (key) => group.querySelector('[data-quote-part="' + key + '"] input')?.value ?? "";
+    const globalFeeEl = group.querySelector('[data-quote-part="globalFee"] input');
+    const globalLogEl = group.querySelector('[data-quote-part="globalLogistics"] input');
+    const replaceEl = group.closest("form")?.querySelector("[data-pricing-replace]");
     return {
       adaptivePricing: true,
       pricingMode: mode,
@@ -8173,9 +8593,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       price: field3("price"),
       fee: field3("fee"),
       logistics: field3("logistics"),
-      globalFee: field3("globalFee"),
-      globalLogistics: field3("globalLogistics"),
-      useCalculatedTotal: false
+      ...globalFeeEl ? { globalFee: globalFeeEl.value } : {},
+      ...globalLogEl ? { globalLogistics: globalLogEl.value } : {},
+      useCalculatedTotal: Boolean(replaceEl?.checked)
     };
   }
   function refreshDraftPricingVisibility(form3) {
@@ -8184,28 +8604,49 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const mode = group.querySelector("[data-draft-mode]").value;
       const isGlobal = mode === "global";
       const isBreakdown = mode === "breakdown";
+      const isClient = mode === "client";
       const pricePart = group.querySelector('[data-quote-part="price"]');
       const feePart = group.querySelector('[data-quote-part="fee"]');
       const logPart = group.querySelector('[data-quote-part="logistics"]');
       const partial = group.querySelector("[data-quote-partial]");
+      const clientNote = group.querySelector("[data-client-logistics-note]");
       if (pricePart) pricePart.hidden = !isGlobal;
       if (feePart) feePart.hidden = isGlobal;
       if (logPart) logPart.hidden = !isBreakdown;
       if (partial) partial.hidden = !isGlobal;
+      if (clientNote) clientNote.hidden = !isClient;
     }
     const pkgSelect = form3.querySelector("[data-package-mode]");
     if (pkgSelect) {
       const mode = pkgSelect.value || "global";
       const isGlobal = mode === "global";
       const isBreakdown = mode === "breakdown";
+      const isClient = mode === "client";
       const totalPart = form3.querySelector('[data-pkg-part="total"]');
       const feePart = form3.querySelector('[data-pkg-part="fee"]');
       const logPart = form3.querySelector('[data-pkg-part="logistics"]');
       const partial = form3.querySelector("[data-package-partial]");
+      const pkgClientNote = form3.querySelector("[data-pkg-client-note]");
       if (totalPart) totalPart.hidden = !isGlobal;
       if (feePart) feePart.hidden = isGlobal;
       if (logPart) logPart.hidden = !isBreakdown;
       if (partial) partial.hidden = !isGlobal;
+      if (pkgClientNote) pkgClientNote.hidden = !isClient;
+    }
+    if (form3.dataset.form === "agreement" && form3.hasAttribute("data-package")) {
+      const mode = form3.elements.priceMode?.value === "individual" ? "individual" : "package";
+      const pkgBlock = form3.querySelector(".r52-package-block");
+      const indBlock = form3.querySelector(".r52-individual-block");
+      if (pkgBlock) {
+        pkgBlock.hidden = mode === "individual";
+        if (mode === "individual") pkgBlock.setAttribute("data-inactive-pricing", "");
+        else pkgBlock.removeAttribute("data-inactive-pricing");
+      }
+      if (indBlock) {
+        indBlock.hidden = mode !== "individual";
+        if (mode !== "individual") indBlock.setAttribute("data-inactive-pricing", "");
+        else indBlock.removeAttribute("data-inactive-pricing");
+      }
     }
   }
   var installmentInputs = (form3) => [...form3.querySelectorAll("[data-installment]")].map((row) => ({
@@ -8396,11 +8837,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function packageQuoteInputFromForm(form3) {
     const packageMode = form3.elements.packageMode?.value || "global";
     if (packageMode === "global") {
+      const gf = form3.elements.packageGlobalFee;
+      const gl = form3.elements.packageGlobalLogistics;
       return {
         packageMode,
         total: form3.elements.total?.value ?? "",
-        packageFee: form3.elements.packageGlobalFee?.value ?? "",
-        packageLogistics: form3.elements.packageGlobalLogistics?.value ?? ""
+        ...gf ? { packageFee: gf.value } : {},
+        ...gl ? { packageLogistics: gl.value } : {}
       };
     }
     return {
@@ -8409,6 +8852,90 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       packageFee: form3.elements.packageFee?.value ?? "",
       packageLogistics: packageMode === "breakdown" ? form3.elements.packageLogistics?.value ?? "" : ""
     };
+  }
+  function agreementEditInput(form3, deal, show) {
+    const packet = deal.shows.length > 1;
+    if (!packet) {
+      const group = form3.querySelector("[data-draft-pricing]");
+      return {
+        terms: form3.elements.terms?.value ?? deal.terms ?? "",
+        ...group ? draftPricingInputs(group) : {}
+      };
+    }
+    const priceMode = form3.elements.priceMode?.value === "individual" ? "individual" : "package";
+    if (priceMode === "individual") {
+      const showQuotes = {};
+      for (const block of form3.querySelectorAll("[data-member-pricing][data-show-id]")) {
+        const group = block.querySelector("[data-draft-pricing]");
+        if (group) showQuotes[block.dataset.showId] = draftPricingInputs(group);
+      }
+      return {
+        terms: form3.elements.terms?.value ?? deal.terms ?? "",
+        priceMode: "individual",
+        showQuotes
+      };
+    }
+    return {
+      terms: form3.elements.terms?.value ?? deal.terms ?? "",
+      priceMode: "package",
+      ...packageQuoteInputFromForm(form3)
+    };
+  }
+  function refreshAgreementModal(form3) {
+    const found = currentShow();
+    if (!form3 || !found || form3.dataset.form !== "agreement") return;
+    const { deal, show } = found;
+    refreshDraftPricingVisibility(form3);
+    const line = form3.querySelector("[data-agreement-total]");
+    const detail = form3.querySelector("[data-agreement-detail]");
+    const release = form3.querySelector("[data-use-calculated]");
+    if (release) release.hidden = true;
+    try {
+      const input2 = agreementEditInput(form3, deal, show);
+      const proj = projectAgreementEdit(deal, show, input2);
+      const val = proj.base;
+      if (line) line.textContent = val != null ? money(val) : "A definir";
+      const notes = [];
+      if (deal.shows.length === 1) {
+        const mode = proj.composition.mode;
+        const components = componentTotal(proj.composition);
+        const same3 = mode === (show.composition?.mode ?? "global");
+        if (mode === "client") notes.push("Log\xEDstica por conta do contratante.");
+        const inc = incompleteQuote({ price: proj.price, composition: proj.composition });
+        if (inc) notes.push(inc);
+        else if (mode === "breakdown" && val != null) notes.push("Soma de cach\xEA e log\xEDstica.");
+        if (!["global", "mixed"].includes(mode) && same3 && show.price != null && show.price !== components) {
+          notes.push("Total registrado " + money(show.price) + " \xB7 composi\xE7\xE3o " + money(components) + ".");
+          if (release && components != null) release.hidden = false;
+        }
+        if (show.composition && !same3) notes.push("Ao salvar, a composi\xE7\xE3o anterior fica no hist\xF3rico.");
+      } else if (input2.priceMode === "individual") {
+        const q = proj.quote;
+        const knownCount = proj.nextDeal.shows.filter((s) => commercialValue(s) != null).length;
+        notes.push(q.complete ? "Calculado automaticamente a partir dos valores por apresenta\xE7\xE3o." : knownCount ? "Subtotal conhecido: " + money(q.known) + " \xB7 " + knownCount + " de " + deal.shows.length + " apresenta\xE7\xF5es." : "Preencha os valores conhecidos por apresenta\xE7\xE3o.");
+      } else {
+        const pkg = proj.pkgQuote;
+        if (pkg?.mode === "client") notes.push("Log\xEDstica por conta do contratante.");
+        else if (pkg?.mode === "breakdown" && pkg.total == null) {
+          notes.push("Informe cach\xEA e log\xEDstica do pacote para calcular o total.");
+        } else if (pkg?.total != null) {
+          notes.push("Valor vigente para o pacote.");
+        } else {
+          notes.push("Informe o valor do pacote quando definido.");
+        }
+      }
+      if (detail) {
+        detail.textContent = notes.join(" ");
+        detail.classList.remove("attention-text");
+      }
+    } catch (error) {
+      if (line) line.textContent = "Revisar valor";
+      if (detail) {
+        detail.textContent = error.message;
+        detail.classList.add("attention-text");
+      }
+    }
+    if (release?.hidden && release.querySelector("input")) release.querySelector("input").checked = false;
   }
   function draftQuote(form3) {
     const groups = [...form3.querySelectorAll("[data-draft-pricing]")];
@@ -8425,8 +8952,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return { ...q2, activeMode: "individual", shows: shows2, explicitTotal: null, detailsOpen: true, packageQuote: null };
     }
     const pkg = projectPackageQuote(packageQuoteInputFromForm(form3));
-    const detailsOpen = Boolean(ui.draft?.priceDetails);
-    const shows = detailsOpen ? groups.map((group) => readQuote(draftPricingInputs(group))) : groups.map(() => ({ price: null, composition: { mode: "global", fee: null, logistics: null } }));
+    const detailsOpen = false;
+    const shows = groups.map(() => ({ price: null, composition: { mode: "global", fee: null, logistics: null } }));
     const q = agreementValue({ shows, total: pkg.total, explicitTotal: pkg.total, priceMode: "package" });
     return { ...q, activeMode: "package", shows, explicitTotal: pkg.total, detailsOpen, packageQuote: pkg };
   }
@@ -8580,20 +9107,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
   }
   function refreshInstallments(form3) {
+    if (!form3) return;
     const status2 = form3.querySelector("[data-installment-status]");
+    const partsTotal = form3.querySelector("[data-parts-total]");
+    const partsLeft = form3.querySelector("[data-parts-left]");
+    const baseDisplay = form3.querySelector("[data-installment-base-display]");
     const controls = [...form3.querySelectorAll("[data-installment]")];
     const recalculate = form3.querySelector('[data-action="recalculate-installments"]');
     if (recalculate) recalculate.hidden = true;
-    status2.hidden = controls.length === 0;
-    if (status2.hidden) return;
+    if (status2) status2.hidden = controls.length === 0;
     try {
-      const group = form3.querySelector("[data-pricing]");
       const current2 = form3.id === "new-form" ? null : currentShow();
       const previous = current2?.deal.installments ?? [];
-      const total = form3.id === "new-form" ? draftQuote(form3).total : projectAgreementEdit(current2.deal, current2.show, {
-        ...form3.hasAttribute("data-package") ? { total: form3.elements.total.value } : {},
-        ...pricingInputs(group)
-      }).base;
+      let total;
+      if (form3.id === "new-form") {
+        total = draftQuote(form3).total;
+      } else if (form3.dataset.form === "installments") {
+        const jointBox = form3.querySelector("[data-joint-price]");
+        const jointInput = form3.querySelector("[data-joint-total-input]");
+        const jointVal = jointBox?.open && jointInput && jointInput.value.trim() !== "" ? cents(jointInput.value, "Valor do acordo") : void 0;
+        total = jointVal !== void 0 ? jointVal : installmentBase(current2.deal, current2.show);
+        if (baseDisplay) baseDisplay.textContent = money(total);
+      } else if (form3.dataset.form === "agreement") {
+        total = projectAgreementEdit(current2.deal, current2.show, agreementEditInput(form3, current2.deal, current2.show)).base;
+      } else {
+        const group = form3.querySelector("[data-pricing]");
+        total = projectAgreementEdit(current2.deal, current2.show, {
+          ...form3.hasAttribute("data-package") ? { total: form3.elements.total.value } : {},
+          ...pricingInputs(group)
+        }).base;
+      }
       if (recalculate) recalculate.hidden = total == null || !controls.some((row) => row.dataset.source === "saved" && row.dataset.intent);
       const plan = calculateInstallments(installmentInputs(form3), total, previous);
       const { items, sum: sum4, adjustment, percentExcess, percentSum, overLimit } = plan;
@@ -8613,18 +9156,26 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const balance2 = total == null ? "Total a definir" : sum4 === BigInt(total) ? "Total distribu\xEDdo" : sum4 < BigInt(total) ? "Ainda n\xE3o parcelado " + money(BigInt(total) - sum4) : "Excedem " + money(sum4 - BigInt(total));
       const pending = items.some((item2) => item2.percent != null && item2.amount == null);
       const known = items.some((item2) => item2.amount != null);
-      status2.classList.toggle("has-excess", overLimit);
-      status2.textContent = [
-        known ? "Parcelado: " + money(sum4) + (share ? " \xB7 " + share + "%" : "") : "Parcelado: a definir",
-        balance2,
-        percentExcess ? "Percentuais informados somam " + percentText(percentSum) + "%; o limite \xE9 100%." : "",
-        inherited ? "Pend\xEAncia de concilia\xE7\xE3o de parcelamento anterior." : overLimit ? "Revise as parcelas ou o total negociado antes de salvar." : "",
-        pending ? "H\xE1 percentuais pendentes de c\xE1lculo." : "",
-        adjustment ? "Ajuste na \xFAltima parcela percentual: " + (adjustment < 0n ? "\u2212" : "+") + money(adjustment < 0n ? -adjustment : adjustment) + "." : ""
-      ].filter(Boolean).join(" \xB7 ");
+      if (partsTotal) partsTotal.textContent = known || !controls.length ? money(sum4) : "A definir";
+      if (partsLeft) partsLeft.textContent = total == null ? "Total do acordo a definir" : sum4 > BigInt(total) ? "Excedente de " + money(sum4 - BigInt(total)) : sum4 === BigInt(total) ? "Total distribu\xEDdo" : "Falta distribuir " + money(BigInt(total) - sum4);
+      if (status2 && controls.length) {
+        status2.classList.toggle("has-excess", overLimit);
+        status2.textContent = [
+          known ? "Parcelado: " + money(sum4) + (share ? " \xB7 " + share + "%" : "") : "Parcelado: a definir",
+          balance2,
+          percentExcess ? "Percentuais informados somam " + percentText(percentSum) + "%; o limite \xE9 100%." : "",
+          inherited ? "Pend\xEAncia de concilia\xE7\xE3o de parcelamento anterior." : overLimit ? "Revise as parcelas ou o total negociado antes de salvar." : "",
+          pending ? "H\xE1 percentuais pendentes de c\xE1lculo." : "",
+          adjustment ? "Ajuste na \xFAltima parcela percentual: " + (adjustment < 0n ? "\u2212" : "+") + money(adjustment < 0n ? -adjustment : adjustment) + "." : ""
+        ].filter(Boolean).join(" \xB7 ");
+      }
     } catch (error) {
-      status2.classList.remove("has-excess");
-      status2.textContent = error.message;
+      if (partsTotal) partsTotal.textContent = "Revisar valores";
+      if (partsLeft) partsLeft.textContent = error.message;
+      if (status2) {
+        status2.classList.remove("has-excess");
+        status2.textContent = error.message;
+      }
       for (const row of controls) {
         const derived = row.dataset.source === "percent" ? "[data-parcel-amount]" : "[data-parcel-percent]";
         row.querySelector(derived).value = "";
@@ -9218,7 +9769,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         }
       }
     }
-    if (pricing || draftPricing || field3.matches("[data-pricing-value]") || field3.name === "total" || field3.closest("[data-installment]")) {
+    if (pricing || draftPricing || field3.matches("[data-pricing-value], [data-joint-total-input]") || field3.name === "total" || field3.closest("[data-installment]")) {
+      if (field3.form?.dataset.form === "agreement") refreshAgreementModal(field3.form);
       refreshInstallments(field3.form);
       if (field3.closest("#new-form")) refreshDraftSummary(field3.form);
     }
@@ -9246,9 +9798,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (field3.name === "existingId" && field3.form?.dataset.operation === "signal-review") {
       field3.form.querySelector("[data-signal-origin]").hidden = Boolean(field3.value);
     }
-    if (field3.name === "priceMode") {
+    if (field3.name === "priceMode" && field3.closest("#new-form")) {
       syncDraft();
       render('[name="priceMode"]:checked');
+      return;
+    }
+    if (field3.name === "priceMode" && field3.form?.dataset.form === "agreement") {
+      refreshAgreementModal(field3.form);
+      refreshInstallments(field3.form);
+      return;
+    }
+    if (field3.matches("[data-draft-mode], [data-package-mode]") && field3.form?.dataset.form === "agreement") {
+      refreshAgreementModal(field3.form);
+      refreshInstallments(field3.form);
+      return;
+    }
+    if (field3.matches("[data-pricing-replace]") && field3.form?.dataset.form === "agreement") {
+      refreshAgreementModal(field3.form);
+      refreshInstallments(field3.form);
+      return;
+    }
+    if (field3.matches("[data-modal-cond]") && field3.form) {
+      const box = field3.form.querySelector('[data-modal-cond-fields="' + field3.dataset.modalCond + '"]');
+      if (box) box.hidden = !field3.checked;
       return;
     }
     if (field3.matches("[data-draft-mode], [data-package-mode]") && field3.closest("#new-form")) {
@@ -9384,28 +9956,69 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       error.hidden = false;
     }
   }
-  function openEvidence(type) {
-    const form3 = app.querySelector('#confirmation [data-form="' + type + '"]');
-    if (!form3) return;
-    for (const panel of app.querySelectorAll(".evidence-form")) panel.hidden = panel !== form3;
-    form3.dataset.requestId ||= uid();
-    form3.querySelector('input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
-    form3.scrollIntoView({ block: "start" });
+  function openEvidence(type, trigger = null) {
+    const found = currentShow();
+    if (!found || !canRead(ui.role, found.deal)) return;
+    const { deal, show } = found;
+    const historical = show.phase === "expired";
+    const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
+    const allowSignal = activeShows.some((item2) => !item2.confirmedWith);
+    if (type === "signal" && !allowSignal || !activeShows.length) return;
+    const anchor = trigger || app.querySelector('#confirmation [data-panel="' + type + '"]') || app.querySelector("#confirmation h2");
+    const dialog = openOverlay(anchor, "r4-editor section-editor h-modal", "evidence-modal-title", evidenceDialog(deal, show, type, uid()));
+    dialog.dataset.returnTo = '#confirmation [data-panel="' + type + '"]';
+    dialog.querySelector('input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
+  }
+  function openReuseSignal(signalId, trigger) {
+    const found = currentShow();
+    if (!found || !canRead(ui.role, found.deal)) return;
+    const { deal, show } = found;
+    const signal = deal.evidence.find((e) => e.id === signalId);
+    if (!signal) return;
+    const dialog = openOverlay(trigger, "r4-editor section-editor h-modal", "reuse-signal-title", reuseSignalDialog(deal, show, signal, uid()));
+    dialog.dataset.returnTo = "#confirmation h2";
+    dialog.querySelector('input:not([type="hidden"]), button[type="submit"]')?.focus({ preventScroll: true });
   }
   function openCommercialEditor(button2) {
     if (!button2) return;
     const section = button2.dataset.section;
-    if (section === "conditions") {
-      const { deal, show } = currentShow();
-      const packet = deal.shows.length > 1;
-      const values = packet ? show.specialConditions : deal.specialConditions;
-      const dialog2 = openOverlay(
-        button2,
-        "r4-editor section-editor",
-        "conditions-title",
-        '<div class="edit-top"><div class="row"><div><p class="eyebrow">Editar se\xE7\xE3o</p><h2 id="conditions-title">Condi\xE7\xF5es de ' + esc(show.artist) + '</h2></div><button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Cancelar">' + icon("close") + '</button></div></div><div class="edit-body"><form class="context-form" data-form="conditions">' + conditionEditor(values) + '<p class="form-error" role="alert" hidden></p><div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar condi\xE7\xF5es</button></div></form></div>'
-      );
-      dialog2.dataset.returnTo = "#edit-conditions";
+    const found = currentShow();
+    if (!found) return;
+    const { deal, show } = found;
+    if (section === "agreement") {
+      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "r4-editor-heading", agreementDialog(deal, show));
+      dialog2.dataset.returnTo = "#edit-agreement";
+      const form3 = dialog2.querySelector("form");
+      refreshAgreementModal(form3);
+      refreshInstallments(form3);
+      form3.querySelector("input:not([type=hidden]),select,textarea")?.focus({ preventScroll: true });
+      return;
+    }
+    if (section === "installments") {
+      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "installments-modal-title", installmentsDialog(deal, show));
+      dialog2.dataset.returnTo = "#edit-installments";
+      const form3 = dialog2.querySelector("form");
+      refreshInstallments(form3);
+      form3.querySelector('input:not([type=hidden]),button[data-action="add-installment"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (section === "partial") {
+      const target = button2.dataset.target || (deal.shows.length > 1 ? "package" : "show");
+      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "partial-title", partialCompositionDialog(deal, show, target));
+      dialog2.dataset.returnTo = "#edit-partial";
+      dialog2.querySelector("input:not([type=hidden])")?.focus({ preventScroll: true });
+      return;
+    }
+    if (section === "pacts") {
+      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "pacts-title", pactedValuesDialog(deal));
+      dialog2.dataset.returnTo = "#edit-pacts";
+      dialog2.querySelector("input:not([type=hidden])")?.focus({ preventScroll: true });
+      return;
+    }
+    if (section === "conditions" || section === "deal-conditions") {
+      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "conditions-title", conditionsModalDialog(deal, show, section));
+      dialog2.dataset.returnTo = "#" + button2.id;
+      dialog2.querySelector("input:not([type=hidden]),select,textarea")?.focus({ preventScroll: true });
       return;
     }
     const original = app.querySelector('form[data-form="' + section + '"]');
@@ -9423,11 +10036,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     dialog.dataset.returnTo = "#" + button2.id;
     dialog.querySelector(".edit-body").append(original);
     original.hidden = false;
-    if (section === "agreement") {
-      const pricing = original.querySelector("[data-pricing]");
-      if (pricing) refreshPricing(pricing);
-      refreshInstallments(original);
-    }
     if (section === "schedule") {
       const time = original.querySelector("[data-schedule]");
       if (time) refreshRadar(time);
@@ -9441,6 +10049,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       openCommercialEditor(button2);
       return;
     }
+    if (action2 === "reuse-signal") {
+      openReuseSignal(button2.dataset.signalId, button2);
+      return;
+    }
+    if (action2 === "view-detail-rider") {
+      const isDeal = button2.dataset.target === "deal-conditions" || deal.shows.length === 1;
+      const conds = (isDeal ? deal.specialConditions : show.specialConditions) ?? {};
+      const label2 = isDeal && deal.shows.length > 1 ? deal.shows.map((s) => s.artist).join(" \xB7 ") : show.artist;
+      openOverlay(button2, "catalog-modal r5-modal", "view-rider-title", viewRiderDialog({ artist: label2, specialConditions: conds }, state));
+      return;
+    }
     if (action2 === "jump-confirm") {
       const title = app.querySelector("#confirmation h2");
       title.focus({ preventScroll: true });
@@ -9448,7 +10067,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const valid = () => button2.isConnected && route().id === show.id;
     if (action2 === "draft-contract") await downloadDraft(deal, show, valid);
-    if (action2 === "evidence-panel") openEvidence(button2.dataset.panel);
+    if (action2 === "evidence-panel") openEvidence(button2.dataset.panel, button2);
     if (action2 === "jump-agreement") {
       openCommercialEditor(app.querySelector("#edit-agreement"));
     }
@@ -9956,13 +10575,81 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return { ...result("Apresenta\xE7\xE3o inclu\xEDda em negocia\xE7\xE3o.", "h1"), destination: member.id };
     }
     if (kind === "extend-signal") {
-      extendSignal(state2, deal, role, { signalId: data.get("signalId"), showId: id, requestId: form3.dataset.requestId });
+      const targets = data.getAll("scope").filter(Boolean);
+      const showIds = targets.length ? targets : [id];
+      const baseReq = form3.dataset.requestId;
+      for (const showId of showIds) {
+        extendSignal(state2, deal, role, {
+          signalId: data.get("signalId"),
+          showId,
+          requestId: showIds.length === 1 ? baseReq : baseReq + ":" + showId
+        });
+      }
       return result("Abrang\xEAncia ampliada. O recebimento e suas atribui\xE7\xF5es foram preservados.", "#confirmation h2", false);
     }
-    if (kind === "conditions") {
-      const field3 = deal.shows.length > 1 ? "showConditions" : "specialConditions";
-      editAgreement(state2, deal, show, role, { terms: deal.terms, [field3]: readConditions(form3) });
-      return result("Condi\xE7\xF5es da apresenta\xE7\xE3o salvas.", "#edit-conditions");
+    if (kind === "partial") {
+      editPartialComposition(state2, deal, show, role, {
+        target: data.get("target"),
+        fee: data.get("fee") ?? "",
+        logistics: data.get("logistics") ?? ""
+      });
+      return result("Composi\xE7\xE3o conhecida atualizada. Total preservado.", "#edit-partial");
+    }
+    if (kind === "pacts") {
+      const values = Object.fromEntries(deal.shows.map((s) => [s.id, data.get("pact-" + s.id) ?? ""]));
+      editPactedShowValues(state2, deal, role, { values });
+      return result("Valores individuais pactuados salvos. Total do pacote preservado.", "#edit-pacts");
+    }
+    if (kind === "conditions" || kind === "deal-conditions") {
+      const raw = readConditions(form3);
+      const cleaned = {
+        riderMode: raw.riderMode || "",
+        rider: raw.rider || "",
+        exclusivityScope: form3.elements.exclusiveOn?.checked ? raw.exclusivityScope || "" : "",
+        exclusivityStart: form3.elements.exclusiveOn?.checked ? raw.exclusivityStart || "" : "",
+        exclusivityEnd: form3.elements.exclusiveOn?.checked ? raw.exclusivityEnd || "" : "",
+        exclusivity: form3.elements.exclusiveOn?.checked ? raw.exclusivity || "" : "",
+        soundcheckDate: form3.elements.soundOn?.checked ? raw.soundcheckDate || "" : "",
+        soundcheckTime: form3.elements.soundOn?.checked ? raw.soundcheckTime || "" : "",
+        soundcheck: form3.elements.soundOn?.checked ? raw.soundcheck || "" : "",
+        rehearsalDate: form3.elements.rehearsalOn?.checked ? raw.rehearsalDate || "" : "",
+        rehearsalTime: form3.elements.rehearsalOn?.checked ? raw.rehearsalTime || "" : "",
+        rehearsalContext: form3.elements.rehearsalOn?.checked ? raw.rehearsalContext || "" : "",
+        rehearsal: form3.elements.rehearsalOn?.checked ? raw.rehearsal || "" : ""
+      };
+      const targetField = kind === "deal-conditions" || deal.shows.length === 1 ? "specialConditions" : "showConditions";
+      editAgreement(state2, deal, show, role, { terms: deal.terms, [targetField]: cleaned });
+      return result(
+        kind === "deal-conditions" ? "Condi\xE7\xF5es do acordo salvas." : "Condi\xE7\xF5es da apresenta\xE7\xE3o salvas.",
+        kind === "deal-conditions" ? "#edit-deal-conditions" : "#edit-conditions"
+      );
+    }
+    if (kind === "installments") {
+      const jointBox = form3.querySelector("[data-joint-price]");
+      const jointInput = form3.querySelector("[data-joint-total-input]");
+      const jointPatch = {};
+      if (jointBox?.open && jointInput && jointInput.value.trim() !== "") {
+        if (deal.shows.length > 1) {
+          jointPatch.total = jointInput.value;
+        } else {
+          const mode = show.composition?.mode ?? "global";
+          if (["fee", "client"].includes(mode)) {
+            jointPatch.adaptivePricing = true;
+            jointPatch.pricingMode = mode;
+            jointPatch.fee = jointInput.value;
+            jointPatch.useCalculatedTotal = true;
+          } else {
+            jointPatch.adaptivePricing = true;
+            jointPatch.pricingMode = "global";
+            jointPatch.price = jointInput.value;
+          }
+        }
+      }
+      editAgreement(state2, deal, show, role, {
+        ...jointPatch,
+        installments: installmentInputs(form3)
+      });
+      return result("Parcelas combinadas salvas. Nenhum recebimento foi criado.", "#edit-installments");
     }
     if (kind === "schedule") {
       editSchedule(state2, deal, show, role, readInputs(form3, show));
@@ -9985,12 +10672,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return result(replacement2 ? "Cliente atualizado. O v\xEDnculo anterior ficou no hist\xF3rico." : "Cliente mantido.", "#client-heading");
     }
     if (kind === "agreement") {
+      const jointOpen = Boolean(form3.querySelector("[data-joint-installments]")?.open);
       editAgreement(state2, deal, show, role, {
-        ...Object.fromEntries(data),
-        ...pricingInputs(form3.querySelector("[data-pricing]")),
-        installments: installmentInputs(form3),
-        specialConditions: readConditions(form3),
-        showConditions: deal.shows.length > 1 ? readConditions(form3, "own-") : void 0
+        ...agreementEditInput(form3, deal, show),
+        ...jointOpen ? { installments: installmentInputs(form3) } : {}
       });
       return result("Acordo salvo. Os registros anteriores foram preservados.", "#edit-agreement");
     }
@@ -10020,7 +10705,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const form3 = event2.target;
     if (form3.closest("dialog") && !form3.closest(".r4-editor") && !form3.dataset.operation) return;
     event2.preventDefault();
-    const errorBox2 = form3.id === "new-form" ? form3.querySelector(".form-error") : form3.querySelector(":scope > .form-error");
+    const errorBox2 = form3.id === "new-form" || form3.classList.contains("h-modal-form") ? form3.querySelector(".form-error") : form3.querySelector(":scope > .form-error");
     if (!errorBox2) return;
     errorBox2.hidden = true;
     if (form3.dataset.operation) {
@@ -10131,6 +10816,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       errorBox2.textContent = error.message;
       errorBox2.hidden = false;
       attachRefresh(form3);
+      if (error.field === "installments") {
+        const jointBox = form3.querySelector("[data-joint-installments]");
+        if (jointBox && !jointBox.open) {
+          jointBox.open = true;
+          refreshInstallments(form3);
+        }
+      }
       const installment = error.field === "installments" && form3.querySelector("[data-installment] input");
       const firstRequired = installment || form3.querySelector('[data-mask="time"][aria-invalid="true"]') || form3.id === "new-form" && form3.querySelector("[required]:invalid");
       if (firstRequired) {

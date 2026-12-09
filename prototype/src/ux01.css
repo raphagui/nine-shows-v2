@@ -195,19 +195,45 @@ button, select, input {max-width:100%}
 .person, .metric, .listrow, .item, .catalog, .right, .pad, .group, .line {overflow-wrap:anywhere}
 .r1-modal {background:white}
 }
-body.r1-shell {background:#f3f4ef}
-body.r1-shell .topbar {background:white;min-height:72px;box-shadow:none}
+body.r1-shell {background:#f3f4ef;color:#202820}
+body.r1-shell .topbar {
+  background:white;
+  min-height:72px;
+  height:auto;
+  border-bottom:1px solid #dfe4da;
+  box-shadow:none;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:14px max(24px,calc((100vw - 1260px)/2));
+}
+body.r1-shell .wrap {max-width:1320px;width:100%;margin:auto;padding:28px 30px 50px}
+body.r1-shell .top-nav {display:flex;align-items:center;gap:4px}
+body.r1-shell .nav-link {border-radius:9px;padding:9px 13px;color:#202820;font-weight:600;font-size:14px}
 body.r1-shell .top-nav .current {background:#d4f477;color:#202820}
 body.r1-shell .nav-link>span {display:none}
 body.r1-shell .top-nav .future-area {display:none}
-body.r1-shell .brand span {font-family:system-ui,sans-serif;font-size:27px;letter-spacing:-2px}
+body.r1-shell .brand {font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:27px;font-weight:800;letter-spacing:-2px;white-space:nowrap}
+body.r1-shell .brand span {font-family:inherit;font-size:inherit;letter-spacing:inherit;font-weight:800}
+body.r1-shell .brand small {font-size:10px;letter-spacing:2px;margin-left:4px;font-weight:650}
+body.r1-shell .profile {margin-left:0;justify-self:auto}
+body.r1-shell .profile summary {color:#626b60;font-size:12px}
+body.r1-shell .avatar {width:34px;height:34px;background:#e4eadb;color:#43543d;font-weight:700}
 .r1-modal {border:1px solid #dfe4da;border-radius:18px;width:min(520px,calc(100% - 28px));max-height:90vh;padding:22px;background:white;color:#202820}
 .r1-modal::backdrop {background:#1d281e66}
 .r1-shell .r2-operation-modal {border-radius:18px;width:min(520px,calc(100% - 28px));font-family:system-ui,sans-serif}
+@media(max-width:1050px){
+body.r1-shell .wrap {padding:24px}
+}
 @media(max-width:700px){
-body.r1-shell .topbar {position:relative;display:flex;flex-wrap:wrap;height:auto;gap:5px;padding:8px 14px}
+body.r1-shell .topbar {position:relative;display:flex;flex-wrap:wrap;height:auto;gap:6px;padding:10px 14px}
+body.r1-shell .wrap {padding:18px 14px 30px}
+body.r1-shell .brand {font-size:24px}
 body.r1-shell .top-nav {order:3;display:flex;flex-wrap:wrap;width:100%;overflow-x:visible;min-width:0;justify-content:flex-start;gap:3px}
 body.r1-shell .top-nav a {flex:1 1 auto;text-align:center;justify-content:center;font-size:12px;padding:7px 8px;min-height:38px}
 body.r1-shell .mobile-nav {display:none}
 body.r1-shell .profile {margin-left:auto}
+body.r1-shell .profile summary {font-size:11px;min-height:38px}
+body.r1-shell .avatar {width:30px;height:30px}
 }

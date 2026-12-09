@@ -260,8 +260,9 @@ test('R5.2 H03 / M-01 / M-02 / M-04 / M-05 · Ficha com gatilho único, modal li
 
     await page.locator('#edit-agreement').click();
     const ed = dialog(page).locator('[data-form="agreement"]');
-    await ed.getByLabel('Valor negociado (R$)').fill('4000');
-    await ed.getByRole('button', { name: /Adicionar parcela/ }).click();
+    await ed.locator('[name="sh-0-price"]').fill('4000');
+    await ed.locator('[data-joint-installments] > summary').click();
+    await ed.locator('[data-action="add-installment"]').click();
     await ed.getByLabel('Data da parcela', { exact: true }).fill('20/12/2026');
     await ed.getByLabel('Valor da parcela (R$)').fill('5500,01');
     assert.match(await ed.locator('[data-installment-status]').innerText(), /Excedem R\$\s*0,01/);
@@ -272,6 +273,7 @@ test('R5.2 H03 / M-01 / M-02 / M-04 / M-05 · Ficha com gatilho único, modal li
     await ed.getByLabel('Valor da parcela (R$)').fill('5500');
     assert.doesNotMatch(await ed.locator('[data-installment-status]').innerText(), /Excedem|ultrapassa/);
     await ed.getByRole('button', { name: 'Salvar acordo' }).click();
+    await dialog(page).waitFor({ state: 'hidden' }).catch(() => {});
     await page.locator('.agreed-payments').waitFor();
     assert.match(await page.locator('.agreed-payments').innerText(), /5\.500,00/);
   } finally {

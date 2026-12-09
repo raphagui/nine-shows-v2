@@ -1138,6 +1138,83 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .r4-editor.section-editor .edit-body { padding: 18px 22px; }
 .r4-editor.section-editor .context-form { background: transparent; padding: 0; }
 
+/* Harmonia Comercial (HARM-02..HARM-05) */
+.r52-client-note { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.h-member { display: flex; align-items: center; gap: 11px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; min-width: 0; background: white; }
+.h-member > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.h-member strong { display: block; font-size: 14px; line-height: 1.3; }
+.h-member small { display: block; color: var(--muted); font-size: 12px; }
+.h-member .portrait { width: 39px; height: 39px; border-radius: 9px; font-size: 13px; flex: none; }
+.h-block { margin-top: 12px; }
+.h-block > .h-member { margin: 0 0 8px; background: transparent; border: 0; padding: 0; }
+.h-subtle { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 9px 0; margin-top: 8px; }
+.h-subtle > small, .h-subtle > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.h-rider-row { border-top: 0; padding-top: 2px; margin-top: 0; }
+.h-cond-facts { margin-top: 8px; }
+.h-fact { background: #f5f7f1; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0 0 12px; }
+.h-fact > small, .h-fact > strong { display: block; }
+.h-fact > strong { font-size: 18px; color: var(--ink); margin-top: 2px; }
+.h-fact .h-member { border: 0; margin: 0; padding: 0; background: transparent; }
+.h-confirm { margin: 14px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.h-reuse-actions { margin: 6px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.h-evidence-card .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.h-evidence-card .evidence-list { margin-top: 12px; }
+.detail-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.detail-side .panel.pad { padding: 20px; }
+.detail-side .agreed-payments .bar { height: 8px; background: #e5e8e1; border-radius: 4px; overflow: hidden; margin: 12px 0 8px; }
+.detail-side .agreed-payments .bar span { display: block; height: 100%; background: #90b477; }
+.h-plan-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.h-conditions-panel > h2 { margin-bottom: 6px; }
+.h-condition { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 6px; }
+.h-condition .check { margin: 4px 0; font-weight: 600; }
+.h-cond-fields { margin-top: 8px; display: grid; gap: 10px; }
+.h-scope { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.h-scope > .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.h-scope legend { font-size: 13px; font-weight: 650; padding: 0; color: var(--ink); }
+.h-checkcard { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: white; cursor: pointer; font-weight: 400; }
+.h-checkcard:has(:checked) { border-color: var(--green); background: #f5f9f1; }
+.h-checkcard input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--green); flex: none; }
+.h-checkcard > span { flex: 1; min-width: 0; }
+.h-checkcard .h-member { border: 0; margin: 0; padding: 0; background: transparent; }
+.h-upload-block { margin: 10px 0; }
+.h-upload { border: 1px dashed #b9c9b0; border-radius: 10px; background: #f7f9f4; padding: 13px; display: grid; gap: 7px; }
+.h-upload strong { font-size: 13px; color: var(--ink); }
+.h-upload input[type="file"] { padding: 6px; font-size: 12px; max-width: 100%; background: white; }
+.h-joint-box { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fafbf8; }
+.h-joint-box > summary { font-size: 12.5px; font-weight: 650; color: var(--green); cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.h-joint-box .installment-editor, .h-joint-box .field { margin-top: 10px; }
+
+/* Harmonia Modal Frame (sticky head + scrollable body + sticky footer) */
+dialog.h-modal {
+  width: min(620px, calc(100% - 28px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: hidden;
+  background: white;
+  color: var(--ink);
+}
+dialog.h-modal[open] { display: flex; flex-direction: column; }
+.h-modalhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 20px; border-bottom: 1px solid var(--line); background: white; flex: none;
+}
+.h-modalhead h2 { font-size: 20px; margin: 0; }
+.h-modalhead .eyebrow { margin-bottom: 2px; }
+.h-modal-form { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
+.h-modalbody { padding: 16px 20px; overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; display: grid; gap: 12px; align-content: start; }
+.h-modalbody .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.h-modalbody .two > * { min-width: 0; }
+.h-modalbody .form-error:not([hidden]) {
+  padding: 10px 12px; background: #f8e6e2; border: 1px solid #e7c6bf; border-radius: 9px; color: #88392d; font-size: 13px; font-weight: 600; margin: 0;
+}
+.h-modalfoot {
+  display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+  padding: 12px 20px; border-top: 1px solid var(--line); background: white; flex: none;
+}
+
 @media (max-width: 1050px) {
   .r4-shell .r5-new-layout .formgrid { grid-template-columns: minmax(0, 1fr) 250px; }
 }
@@ -1176,6 +1253,15 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .r4-shell .editor-actions.formfoot > * { flex: 1 1 auto; }
   .r4-editor.section-editor { width: calc(100% - 16px); max-height: 94dvh; }
   .r4-editor.section-editor .edit-top, .r4-editor.section-editor .edit-body { padding: 14px; }
+  dialog.h-modal { width: calc(100% - 16px); max-height: 94dvh; }
+  .h-modalhead, .h-modalbody, .h-modalfoot { padding-inline: 14px; }
+  .h-modalhead h2 { font-size: 18px; }
+  .h-modalbody .two { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .h-modalfoot button { flex: 1 1 auto; }
+  .h-checkcard .h-member { flex-wrap: wrap; }
+  .h-checkcard .portrait { display: none; }
+  .h-member { padding: 9px; gap: 8px; }
+  .detail-side .panel.pad { padding: 15px; }
 }
 @media (max-width: 530px) {
   .r4-shell .quote-choice { grid-template-columns: 1fr; }

@@ -721,23 +721,50 @@ function readSpecialConditions(input = {}) {
 }
 
 export function projectAgreementEdit(deal, show, input) {
-  const { price, composition } = readQuote(input, show);
-  const implicitIndividual = deal.shows.length > 1 && deal.priceMode === 'individual' && deal.explicitTotal == null;
-  const proposed = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : (implicitIndividual ? null : deal.total);
-  const revisedTotal = deal.shows.length > 1 && (implicitIndividual ? proposed != null : proposed !== deal.total);
-  const patch = revisedTotal ? { total: proposed, explicitTotal: proposed, priceBasis: null } : {};
-  const nextDeal = { ...deal, ...patch, shows: deal.shows.map(s => s.id === show.id ? { ...s, price, composition } : s) };
-  const quote = deal.shows.length > 1 ? agreementValue(nextDeal) : null;
-  const total = deal.shows.length > 1 ? quote.total : null;
-  const base = deal.shows.length > 1 ? total : commercialValue({ price, composition });
-  return { price, composition, proposed, revisedTotal, patch, nextDeal, quote, total, base };
+  const { price, composition } = Object.hasOwn(input, 'pricingMode') || Object.hasOwn(input, 'price') || Object.hasOwn(input, 'adaptivePricing')
+    ? readQuote(input, show)
+    : { price: show.price, composition: show.composition ?? defaultComposition };
+  const packet = deal.shows.length > 1;
+  const nextPriceMode = packet && Object.hasOwn(input, 'priceMode')
+    ? (input.priceMode === 'individual' ? 'individual' : 'package')
+    : deal.priceMode;
+  const implicitIndividual = packet && nextPriceMode === 'individual' && !Object.hasOwn(input, 'total') && !Object.hasOwn(input, 'packageMode') && (deal.priceMode === 'individual' ? deal.explicitTotal == null : true);
+  let pkgQuote = null;
+  let proposed;
+  if (packet && nextPriceMode === 'package' && Object.hasOwn(input, 'packageMode')) {
+    pkgQuote = projectPackageQuote(input);
+    proposed = pkgQuote.total;
+  } else if (packet && nextPriceMode === 'individual' && Object.hasOwn(input, 'priceMode')) {
+    proposed = null;
+  } else {
+    proposed = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : (implicitIndividual ? null : deal.total);
+  }
+  const revisedTotal = packet && (
+    (Object.hasOwn(input, 'priceMode') && nextPriceMode !== deal.priceMode) ||
+    (implicitIndividual ? proposed != null : proposed !== deal.total)
+  );
+  const patch = revisedTotal
+    ? { priceMode: nextPriceMode, total: proposed, explicitTotal: nextPriceMode === 'individual' ? null : proposed, priceBasis: null }
+    : (Object.hasOwn(input, 'priceMode') ? { priceMode: nextPriceMode } : {});
+  const nextShows = deal.shows.map(s => {
+    if (input.showQuotes && Object.hasOwn(input.showQuotes, s.id)) {
+      const q = readQuote(input.showQuotes[s.id], s);
+      return { ...s, price: q.price, composition: q.composition };
+    }
+    return s.id === show.id ? { ...s, price, composition } : s;
+  });
+  const nextDeal = { ...deal, ...patch, shows: nextShows };
+  const quote = packet ? agreementValue(nextDeal) : null;
+  const total = packet ? quote.total : null;
+  const base = packet ? total : commercialValue({ price, composition });
+  return { price, composition, proposed, revisedTotal, patch, nextDeal, quote, total, base, pkgQuote };
 }
 
 export function editAgreement(state, deal, show, role, input) {
   assertCommercial(deal, role);
   const changingClient = Object.hasOwn(input, 'clientId');
   if (changingClient) requireClient(state, deal.owner, input.clientId);
-  const { price, composition, revisedTotal, patch, nextDeal, total, base } = projectAgreementEdit(deal, show, input);
+  const { price, composition, revisedTotal, patch, nextDeal, total, base, pkgQuote } = projectAgreementEdit(deal, show, input);
   const previous = show.composition ?? defaultComposition;
   const oldPayments = deal.installments ?? [];
   const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
@@ -748,9 +775,27 @@ export function editAgreement(state, deal, show, role, input) {
   const componentScope = deal.packageComposition?.scope ?? deal.shows.map(s => s.id);
   const scopedPrice = deal.priceBasis && !revisedTotal && componentScope.every(id => deal.priceBasis.scope.includes(id))
     ? deal.priceBasis.amount : total;
-  const packageComposition = packageComponents(input, componentScope, scopedPrice, deal.packageComposition);
+  let packageComposition;
+  if (pkgQuote) {
+    if (pkgQuote.mode === 'global' || pkgQuote.mode === 'mixed') {
+      const keepPrior = !Object.hasOwn(input, 'packageFee') && !Object.hasOwn(input, 'packageLogistics') &&
+        (!deal.packageComposition?.mode || ['global', 'mixed'].includes(deal.packageComposition.mode));
+      const fee = keepPrior ? (deal.packageComposition?.fee ?? null) : pkgQuote.fee;
+      const logistics = keepPrior ? (deal.packageComposition?.logistics ?? null) : pkgQuote.logistics;
+      if (scopedPrice != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(scopedPrice)) {
+        throw new Error('Os componentes do pacote excedem seu preço acordado.');
+      }
+      packageComposition = (fee != null || logistics != null) ? { scope: componentScope, fee, logistics } : null;
+    } else {
+      packageComposition = { scope: componentScope, mode: pkgQuote.mode, fee: pkgQuote.fee, logistics: pkgQuote.logistics };
+    }
+  } else if (patch.priceMode === 'individual') {
+    packageComposition = null;
+  } else {
+    packageComposition = packageComponents(input, componentScope, scopedPrice, deal.packageComposition);
+  }
   const installments = readInstallments(input.installments ?? null, base, oldPayments, installmentBase(deal, show));
-  const terms = input.terms.trim();
+  const terms = Object.hasOwn(input, 'terms') ? String(input.terms ?? '').trim() : (deal.terms ?? '');
   const ownConditions = input.showConditions ? readSpecialConditions(input.showConditions) : null;
   const previousConditions = readSpecialConditions(deal.specialConditions);
   const specialConditions = input.specialConditions ? readSpecialConditions(input.specialConditions) : previousConditions;
@@ -758,6 +803,7 @@ export function editAgreement(state, deal, show, role, input) {
     before === after ? '' : label + ': ' + format(before) + ' → ' + format(after);
   const dealRevision = [
     changes('Valor global', deal.total, total, money),
+    changes('Composição do pacote', deal.packageComposition?.mode ?? 'global', packageComposition?.mode ?? 'global', value => COMPOSITIONS[value] || value),
     changes('Cachê do pacote', deal.packageComposition?.fee, packageComposition?.fee, money),
     changes('Logística do pacote', deal.packageComposition?.logistics, packageComposition?.logistics, money),
     changes('Condições', deal.terms, terms),
@@ -786,7 +832,90 @@ export function editAgreement(state, deal, show, role, input) {
       show.specialConditions = next;
     }
   }
+  if (input.showQuotes) {
+    for (const target of deal.shows) {
+      if (!Object.hasOwn(input.showQuotes, target.id)) continue;
+      const prev = target.composition ?? defaultComposition;
+      const next = nextDeal.shows.find(s => s.id === target.id);
+      const rev = [
+        changes('Valor comercial informado', target.price, next.price, money),
+        changes('Composição', prev.mode, next.composition.mode, value => COMPOSITIONS[value]),
+        changes('Cachê', prev.fee, next.composition.fee, money),
+        changes('Logística', prev.logistics, next.composition.logistics, money),
+      ].filter(Boolean);
+      if (rev.length && target.id !== show.id) record(target, role, 'Valores desta apresentação corrigidos', rev.join(' · '));
+      Object.assign(target, { price: next.price, composition: next.composition });
+    }
+  }
   Object.assign(show, { price, artistValue, composition });
+}
+
+export function editPartialComposition(state, deal, show, role, input = {}) {
+  assertCommercial(deal, role);
+  const isPackage = input.target === 'package' && deal.shows.length > 1;
+  const fee = cents(input.fee, 'Cachê conhecido');
+  const logistics = cents(input.logistics, 'Logística conhecida');
+  const changes = (label, before, after) => before === after ? '' : label + ': ' + money(before) + ' → ' + money(after);
+  if (isPackage) {
+    const mode = deal.packageComposition?.mode || 'global';
+    if (deal.priceMode === 'individual' || !['global', 'mixed'].includes(mode)) {
+      throw new Error('A complementação parcial aplica-se apenas a pacotes em valor global.');
+    }
+    const scope = deal.packageComposition?.scope ?? deal.shows.map(s => s.id);
+    const limit = deal.priceBasis && scope.every(id => deal.priceBasis.scope.includes(id)) ? deal.priceBasis.amount : deal.total;
+    if (limit != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(limit)) {
+      throw new Error('Os componentes conhecidos excedem o total acordado do pacote.');
+    }
+    const prior = deal.packageComposition;
+    const rev = [changes('Cachê conhecido', prior?.fee ?? null, fee), changes('Logística conhecida', prior?.logistics ?? null, logistics)].filter(Boolean);
+    deal.packageComposition = (fee != null || logistics != null) ? { scope, fee, logistics } : null;
+    if (rev.length) record(deal, role, 'Composição conhecida do pacote complementada', rev.join(' · '));
+    return deal.packageComposition;
+  }
+  const prior = show.composition ?? defaultComposition;
+  if (!['global', 'mixed'].includes(prior.mode)) {
+    throw new Error('A complementação parcial aplica-se apenas a composições em valor global.');
+  }
+  const limit = show.price;
+  if (limit != null && (fee != null || logistics != null) && BigInt(fee ?? 0) + BigInt(logistics ?? 0) > BigInt(limit)) {
+    throw new Error('Os componentes conhecidos excedem o valor negociado desta apresentação.');
+  }
+  const rev = [changes('Cachê conhecido', prior.fee ?? null, fee), changes('Logística conhecida', prior.logistics ?? null, logistics)].filter(Boolean);
+  show.composition = { ...prior, fee, logistics };
+  if (rev.length) record(show, role, 'Composição conhecida complementada', rev.join(' · '));
+  return show.composition;
+}
+
+export function editPactedShowValues(state, deal, role, input = {}) {
+  assertCommercial(deal, role);
+  if (deal.shows.length < 2) throw new Error('Valores individuais pactuados aplicam-se a acordos com mais de uma apresentação.');
+  const values = input.values ?? {};
+  const nextPrices = new Map();
+  for (const s of deal.shows) {
+    if (!Object.hasOwn(values, s.id)) continue;
+    nextPrices.set(s.id, cents(values[s.id], 'Valor pactuado de ' + s.artist));
+  }
+  const nextDeal = {
+    ...deal,
+    shows: deal.shows.map(s => nextPrices.has(s.id) ? { ...s, price: nextPrices.get(s.id) } : s),
+  };
+  for (const group of priceGroups(nextDeal)) {
+    if (group.total != null && group.shows.reduce((n, s) => n + BigInt(commercialValue(s) ?? 0), 0n) > BigInt(group.total)) {
+      throw new Error('Valores individuais pactuados excedem o total acordado.');
+    }
+  }
+  const diffs = [];
+  for (const s of deal.shows) {
+    if (!nextPrices.has(s.id)) continue;
+    const nextPrice = nextPrices.get(s.id);
+    if (s.price !== nextPrice) {
+      diffs.push(s.artist + ': ' + money(s.price) + ' → ' + money(nextPrice));
+      record(s, role, 'Valor individual pactuado atualizado', money(s.price) + ' → ' + money(nextPrice));
+      s.price = nextPrice;
+    }
+  }
+  if (diffs.length) record(deal, role, 'Valores individuais pactuados registrados', diffs.join(' · '));
+  return deal;
 }
 
 export function changePhase(state, deal, show, role, action, note = '', proposal = null) {
