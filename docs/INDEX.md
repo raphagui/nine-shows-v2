@@ -6,6 +6,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 |---|---|
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
+| [Revisita transversal PF](../reviews/PRODUCT_RECONCILIATION_PF.md) | Reafirmação humana Fee/comissão no fluxo comum, fontes de aceites/rejeições, origem da trava P03, reconciliação D01–D09 e proposta técnica focal; não homologação ou portão final E5 |
 | [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
 | [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |
 | [D06.5](DECISIONS-D06.md#d065--retificação-após-avaliação-humana-p02-03122026) | Retificação P02: simplicidade, Pix, responsabilidade financeira, rejeição de alocação inter-Show |
