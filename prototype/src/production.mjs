@@ -536,6 +536,9 @@ export function savePayment(state, id, role, input) {
   if (!recipient || isNine(recipient)) fail('Identifique quem recebeu efetivamente. A Nine não paga a si mesma.');
   if (!prior && isNine(expected?.name) && !already) fail('Para um custo bancado pela Nine, registre apenas o pagamento já realizado ao destinatário externo.');
   const divergence = Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
+  if (!prior && entryPaymentDetails(state, entry).divergent && input.destinationChoice === 'pending') {
+    fail('Selecione ou informe o destino efetivo utilizado no pagamento.', 'destination');
+  }
   const destination = input.destination == null ? prior?.destination ?? '' : text(input.destination);
   const payment = { id: paymentId, amount, date: input.date, recipient, destination,
     destinationType: text(input.destinationType ?? prior?.destinationType),
@@ -559,6 +562,7 @@ export function directPaymentQuote(state, entry) {
   const profile = receiver(state, entry);
   const remaining = balance(entry);
   if (!profile?.name || isNine(profile.name) || !profile.destination || remaining == null || remaining <= 0n || paymentDivergence(entry)) return null;
+  if (entryPaymentDetails(state, entry).divergent) return null;
   return { amount: String(remaining), recipient: profile.name, destination: profile.destination,
     destinationType: profile.destinationType || 'pix' };
 }

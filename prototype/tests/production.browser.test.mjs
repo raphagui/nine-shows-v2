@@ -633,7 +633,11 @@ test('B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento 
     assert.equal((await snapshot(page)).production.aurora.entries[0].payments.length, 1);
     await page.locator('#storage-notice').getByRole('button', { name: 'Carregar dados atuais' }).click();
     await row.getByText('PIX-LAB-TROCADO', { exact: true }).waitFor();
-    await row.getByRole('button', { name: 'Marcar pago' }).click();
+    // PF-C01: divergência de Pix substitui baixa direta por conferência contextual do destino efetivo
+    await row.getByRole('button', { name: 'Conferir e pagar', exact: true }).click();
+    const confirmPay = activeDialog(page);
+    await confirmPay.locator('input[name="destPick"][value="current"]').check();
+    await confirmPay.getByRole('button', { name: 'Confirmar registro', exact: true }).click();
     await page.locator('.flash').getByText('Pagamento registrado.', { exact: true }).waitFor();
     const latest = (await snapshot(page)).production.aurora.entries[0].payments.at(-1);
     assert.equal(latest.amount, 30000);

@@ -311,6 +311,41 @@ a.p-btn:focus-visible{outline:3px solid #668b37;outline-offset:2px}
 .p-rate-summary{padding:10px 12px;border-radius:9px;background:#f4f6ef;display:grid;gap:3px;margin:10px 0 4px}
 .p-rate-summary strong{font-size:15px}
 .p-rate-calc{font-size:13px;color:var(--green);font-weight:600;margin-top:4px}
+.p-align-creditor{padding:9px 11px;border:1px solid #d5e1ca;background:#f4f8ee;border-radius:9px;margin:8px 0;display:grid;gap:3px}
+.p-align-creditor label.check{display:flex;align-items:flex-start;gap:8px;margin:0;font-weight:600;font-size:13px;cursor:pointer}
+.p-align-creditor input[type=checkbox]{width:17px;height:17px;min-height:17px;flex:0 0 17px;margin-top:2px}
+.p-row-note{display:block;font-size:11.5px;color:var(--amber);margin-top:3px;line-height:1.35}
+.r-intake-inline{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 10px;margin-top:6px}
+.r-intake-check{display:inline-flex!important;align-items:center;gap:6px;margin:0!important;font-size:12px!important;font-weight:500!important;color:var(--ink);cursor:pointer;text-align:left}
+.r-intake-check input[type=checkbox]{width:16px;height:16px;min-height:16px;flex:0 0 16px;margin:0;padding:0}
+.r-intake-inline button.small{min-height:30px;padding:3px 7px;font-size:11.5px}
+.table .actions{flex-wrap:wrap}
+.table .actions button.small{min-height:34px;padding:5px 9px}
+@media(max-height:780px){
+  :scope.wrap{padding-top:18px;padding-bottom:32px}
+  .lab{margin-bottom:14px}
+  .head{margin-bottom:14px}
+  .summary{margin-bottom:12px}
+  .metric{padding:14px 16px}
+  .metric strong{font-size:24px;margin:4px 0}
+  .composition{padding:13px 16px}
+  .tabs{margin-top:16px;margin-bottom:10px}
+  .sectionhead{padding:13px 16px}
+  .table td{padding:10px 10px}
+  .receipt{padding:13px 16px}
+  .closing{padding:14px 16px}
+  .p-section{padding:14px 16px 0}
+  .p-costs{padding:4px 16px 10px}
+  .p-cost{padding:10px 0}
+  .p-card{padding:14px 16px}
+  .p-delivery{padding:14px 16px}
+  :scope.p-dialog{max-height:calc(100dvh - 16px)}
+  .p-modalhead{padding:10px 16px}
+  .p-modalbody{padding:11px 16px 0}
+  .p-form{gap:8px}
+  .p-form input:not([type=checkbox]):not([type=radio]),.p-form select{min-height:38px;padding:7px 9px}
+  .p-modalfoot{padding:9px 0 11px}
+}
 @media(max-width:1050px){
   .p-layout{grid-template-columns:minmax(0,1fr) 260px}
   .p-listhead,.p-showrow{gap:8px;grid-template-columns:minmax(0,1.8fr) minmax(84px,.8fr) minmax(90px,.8fr) minmax(90px,.7fr) 16px}
@@ -387,9 +422,13 @@ body.r1-shell .brand small {font-size:10px;letter-spacing:2px;margin-left:4px;fo
 body.r1-shell .profile {margin-left:0;justify-self:auto}
 body.r1-shell .profile summary {color:#626b60;font-size:12px}
 body.r1-shell .avatar {width:34px;height:34px;background:#e4eadb;color:#43543d;font-weight:700}
-.r1-modal {border:1px solid #dfe4da;border-radius:18px;width:min(520px,calc(100% - 28px));max-height:90vh;padding:22px;background:white;color:#202820}
+.r1-modal {border:1px solid #dfe4da;border-radius:18px;width:min(520px,calc(100% - 28px));max-height:calc(100dvh - 20px);padding:20px;background:white;color:#202820;overflow:auto;overscroll-behavior:contain}
 .r1-modal::backdrop {background:#1d281e66}
-.r1-shell .r2-operation-modal {border-radius:18px;width:min(520px,calc(100% - 28px));font-family:system-ui,sans-serif}
+.r1-shell .r2-operation-modal {border-radius:18px;width:min(540px,calc(100% - 28px));max-height:calc(100dvh - 20px);font-family:system-ui,sans-serif}
+@media(max-height:780px){
+  body.r1-shell .wrap {padding-top:18px;padding-bottom:32px}
+  .r1-modal {padding:16px}
+}
 @media(max-width:1050px){
 body.r1-shell .wrap {padding:24px}
 }

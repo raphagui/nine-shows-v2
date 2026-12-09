@@ -469,8 +469,17 @@ export function economicDialog(state, role, cmd, id, item) {
     const canonicalId = canonicalCreditor(state, d, item);
     const effectiveId = recordedId || canonicalId;
     const creditor = effectiveId ? person(state, effectiveId) : null;
+    const canonicalPerson = canonicalId ? person(state, canonicalId) : null;
     const ownerName = ROLES[d.owner]?.name || d.owner || 'A definir';
     const historicalDiff = Boolean(recordedId && canonicalId && recordedId !== canonicalId);
+    const hasKindRights = Boolean(
+      show.rights?.some((r) => r.items?.some((it) => it.kind === item)) ||
+      show.specificRights?.some((r) => r.kind === item),
+    );
+    const hasKindPayments = Boolean(
+      show.economicPayments?.some((f) => !f.voided && f.lineId?.startsWith(item + ':')),
+    );
+    const canAlignCanonical = historicalDiff && !hasKindRights && !hasKindPayments && Boolean(canonicalPerson);
     title = item === 'fee' ? 'Ajustar Fee' : 'Ajustar comissão';
     body = '<p class="subtitle">' +
       (p.base != null
@@ -478,9 +487,24 @@ export function economicDialog(state, role, cmd, id, item) {
         : 'Base de cachê original ainda não discriminada. Sem base conhecida não há cálculo sobre valor global ou logística.') +
       '</p>' +
       (creditor
-        ? '<div class="p-rate-summary"><small>' + (item === 'fee' ? 'Credor do Fee' : 'Credor da comissão') + '</small><strong>' + esc(creditor.name) + '</strong>' +
-          (historicalDiff ? '<small>Credor mantido dos termos anteriores; direitos já registrados são preservados.</small>' : '') + '</div>'
-        : '<p class="note warnnote">Responsável comercial (' + esc(ownerName) + ') sem beneficiário vinculado no cadastro. Vincule em Cadastros antes de constituir repasse.</p>') +
+        ? '<div class="p-rate-summary"><small>' + (item === 'fee' ? 'Credor do Fee' : 'Credor registrado da comissão') + '</small><strong>' + esc(creditor.name) + '</strong>' +
+          (historicalDiff && canonicalPerson
+            ? '<small>Responsável comercial do acordo: <strong>' + esc(canonicalPerson.name) + '</strong>. ' +
+              (canAlignCanonical
+                ? 'Credor mantido dos termos anteriores; confirme abaixo apenas se precisar corrigir para o vendedor responsável.'
+                : 'Credor mantido dos termos anteriores; já existem direitos ou pagamentos registrados e eventual regularização deve preservar o histórico.') +
+              '</small>'
+            : '') + '</div>'
+        : '<p class="note warnnote">Responsável comercial (' + esc(ownerName) + ') ainda sem beneficiário vinculado neste ambiente. O percentual pode ser salvo, mas o repasse depende dessa vinculação.</p>') +
+      (canAlignCanonical
+        ? '<div class="p-align-creditor">' +
+          check(
+            'alignCanonicalCreditor',
+            false,
+            'Corrigir credor da ' + (item === 'commission' ? 'comissão' : 'taxa') + ' para ' + esc(canonicalPerson.name) + (item === 'commission' ? ' (vendedor responsável)' : ''),
+          ) +
+          '<small class="muted">Se desmarcado, o acordo registrado com ' + esc(creditor.name) + ' permanece preservado.</small></div>'
+        : '') +
       hidden('kind', item) + hidden('termsId', t.id) +
       textField('Percentual (%)', 'percent', percentText(t[item]?.units), 'inputmode="decimal" placeholder="A definir" data-rate-base="' + (p.base ?? '') + '"') +
       '<output class="p-rate-calc" data-rate-preview aria-live="polite"></output>' +
@@ -508,15 +532,33 @@ export function economicDialog(state, role, cmd, id, item) {
     ],t.composition?.mode)+amountField('Cachê original','base',c.fee)+amountField('Verba logística','logistics',c.logistics)+
       note()+'<output data-terms-preview aria-live="polite"></output>';
   } else if (cmd === 'classify') {
-    title = 'Finalidade do custo';
+    const chosen = item ? p.costs.find((c) => c.id === item) : p.costs.find((c) => !c.category || c.category === 'unknown') ?? p.costs[0];
+    const isFirst = !chosen?.category || chosen.category === 'unknown';
+    title = 'Como este custo entra na conta?';
     body =
+      (chosen && item
+        ? hidden('entryId', chosen.id) +
+          '<div class="p-rate-summary"><small>Lançamento</small><strong>' +
+          esc(chosen.name + ' · ' + fmt(chosen.amount)) +
+          '</strong><small>Confirme o enquadramento para liberar o cálculo da carreira e o fechamento.</small></div>'
+        : choice(
+            'Lançamento',
+            'entryId',
+            p.costs.map((c) => [c.id, c.name + ' · ' + fmt(c.amount)]),
+            chosen?.id,
+          )) +
       choice(
-        'Lançamento',
-        'entryId',
-        p.costs.map((c) => [c.id, c.name + ' · ' + fmt(c.amount)]),
+        'Tipo de custo',
+        'category',
+        [
+          ['own', 'Despesa do Show · deduz do resultado da carreira'],
+          ['logistics', 'Logística do Show · entra na verba logística e deduz da carreira'],
+          ['external', 'Pago diretamente pelo contratante · não entra como custo da Nine'],
+        ],
+        chosen?.category && chosen.category !== 'unknown' ? chosen.category : 'own',
       ) +
-      choice('Finalidade', 'category', Object.entries(costClasses)) +
-      note();
+      (isFirst ? textField('Observação (opcional)', 'reason', '') : note('Motivo da alteração'));
+    submit = 'Confirmar tipo';
   } else if (cmd === 'fact') {
     title = 'Anotar pagamento já ocorrido';
     body =

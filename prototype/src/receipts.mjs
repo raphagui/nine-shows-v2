@@ -105,15 +105,23 @@ export function saveReceipt(state, showId, role, input) {
   const { deal } = accountFor(state, showId, role);
   const prior = input.receiptId ? active(deal).find(entry => receiptKey(entry) === input.receiptId) : undefined;
   if (input.receiptId && !prior) fail('Registro de recebimento indisponível.');
-  if (prior && !text(input.reason)) fail('Informe o motivo da correção.');
+  const originOnly = Boolean(prior && input.originOnly);
   const id = prior?.id ?? (text(input.requestId) || uid());
   if (!prior && all(deal).some(entry => entry.id === id)) return;
-  const fields = receiptFields(deal, input, prior);
+  const fields = originOnly
+    ? { amount: prior.amount, date: prior.date, note: text(prior.note), installmentId: prior.installmentId ?? null }
+    : receiptFields(deal, input, prior);
   const origin = originPatch(state,deal,input,prior);
+  const simpleComplement = Boolean(
+    originOnly &&
+    (!prior.book || prior.book === 'unknown' || !prior.holder),
+  );
+  if (prior && !simpleComplement && !text(input.reason)) fail('Informe o motivo da correção.');
   if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date &&
     fields.note === text(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
+  const reason = text(input.reason) || (simpleComplement ? 'Origem e titular conferidos' : '');
   const entry = { ...prior, id, ...fields, ...origin, ...stamp(role),
-    ...(prior ? { previous: prior, reason: text(input.reason) } : {}) };
+    ...(prior ? { previous: prior, reason } : {}) };
   deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
 }
 

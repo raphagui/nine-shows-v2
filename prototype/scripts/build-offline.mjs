@@ -10,13 +10,14 @@ const demo = demoArg ? demoArg.slice('--demo='.length) : '';
 const positional = args.find((arg) => !arg.startsWith('--'));
 const defaultOut = demo === 'ho05' ? 'offline/nine-shows-demo-ho05.html' : 'offline/nine-shows-p03-r1.html';
 const output = positional ? resolve(positional) : fileURLToPath(new URL(defaultOut, root));
+const entryPoint = demo === 'ho05' ? 'src/entry-ho05.mjs' : 'src/entry-tech.mjs';
 const lf = text => text.replace(/\r\n/g, '\n');
 const [rawTemplate, rawCss, font, rawLicense, bundle] = await Promise.all([
   readFile(new URL('index.html', root), 'utf8'),
   readFile(new URL('src/styles.css', root), 'utf8'),
   readFile(new URL('src/inter.woff2', root)),
   readFile(new URL('src/inter-license.txt', root), 'utf8'),
-  build({ absWorkingDir: fileURLToPath(root), entryPoints: ['src/app.mjs'], format: 'iife', bundle: true, write: false, target: 'es2022' }),
+  build({ absWorkingDir: fileURLToPath(root), entryPoints: [entryPoint], format: 'iife', bundle: true, write: false, target: 'es2022' }),
 ]);
 const rawUxCss = await readFile(new URL('src/ux01.css', root), 'utf8');
 const [template, css, uxCss, license] = [rawTemplate, rawCss, rawUxCss, rawLicense].map(lf);
@@ -31,6 +32,12 @@ let html = template
     '<script type="text/plain" id="inter-license">\n' + license + '\n</script>\n<script>\n' + inlineScript + '\n</script>');
 if (demo === 'ho05') {
   html = html.replace(/<title>[^<]*<\/title>/, '<title>Nine Shows · Demonstração interna (dados de ensaio HO05)</title>');
+} else {
+  const forbidden = ['DJ Aimi', 'DJ Alexia', 'DJ Keevin', 'Guilherme Duarte', 'Bruno Cardoso', 'Matheus Alves', 'GP da ZL', 'nine-shows-demo-ho05', 'Baile Horizonte'];
+  const leaked = forbidden.filter((token) => html.includes(token));
+  if (leaked.length) {
+    throw new Error('Build técnico contaminado com dados nominais HO05: ' + leaked.join(', '));
+  }
 }
 if (/<link\s+rel="stylesheet"/i.test(html) || /<script\s+type="module"/i.test(html)) {
   throw new Error('Build offline inconsistente: referência externa residual encontrada no HTML gerado.');

@@ -487,24 +487,38 @@ const isNine = profile => profile?.id === 'nine-organization' || profile?.name.t
 
 function paymentForm(state, entry, { prior, already = false, partial = false } = {}) {
   const expected = receiver(state, entry);
+  const payInfo = entryPaymentDetails(state, entry);
+  const divergent = !prior && payInfo.divergent;
   const own = isNine(expected);
   const outstanding = balance(entry);
   const suggestion = outstanding > 0n ? outstanding : null;
+  const destChooser = divergent ? `<fieldset class="p-dest-choice" data-divergent-dest>
+      <legend>Qual destino recebeu este pagamento?</legend>
+      <p class="help">Os dados informados neste Show diferem do cadastro atual. Escolha o destino efetivo antes de confirmar.</p>
+      <label class="p-radio"><input type="radio" name="destPick" value="recorded" data-choice-dest="${esc(payInfo.recorded.destination)}" data-choice-type="${esc(payInfo.recorded.destinationType || 'pix')}">
+        <span>No lançamento: <strong>${esc(payInfo.recorded.destination || 'Sem destino informado')}</strong>${payInfo.recorded.destinationType === 'other' ? ' (Outro meio)' : ''}</span></label>
+      <label class="p-radio"><input type="radio" name="destPick" value="current" data-choice-dest="${esc(payInfo.current.destination)}" data-choice-type="${esc(payInfo.current.destinationType || 'pix')}">
+        <span>Cadastro atual: <strong>${esc(payInfo.current.destination || 'Sem destino informado')}</strong>${payInfo.current.destinationType === 'other' ? ' (Outro meio)' : ''}</span></label>
+      <label class="p-radio"><input type="radio" name="destPick" value="other" data-choice-dest="" data-choice-type="pix">
+        <span>Outro destino efetivo (informar abaixo ou deixar em branco)</span></label>
+    </fieldset>` : '';
   return form('payment', prior ? 'Salvar correção' : 'Confirmar registro', `
     ${hidden('entryId', entry.id)}${hidden('paymentId', prior?.id)}
     ${hidden('already', already ? '1' : '')}${hidden('partial', partial ? '1' : '')}
+    ${divergent ? hidden('destinationChoice', 'pending') : ''}
+    ${destChooser}
     <div class="field-grid">
       ${price('Valor pago', 'amount', prior?.amount ?? suggestion)}
       ${dateControl('Data do pagamento', 'date', date(prior?.date || localToday()))}
       ${field('Quem recebeu o pagamento?', input('recipient', prior?.recipient ?? (own ? '' : expected?.name), 'maxlength="120" autocomplete="off"'))}
       ${field('Meio usado', select('destinationType',
         [option('pix', 'Pix', prior?.destinationType || expected?.destinationType || 'pix'), option('other', 'Outro meio', prior?.destinationType ?? expected?.destinationType)].join('')))}
-      ${field('Pix ou destino usado (opcional)', input('destination', prior?.destination ?? (own ? '' : expected?.destination),
+      ${field('Pix ou destino usado (opcional)', input('destination', prior?.destination ?? (own || divergent ? '' : expected?.destination),
         'maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false"'))}
     </div>
     ${prior ? noteField('Motivo da correção') :
       noteField('Observação (opcional)') + '<p class="help">Registre um pagamento feito fora do sistema.</p>'}
-    ${!prior && expected?.previous && suggestion ? '<p class="notice">Os dados de recebimento mudaram. Confira o destino utilizado.</p>' : ''}
+    ${!prior && !divergent && expected?.previous && suggestion ? '<p class="notice">Os dados de recebimento mudaram. Confira o destino utilizado.</p>' : ''}
   `);
 }
 
@@ -679,6 +693,37 @@ function originFields(state, deal, origin = {}, legacy = false) {
       deal.shows.filter(s => canOpenFinance('admin', s) || s.id === origin.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, origin.originShow)).join('')));
 }
 
+function receiptOriginForm(state, deal, prior) {
+  const expectedId = receiptHolder(deal);
+  const expected = expectedId ? person(state, expectedId) : null;
+  const isSimpleComplement = !prior.book || prior.book === 'unknown' || !prior.holder;
+  const suggestedBook = prior.book && prior.book !== 'unknown' ? prior.book : (expected ? 'internal' : 'unknown');
+  const suggestedHolder = prior.holder || expected?.id || '';
+  const currentSummary = [
+    receiptBooks[prior.book] ?? 'Origem não registrada',
+    prior.holder ? 'Titular: ' + (person(state, prior.holder)?.name || prior.holder) : 'Titular não informado',
+  ].join(' · ');
+  return form('receipt', 'Confirmar origem', `
+    ${hidden('receiptId', receiptKey(prior))}${hidden('originOnly', '1')}
+    <div class="p-rate-summary">
+      <small>Depósito preservado (valor e data não serão alterados)</small>
+      <strong>${money(prior.amount)} · ${date(prior.date)}</strong>
+      <small>Atual: ${esc(currentSummary)}${expected ? ' · Previsto no acordo: ' + esc(expected.name) : ''}</small>
+    </div>
+    ${field('Origem do recebimento', select('book', Object.entries(receiptBooks)
+      .map(([key, label]) => option(key, label, suggestedBook)).join('')))}
+    ${field('Titular efetivo', select('holder', option('', 'A conferir', suggestedHolder) +
+      peopleCatalog(state).map(p => option(p.id, p.name, suggestedHolder)).join('')))}
+    ${deal.shows.length > 1
+      ? field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', prior.originShow ?? '') +
+          deal.shows.filter(s => canOpenFinance('admin', s) || s.id === prior.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, prior.originShow)).join('')))
+      : ''}
+    ${isSimpleComplement
+      ? field('Observação (opcional)', input('reason', '', 'maxlength="240" placeholder="Opcional · fica no histórico"'))
+      : field('Motivo da alteração', input('reason', '', 'maxlength="240"'))}
+  `);
+}
+
 function receiptForm(state,deal,account, installment, prior) {
   const existing = !prior
     ? account.entries.filter(e => !e.voided).map(e => ({ amount: Number(e.amount), date: e.date }))
@@ -837,7 +882,9 @@ export function operationDialog(state, found, role, area, command, id = '', item
   if (editable && entry && externalDue(entry)) {
     if (command === 'payment-new' || command === 'payment-partial') {
       const due = balance(entry);
+      const divergent = entryPaymentDetails(state, entry).divergent;
       const title = command === 'payment-partial' ? 'Registrar pagamento parcial' :
+        divergent && (due > 0n || due == null) ? 'Conferir e registrar pagamento' :
         due > 0n || due == null ? 'Registrar pagamento com outros dados' : 'Registrar pagamento adicional ocorrido';
       return [title, paymentForm(state, entry, { already: true, partial: command === 'payment-partial' })];
     }
@@ -860,6 +907,7 @@ export function operationDialog(state, found, role, area, command, id = '', item
         account.signals.filter(s=>signalScope(deal,s.evidence).length).map(s=>option(s.evidence.id,
           money(s.evidence.amount)+' · '+date(s.evidence.paidAt)+' · '+signalScope(deal,s.evidence).map(id => deal.shows.find(show => show.id === id).title).join(', '),receipt.signalId)).join(''))) +
       field('Motivo da correção',input('reason','','required maxlength="240"')))];
+  if (receipt && !receipt.voided && command === 'receipt-origin') return ['Conferir onde foi recebido', receiptOriginForm(state, deal, receipt)];
   if (receipt && !receipt.voided && command === 'receipt-edit') return ['Corrigir recebimento', receiptForm(state,deal,account, null, receipt)];
   if (receipt && !receipt.voided && command === 'receipt-undo') return ['Desfazer registro de recebimento',
     form('receipt-undo', 'Desfazer apenas a anotação', hidden('receiptId', id) +

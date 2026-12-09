@@ -290,7 +290,8 @@ test('R5.2 H04 / H05 / H06 · parcela quitada, menus visíveis sem hover, excede
     await dialog(page).getByRole('button', { name: 'Confirmar recebimento do sinal' }).click();
     await dialog(page).waitFor({ state: 'hidden' });
 
-    // Baixa direta na parcela final (7000) sem expandir Identificar recebimento
+    // Baixa direta na parcela final (7000) desmarcando identificação inline para exercitar pendência H06 / PF-C04
+    await page.locator('[data-intake-holder]').uncheck();
     await page.locator('[data-action="mark-received"]').click();
     await page.locator('.pill.ok', { hasText: 'Recebido integralmente' }).waitFor();
 
@@ -348,16 +349,15 @@ test('R5.2 H04 / H05 / H06 · parcela quitada, menus visíveis sem hover, excede
     await dialog(page).waitFor({ state: 'hidden' });
     await page.locator('.pill.ok', { hasText: 'Recebido integralmente' }).waitFor();
 
-    // H06: painel de fechamento mostra causa concreta e atalho direto para identificar recebimento
+    // H06 / PF-C04: painel de fechamento mostra causa concreta e atalho leve para conferir onde foi recebido
     const closing = page.locator('.closing');
-    assert.match(await closing.innerText(), /titular efetivo|origem dos pagamentos/i);
+    assert.match(await closing.innerText(), /titular efetivo|origem dos pagamentos|onde o dinheiro entrou/i);
     assert.equal(await closing.getByRole('button', { name: 'Concluir fechamento' }).isEnabled(), false);
-    await closing.getByRole('button', { name: /Identificar recebimento · R\$\s*7\.000,00/ }).click();
+    await closing.getByRole('button', { name: /Conferir onde foi recebido · R\$\s*7\.000,00/ }).click();
     const fixDialog = dialog(page);
     await fixDialog.locator('[name=book]').selectOption('internal');
     await fixDialog.locator('[name=holder]').selectOption('r1-palco');
-    await fixDialog.getByLabel('Motivo da correção').fill('Origem conferida no extrato');
-    await fixDialog.getByRole('button', { name: 'Salvar correção' }).click();
+    await fixDialog.getByRole('button', { name: 'Confirmar origem', exact: true }).click();
     await fixDialog.waitFor({ state: 'hidden' });
 
     // Pagar todas as 7 obrigações na aba Pagamentos (e verificar menus ... lá também)

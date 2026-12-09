@@ -38,6 +38,7 @@ export function economicCommand(state, role, cmd, data) {
         ...input,
         agreed: data.has('agreed'),
         specific: data.has('externalRate') ? data.has('specific') : null,
+        alignCanonicalCreditor: data.has('alignCanonicalCreditor'),
       });
     case 'classify':
       return classify(state, id, role, input);

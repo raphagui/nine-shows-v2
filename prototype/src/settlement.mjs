@@ -247,11 +247,14 @@ export function position(state, id) {
   if (!rights) issues.push('Confira as condições acordadas para os repasses.');
   if (changedAgreement) issues.push('Concilie as condições alteradas com os repasses acordados.');
   for (const row of rows) {
-    if (row.right && row.personId === (row.right.payer ?? rights?.payer) && BigInt(row.right.amount) > 0n)
+    const effectivePayer = row.right?.payer ?? rights?.payer ?? terms.payer;
+    const effectiveAmount = row.right ? BigInt(row.right.amount) : row.forecast ? BigInt(row.forecast.amount) : 0n;
+    const isSelfPay = Boolean(effectivePayer && row.personId === effectivePayer && effectiveAmount > 0n);
+    if (isSelfPay)
       issues.push('RF-04 · credor e pagador são o mesmo titular em ' + label[row.kind] + '.');
     if (row.difference || row.divergence || row.remaining < 0n)
       issues.push('Conferir prévia, direito e fatos · ' + row.payee.name);
-    else if (row.remaining > 0n) issues.push('Falta pagar · ' + row.payee.name);
+    else if (row.remaining > 0n && !isSelfPay) issues.push('Falta pagar · ' + row.payee.name);
   }
   return { ...calc, agreementIssues: calc.issues, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
 }

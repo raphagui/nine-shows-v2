@@ -295,8 +295,10 @@ test('PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamen
     // Comercial: alerta de mínimo (DJ Aimi 2.200 < 2.500) e Pacote R$ 13.000 D+1
     await page.getByRole('link', { name: 'Comercial', exact: true }).click();
     await page.locator('a').filter({ hasText: 'Showcase Centro (Ensaio)' }).first().click();
+    await page.getByRole('heading', { level: 1, name: 'DJ Aimi', exact: true }).waitFor();
     assert.match(await page.locator('main').innerText(), /abaixo do mínimo|2\.500,00/i);
     await page.locator('.top-nav').getByRole('link', { name: 'Comercial', exact: true }).click();
+    await page.getByRole('heading', { level: 1, name: 'Comercial', exact: true }).waitFor();
     assert.match(await page.locator('main').innerText(), /13\.000,00/);
 
     // Produção como Pizza -> adiciona despesa e entrega -> Financeiro como Bruno Cardoso

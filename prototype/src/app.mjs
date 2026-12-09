@@ -4,8 +4,7 @@ import {
   editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
-import { r1Seed } from './r1-demo.mjs';
-import { HO05_ARTISTS, HO05_META, HO05_ROLES, HO05_STORAGE, ho05Seed } from './ho05-demo.mjs';
+import { RUNTIME } from './runtime-config.mjs';
 import { financeIndex, financeShow } from './r1-finance.mjs';
 import { artistIndex, openProfileDialog, showSettings } from './r1-artists.mjs';
 import { payAgreed } from './r1-agreement.mjs';
@@ -30,14 +29,12 @@ import { economicCommand, previewTerms } from './settlement-commands.mjs';
 import { auditClosedChanges, reviewImportedClosures, statement } from './settlement.mjs';
 import { artistPdf } from './artist-pdf.mjs';
 
-const DEMO_MODE = document.documentElement.dataset.demo || new URLSearchParams(location.search).get('demo') || '';
-const IS_HO05 = DEMO_MODE === 'ho05';
-if (IS_HO05) configureEnvironment({ artists: HO05_ARTISTS, roles: HO05_ROLES });
-const DEMO_META = IS_HO05 ? HO05_META : null;
-const seed = IS_HO05 ? ho05Seed : r1Seed;
-const STATE_KEY = IS_HO05 ? HO05_STORAGE.stateKey : 'nine-shows-p03-r1-state-v1';
-const PRIOR_STATE_KEYS = IS_HO05 ? [] : ['nine-shows-p03-state-v1', 'nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1', 'nine-shows-p01-r3-state-v1', 'nine-shows-p01-r2-state-v1'];
-const ROLE_KEY = IS_HO05 ? HO05_STORAGE.roleKey : 'nine-shows-p03-r1-role-v1';
+const IS_HO05 = Boolean(RUNTIME.isDemo);
+const DEMO_META = RUNTIME.demoMeta;
+const seed = RUNTIME.seed;
+const STATE_KEY = RUNTIME.stateKey;
+const PRIOR_STATE_KEYS = RUNTIME.priorStateKeys;
+const ROLE_KEY = RUNTIME.roleKey;
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
@@ -90,9 +87,13 @@ let incompatible = !state;
 state ??= seed();
 let storageMessage = incompatible ? 'O navegador tem dados de teste incompatíveis. O conteúdo original foi preservado.' : '';
 const staleMessage = 'As informações foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.';
-const initialRole = IS_HO05 ? stored(ROLE_KEY) : (stored(ROLE_KEY) ?? stored('nine-shows-p03-role-v1'));
+const initialRole = RUNTIME.priorRoleKey ? (stored(ROLE_KEY) ?? stored(RUNTIME.priorRoleKey)) : stored(ROLE_KEY);
 const ui = {
-  role: Object.hasOwn(ROLES, initialRole) ? initialRole : IS_HO05 ? 'admin' : document.documentElement.hasAttribute('data-offline') ? 'finance' : 'ana',
+  role: Object.hasOwn(ROLES, initialRole)
+    ? initialRole
+    : document.documentElement.hasAttribute('data-offline')
+      ? RUNTIME.defaultOfflineRole
+      : RUNTIME.defaultDevRole,
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
   ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
 };
@@ -1949,6 +1950,11 @@ app.addEventListener('input', event => {
     refreshInstallments(field.form);
     if (field.closest('#new-form')) refreshDraftSummary(field.form);
   }
+  if (field.name === 'destination' && field.form?.dataset.operation === 'payment' && field.form.querySelector('[data-divergent-dest]')) {
+    if (field.form.elements.destinationChoice) field.form.elements.destinationChoice.value = 'other';
+    const otherRadio = field.form.querySelector('input[name="destPick"][value="other"]');
+    if (otherRadio) otherRadio.checked = true;
+  }
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
@@ -2027,6 +2033,17 @@ app.addEventListener('change', event => {
       syncR2PaymentToggles(r2Form);
       return;
     }
+  }
+  if (field.name === 'destPick' && field.form?.dataset.operation === 'payment') {
+    const form = field.form;
+    if (form.elements.destinationChoice) form.elements.destinationChoice.value = field.value;
+    if (field.value === 'recorded' || field.value === 'current') {
+      if (form.elements.destination) form.elements.destination.value = field.dataset.choiceDest || '';
+      if (form.elements.destinationType) form.elements.destinationType.value = field.dataset.choiceType || 'pix';
+    } else if (field.value === 'other') {
+      form.elements.destination?.focus();
+    }
+    return;
   }
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
@@ -2863,6 +2880,7 @@ async function submitOperation(form) {
   }
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
     entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
+    originOnly: data.get('originOnly') === '1',
     onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof'), nineCost: data.has('nineCost'),
     ...(form.hasAttribute('data-r2-cost-form') ? {
       createPerson: data.get('createPerson') === '1',

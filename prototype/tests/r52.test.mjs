@@ -219,9 +219,9 @@ test('H04/H06 · parcela quitada, excesso positivo, bloqueio por titular/origem 
   // H04: parcela quitada não convida "Registrar depósito"
   assert.doesNotMatch(htmlPaid, /Registrar depósito/);
   assert.match(htmlPaid, /Recebido integralmente/);
-  // H06: readyToClose ainda bloqueado por origem/titular, e painel de fechamento oferece atalho direto
+  // H06 / PF-C04: readyToClose ainda bloqueado por origem/titular, e painel de fechamento oferece atalho direto
   assert.equal(readyToClose(s, PALCO, finance, position(s, PALCO)), false);
-  assert.match(htmlPaid, /Identificar recebimento · R\$\s*7\.000,00/);
+  assert.match(htmlPaid, /Conferir onde foi recebido · R\$\s*7\.000,00/);
 
   // Depósito extra (excedente real) -> exibido como Excedente positivo, nunca negativo
   saveReceipt(s, PALCO, finance, { requestId: 'h04-extra', amount: '7000', date: day, installmentId: finalInst.id });

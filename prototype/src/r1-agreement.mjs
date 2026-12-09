@@ -1,4 +1,4 @@
-import { percentText } from './domain.mjs';
+import { amountInput, percentText } from './domain.mjs';
 import { closed, openAccount, requireValue, saveTerms, termsOf } from './economics.mjs';
 import { canonicalCreditor } from './production.mjs';
 import { closeAccount, position, recordRights, recordEconomicPayment } from './settlement.mjs';
@@ -24,17 +24,42 @@ export function reviseSection(state, id, role, section, input) {
     commissionDue: t.commission?.specific,
   };
   switch (section) {
-    case 'rate':
+    case 'rate': {
       requireValue(['fee', 'commission'].includes(input.kind), 'Deduções indisponíveis.');
       requireValue(!input.creditor, 'O ajuste de percentual não substitui o credor acordado.');
       values[input.kind] = input.percent;
       if (input.specific != null) values[input.kind + 'Due'] = input.specific;
-      if (!values[input.kind + 'Person'] && (values.scope === 'internal' || (values.scope === 'external' && values[input.kind + 'Due'] === true))) {
-        const resolved = canonicalCreditor(state, deal, input.kind);
-        if (resolved) values[input.kind + 'Person'] = resolved;
+      if (input.alignCanonicalCreditor === true) {
+        const canonical = canonicalCreditor(state, deal, input.kind);
+        const recorded = values[input.kind + 'Person'];
+        requireValue(canonical, 'O responsável comercial ainda não possui beneficiário vinculado neste ambiente.');
+        requireValue(recorded && recorded !== canonical, 'O credor atual já coincide com o responsável comercial.');
+        const hasKindRights = Boolean(
+          show.rights?.some((r) => r.items?.some((it) => it.kind === input.kind)) ||
+          show.specificRights?.some((r) => r.kind === input.kind),
+        );
+        const hasKindPayments = Boolean(
+          show.economicPayments?.some((f) => !f.voided && f.lineId?.startsWith(input.kind + ':')),
+        );
+        requireValue(
+          !hasKindRights && !hasKindPayments,
+          'Há direitos ou pagamentos já registrados para o credor anterior. Regularize pelo histórico ou conciliação.',
+        );
+        values[input.kind + 'Person'] = canonical;
+        values.reason =
+          input.reason?.trim() ||
+          (input.kind === 'commission'
+            ? 'Credor da comissão corrigido para o vendedor responsável'
+            : 'Credor do Fee alinhado à Nine Shows');
+      } else {
+        if (!values[input.kind + 'Person'] && (values.scope === 'internal' || (values.scope === 'external' && values[input.kind + 'Due'] === true))) {
+          const resolved = canonicalCreditor(state, deal, input.kind);
+          if (resolved) values[input.kind + 'Person'] = resolved;
+        }
+        values.reason = 'Percentual acordado ajustado na ficha';
       }
-      values.reason = 'Percentual acordado ajustado na ficha';
       break;
+    }
     case 'terms':
       Object.assign(values, { mode: input.mode, base: input.base, logistics: input.logistics });
       break;
@@ -56,6 +81,18 @@ export function reviseSection(state, id, role, section, input) {
   }
 }
 export const reviseRate = (state, id, role, input) => reviseSection(state, id, role, 'rate', input);
+
+const COST_OR_SHARE_ISSUES = new Set([
+  'Classifique a finalidade dos custos na ficha.',
+  'Há custo com valor a definir.',
+  'Participações da carreira pendentes de 100%.',
+  'RF-04 · cobertura do déficit sem resolução registrada.',
+]);
+
+function blockingIssuesFor(p, kind) {
+  if (kind === 'share') return p.agreementIssues;
+  return p.agreementIssues.filter((msg) => !COST_OR_SHARE_ISSUES.has(msg));
+}
 
 // A primeira baixa materializa o acordo expresso e o fato na mesma transação.
 export function agreedQuote(p, row) {
@@ -81,16 +118,27 @@ export function agreedQuote(p, row) {
     ]);
   if (
     p.rights ||
-    p.agreementIssues.length ||
     !p.terms.agreed ||
     !row.forecast ||
     row.paid ||
     !row.payee?.destination ||
+    !p.terms.payer ||
     p.terms.payer === row.personId ||
     closed(p.show) ||
     BigInt(row.forecast.amount) <= 0n
   )
     return null;
+  if (p.agreementIssues.length) {
+    if (!['fee', 'commission'].includes(row.kind) || blockingIssuesFor(p, row.kind).length) return null;
+    return JSON.stringify([
+      'advance',
+      p.terms.id,
+      p.base,
+      row.forecast,
+      row.payee.destination,
+      row.payee.destinationType,
+    ]);
+  }
   return JSON.stringify([
     p.terms.id,
     p.version?.id,
@@ -118,7 +166,7 @@ export function recognizePaymentAgreement(state, id, role, p, row) {
       at: new Date().toISOString(),
       reason: p.terms.reason,
     });
-  } else if (!p.rights && p.terms.scope === 'internal')
+  } else if (!p.rights && p.terms.scope === 'internal' && !p.agreementIssues.length)
     recordRights(state, id, role, { reason: p.terms.reason });
 }
 
@@ -131,6 +179,23 @@ export function payAgreed(state, id, role, input) {
     row && input.quote && agreedQuote(p, row) === input.quote,
     'Confira o saldo, o acordo e o destino atual.',
   );
+  const advanceOnly = !p.rights && p.terms.scope === 'internal' && p.agreementIssues.length > 0;
+  if (advanceOnly) {
+    recordEconomicPayment(state, id, role, {
+      requestId: input.requestId,
+      line: row.line,
+      kind: row.kind,
+      personId: row.personId,
+      amount: amountInput(row.forecast.amount),
+      date: input.date,
+      recipient: row.payee.name,
+      destination: row.payee.destination,
+      destinationType: row.payee.destinationType || 'pix',
+      occurred: true,
+      reason: 'Pagamento registrado sobre base de cachê acordada',
+    });
+    return;
+  }
   recognizePaymentAgreement(state, id, role, p, row);
   const current = position(state, id).rows.find((r) => r.line === row.line);
   recordEconomicPayment(state, id, role, { ...input, quote: current.quote, direct: true });

@@ -694,7 +694,21 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
 .r2-receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
 .r2-installment { grid-template-columns: minmax(0, 1.2fr) minmax(0, .75fr) minmax(0, .65fr) minmax(215px, 1fr); }
 .r2-installment small, .r2-installment small + strong { display: block; }
-.r2-modal-body { padding: 4px 0 0; overflow-wrap: anywhere; }
+.r2-modal-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px 2px; overflow-wrap: anywhere; }
+.r2-operation-modal form .actions { position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 2px; margin-top: 10px; border-top: 1px solid var(--line); z-index: 1; }
+.p-dest-choice { border: 1px solid #e2d1a6; background: #fdf8eb; border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; display: grid; gap: 6px; }
+.p-dest-choice legend { font-size: 13px; font-weight: 700; color: #5d3f12; padding: 0 4px; }
+.p-dest-choice .help { margin: 0 0 2px; font-size: 12px; color: #6e4e1c; }
+.p-radio { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; line-height: 1.35; }
+.p-radio input[type="radio"] { width: 16px; height: 16px; min-height: 16px; flex: 0 0 16px; margin-top: 2px; }
+.p-radio strong { overflow-wrap: anywhere; }
+@media (max-height: 780px) {
+  .overlay, .r2-operation-modal { max-height: calc(100dvh - 18px); padding: 14px 16px; }
+  .modal-heading { margin-bottom: 8px; }
+  .r2-operation-modal .field-grid { gap: 8px; }
+  .r2-operation-modal .field { margin-top: 6px; }
+  .r2-operation-modal input:not([type="checkbox"]):not([type="radio"]), .r2-operation-modal select { min-height: 38px; padding: 7px 9px; }
+}
 .r2-modal-body .timeline { margin-top: 7px; }
 .r2-modal-body .timeline .r2-inline-actions { margin-top: 6px; }
 .r2-ficha .r1-picker { position: relative; }

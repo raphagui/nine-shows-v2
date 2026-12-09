@@ -702,7 +702,21 @@ body:has(dialog.overlay[open]) { overflow: hidden; }
 .r2-receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
 .r2-installment { grid-template-columns: minmax(0, 1.2fr) minmax(0, .75fr) minmax(0, .65fr) minmax(215px, 1fr); }
 .r2-installment small, .r2-installment small + strong { display: block; }
-.r2-modal-body { padding: 4px 0 0; overflow-wrap: anywhere; }
+.r2-modal-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px 2px; overflow-wrap: anywhere; }
+.r2-operation-modal form .actions { position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 2px; margin-top: 10px; border-top: 1px solid var(--line); z-index: 1; }
+.p-dest-choice { border: 1px solid #e2d1a6; background: #fdf8eb; border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; display: grid; gap: 6px; }
+.p-dest-choice legend { font-size: 13px; font-weight: 700; color: #5d3f12; padding: 0 4px; }
+.p-dest-choice .help { margin: 0 0 2px; font-size: 12px; color: #6e4e1c; }
+.p-radio { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; line-height: 1.35; }
+.p-radio input[type="radio"] { width: 16px; height: 16px; min-height: 16px; flex: 0 0 16px; margin-top: 2px; }
+.p-radio strong { overflow-wrap: anywhere; }
+@media (max-height: 780px) {
+  .overlay, .r2-operation-modal { max-height: calc(100dvh - 18px); padding: 14px 16px; }
+  .modal-heading { margin-bottom: 8px; }
+  .r2-operation-modal .field-grid { gap: 8px; }
+  .r2-operation-modal .field { margin-top: 6px; }
+  .r2-operation-modal input:not([type="checkbox"]):not([type="radio"]), .r2-operation-modal select { min-height: 38px; padding: 7px 9px; }
+}
 .r2-modal-body .timeline { margin-top: 7px; }
 .r2-modal-body .timeline .r2-inline-actions { margin-top: 6px; }
 .r2-ficha .r1-picker { position: relative; }
@@ -1631,6 +1645,41 @@ a.p-btn:focus-visible{outline:3px solid #668b37;outline-offset:2px}
 .p-rate-summary{padding:10px 12px;border-radius:9px;background:#f4f6ef;display:grid;gap:3px;margin:10px 0 4px}
 .p-rate-summary strong{font-size:15px}
 .p-rate-calc{font-size:13px;color:var(--green);font-weight:600;margin-top:4px}
+.p-align-creditor{padding:9px 11px;border:1px solid #d5e1ca;background:#f4f8ee;border-radius:9px;margin:8px 0;display:grid;gap:3px}
+.p-align-creditor label.check{display:flex;align-items:flex-start;gap:8px;margin:0;font-weight:600;font-size:13px;cursor:pointer}
+.p-align-creditor input[type=checkbox]{width:17px;height:17px;min-height:17px;flex:0 0 17px;margin-top:2px}
+.p-row-note{display:block;font-size:11.5px;color:var(--amber);margin-top:3px;line-height:1.35}
+.r-intake-inline{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 10px;margin-top:6px}
+.r-intake-check{display:inline-flex!important;align-items:center;gap:6px;margin:0!important;font-size:12px!important;font-weight:500!important;color:var(--ink);cursor:pointer;text-align:left}
+.r-intake-check input[type=checkbox]{width:16px;height:16px;min-height:16px;flex:0 0 16px;margin:0;padding:0}
+.r-intake-inline button.small{min-height:30px;padding:3px 7px;font-size:11.5px}
+.table .actions{flex-wrap:wrap}
+.table .actions button.small{min-height:34px;padding:5px 9px}
+@media(max-height:780px){
+  :scope.wrap{padding-top:18px;padding-bottom:32px}
+  .lab{margin-bottom:14px}
+  .head{margin-bottom:14px}
+  .summary{margin-bottom:12px}
+  .metric{padding:14px 16px}
+  .metric strong{font-size:24px;margin:4px 0}
+  .composition{padding:13px 16px}
+  .tabs{margin-top:16px;margin-bottom:10px}
+  .sectionhead{padding:13px 16px}
+  .table td{padding:10px 10px}
+  .receipt{padding:13px 16px}
+  .closing{padding:14px 16px}
+  .p-section{padding:14px 16px 0}
+  .p-costs{padding:4px 16px 10px}
+  .p-cost{padding:10px 0}
+  .p-card{padding:14px 16px}
+  .p-delivery{padding:14px 16px}
+  :scope.p-dialog{max-height:calc(100dvh - 16px)}
+  .p-modalhead{padding:10px 16px}
+  .p-modalbody{padding:11px 16px 0}
+  .p-form{gap:8px}
+  .p-form input:not([type=checkbox]):not([type=radio]),.p-form select{min-height:38px;padding:7px 9px}
+  .p-modalfoot{padding:9px 0 11px}
+}
 @media(max-width:1050px){
   .p-layout{grid-template-columns:minmax(0,1fr) 260px}
   .p-listhead,.p-showrow{gap:8px;grid-template-columns:minmax(0,1.8fr) minmax(84px,.8fr) minmax(90px,.8fr) minmax(90px,.7fr) 16px}
@@ -1707,9 +1756,13 @@ body.r1-shell .brand small {font-size:10px;letter-spacing:2px;margin-left:4px;fo
 body.r1-shell .profile {margin-left:0;justify-self:auto}
 body.r1-shell .profile summary {color:#626b60;font-size:12px}
 body.r1-shell .avatar {width:34px;height:34px;background:#e4eadb;color:#43543d;font-weight:700}
-.r1-modal {border:1px solid #dfe4da;border-radius:18px;width:min(520px,calc(100% - 28px));max-height:90vh;padding:22px;background:white;color:#202820}
+.r1-modal {border:1px solid #dfe4da;border-radius:18px;width:min(520px,calc(100% - 28px));max-height:calc(100dvh - 20px);padding:20px;background:white;color:#202820;overflow:auto;overscroll-behavior:contain}
 .r1-modal::backdrop {background:#1d281e66}
-.r1-shell .r2-operation-modal {border-radius:18px;width:min(520px,calc(100% - 28px));font-family:system-ui,sans-serif}
+.r1-shell .r2-operation-modal {border-radius:18px;width:min(540px,calc(100% - 28px));max-height:calc(100dvh - 20px);font-family:system-ui,sans-serif}
+@media(max-height:780px){
+  body.r1-shell .wrap {padding-top:18px;padding-bottom:32px}
+  .r1-modal {padding:16px}
+}
 @media(max-width:1050px){
 body.r1-shell .wrap {padding:24px}
 }
@@ -1829,6 +1882,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </script>
 <script>
 (() => {
+  // src/runtime-config.mjs
+  var RUNTIME = {
+    seed: null,
+    demoMeta: null,
+    stateKey: "nine-shows-p03-r1-state-v1",
+    priorStateKeys: [
+      "nine-shows-p03-state-v1",
+      "nine-shows-p02-r3-state-v1",
+      "nine-shows-p02-r2-state-v1",
+      "nine-shows-p02-r1-state-v1",
+      "nine-shows-p02-state-v1",
+      "nine-shows-p01-r4-3-state-v1",
+      "nine-shows-p01-r4-2-state-v1",
+      "nine-shows-p01-r4-state-v1",
+      "nine-shows-p01-r3-state-v1",
+      "nine-shows-p01-r2-state-v1"
+    ],
+    roleKey: "nine-shows-p03-r1-role-v1",
+    priorRoleKey: "nine-shows-p03-role-v1",
+    isDemo: false,
+    defaultOfflineRole: "finance",
+    defaultDevRole: "ana"
+  };
+  function configureRuntime(options2) {
+    Object.assign(RUNTIME, options2);
+  }
+
   // src/signals.mjs
   function signalScope(deal, evidence) {
     if (!evidence?.id || evidence.type !== "signal" || deal.evidence.filter((e) => e.id === evidence.id).length !== 1) return [];
@@ -1901,13 +1981,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     finance: { name: "Dani Lopes", label: "Financeiro", initials: "DL", finance: true },
     manager: { name: "Rafa Monte", label: "Gestor", initials: "RM" }
   };
-  function configureEnvironment({ artists, roles } = {}) {
-    if (Array.isArray(artists) && artists.length) ARTISTS.splice(0, ARTISTS.length, ...artists);
-    if (roles && typeof roles === "object") {
-      for (const key of Object.keys(ROLES)) delete ROLES[key];
-      Object.assign(ROLES, roles);
-    }
-  }
   var isAdmin = (role) => role === "admin" || Boolean(ROLES[role]?.admin);
   var LABELS = {
     negotiation: "Em negocia\xE7\xE3o",
@@ -3540,6 +3613,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!recipient || isNine(recipient)) fail("Identifique quem recebeu efetivamente. A Nine n\xE3o paga a si mesma.");
     if (!prior && isNine(expected?.name) && !already) fail("Para um custo bancado pela Nine, registre apenas o pagamento j\xE1 realizado ao destinat\xE1rio externo.");
     const divergence = Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
+    if (!prior && entryPaymentDetails(state2, entry).divergent && input2.destinationChoice === "pending") {
+      fail("Selecione ou informe o destino efetivo utilizado no pagamento.", "destination");
+    }
     const destination = input2.destination == null ? prior?.destination ?? "" : text(input2.destination);
     const payment = {
       id: paymentId,
@@ -3578,6 +3654,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const profile = receiver(state2, entry);
     const remaining = balance(entry);
     if (!profile?.name || isNine(profile.name) || !profile.destination || remaining == null || remaining <= 0n || paymentDivergence(entry)) return null;
+    if (entryPaymentDetails(state2, entry).divergent) return null;
     return {
       amount: String(remaining),
       recipient: profile.name,
@@ -3749,8 +3826,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       input2.category !== "external" || !entry.payments.some((p) => !p.voided) && !["nine", "refund"].includes(entry.funding),
       "H\xE1 pagamento ou responsabilidade registrada. Confira o fato antes de classificar."
     );
-    requireValue(input2.reason?.trim(), "Identifique a finalidade conforme o acordo.");
-    (entry.classifications ??= []).push({ category: input2.category, reason: input2.reason.trim(), ...stamp2(role) });
+    const priorCategory = last(entry.classifications)?.category ?? (entry.kind === "team" ? "own" : null);
+    const firstClassification = !priorCategory || priorCategory === "unknown";
+    const note2 = input2.reason?.trim() || (firstClassification ? "Finalidade confirmada pelo Financeiro" : "");
+    requireValue(note2, "Identifique o motivo da altera\xE7\xE3o de finalidade.");
+    (entry.classifications ??= []).push({ category: input2.category, reason: note2, ...stamp2(role) });
   }
   var categoryOf = (e) => last(e.classifications)?.category ?? (e.kind === "team" ? "own" : null);
   var individual = (deal, show) => last(deal.showPrices)?.values[show.id] ?? commercialValue(show);
@@ -4067,612 +4147,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return state2;
   }
 
-  // src/ho05-demo.mjs
-  var HO05_STORAGE = {
-    stateKey: "nine-shows-demo-ho05-state-v1",
-    roleKey: "nine-shows-demo-ho05-role-v1"
-  };
-  var HO05_META = {
-    banner: "Demonstra\xE7\xE3o interna \u2014 dados de ensaio",
-    bannerDetail: "Par\xE2metros nominais autorizados HO05 \xB7 clientes, locais, valores de evento e chaves Pix fict\xEDcios \xB7 armazenamento isolado",
-    footerLeft: "NINE / Demonstra\xE7\xE3o interna HO05",
-    footerRight: "Demonstra\xE7\xE3o interna \u2014 dados de ensaio \xB7 armazenamento isolado",
-    resetLabel: "Reiniciar demonstra\xE7\xE3o",
-    resetTitle: "Reiniciar a demonstra\xE7\xE3o interna?",
-    resetBody: "Apenas o armazenamento isolado desta demonstra\xE7\xE3o HO05 ser\xE1 restaurado. A edi\xE7\xE3o t\xE9cnica P03-R1 n\xE3o \xE9 afetada.",
-    profileHint: "Perfis de ensaio HO05 para avalia\xE7\xE3o interna. N\xE3o representa credenciais reais nem autoriza\xE7\xE3o definitiva."
-  };
-  var HO05_ARTISTS = ["DJ Aimi", "DJ Alexia", "Jhow", "DJ Keevin"];
-  var HO05_ROLES = {
-    admin: { name: "Guilherme Duarte", label: "ADMIN Nine", initials: "GD", admin: true, finance: true, seller: true, beneficiaryId: "ho05-guilherme" },
-    bruno: { name: "Bruno Cardoso", label: "ADMIN \xB7 Vendas/Fin.", initials: "BC", admin: true, finance: true, seller: true, beneficiaryId: "ho05-bruno" },
-    samyr: { name: "Samyr", label: "Vendedor Nine", initials: "SM", seller: true, beneficiaryId: "ho05-samyr" },
-    peterson: { name: "Peterson", label: "Vendedor Nine", initials: "PT", seller: true, beneficiaryId: "ho05-peterson" },
-    pizza: { name: "Pizza", label: "Produtor DJ Aimi", initials: "PZ", producer: true, beneficiaryId: "ho05-pizza" },
-    ph: { name: "PH", label: "Produtor Jhow", initials: "PH", producer: true, beneficiaryId: "ho05-ph" },
-    fabio: { name: "Fabio", label: "Produtor DJ Keevin", initials: "FB", producer: true, beneficiaryId: "ho05-fabio" },
-    lourenco: { name: "Louren\xE7o", label: "Produtor eventual", initials: "LR", producer: true, beneficiaryId: "ho05-lourenco" },
-    gertrudes: { name: "Gertrudes", label: "Financeiro (fict\xEDcio)", initials: "GT", finance: true, beneficiaryId: "ho05-gertrudes" }
-  };
-  var RIDERS = {
-    "DJ Aimi": {
-      technical: [
-        "1 cabo XLR ou RCA; 1 microfone sem fio; 1 retorno de palco; 1 tomada de f\xE1cil acesso no palco; 1 mesa para o artista no palco.",
-        "2 gerb (15 segundos); 4 papel picado; 1 cilindro CO2 25 kg."
-      ].join("\n"),
-      camarim: [
-        "Bebidas: 1 whisky Jack Daniels; 6 cervejas Corona; 8 energ\xE9ticos (Monster ou Red Bull); 8 \xE1guas sem g\xE1s; 5 Coca-Cola lata; 5 copos; 2 baldes de gelo.",
-        "Comidas: 5 hamb\xFArgueres; 2 Trident; 1 caixa de bombom; 1 pizza fam\xEDlia."
-      ].join("\n")
-    },
-    "DJ Alexia": {
-      technical: [
-        "1 caixa de sub SB850 (ou similar, 2 falantes de 18 frontal), atr\xE1s da mesa do DJ.",
-        "1 microfone Shure SLXD2, AD2/KSM (sem fio).",
-        "2 monitores SM-400 (ou similar, todos iguais), atr\xE1s da mesa do DJ.",
-        "4 monitores SM-400 (ou similar, todos iguais).",
-        "1 central de AC estabilizada 110/220 V 60 Hz, sistema todo aterrado.",
-        "1 pratic\xE1vel 2x1 pantogr\xE1fico ou rosco, 1 metro de altura.",
-        "6 cabos XLR."
-      ].join("\n"),
-      camarim: [
-        "Camarim do artista: amendoim com sal sem pele torrado ou castanha de caju; por\xE7\xE3o de frango ou carne em isca (n\xE3o \xE0 milanesa); 4 lanches p\xE3o, carne, queijo; 2 garrafas de whisky (Jack Daniels ou Old Parr) ou gin (Tanqueray ou Bombay Sapphire); 15 energ\xE9ticos Red Bull sem a\xE7\xFAcar (indispens\xE1vel); t\xE1bua de queijos (parmes\xE3o, provolone, gouda, canastra, grana padano, pecorino e minas curado).",
-        "Camarim da equipe: 2 pizzas (calabresa ou mussarela); 5 Coca-Cola Zero ou Sprite Zero; 12 \xE1guas sem g\xE1s geladas."
-      ].join("\n")
-    },
-    Jhow: {
-      technical: "1 Direct Box; 2 cabos RCA; par de microfones sem fio (de prefer\xEAncia Sennheiser ou Shure).",
-      camarim: [
-        "Bebidas: 16 garrafinhas de \xE1gua (600 ml cada); 2 refrigerantes de 1,5 L (Coca-Cola); 12 cervejas long neck (Stella Artois, Heineken ou Spaten); 12 energ\xE9ticos (Red Bull); 1 garrafa de whisky (Jack Daniels ou Black Label).",
-        "Comidas: 2 pizzas grandes (1 quatro queijos e 1 calabresa) ou 3 p\xE3es de metro de sabores variados; salgados diversos (mini kibes, coxinhas, bolinhas de queijo, mini past\xE9is)."
-      ].join("\n")
-    },
-    "DJ Keevin": {
-      technical: "2 entradas XLR direto na mesa; 2 microfones sem fio; retorno de som; 3 tomadas 110 V pr\xF3ximas.",
-      camarim: [
-        "Bebidas: 1 whisky Jack Daniels ou Black Label (1 L); 10 Red Bull tradicional; 6 refrigerantes lata (Coca ou guaran\xE1); 8 garrafas de \xE1gua (4 geladas e 4 naturais); 3 Gatorades; 6 gelos de coco.",
-        "Comidas: 1 pizza (mussarela ou frango com catupiry); salgados mistos (50 unidades); 2 caixas de Bis; 2 pacotes de Doritos m\xE9dio. (Trecho parcial conforme HO05.)"
-      ].join("\n")
-    }
-  };
-  function ho05Seed() {
-    const receivers = Object.fromEntries(
-      [
-        ["ho05-nine-music", "Nine Music", "NINE-MUSIC-ENSAIO"],
-        ["ho05-aimi", "DJ Aimi", "AIMI-ENSAIO"],
-        ["ho05-alexia", "DJ Alexia", "ALEXIA-ENSAIO"],
-        ["ho05-jhow", "Jhow", "JHOW-ENSAIO"],
-        ["ho05-keevin", "DJ Keevin", "KEEVIN-ENSAIO"],
-        ["ho05-gp-zl", "GP da ZL", "GPZL-ENSAIO"],
-        ["ho05-guilherme", "Guilherme Duarte", ""],
-        ["ho05-bruno", "Bruno Cardoso", "BRUNO-ENSAIO"],
-        ["ho05-samyr", "Samyr", "SAMYR-ENSAIO"],
-        ["ho05-peterson", "Peterson", "PETERSON-ENSAIO"],
-        ["ho05-pizza", "Pizza", "PIZZA-ENSAIO"],
-        ["ho05-ph", "PH", "PH-ENSAIO"],
-        ["ho05-fabio", "Fabio", "FABIO-ENSAIO"],
-        ["ho05-lourenco", "Louren\xE7o", "LOURENCO-ENSAIO"],
-        ["ho05-gertrudes", "Gertrudes", ""],
-        ["ho05-matheus", "Matheus Alves", ""],
-        ["ho05-forn-luz", "Luz & Palco Ensaio", "LUZPALCO-ENSAIO"],
-        ["ho05-forn-van", "Translado Ensaio Norte", "TRANSLADO-ENSAIO"],
-        ["ho05-pagador", "Produtora Ensaio Sul", "PRODUTORA-ENSAIO"]
-      ].map(([id, name, destination]) => [
-        id,
-        destination ? { id, name, destination, destinationType: "pix" } : { id, name }
-      ])
-    );
-    const clients2 = [
-      {
-        id: "ho05-cli-sul",
-        owner: "samyr",
-        name: "Produtora Ensaio Sul",
-        contact: "contato@ensaio-sul.example.test",
-        telephone: "(11) 90001-0001",
-        email: "contato@ensaio-sul.example.test",
-        document: { documentType: "CNPJ", documentNumber: "00.000.000/0001-01", documentCountry: "Brasil" },
-        postalAddress: { street: "Rua Ensaio Central", number: "100", city: "S\xE3o Paulo", region: "SP", country: "Brasil" }
-      },
-      {
-        id: "ho05-cli-estacao",
-        owner: "samyr",
-        name: "Casa Esta\xE7\xE3o Fict\xEDcia",
-        contact: "agenda@estacao-ficticia.example.test",
-        telephone: "(11) 90002-0002",
-        email: "agenda@estacao-ficticia.example.test",
-        document: { documentType: "CNPJ", documentNumber: "00.000.000/0002-02", documentCountry: "Brasil" },
-        postalAddress: { street: "Av. Exemplo Norte", number: "250", city: "S\xE3o Paulo", region: "SP", country: "Brasil" }
-      },
-      {
-        id: "ho05-cli-barra",
-        owner: "peterson",
-        name: "Eventos Barra Fict\xEDcia",
-        contact: "producao@barra-ficticia.example.test",
-        telephone: "(21) 90003-0003",
-        email: "producao@barra-ficticia.example.test",
-        document: { documentType: "CNPJ", documentNumber: "00.000.000/0003-03", documentCountry: "Brasil" },
-        postalAddress: { street: "Av. Litoral Ensaio", number: "400", city: "Rio de Janeiro", region: "RJ", country: "Brasil" }
-      },
-      {
-        id: "ho05-cli-lapa",
-        owner: "bruno",
-        name: "Clube Lapa Ensaio",
-        contact: "financeiro@lapa-ensaio.example.test",
-        telephone: "(11) 90004-0004",
-        email: "financeiro@lapa-ensaio.example.test",
-        document: { documentType: "CNPJ", documentNumber: "00.000.000/0004-04", documentCountry: "Brasil" },
-        postalAddress: { street: "Rua Arco Fict\xEDcio", number: "88", city: "Campinas", region: "SP", country: "Brasil" }
-      }
-    ];
-    const venues2 = [
-      { id: "ho05-ven-galpao", name: "Galp\xE3o Horizonte (Ensaio)", city: "S\xE3o Paulo", region: "SP", country: "Brasil", address: "Rua Ensaio Central, 100 \xB7 S\xE3o Paulo/SP" },
-      { id: "ho05-ven-estacao", name: "Arena Esta\xE7\xE3o (Ensaio)", city: "S\xE3o Paulo", region: "SP", country: "Brasil", address: "Av. Exemplo Norte, 250 \xB7 S\xE3o Paulo/SP" },
-      { id: "ho05-ven-barra", name: "Espa\xE7o Barra Sul (Ensaio)", city: "Rio de Janeiro", region: "RJ", country: "Brasil", address: "Av. Litoral Ensaio, 400 \xB7 Rio de Janeiro/RJ" },
-      { id: "ho05-ven-lapa", name: "Clube Lapa (Ensaio)", city: "Campinas", region: "SP", country: "Brasil", address: "Rua Arco Fict\xEDcio, 88 \xB7 Campinas/SP" },
-      { id: "ho05-ven-costa", name: "Parque Costa (Ensaio)", city: "Santos", region: "SP", country: "Brasil", address: "Av. Mar\xEDtima Ensaio, 500 \xB7 Santos/SP" }
-    ];
-    const showAimiNoite = {
-      ...blankShow(),
-      id: "ho05-aimi-noite",
-      title: "Baile Horizonte (Ensaio)",
-      artist: "DJ Aimi",
-      date: "2026-12-05",
-      time: "23:30",
-      duration: 60,
-      venueId: "ho05-ven-galpao",
-      city: "S\xE3o Paulo",
-      price: 4e5,
-      composition: { mode: "breakdown", fee: 3e5, logistics: 1e5 },
-      phase: "active",
-      confirmedWith: "ho05-sig-aimi",
-      productionAssignment: "pizza",
-      financeScope: "internal",
-      rider: RIDERS["DJ Aimi"].technical,
-      history: [{ at: "2026-11-28T14:00:00Z", by: "samyr", label: "Show confirmado por sinal", detail: "Dados fict\xEDcios de ensaio HO05." }]
-    };
-    const showAimiPrior = {
-      ...blankShow(),
-      id: "ho05-aimi-anterior",
-      title: "Sess\xE3o Paulista (Ensaio)",
-      artist: "DJ Aimi",
-      date: "2026-11-20",
-      time: "22:00",
-      duration: 60,
-      venueId: "ho05-ven-galpao",
-      city: "S\xE3o Paulo",
-      price: 35e4,
-      composition: { mode: "breakdown", fee: 25e4, logistics: 1e5 },
-      phase: "active",
-      confirmedWith: "ho05-ctr-aimi-prior",
-      productionAssignment: "pizza",
-      financeScope: "internal",
-      rider: RIDERS["DJ Aimi"].technical,
-      history: [{ at: "2026-11-10T10:00:00Z", by: "samyr", label: "Show confirmado por contrato", detail: "Ensaio anterior para reaproveitamento de equipe." }]
-    };
-    const showPacoteAimi = {
-      ...blankShow(),
-      id: "ho05-pacote-aimi",
-      title: "Noite Esta\xE7\xE3o \xB7 Pacote (Ensaio)",
-      artist: "DJ Aimi",
-      date: "2026-12-18",
-      time: "02:00",
-      overnight: true,
-      duration: 60,
-      venueId: "ho05-ven-estacao",
-      city: "S\xE3o Paulo",
-      price: null,
-      composition: { mode: "global", fee: null, logistics: null },
-      phase: "active",
-      confirmedWith: "ho05-ctr-pacote",
-      productionAssignment: "pizza",
-      financeScope: "internal",
-      rider: RIDERS["DJ Aimi"].technical,
-      history: [{ at: "2026-12-01T15:00:00Z", by: "samyr", label: "Pacote confirmado por contrato", detail: "Valor global R$ 13.000,00 sem rateio presumido (HO05)." }]
-    };
-    const showPacoteJhow = {
-      ...blankShow(),
-      id: "ho05-pacote-jhow",
-      title: "Noite Esta\xE7\xE3o \xB7 Pacote (Ensaio)",
-      artist: "Jhow",
-      date: "2026-12-18",
-      time: "03:00",
-      overnight: true,
-      duration: 60,
-      venueId: "ho05-ven-estacao",
-      city: "S\xE3o Paulo",
-      price: null,
-      composition: { mode: "global", fee: null, logistics: null },
-      phase: "active",
-      confirmedWith: "ho05-ctr-pacote",
-      productionAssignment: "ph",
-      financeScope: "internal",
-      rider: RIDERS.Jhow.technical,
-      history: [{ at: "2026-12-01T15:00:00Z", by: "samyr", label: "Pacote confirmado por contrato", detail: "Valor global R$ 13.000,00 sem rateio presumido (HO05)." }]
-    };
-    const showJhow = {
-      ...blankShow(),
-      id: "ho05-jhow-show",
-      title: "Virada da Barra (Ensaio)",
-      artist: "Jhow",
-      date: "2026-12-12",
-      time: "22:30",
-      duration: 60,
-      venueId: "ho05-ven-barra",
-      city: "Rio de Janeiro",
-      price: 2e5,
-      composition: { mode: "breakdown", fee: 15e4, logistics: 5e4 },
-      phase: "active",
-      confirmedWith: "ho05-ctr-jhow",
-      productionAssignment: "ph",
-      financeScope: "internal",
-      rider: RIDERS.Jhow.technical,
-      history: [{ at: "2026-11-29T11:00:00Z", by: "peterson", label: "Show confirmado por contrato", detail: "Ensaio HO05." }]
-    };
-    const showKeevin = {
-      ...blankShow(),
-      id: "ho05-keevin-centavos",
-      title: "Noite da Lapa (Ensaio)",
-      artist: "DJ Keevin",
-      date: "2026-12-10",
-      time: "21:00",
-      duration: 60,
-      venueId: "ho05-ven-lapa",
-      city: "Campinas",
-      price: 100001,
-      composition: { mode: "breakdown", fee: 100001, logistics: 0 },
-      phase: "active",
-      confirmedWith: "ho05-sig-keevin",
-      productionAssignment: "fabio",
-      financeScope: "internal",
-      rider: RIDERS["DJ Keevin"].technical,
-      history: [{ at: "2026-11-30T16:00:00Z", by: "bruno", label: "Show confirmado por sinal", detail: "Ensaio centavos 50/50 (HO05)." }]
-    };
-    const showAlexia = {
-      ...blankShow(),
-      id: "ho05-alexia-externa",
-      title: "Festival Costa Fict\xEDcia (Ensaio)",
-      artist: "DJ Alexia",
-      date: "2026-12-15",
-      time: "01:00",
-      overnight: true,
-      duration: 60,
-      venueId: "ho05-ven-costa",
-      city: "Santos",
-      price: 85e4,
-      composition: { mode: "breakdown", fee: 85e4, logistics: 0 },
-      phase: "active",
-      confirmedWith: "ho05-ctr-alexia",
-      productionAssignment: "external",
-      financeScope: "external",
-      rider: RIDERS["DJ Alexia"].technical,
-      history: [{ at: "2026-12-01T09:00:00Z", by: "samyr", label: "Show externo confirmado", detail: "Gestor/Produ\xE7\xE3o/Financeiro externo no ensaio: Matheus Alves (sem login pr\xF3prio nesta etapa)." }]
-    };
-    const showAimiNeg = {
-      ...blankShow(),
-      id: "ho05-aimi-negociacao",
-      title: "Showcase Centro (Ensaio)",
-      artist: "DJ Aimi",
-      date: "2026-12-22",
-      time: "20:00",
-      duration: 60,
-      venueId: "ho05-ven-galpao",
-      city: "S\xE3o Paulo",
-      price: 22e4,
-      composition: { mode: "breakdown", fee: 22e4, logistics: 0 },
-      phase: "active",
-      confirmedWith: null,
-      productionAssignment: "pizza",
-      financeScope: "internal",
-      rider: RIDERS["DJ Aimi"].technical,
-      history: [{ at: "2026-12-02T10:00:00Z", by: "samyr", label: "Negocia\xE7\xE3o iniciada", detail: "Cach\xEA de R$ 2.200,00 abaixo do m\xEDnimo recomendado (R$ 2.500,00)." }]
-    };
-    const state2 = {
-      demoId: "ho05",
-      excludeDemoPeople: true,
-      roleBeneficiaries: Object.fromEntries(
-        Object.entries(HO05_ROLES).map(([id, profile]) => [id, profile.beneficiaryId])
-      ),
-      clients: clients2,
-      venues: venues2,
-      receivers,
-      productionPeople: {
-        "nine-organization": { destination: "NINE-SHOWS-ENSAIO", destinationType: "pix" }
-      },
-      unavailability: [
-        { id: "ho05-unav-aimi", artist: "DJ Aimi", date: "2026-12-24", note: "Bloqueio fict\xEDcio de agenda (ensaio)." }
-      ],
-      deals: [
-        {
-          id: "ho05-deal-aimi-noite",
-          shows: [showAimiNoite],
-          owner: "samyr",
-          clientId: "ho05-cli-sul",
-          terms: "Sinal de 30% na confirma\xE7\xE3o e saldo at\xE9 48h antes. Dados fict\xEDcios de ensaio HO05.",
-          installments: [
-            { id: "ho05-inst-aimi-1", amount: 12e4, percent: 3e5, date: "2026-11-28" },
-            { id: "ho05-inst-aimi-2", amount: 28e4, percent: 7e5, date: "2026-12-03" }
-          ],
-          evidence: [
-            {
-              id: "ho05-sig-aimi",
-              type: "signal",
-              scope: ["ho05-aimi-noite"],
-              amount: 12e4,
-              paidAt: "2026-11-28",
-              by: "samyr",
-              at: "2026-11-28T14:00:00Z",
-              installmentId: "ho05-inst-aimi-1",
-              receiptOrigin: { book: "internal", holder: "ho05-pagador", originShow: "ho05-aimi-noite", reference: "Sinal fict\xEDcio Baile Horizonte" }
-            }
-          ],
-          history: []
-        },
-        {
-          id: "ho05-deal-aimi-prior",
-          shows: [showAimiPrior],
-          owner: "samyr",
-          clientId: "ho05-cli-sul",
-          terms: "Apresenta\xE7\xE3o anterior para teste de reaproveitamento de equipe.",
-          installments: [{ id: "ho05-inst-prior", amount: 35e4, percent: 1e6, date: "2026-11-18" }],
-          evidence: [
-            { id: "ho05-ctr-aimi-prior", type: "contract", scope: ["ho05-aimi-anterior"], by: "samyr", at: "2026-11-10T10:00:00Z", file: "contrato-ensaio-ho05.txt" }
-          ],
-          history: []
-        },
-        {
-          id: "ho05-deal-pacote",
-          shows: [showPacoteAimi, showPacoteJhow],
-          total: 13e5,
-          owner: "samyr",
-          clientId: "ho05-cli-estacao",
-          terms: "Pacote conjunto Jhow + DJ Aimi em 18/12/2026 (madrugada D+1: 02:00 e 03:00). Valor global R$ 13.000,00 sem rateio presumido (HO05).",
-          installments: [
-            { id: "ho05-inst-pacote-1", amount: 5e5, percent: null, date: "2026-12-01" },
-            { id: "ho05-inst-pacote-2", amount: 8e5, percent: null, date: "2026-12-16" }
-          ],
-          evidence: [
-            { id: "ho05-ctr-pacote", type: "contract", scope: ["ho05-pacote-aimi", "ho05-pacote-jhow"], by: "samyr", at: "2026-12-01T15:00:00Z", file: "contrato-pacote-ensaio.txt" },
-            {
-              id: "ho05-sig-pacote",
-              type: "signal",
-              scope: ["ho05-pacote-aimi", "ho05-pacote-jhow"],
-              amount: 5e5,
-              paidAt: "2026-12-01",
-              by: "samyr",
-              at: "2026-12-01T15:10:00Z",
-              installmentId: "ho05-inst-pacote-1",
-              receiptOrigin: { book: "internal", holder: "ho05-pagador", originShow: "ho05-pacote-aimi", reference: "Sinal conjunto pacote fict\xEDcio" }
-            }
-          ],
-          history: []
-        },
-        {
-          id: "ho05-deal-jhow",
-          shows: [showJhow],
-          owner: "peterson",
-          clientId: "ho05-cli-barra",
-          terms: "Contrato padr\xE3o Nine de ensaio.",
-          installments: [{ id: "ho05-inst-jhow", amount: 2e5, percent: 1e6, date: "2026-12-10" }],
-          evidence: [
-            { id: "ho05-ctr-jhow", type: "contract", scope: ["ho05-jhow-show"], by: "peterson", at: "2026-11-29T11:00:00Z", file: "contrato-jhow-ensaio.txt" }
-          ],
-          history: []
-        },
-        {
-          id: "ho05-deal-keevin",
-          shows: [showKeevin],
-          owner: "bruno",
-          clientId: "ho05-cli-lapa",
-          terms: "Venda pr\xF3pria ADMIN Bruno Cardoso \xB7 ensaio de divis\xE3o 50/50 com centavos \xEDmpares.",
-          installments: [{ id: "ho05-inst-keevin", amount: 100001, percent: 1e6, date: "2026-12-08" }],
-          evidence: [
-            {
-              id: "ho05-sig-keevin",
-              type: "signal",
-              scope: ["ho05-keevin-centavos"],
-              amount: 100001,
-              paidAt: "2026-11-30",
-              by: "bruno",
-              at: "2026-11-30T16:00:00Z",
-              installmentId: "ho05-inst-keevin",
-              receiptOrigin: { book: "internal", holder: "ho05-pagador", originShow: "ho05-keevin-centavos", reference: "Quita\xE7\xE3o fict\xEDcia Lapa" }
-            }
-          ],
-          history: []
-        },
-        {
-          id: "ho05-deal-alexia",
-          shows: [showAlexia],
-          owner: "samyr",
-          clientId: "ho05-cli-sul",
-          terms: "Opera\xE7\xE3o externa de ensaio (gestor Matheus Alves). Taxa externa e comiss\xE3o estimada de 5% n\xE3o presumidas automaticamente (U3-H07/H09).",
-          installments: [{ id: "ho05-inst-alexia", amount: 85e4, percent: 1e6, date: "2026-12-14" }],
-          evidence: [
-            { id: "ho05-ctr-alexia", type: "contract", scope: ["ho05-alexia-externa"], by: "samyr", at: "2026-12-01T09:00:00Z", file: "contrato-alexia-ensaio.txt" }
-          ],
-          history: []
-        },
-        {
-          id: "ho05-deal-aimi-neg",
-          shows: [showAimiNeg],
-          owner: "samyr",
-          clientId: "ho05-cli-sul",
-          terms: "Proposta em aberto abaixo do m\xEDnimo recomendado para valida\xE7\xE3o do alerta n\xE3o bloqueante.",
-          installments: [],
-          evidence: [],
-          history: []
-        }
-      ],
-      artistProfiles: {
-        "DJ Aimi": [{
-          minimum: 25e4,
-          duration: 60,
-          production: "internal",
-          defaultProducer: "pizza",
-          finance: "internal",
-          rider: RIDERS["DJ Aimi"].technical,
-          camarimRider: RIDERS["DJ Aimi"].camarim,
-          by: "admin",
-          at: "2026-01-01T12:00:00Z",
-          version: 1
-        }],
-        "DJ Alexia": [{
-          minimum: 8e5,
-          duration: 60,
-          production: "external",
-          finance: "external",
-          rider: RIDERS["DJ Alexia"].technical,
-          camarimRider: RIDERS["DJ Alexia"].camarim,
-          by: "admin",
-          at: "2026-01-01T12:00:00Z",
-          version: 1
-        }],
-        Jhow: [{
-          minimum: 12e4,
-          duration: 60,
-          production: "internal",
-          defaultProducer: "ph",
-          finance: "internal",
-          rider: RIDERS.Jhow.technical,
-          camarimRider: RIDERS.Jhow.camarim,
-          by: "admin",
-          at: "2026-01-01T12:00:00Z",
-          version: 1
-        }],
-        "DJ Keevin": [{
-          minimum: 1e5,
-          duration: 60,
-          production: "internal",
-          defaultProducer: "fabio",
-          finance: "internal",
-          rider: RIDERS["DJ Keevin"].technical,
-          camarimRider: RIDERS["DJ Keevin"].camarim,
-          by: "admin",
-          at: "2026-01-01T12:00:00Z",
-          version: 1
-        }]
-      },
-      production: {},
-      careers: {}
-    };
-    saveVersion(state2, "DJ Aimi", "admin", {
-      effective: "2026-01-01",
-      artistPayee: "ho05-aimi",
-      shares: [
-        { personId: "ho05-aimi", percent: "60" },
-        { personId: "ho05-bruno", percent: "20" },
-        { personId: "ho05-nine-music", percent: "20" }
-      ]
-    });
-    saveVersion(state2, "DJ Alexia", "admin", {
-      effective: "2026-01-01",
-      artistPayee: "ho05-alexia",
-      shares: [
-        { personId: "ho05-alexia", percent: "50" },
-        { personId: "ho05-gp-zl", percent: "30" },
-        { personId: "ho05-bruno", percent: "20" }
-      ]
-    });
-    saveVersion(state2, "Jhow", "admin", {
-      effective: "2026-01-01",
-      artistPayee: "ho05-jhow",
-      shares: [
-        { personId: "ho05-jhow", percent: "40" },
-        { personId: "ho05-nine-music", percent: "50" },
-        { personId: "ho05-gp-zl", percent: "10" }
-      ]
-    });
-    saveVersion(state2, "DJ Keevin", "admin", {
-      effective: "2026-01-01",
-      artistPayee: "ho05-keevin",
-      shares: [
-        { personId: "ho05-keevin", percent: "50" },
-        { personId: "ho05-nine-music", percent: "50" }
-      ]
-    });
-    saveTerms(state2, "ho05-aimi-noite", "admin", {
-      scope: "internal",
-      sold: "2026-11-28",
-      payer: "ho05-pagador",
-      holder: "nine-organization",
-      agreed: true,
-      reason: "Condi\xE7\xF5es iniciais de ensaio HO05 (DJ Aimi \xB7 Nine).",
-      fee: "10",
-      feePerson: "nine-organization",
-      commission: "10",
-      commissionPerson: "ho05-samyr"
-    });
-    saveTerms(state2, "ho05-jhow-show", "admin", {
-      scope: "internal",
-      sold: "2026-11-29",
-      payer: "ho05-pagador",
-      holder: "nine-organization",
-      agreed: true,
-      reason: "Condi\xE7\xF5es iniciais de ensaio HO05 (Jhow \xB7 Nine).",
-      fee: "10",
-      feePerson: "nine-organization",
-      commission: "10",
-      commissionPerson: "ho05-peterson"
-    });
-    saveTerms(state2, "ho05-keevin-centavos", "admin", {
-      scope: "internal",
-      sold: "2026-11-30",
-      payer: "ho05-pagador",
-      holder: "nine-organization",
-      agreed: true,
-      reason: "Condi\xE7\xF5es iniciais de ensaio HO05 (DJ Keevin \xB7 50/50 centavos).",
-      fee: "0",
-      feePerson: "nine-organization",
-      commission: "0",
-      commissionPerson: "ho05-bruno"
-    });
-    saveEntry(state2, "ho05-aimi-anterior", "pizza", "producao", {
-      kind: "team",
-      requestId: "ho05-prior-pizza",
-      personId: "ho05-pizza",
-      description: "Produ\xE7\xE3o",
-      amount: "400"
-    });
-    saveEntry(state2, "ho05-aimi-anterior", "pizza", "producao", {
-      kind: "team",
-      requestId: "ho05-prior-lourenco",
-      personId: "ho05-lourenco",
-      description: "M\xEDdia",
-      amount: "350"
-    });
-    saveEntry(state2, "ho05-aimi-anterior", "pizza", "producao", {
-      kind: "team",
-      requestId: "ho05-prior-luz",
-      personId: "ho05-forn-luz",
-      description: "T\xE9cnico de som",
-      amount: "450"
-    });
-    deliver(state2, "ho05-aimi-anterior", "pizza", "Equipe e custos fechados no ensaio anterior.");
-    saveEntry(state2, "ho05-aimi-noite", "pizza", "producao", {
-      kind: "team",
-      requestId: "ho05-noite-pizza",
-      personId: "ho05-pizza",
-      description: "Produ\xE7\xE3o",
-      amount: "400"
-    });
-    saveEntry(state2, "ho05-aimi-noite", "pizza", "producao", {
-      kind: "team",
-      requestId: "ho05-noite-lourenco",
-      personId: "ho05-lourenco",
-      description: "M\xEDdia",
-      amount: "350"
-    });
-    saveEntry(state2, "ho05-aimi-noite", "pizza", "producao", {
-      kind: "expense",
-      requestId: "ho05-noite-van",
-      description: "Translado equipe (ensaio)",
-      amount: "280",
-      receiverIdQuery: "Translado Ensaio Norte",
-      costDestination: "TRANSLADO-ENSAIO",
-      costDestinationType: "pix"
-    });
-    return state2;
-  }
+  // src/init-tech.mjs
+  configureRuntime({ seed: r1Seed });
 
   // src/receipts.mjs
   var text2 = (value) => String(value ?? "").trim();
@@ -4776,19 +4252,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const { deal } = accountFor(state2, showId, role);
     const prior = input2.receiptId ? active2(deal).find((entry2) => receiptKey(entry2) === input2.receiptId) : void 0;
     if (input2.receiptId && !prior) fail2("Registro de recebimento indispon\xEDvel.");
-    if (prior && !text2(input2.reason)) fail2("Informe o motivo da corre\xE7\xE3o.");
+    const originOnly = Boolean(prior && input2.originOnly);
     const id = prior?.id ?? (text2(input2.requestId) || uid());
     if (!prior && all(deal).some((entry2) => entry2.id === id)) return;
-    const fields = receiptFields(deal, input2, prior);
+    const fields = originOnly ? { amount: prior.amount, date: prior.date, note: text2(prior.note), installmentId: prior.installmentId ?? null } : receiptFields(deal, input2, prior);
     const origin = originPatch(state2, deal, input2, prior);
+    const simpleComplement = Boolean(
+      originOnly && (!prior.book || prior.book === "unknown" || !prior.holder)
+    );
+    if (prior && !simpleComplement && !text2(input2.reason)) fail2("Informe o motivo da corre\xE7\xE3o.");
     if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date && fields.note === text2(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
+    const reason = text2(input2.reason) || (simpleComplement ? "Origem e titular conferidos" : "");
     const entry = {
       ...prior,
       id,
       ...fields,
       ...origin,
       ...stamp3(role),
-      ...prior ? { previous: prior, reason: text2(input2.reason) } : {}
+      ...prior ? { previous: prior, reason } : {}
     };
     deal.receipts = prior ? all(deal).map((item2) => item2 === prior ? entry : item2) : [...all(deal), entry];
   }
@@ -5109,11 +4590,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!rights) issues.push("Confira as condi\xE7\xF5es acordadas para os repasses.");
     if (changedAgreement) issues.push("Concilie as condi\xE7\xF5es alteradas com os repasses acordados.");
     for (const row of rows) {
-      if (row.right && row.personId === (row.right.payer ?? rights?.payer) && BigInt(row.right.amount) > 0n)
+      const effectivePayer = row.right?.payer ?? rights?.payer ?? terms.payer;
+      const effectiveAmount = row.right ? BigInt(row.right.amount) : row.forecast ? BigInt(row.forecast.amount) : 0n;
+      const isSelfPay = Boolean(effectivePayer && row.personId === effectivePayer && effectiveAmount > 0n);
+      if (isSelfPay)
         issues.push("RF-04 \xB7 credor e pagador s\xE3o o mesmo titular em " + label[row.kind] + ".");
       if (row.difference || row.divergence || row.remaining < 0n)
         issues.push("Conferir pr\xE9via, direito e fatos \xB7 " + row.payee.name);
-      else if (row.remaining > 0n) issues.push("Falta pagar \xB7 " + row.payee.name);
+      else if (row.remaining > 0n && !isSelfPay) issues.push("Falta pagar \xB7 " + row.payee.name);
     }
     return { ...calc, agreementIssues: calc.issues, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
   }
@@ -7233,10 +6717,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const canonicalId = canonicalCreditor(state2, d, item2);
       const effectiveId = recordedId || canonicalId;
       const creditor = effectiveId ? person(state2, effectiveId) : null;
+      const canonicalPerson = canonicalId ? person(state2, canonicalId) : null;
       const ownerName = ROLES[d.owner]?.name || d.owner || "A definir";
       const historicalDiff = Boolean(recordedId && canonicalId && recordedId !== canonicalId);
+      const hasKindRights = Boolean(
+        show.rights?.some((r) => r.items?.some((it) => it.kind === item2)) || show.specificRights?.some((r) => r.kind === item2)
+      );
+      const hasKindPayments = Boolean(
+        show.economicPayments?.some((f) => !f.voided && f.lineId?.startsWith(item2 + ":"))
+      );
+      const canAlignCanonical = historicalDiff && !hasKindRights && !hasKindPayments && Boolean(canonicalPerson);
       title = item2 === "fee" ? "Ajustar Fee" : "Ajustar comiss\xE3o";
-      body = '<p class="subtitle">' + (p.base != null ? "Base: cach\xEA original de " + fmt(p.base) + ". O c\xE1lculo da carreira ser\xE1 atualizado." : "Base de cach\xEA original ainda n\xE3o discriminada. Sem base conhecida n\xE3o h\xE1 c\xE1lculo sobre valor global ou log\xEDstica.") + "</p>" + (creditor ? '<div class="p-rate-summary"><small>' + (item2 === "fee" ? "Credor do Fee" : "Credor da comiss\xE3o") + "</small><strong>" + esc(creditor.name) + "</strong>" + (historicalDiff ? "<small>Credor mantido dos termos anteriores; direitos j\xE1 registrados s\xE3o preservados.</small>" : "") + "</div>" : '<p class="note warnnote">Respons\xE1vel comercial (' + esc(ownerName) + ") sem benefici\xE1rio vinculado no cadastro. Vincule em Cadastros antes de constituir repasse.</p>") + hidden("kind", item2) + hidden("termsId", t.id) + textField("Percentual (%)", "percent", percentText(t[item2]?.units), 'inputmode="decimal" placeholder="A definir" data-rate-base="' + (p.base ?? "") + '"') + '<output class="p-rate-calc" data-rate-preview aria-live="polite"></output>' + (t.scope === "external" ? hidden("externalRate", "1") + check("specific", t[item2]?.specific, "Obriga\xE7\xE3o expressamente devida nesta opera\xE7\xE3o externa") : "") + '<p class="note">Pagamentos j\xE1 registrados permanecem no hist\xF3rico. Uma diferen\xE7a real exige confer\xEAncia.</p>';
+      body = '<p class="subtitle">' + (p.base != null ? "Base: cach\xEA original de " + fmt(p.base) + ". O c\xE1lculo da carreira ser\xE1 atualizado." : "Base de cach\xEA original ainda n\xE3o discriminada. Sem base conhecida n\xE3o h\xE1 c\xE1lculo sobre valor global ou log\xEDstica.") + "</p>" + (creditor ? '<div class="p-rate-summary"><small>' + (item2 === "fee" ? "Credor do Fee" : "Credor registrado da comiss\xE3o") + "</small><strong>" + esc(creditor.name) + "</strong>" + (historicalDiff && canonicalPerson ? "<small>Respons\xE1vel comercial do acordo: <strong>" + esc(canonicalPerson.name) + "</strong>. " + (canAlignCanonical ? "Credor mantido dos termos anteriores; confirme abaixo apenas se precisar corrigir para o vendedor respons\xE1vel." : "Credor mantido dos termos anteriores; j\xE1 existem direitos ou pagamentos registrados e eventual regulariza\xE7\xE3o deve preservar o hist\xF3rico.") + "</small>" : "") + "</div>" : '<p class="note warnnote">Respons\xE1vel comercial (' + esc(ownerName) + ") ainda sem benefici\xE1rio vinculado neste ambiente. O percentual pode ser salvo, mas o repasse depende dessa vincula\xE7\xE3o.</p>") + (canAlignCanonical ? '<div class="p-align-creditor">' + check(
+        "alignCanonicalCreditor",
+        false,
+        "Corrigir credor da " + (item2 === "commission" ? "comiss\xE3o" : "taxa") + " para " + esc(canonicalPerson.name) + (item2 === "commission" ? " (vendedor respons\xE1vel)" : "")
+      ) + '<small class="muted">Se desmarcado, o acordo registrado com ' + esc(creditor.name) + " permanece preservado.</small></div>" : "") + hidden("kind", item2) + hidden("termsId", t.id) + textField("Percentual (%)", "percent", percentText(t[item2]?.units), 'inputmode="decimal" placeholder="A definir" data-rate-base="' + (p.base ?? "") + '"') + '<output class="p-rate-calc" data-rate-preview aria-live="polite"></output>' + (t.scope === "external" ? hidden("externalRate", "1") + check("specific", t[item2]?.specific, "Obriga\xE7\xE3o expressamente devida nesta opera\xE7\xE3o externa") : "") + '<p class="note">Pagamentos j\xE1 registrados permanecem no hist\xF3rico. Uma diferen\xE7a real exige confer\xEAncia.</p>';
       submit = "Salvar ajuste";
     } else if (cmd === "sale") {
       title = "Venda e carreira acordada";
@@ -7256,12 +6752,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ["breakdown", "Cach\xEA e log\xEDstica separados"]
       ], t.composition?.mode) + amountField("Cach\xEA original", "base", c.fee) + amountField("Verba log\xEDstica", "logistics", c.logistics) + note() + '<output data-terms-preview aria-live="polite"></output>';
     } else if (cmd === "classify") {
-      title = "Finalidade do custo";
-      body = choice(
+      const chosen = item2 ? p.costs.find((c) => c.id === item2) : p.costs.find((c) => !c.category || c.category === "unknown") ?? p.costs[0];
+      const isFirst = !chosen?.category || chosen.category === "unknown";
+      title = "Como este custo entra na conta?";
+      body = (chosen && item2 ? hidden("entryId", chosen.id) + '<div class="p-rate-summary"><small>Lan\xE7amento</small><strong>' + esc(chosen.name + " \xB7 " + fmt(chosen.amount)) + "</strong><small>Confirme o enquadramento para liberar o c\xE1lculo da carreira e o fechamento.</small></div>" : choice(
         "Lan\xE7amento",
         "entryId",
-        p.costs.map((c) => [c.id, c.name + " \xB7 " + fmt(c.amount)])
-      ) + choice("Finalidade", "category", Object.entries(costClasses)) + note();
+        p.costs.map((c) => [c.id, c.name + " \xB7 " + fmt(c.amount)]),
+        chosen?.id
+      )) + choice(
+        "Tipo de custo",
+        "category",
+        [
+          ["own", "Despesa do Show \xB7 deduz do resultado da carreira"],
+          ["logistics", "Log\xEDstica do Show \xB7 entra na verba log\xEDstica e deduz da carreira"],
+          ["external", "Pago diretamente pelo contratante \xB7 n\xE3o entra como custo da Nine"]
+        ],
+        chosen?.category && chosen.category !== "unknown" ? chosen.category : "own"
+      ) + (isFirst ? textField("Observa\xE7\xE3o (opcional)", "reason", "") : note("Motivo da altera\xE7\xE3o"));
+      submit = "Confirmar tipo";
     } else if (cmd === "fact") {
       title = "Anotar pagamento j\xE1 ocorrido";
       body = choice("Origem econ\xF4mica", "kind", Object.entries(label)) + people(state2, "Titular do direito", "personId") + amountField("Valor pago", "amount") + dateField2("Data do pagamento", "paidDate", localToday()) + textField("Destinat\xE1rio efetivo", "recipient") + textField("Destino efetivo", "destination") + choice(
@@ -7757,12 +7266,26 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   var isNine2 = (profile) => profile?.id === "nine-organization" || profile?.name.toLocaleLowerCase("pt-BR") === "nine shows";
   function paymentForm(state2, entry, { prior, already = false, partial = false } = {}) {
     const expected = receiver(state2, entry);
+    const payInfo = entryPaymentDetails(state2, entry);
+    const divergent = !prior && payInfo.divergent;
     const own = isNine2(expected);
     const outstanding = balance(entry);
     const suggestion = outstanding > 0n ? outstanding : null;
+    const destChooser = divergent ? `<fieldset class="p-dest-choice" data-divergent-dest>
+      <legend>Qual destino recebeu este pagamento?</legend>
+      <p class="help">Os dados informados neste Show diferem do cadastro atual. Escolha o destino efetivo antes de confirmar.</p>
+      <label class="p-radio"><input type="radio" name="destPick" value="recorded" data-choice-dest="${esc(payInfo.recorded.destination)}" data-choice-type="${esc(payInfo.recorded.destinationType || "pix")}">
+        <span>No lan\xE7amento: <strong>${esc(payInfo.recorded.destination || "Sem destino informado")}</strong>${payInfo.recorded.destinationType === "other" ? " (Outro meio)" : ""}</span></label>
+      <label class="p-radio"><input type="radio" name="destPick" value="current" data-choice-dest="${esc(payInfo.current.destination)}" data-choice-type="${esc(payInfo.current.destinationType || "pix")}">
+        <span>Cadastro atual: <strong>${esc(payInfo.current.destination || "Sem destino informado")}</strong>${payInfo.current.destinationType === "other" ? " (Outro meio)" : ""}</span></label>
+      <label class="p-radio"><input type="radio" name="destPick" value="other" data-choice-dest="" data-choice-type="pix">
+        <span>Outro destino efetivo (informar abaixo ou deixar em branco)</span></label>
+    </fieldset>` : "";
     return form2("payment", prior ? "Salvar corre\xE7\xE3o" : "Confirmar registro", `
     ${hidden2("entryId", entry.id)}${hidden2("paymentId", prior?.id)}
     ${hidden2("already", already ? "1" : "")}${hidden2("partial", partial ? "1" : "")}
+    ${divergent ? hidden2("destinationChoice", "pending") : ""}
+    ${destChooser}
     <div class="field-grid">
       ${price("Valor pago", "amount", prior?.amount ?? suggestion)}
       ${dateControl("Data do pagamento", "date", date(prior?.date || localToday()))}
@@ -7773,12 +7296,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ))}
       ${field("Pix ou destino usado (opcional)", input(
       "destination",
-      prior?.destination ?? (own ? "" : expected?.destination),
+      prior?.destination ?? (own || divergent ? "" : expected?.destination),
       'maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false"'
     ))}
     </div>
     ${prior ? noteField("Motivo da corre\xE7\xE3o") : noteField("Observa\xE7\xE3o (opcional)") + '<p class="help">Registre um pagamento feito fora do sistema.</p>'}
-    ${!prior && expected?.previous && suggestion ? '<p class="notice">Os dados de recebimento mudaram. Confira o destino utilizado.</p>' : ""}
+    ${!prior && !divergent && expected?.previous && suggestion ? '<p class="notice">Os dados de recebimento mudaram. Confira o destino utilizado.</p>' : ""}
   `);
   }
   function paymentVersion(payment) {
@@ -7926,6 +7449,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function originFields(state2, deal, origin = {}, legacy = false) {
     return field("Origem do recebimento", select("book", (legacy && origin.book == null ? option("", "Origem n\xE3o registrada", "") : "") + Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, origin.book ?? (legacy ? "" : "unknown"))).join(""))) + field("Titular efetivo", select("holder", option("", "A conferir", origin.holder ?? "") + peopleCatalog(state2).map((p) => option(p.id, p.name, origin.holder)).join(""))) + field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", origin.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === origin.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, origin.originShow)).join("")));
   }
+  function receiptOriginForm(state2, deal, prior) {
+    const expectedId = receiptHolder(deal);
+    const expected = expectedId ? person(state2, expectedId) : null;
+    const isSimpleComplement = !prior.book || prior.book === "unknown" || !prior.holder;
+    const suggestedBook = prior.book && prior.book !== "unknown" ? prior.book : expected ? "internal" : "unknown";
+    const suggestedHolder = prior.holder || expected?.id || "";
+    const currentSummary = [
+      receiptBooks[prior.book] ?? "Origem n\xE3o registrada",
+      prior.holder ? "Titular: " + (person(state2, prior.holder)?.name || prior.holder) : "Titular n\xE3o informado"
+    ].join(" \xB7 ");
+    return form2("receipt", "Confirmar origem", `
+    ${hidden2("receiptId", receiptKey(prior))}${hidden2("originOnly", "1")}
+    <div class="p-rate-summary">
+      <small>Dep\xF3sito preservado (valor e data n\xE3o ser\xE3o alterados)</small>
+      <strong>${money(prior.amount)} \xB7 ${date(prior.date)}</strong>
+      <small>Atual: ${esc(currentSummary)}${expected ? " \xB7 Previsto no acordo: " + esc(expected.name) : ""}</small>
+    </div>
+    ${field("Origem do recebimento", select("book", Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, suggestedBook)).join("")))}
+    ${field("Titular efetivo", select("holder", option("", "A conferir", suggestedHolder) + peopleCatalog(state2).map((p) => option(p.id, p.name, suggestedHolder)).join("")))}
+    ${deal.shows.length > 1 ? field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", prior.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === prior.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, prior.originShow)).join(""))) : ""}
+    ${isSimpleComplement ? field("Observa\xE7\xE3o (opcional)", input("reason", "", 'maxlength="240" placeholder="Opcional \xB7 fica no hist\xF3rico"')) : field("Motivo da altera\xE7\xE3o", input("reason", "", 'maxlength="240"'))}
+  `);
+  }
   function receiptForm(state2, deal, account, installment, prior) {
     const existing = !prior ? account.entries.filter((e) => !e.voided).map((e) => ({ amount: Number(e.amount), date: e.date })) : [];
     const alreadyPaid = !prior && (installment && installment.remaining != null && installment.remaining <= 0n || account.remaining != null && account.remaining <= 0n);
@@ -8070,7 +7616,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (editable && entry && externalDue(entry)) {
       if (command2 === "payment-new" || command2 === "payment-partial") {
         const due = balance(entry);
-        const title = command2 === "payment-partial" ? "Registrar pagamento parcial" : due > 0n || due == null ? "Registrar pagamento com outros dados" : "Registrar pagamento adicional ocorrido";
+        const divergent = entryPaymentDetails(state2, entry).divergent;
+        const title = command2 === "payment-partial" ? "Registrar pagamento parcial" : divergent && (due > 0n || due == null) ? "Conferir e registrar pagamento" : due > 0n || due == null ? "Registrar pagamento com outros dados" : "Registrar pagamento adicional ocorrido";
         return [title, paymentForm(state2, entry, { already: true, partial: command2 === "payment-partial" })];
       }
       if (payment && command2 === "payment-edit") return ["Corrigir pagamento", paymentForm(state2, entry, { prior: payment })];
@@ -8094,6 +7641,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         receipt.signalId
       )).join(""))) + field("Motivo da corre\xE7\xE3o", input("reason", "", 'required maxlength="240"')))
     ];
+    if (receipt && !receipt.voided && command2 === "receipt-origin") return ["Conferir onde foi recebido", receiptOriginForm(state2, deal, receipt)];
     if (receipt && !receipt.voided && command2 === "receipt-edit") return ["Corrigir recebimento", receiptForm(state2, deal, account, null, receipt)];
     if (receipt && !receipt.voided && command2 === "receipt-undo") return [
       "Desfazer registro de recebimento",
@@ -8284,17 +7832,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       commissionDue: t.commission?.specific
     };
     switch (section) {
-      case "rate":
+      case "rate": {
         requireValue(["fee", "commission"].includes(input2.kind), "Dedu\xE7\xF5es indispon\xEDveis.");
         requireValue(!input2.creditor, "O ajuste de percentual n\xE3o substitui o credor acordado.");
         values[input2.kind] = input2.percent;
         if (input2.specific != null) values[input2.kind + "Due"] = input2.specific;
-        if (!values[input2.kind + "Person"] && (values.scope === "internal" || values.scope === "external" && values[input2.kind + "Due"] === true)) {
-          const resolved = canonicalCreditor(state2, deal, input2.kind);
-          if (resolved) values[input2.kind + "Person"] = resolved;
+        if (input2.alignCanonicalCreditor === true) {
+          const canonical = canonicalCreditor(state2, deal, input2.kind);
+          const recorded = values[input2.kind + "Person"];
+          requireValue(canonical, "O respons\xE1vel comercial ainda n\xE3o possui benefici\xE1rio vinculado neste ambiente.");
+          requireValue(recorded && recorded !== canonical, "O credor atual j\xE1 coincide com o respons\xE1vel comercial.");
+          const hasKindRights = Boolean(
+            show.rights?.some((r) => r.items?.some((it) => it.kind === input2.kind)) || show.specificRights?.some((r) => r.kind === input2.kind)
+          );
+          const hasKindPayments = Boolean(
+            show.economicPayments?.some((f) => !f.voided && f.lineId?.startsWith(input2.kind + ":"))
+          );
+          requireValue(
+            !hasKindRights && !hasKindPayments,
+            "H\xE1 direitos ou pagamentos j\xE1 registrados para o credor anterior. Regularize pelo hist\xF3rico ou concilia\xE7\xE3o."
+          );
+          values[input2.kind + "Person"] = canonical;
+          values.reason = input2.reason?.trim() || (input2.kind === "commission" ? "Credor da comiss\xE3o corrigido para o vendedor respons\xE1vel" : "Credor do Fee alinhado \xE0 Nine Shows");
+        } else {
+          if (!values[input2.kind + "Person"] && (values.scope === "internal" || values.scope === "external" && values[input2.kind + "Due"] === true)) {
+            const resolved = canonicalCreditor(state2, deal, input2.kind);
+            if (resolved) values[input2.kind + "Person"] = resolved;
+          }
+          values.reason = "Percentual acordado ajustado na ficha";
         }
-        values.reason = "Percentual acordado ajustado na ficha";
         break;
+      }
       case "terms":
         Object.assign(values, { mode: input2.mode, base: input2.base, logistics: input2.logistics });
         break;
@@ -8315,6 +7883,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       next.commercialAtRecord = t.commercialAtRecord;
     }
   }
+  var COST_OR_SHARE_ISSUES = /* @__PURE__ */ new Set([
+    "Classifique a finalidade dos custos na ficha.",
+    "H\xE1 custo com valor a definir.",
+    "Participa\xE7\xF5es da carreira pendentes de 100%.",
+    "RF-04 \xB7 cobertura do d\xE9ficit sem resolu\xE7\xE3o registrada."
+  ]);
+  function blockingIssuesFor(p, kind) {
+    if (kind === "share") return p.agreementIssues;
+    return p.agreementIssues.filter((msg) => !COST_OR_SHARE_ISSUES.has(msg));
+  }
   function agreedQuote(p, row) {
     if (row.quote) return row.quote;
     if (p.terms.scope === "external" && row.forecast && !row.right && p.terms.agreed && p.terms[row.kind]?.specific && p.terms.payer && p.terms.payer !== row.personId && row.payee.destination && !row.paid)
@@ -8326,8 +7904,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         row.payee.destination,
         row.payee.destinationType
       ]);
-    if (p.rights || p.agreementIssues.length || !p.terms.agreed || !row.forecast || row.paid || !row.payee?.destination || p.terms.payer === row.personId || closed(p.show) || BigInt(row.forecast.amount) <= 0n)
+    if (p.rights || !p.terms.agreed || !row.forecast || row.paid || !row.payee?.destination || !p.terms.payer || p.terms.payer === row.personId || closed(p.show) || BigInt(row.forecast.amount) <= 0n)
       return null;
+    if (p.agreementIssues.length) {
+      if (!["fee", "commission"].includes(row.kind) || blockingIssuesFor(p, row.kind).length) return null;
+      return JSON.stringify([
+        "advance",
+        p.terms.id,
+        p.base,
+        row.forecast,
+        row.payee.destination,
+        row.payee.destinationType
+      ]);
+    }
     return JSON.stringify([
       p.terms.id,
       p.version?.id,
@@ -8355,7 +7944,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         at: (/* @__PURE__ */ new Date()).toISOString(),
         reason: p.terms.reason
       });
-    } else if (!p.rights && p.terms.scope === "internal")
+    } else if (!p.rights && p.terms.scope === "internal" && !p.agreementIssues.length)
       recordRights(state2, id, role, { reason: p.terms.reason });
   }
   function payAgreed(state2, id, role, input2) {
@@ -8366,6 +7955,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       row && input2.quote && agreedQuote(p, row) === input2.quote,
       "Confira o saldo, o acordo e o destino atual."
     );
+    const advanceOnly = !p.rights && p.terms.scope === "internal" && p.agreementIssues.length > 0;
+    if (advanceOnly) {
+      recordEconomicPayment(state2, id, role, {
+        requestId: input2.requestId,
+        line: row.line,
+        kind: row.kind,
+        personId: row.personId,
+        amount: amountInput(row.forecast.amount),
+        date: input2.date,
+        recipient: row.payee.name,
+        destination: row.payee.destination,
+        destinationType: row.payee.destinationType || "pix",
+        occurred: true,
+        reason: "Pagamento registrado sobre base de cach\xEA acordada"
+      });
+      return;
+    }
     recognizePaymentAgreement(state2, id, role, p, row);
     const current2 = position(state2, id).rows.find((r) => r.line === row.line);
     recordEconomicPayment(state2, id, role, { ...input2, quote: current2.quote, direct: true });
@@ -8482,30 +8088,46 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const id = p.show.id;
     const rows = p.rows.map((r) => {
       const key = r.kind;
+      const left = r.remaining ?? difference(r.forecast?.amount, r.paid);
+      const effectivePayer = r.right?.payer ?? p.rights?.payer ?? p.terms.payer;
+      const expectedAmt = r.right ? BigInt(r.right.amount) : BigInt(r.forecast?.amount ?? 0);
+      const selfPay = Boolean(effectivePayer && r.personId === effectivePayer && expectedAmt > 0n);
+      const activeFacts = r.facts.filter((f) => !f.voided);
+      const preRightPaid = Boolean(
+        !r.right && !selfPay && r.paid > 0n && left === 0n && activeFacts.length > 0 && activeFacts.every((f) => f.recipient === r.payee?.name && f.payer === p.terms.payer)
+      );
+      const canonicalId = key === "commission" ? canonicalCreditor(state2, p.deal, "commission") : null;
+      const creditorDiff = Boolean(canonicalId && r.personId !== canonicalId && !r.right && !r.paid);
       const rate = key !== "share" && editable ? modal2("rate", percentText(p.terms[key]?.units) + "% \u270E", id, key, "p03-dialog", "pct") : "";
+      const warn = Boolean(!preRightPaid && !selfPay && (r.divergence || !!r.right && r.difference || left != null && left < 0n));
+      let note2 = "";
+      if (selfPay) note2 = "Mesmo titular do recebimento e pagamento \xB7 reten\xE7\xE3o pr\xF3pria aguarda regra RF-04";
+      else if (preRightPaid) note2 = "Pagamento registrado \xB7 aguarda defini\xE7\xE3o de custos para fechar";
+      else if (left != null && left < 0n) note2 = "Pagamento acima do previsto";
+      else if (r.divergence) note2 = "Destinat\xE1rio ou origem divergente do previsto";
+      else if (r.right && r.difference) note2 = "Condi\xE7\xE3o alterada ap\xF3s registro";
+      else if (creditorDiff) note2 = "Credor difere do vendedor respons\xE1vel (" + (person(state2, canonicalId)?.name || "") + ")";
+      const menuItems = selfPay ? r.facts.length ? [["Hist\xF3rico e corre\xE7\xF5es", "facts"]] : [] : [
+        editable && (left == null || left > 0n ? ["Registrar pagamento parcial ou com outros dados", "payment"] : ["Registrar pagamento adicional ocorrido", "payment"]),
+        ["Hist\xF3rico e corre\xE7\xF5es", "facts"]
+      ];
       return {
         group: key === "share" ? 2 : 0,
         id: r.line,
         name: r.payee?.name,
         why: key === "fee" ? "Fee sobre cach\xEA" : key === "commission" ? "Comiss\xE3o de venda" : "Carreira \xB7 " + percentText(r.right?.units ?? r.forecast?.units) + "%",
+        note: note2,
         rate,
         value: r.right?.amount ?? r.forecast?.amount,
         paid: r.paid,
-        left: r.remaining ?? difference(r.forecast?.amount, r.paid),
-        warn: r.divergence || !!r.right && r.difference,
+        left,
+        warn,
+        selfPay,
+        preRightPaid,
         estimated: !r.right && !p.terms.agreed,
         payee: r.payee,
-        pay: editable ? direct("p03-paid", r.line, agreedQuote(p, r)) : "",
-        menu: rowMenu(
-          r.payee?.name,
-          id,
-          [
-            editable && ["Registrar pagamento parcial ou com outros dados", "payment"],
-            ["Hist\xF3rico e corre\xE7\xF5es", "facts"]
-          ],
-          "p03-dialog",
-          r.line
-        )
+        pay: editable && !selfPay ? direct("p03-paid", r.line, agreedQuote(p, r)) : "",
+        menu: menuItems.filter(Boolean).length ? rowMenu(r.payee?.name, id, menuItems, "p03-dialog", r.line) : ""
       };
     });
     for (const key of ["fee", "commission"]) {
@@ -8539,19 +8161,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const profName = e.kind === "team" ? entryName(state2, e) : "";
       const distinctReceiver = Boolean(profName && payee?.name && payee.name !== profName);
       const whyText = e.kind === "team" ? [e.description || "Equipe", distinctReceiver ? "Profissional: " + profName : ""].filter(Boolean).join(" \xB7 ") : e.description;
+      const needsClass = !c.category || c.category === "unknown";
+      const classifyBtn = editable && needsClass ? modal2("classify", "Definir tipo", id, c.id, "p03-dialog", "small") : "";
+      const payAction = editable ? quote ? direct("mark-paid", c.id, JSON.stringify(quote)) : payInfo.divergent && balance(e) > 0n && payee?.id !== "nine-organization" && payee?.name?.toLocaleLowerCase("pt-BR") !== "nine shows" ? op("payment-new", "Conferir e pagar", c.id, "", "pay small") : "" : "";
       rows.push({
         group: 1,
         id: c.id,
         name: payee?.name || c.name,
         why: whyText,
+        note: needsClass ? "Defina o tipo de custo para liberar carreira e fechamento" : "",
         value: e.amount,
         paid: paid(e),
         left: balance(e),
         payee,
         payInfo,
+        needsClass,
         warn: e.payments.some((f) => f.divergence && !f.voided),
         external: c.category === "external",
-        pay: editable && quote ? direct("mark-paid", c.id, JSON.stringify(quote)) : "",
+        pay: classifyBtn + payAction,
         menu: rowMenu(c.name, c.id, [
           editable && ["Editar lan\xE7amento", "cost-edit"],
           editable && ["Excluir lan\xE7amento", "cost-remove"],
@@ -8587,10 +8214,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         (r.payInfo.current.destinationType === "other" ? "destino" : "Pix") + " atual",
         r.name
       ) + "</div>" : copyLine(pix, r.payee?.destinationType, "", "", r.name);
-      return '<tr class="line" data-entry="' + esc(r.id) + '"><td><span class="person">' + esc(r.name) + "</span><small>" + esc(r.why) + " " + (r.rate || "") + "</small></td><td>" + pixCell + '</td><td class="num" data-label="Valor">' + fmt2(r.value) + '</td><td class="num" data-label="Pago">' + fmt2(r.paid) + '</td><td class="num" data-label="Saldo"><b>' + fmt2(r.left) + "</b></td><td>" + pill(
-        r.external ? "Externo" : r.estimated ? "Previs\xE3o" : r.warn || r.left < 0n ? "Conferir" : r.left === 0n ? "Pago" : r.paid ? "Parcial" : r.left == null ? "A conferir" : "A pagar",
-        r.left === 0n ? "ok" : r.warn ? "warn" : ""
-      ) + '</td><td><div class="actions">' + r.pay + r.menu + "</div></td></tr>";
+      return '<tr class="line" data-entry="' + esc(r.id) + '"><td><span class="person">' + esc(r.name) + "</span><small>" + esc(r.why) + " " + (r.rate || "") + "</small>" + (r.note ? '<small class="p-row-note">' + esc(r.note) + "</small>" : "") + "</td><td>" + pixCell + '</td><td class="num" data-label="Valor">' + fmt2(r.value) + '</td><td class="num" data-label="Pago">' + fmt2(r.paid) + '</td><td class="num" data-label="Saldo"><b>' + fmt2(r.left) + "</b></td><td>" + pill(
+        r.external ? "Externo" : r.selfPay ? "Reten\xE7\xE3o RF-04" : r.preRightPaid ? "Registrado" : r.estimated ? "Previs\xE3o" : r.warn || r.left < 0n ? "Conferir" : r.left === 0n ? "Pago" : r.paid ? "Parcial" : r.left == null ? "A conferir" : "A pagar",
+        r.selfPay || r.warn || r.left != null && r.left < 0n ? "warn" : r.preRightPaid || r.left === 0n ? "ok" : ""
+      ) + (r.needsClass ? ' <span class="pill warn">A classificar</span>' : "") + '</td><td><div class="actions">' + r.pay + r.menu + "</div></td></tr>";
     };
     return '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Marque como pago somente depois do pagamento externo.</p></div><div class="actions">' + (editable ? op("cost-team", "+ Profissional") + op("cost-expense", "+ Despesa", "", "", "primary small") : "") + '</div></div><table class="table"><colgroup>' + [25, 19, 11, 11, 11, 9, 14].map((n) => '<col style="width:' + n + '%">').join("") + "</colgroup><thead><tr>" + ["Benefici\xE1rio / motivo", "Pix de exemplo", "Valor", "Pago", "Saldo", "Situa\xE7\xE3o", "A\xE7\xF5es"].map((v, i) => '<th class="' + (i >= 2 && i <= 4 ? "num" : "") + '">' + v + "</th>").join("") + "</tr></thead><tbody>" + ["Fee e comiss\xE3o", "Equipe e despesas", "Divis\xE3o da carreira"].map((title, i) => {
       const group = rows.filter((r) => r.group === i);
@@ -8600,7 +8227,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function receipts2(state2, p, editable) {
     const a = accountReceipts(p.deal, p.show);
     const expected = person(state2, receiptHolder(p.deal));
-    const identify = expected ? '<details><summary>Identificar recebimento</summary><label><input type="checkbox" data-intake-holder="' + esc(expected.id) + '"> Confirmo recebimento interno por ' + esc(expected.name) + " (titular previsto)</label></details>" : "";
+    const identifyFor = (installmentId) => expected ? '<div class="r-intake-inline"><label class="r-intake-check"><input type="checkbox" data-intake-holder="' + esc(expected.id) + '" checked><span>Recebido internamente por <strong>' + esc(expected.name) + "</strong></span></label>" + op("receipt-new", "Outro titular ou valor", installmentId, "", "small ghost") + "</div>" : "";
     const section = (title, detail, badge2, amount2, buttons, attrs = "", amountLabel = "") => '<div class="receipt r2-installment" ' + attrs + "><div><h3>" + esc(title) + "</h3><small>" + esc(detail) + "</small><p>" + badge2 + '</p></div><div class="right">' + (amountLabel ? '<small class="r52-bal-label">' + esc(amountLabel) + "</small>" : "") + "<strong" + (amountLabel === "Excedente" ? ' class="r52-excess-val"' : "") + ">" + fmt2(amount2) + "</strong>" + (buttons ? "<br>" + buttons : "") + "</div></div>";
     const signalRow = (s) => section(
       "Sinal" + (s.evidence.installmentId ? " \xB7 " + percentText(a.installments.find((i) => i.id === s.evidence.installmentId)?.percent) + "%" : ""),
@@ -8615,6 +8242,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
     const entryMenu = (e) => rowMenu("Recebimento " + fmt2(e.amount), receiptKey(e), [
       ["Hist\xF3rico", "receipt-history"],
+      editable && !e.voided && ["Conferir onde foi recebido", "receipt-origin"],
       editable && !e.voided && (e.signalId != null || e.sourceOfOrigin === "signal-review" || a.signals.length > 0) && ["Revisar v\xEDnculo ao sinal", "receipt-link"],
       editable && !e.voided && ["Corrigir recebimento", "receipt-edit"],
       editable && !e.voided && ["Desfazer anota\xE7\xE3o", "receipt-undo"]
@@ -8642,12 +8270,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           paidFull ? "ok" : "warn"
         ),
         excess ? -i.remaining : i.remaining ?? i.amount,
-        editable && open ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") + identify : op("receipt-new", "Registrar dep\xF3sito", i.id) : "",
+        editable && open ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") + identifyFor(i.id) : op("receipt-new", "Registrar dep\xF3sito", i.id) : "",
         "",
         paidFull ? "Saldo" : excess ? "Excedente" : ""
       );
     }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div></div>" + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small>' + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div>" + a.entries.map(
-      (e) => '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : e.book === "internal" ? " \xB7 recebido internamente" : e.book === "unknown" ? " \xB7 origem a conferir" : " \xB7 origem n\xE3o registrada") + (!e.voided && a.shared && receiptAllocation(e, p.deal).difference < 0n ? " \xB7 Atribui\xE7\xE3o excedente " + fmt2(-receiptAllocation(e, p.deal).difference) : "") + (receiptLink(p.deal, e).issue ? " \xB7 " + esc(receiptLink(p.deal, e).issue) : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + "</span>" + entryMenu(e) + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + "</div>"
+      (e) => {
+        const holderName = e.holder ? person(state2, e.holder)?.name : "";
+        const originMismatch = !e.voided && (!e.holder || !e.book || e.book === "unknown" || p.terms.scope === "internal" && p.terms.holder && (e.holder !== p.terms.holder || p.terms.payer && e.holder !== p.terms.payer));
+        return '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : e.book === "internal" ? " \xB7 recebido internamente" : e.book === "unknown" ? " \xB7 origem a conferir" : " \xB7 origem n\xE3o registrada") + (holderName ? " \xB7 " + esc(holderName) : "") + (!e.voided && a.shared && receiptAllocation(e, p.deal).difference < 0n ? " \xB7 Atribui\xE7\xE3o excedente " + fmt2(-receiptAllocation(e, p.deal).difference) : "") + (receiptLink(p.deal, e).issue ? " \xB7 " + esc(receiptLink(p.deal, e).issue) : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + '</span><div class="actions">' + (originMismatch && editable ? op("receipt-origin", "Conferir onde foi recebido", receiptKey(e), "", "small") : "") + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + entryMenu(e) + "</div></div>";
+      }
     ).join("") + "</div></div>";
   }
   function financeShow(state2, ui2, show) {
@@ -8655,9 +8287,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const frozen = closed(show), isExternal = external(p), id = show.id;
     const profile = link("#artistas/" + ARTISTS.indexOf(show.artist), "Perfil do artista \u2197");
     const head = link("#financeiro", "\u2039 Financeiro", "back") + '<div class="head"><div><div class="eyebrow">Ficha financeira</div><div class="statusline"><h1>' + esc(show.title) + "</h1>" + pill(frozen ? "Fechado" : status(show) === "canceled" ? "Cancelado" : "Confirmado", "ok") + '</div><p class="subtitle">' + esc(show.artist + " \xB7 " + formatDate(show.date) + " \xB7 " + show.city) + "</p></div>" + profile + "</div>";
-    const issues = (isExternal ? p.issues.filter((t) => t.includes("escopo confirmado") || t.includes("titular efetivo") || t.includes("excedem o recebimento efetivo")) : p.issues).filter(
-      (t) => !(p.terms.agreed && !p.rights && !p.agreementIssues.length && /condições acordadas|prévia, direito/.test(t))
-    );
+    const unclassified = p.costs.filter((c) => !c.category || c.category === "unknown");
+    const onlyUnclassifiedBlocksRights = !p.rights && p.terms.agreed && p.agreementIssues.length > 0 && p.agreementIssues.every((t) => /Classifique a finalidade/.test(t));
+    const rawIssues = (isExternal ? p.issues.filter((t) => t.includes("escopo confirmado") || t.includes("titular efetivo") || t.includes("excedem o recebimento efetivo")) : p.issues).filter((t) => {
+      if (p.terms.agreed && !p.rights && !p.agreementIssues.length && /condições acordadas|prévia, direito/.test(t)) return false;
+      if (onlyUnclassifiedBlocksRights && /condições acordadas|prévia, direito/.test(t)) return false;
+      return true;
+    });
+    const issues = rawIssues.map((t) => {
+      if (t === "Classifique a finalidade dos custos na ficha." && unclassified.length) {
+        return "Definir tipo de custo para liberar carreira e fechamento: " + unclassified.map((c) => c.name).join(", ") + ".";
+      }
+      return t;
+    });
     const controls = editable ? modal2("terms", "Conferir composi\xE7\xE3o", id) + modal2("holders", "Titulares do acordo", id) + modal2("sale", "Venda e carreira", id) + (isExternal ? modal2("rate", "Fee espec\xEDfico", id, "fee") + modal2("rate", "Comiss\xE3o espec\xEDfica", id, "commission") : "") + (p.deal.shows.length > 1 ? modal2("prices", "Pre\xE7os por Show", id) : "") + ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length ? modal2("rights", "Conciliar repasses acordados", id) : "") + modal2("fact", "Pagamento avulso ocorrido", id) : "";
     const acc = accountReceipts(p.deal, show);
     const tabs = '<div class="tabs" role="group" aria-label="\xC1reas da ficha">' + ["receipts", "payments"].map(
@@ -8679,11 +8321,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno/i.test(t));
       if (needsOrigin) {
-        const unconfirmed = acc.entries.filter((e) => !e.voided && (!e.holder || !e.book || e.book === "unknown"));
-        for (const e of unconfirmed) {
-          closingActions.push(op("receipt-edit", "Identificar recebimento \xB7 " + fmt2(e.amount), receiptKey(e), "", "small"));
+        const affected = acc.entries.filter(
+          (e) => !e.voided && (!e.holder || !e.book || e.book === "unknown" || p.terms.scope === "internal" && p.terms.holder && (e.holder !== p.terms.holder || p.terms.payer && e.holder !== p.terms.payer))
+        );
+        for (const e of affected) {
+          closingActions.push(op("receipt-origin", "Conferir onde foi recebido \xB7 " + fmt2(e.amount), receiptKey(e), "", "small"));
         }
-        closingActions.push(modal2("holders", "Revisar titulares do acordo", id, "", "p03-dialog", "small"));
+        if (!p.terms.holder || !p.terms.payer || p.terms.holder !== p.terms.payer) {
+          closingActions.push(modal2("holders", "Revisar titulares do acordo", id, "", "p03-dialog", "small"));
+        }
+      }
+      for (const c of unclassified) {
+        closingActions.push(modal2("classify", "Definir tipo \xB7 " + c.name, id, c.id, "p03-dialog", "small"));
       }
       if (acc.shared && ui2.financeTab !== "receipts" && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
         for (const e of acc.entries.filter((item2) => !item2.voided && (receiptAllocation(item2, p.deal).difference !== 0n || !item2.attributions?.length))) {
@@ -8705,7 +8354,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length) {
         closingActions.push(modal2("rights", "Abrir concilia\xE7\xE3o de repasses", id, "", "p03-dialog", "small"));
       }
-      if (p.agreementIssues.length || issues.some((t) => /composição|cachê/i.test(t))) {
+      if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) || issues.some((t) => /composição|cachê/i.test(t))) {
         closingActions.push(modal2("terms", "Revisar composi\xE7\xE3o", id, "", "p03-dialog", "small"));
       }
       if (issues.some((t) => /venda|carreira|participações|beneficiário/i.test(t))) {
@@ -9386,7 +9035,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         return reviseSection(state2, id, role, cmd, {
           ...input2,
           agreed: data.has("agreed"),
-          specific: data.has("externalRate") ? data.has("specific") : null
+          specific: data.has("externalRate") ? data.has("specific") : null,
+          alignCanonicalCreditor: data.has("alignCanonicalCreditor")
         });
       case "classify":
         return classify(state2, id, role, input2);
@@ -9552,14 +9202,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   // src/app.mjs
-  var DEMO_MODE = document.documentElement.dataset.demo || new URLSearchParams(location.search).get("demo") || "";
-  var IS_HO05 = DEMO_MODE === "ho05";
-  if (IS_HO05) configureEnvironment({ artists: HO05_ARTISTS, roles: HO05_ROLES });
-  var DEMO_META = IS_HO05 ? HO05_META : null;
-  var seed2 = IS_HO05 ? ho05Seed : r1Seed;
-  var STATE_KEY = IS_HO05 ? HO05_STORAGE.stateKey : "nine-shows-p03-r1-state-v1";
-  var PRIOR_STATE_KEYS = IS_HO05 ? [] : ["nine-shows-p03-state-v1", "nine-shows-p02-r3-state-v1", "nine-shows-p02-r2-state-v1", "nine-shows-p02-r1-state-v1", "nine-shows-p02-state-v1", "nine-shows-p01-r4-3-state-v1", "nine-shows-p01-r4-2-state-v1", "nine-shows-p01-r4-state-v1", "nine-shows-p01-r3-state-v1", "nine-shows-p01-r2-state-v1"];
-  var ROLE_KEY = IS_HO05 ? HO05_STORAGE.roleKey : "nine-shows-p03-r1-role-v1";
+  var IS_HO05 = Boolean(RUNTIME.isDemo);
+  var DEMO_META = RUNTIME.demoMeta;
+  var seed2 = RUNTIME.seed;
+  var STATE_KEY = RUNTIME.stateKey;
+  var PRIOR_STATE_KEYS = RUNTIME.priorStateKeys;
+  var ROLE_KEY = RUNTIME.roleKey;
   var CONTRACT_SAMPLE = "contrato-assinado-sintetico.txt";
   var CONTRACT_TEXT = [
     "NINE SHOWS P01-R4.3 \u2014 DOCUMENTO SINT\xC9TICO PARA TESTE",
@@ -9607,9 +9255,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   state ??= seed2();
   var storageMessage = incompatible ? "O navegador tem dados de teste incompat\xEDveis. O conte\xFAdo original foi preservado." : "";
   var staleMessage = "As informa\xE7\xF5es foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.";
-  var initialRole = IS_HO05 ? stored(ROLE_KEY) : stored(ROLE_KEY) ?? stored("nine-shows-p03-role-v1");
+  var initialRole = RUNTIME.priorRoleKey ? stored(ROLE_KEY) ?? stored(RUNTIME.priorRoleKey) : stored(ROLE_KEY);
   var ui = {
-    role: Object.hasOwn(ROLES, initialRole) ? initialRole : IS_HO05 ? "admin" : document.documentElement.hasAttribute("data-offline") ? "finance" : "ana",
+    role: Object.hasOwn(ROLES, initialRole) ? initialRole : document.documentElement.hasAttribute("data-offline") ? RUNTIME.defaultOfflineRole : RUNTIME.defaultDevRole,
     day: DEMO_DAY,
     month: DEMO_DAY.slice(0, 7),
     view: "month",
@@ -11392,6 +11040,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       refreshInstallments(field3.form);
       if (field3.closest("#new-form")) refreshDraftSummary(field3.form);
     }
+    if (field3.name === "destination" && field3.form?.dataset.operation === "payment" && field3.form.querySelector("[data-divergent-dest]")) {
+      if (field3.form.elements.destinationChoice) field3.form.elements.destinationChoice.value = "other";
+      const otherRadio = field3.form.querySelector('input[name="destPick"][value="other"]');
+      if (otherRadio) otherRadio.checked = true;
+    }
     if (field3.matches("[data-schedule]")) refreshRadar(field3);
   });
   app.addEventListener("focusout", (event2) => {
@@ -11467,6 +11120,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         syncR2PaymentToggles(r2Form);
         return;
       }
+    }
+    if (field3.name === "destPick" && field3.form?.dataset.operation === "payment") {
+      const form3 = field3.form;
+      if (form3.elements.destinationChoice) form3.elements.destinationChoice.value = field3.value;
+      if (field3.value === "recorded" || field3.value === "current") {
+        if (form3.elements.destination) form3.elements.destination.value = field3.dataset.choiceDest || "";
+        if (form3.elements.destinationType) form3.elements.destinationType.value = field3.dataset.choiceType || "pix";
+      } else if (field3.value === "other") {
+        form3.elements.destination?.focus();
+      }
+      return;
     }
     if (field3.name === "existingId" && field3.form?.dataset.operation === "signal-review") {
       field3.form.querySelector("[data-signal-origin]").hidden = Boolean(field3.value);
@@ -12329,6 +11993,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       copyAmounts: data.has("copyAmounts"),
       already: data.get("already") === "1",
       partial: data.get("partial") === "1",
+      originOnly: data.get("originOnly") === "1",
       onlyWrongRecord: data.has("onlyWrongRecord"),
       clearProof: data.has("clearProof"),
       nineCost: data.has("nineCost"),

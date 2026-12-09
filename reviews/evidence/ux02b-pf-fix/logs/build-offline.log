@@ -1,0 +1,28 @@
+﻿=== Build 1 (tech + ho05) ===
+
+> build:offline
+> node scripts/build-offline.mjs
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-p03-r1.html
+TECH_SHA256_1=64E08639668B57240419043908B161EB8B54B8C46AD6B4E206F831D37401E737
+
+> build:offline:demo
+> node scripts/build-offline.mjs --demo=ho05
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-demo-ho05.html
+DEMO_SHA256_1=4984FDE43BC50943326B8FD589A4DA05E2D398DD8A90149F4692AA9A3F09E0C8
+=== Build 2 (determinism check) ===
+
+> build:offline
+> node scripts/build-offline.mjs
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-p03-r1.html
+TECH_SHA256_2=64E08639668B57240419043908B161EB8B54B8C46AD6B4E206F831D37401E737
+
+> build:offline:demo
+> node scripts/build-offline.mjs --demo=ho05
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-demo-ho05.html
+DEMO_SHA256_2=4984FDE43BC50943326B8FD589A4DA05E2D398DD8A90149F4692AA9A3F09E0C8
+TECH_DETERMINISTIC=True TECH_BYTES=835913 TECH_CR=0
+DEMO_DETERMINISTIC=True DEMO_BYTES=853333 DEMO_CR=0

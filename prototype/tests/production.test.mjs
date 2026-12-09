@@ -262,7 +262,19 @@ test('B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destin
   const original = receiver(state, linked).destination;
   saveDestination(state, 'aurora', 'lia', 'producao', 'ivo', 'PIX-FICTICIO-ALTERADO');
   assert.equal(linked.receiverAtEntry.destination, original);
-  assert.equal(directPaymentQuote(state, linked).destination, 'PIX-FICTICIO-ALTERADO');
+  // PF-C01: divergência entre snapshot e cadastro exige conferência contextual do destino efetivo (sem baixa direta)
+  assert.equal(directPaymentQuote(state, linked), null);
+  assert.throws(() => markPaid(state, 'aurora', 'finance', { requestId: 'stale-div', entryId: linked.id, quote: 'forged' }));
+  savePayment(state, 'aurora', 'finance', {
+    requestId: 'explicit-div',
+    entryId: linked.id,
+    date: '2026-12-03',
+    amount: '80',
+    destinationChoice: 'current',
+    destination: 'PIX-FICTICIO-ALTERADO',
+    destinationType: 'pix',
+  });
+  assert.equal(entries(state, 'aurora')[2].payments.at(-1).destination, 'PIX-FICTICIO-ALTERADO');
 });
 
 test('B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo', () => {

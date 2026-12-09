@@ -174,8 +174,11 @@ export function classify(state, id, role, input) {
       (!entry.payments.some((p) => !p.voided) && !['nine', 'refund'].includes(entry.funding)),
     'Há pagamento ou responsabilidade registrada. Confira o fato antes de classificar.',
   );
-  requireValue(input.reason?.trim(), 'Identifique a finalidade conforme o acordo.');
-  (entry.classifications ??= []).push({ category: input.category, reason: input.reason.trim(), ...stamp(role) });
+  const priorCategory = last(entry.classifications)?.category ?? (entry.kind === 'team' ? 'own' : null);
+  const firstClassification = !priorCategory || priorCategory === 'unknown';
+  const note = input.reason?.trim() || (firstClassification ? 'Finalidade confirmada pelo Financeiro' : '');
+  requireValue(note, 'Identifique o motivo da alteração de finalidade.');
+  (entry.classifications ??= []).push({ category: input.category, reason: note, ...stamp(role) });
 }
 export const categoryOf = (e) => last(e.classifications)?.category ?? (e.kind === 'team' ? 'own' : null);
 export const individual = (deal, show) => last(deal.showPrices)?.values[show.id] ?? commercialValue(show);

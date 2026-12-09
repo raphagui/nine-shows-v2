@@ -95,7 +95,7 @@ export function ho05Seed() {
       ['ho05-matheus', 'Matheus Alves', ''],
       ['ho05-forn-luz', 'Luz & Palco Ensaio', 'LUZPALCO-ENSAIO'],
       ['ho05-forn-van', 'Translado Ensaio Norte', 'TRANSLADO-ENSAIO'],
-      ['ho05-pagador', 'Produtora Ensaio Sul', 'PRODUTORA-ENSAIO'],
+      ['ho05-operadora', 'Operadora do Show · ensaio', 'OPERADORA-ENSAIO'],
     ].map(([id, name, destination]) => [
       id,
       destination ? { id, name, destination, destinationType: 'pix' } : { id, name },
@@ -352,7 +352,7 @@ export function ho05Seed() {
             by: 'samyr',
             at: '2026-11-28T14:00:00Z',
             installmentId: 'ho05-inst-aimi-1',
-            receiptOrigin: { book: 'internal', holder: 'ho05-pagador', originShow: 'ho05-aimi-noite', reference: 'Sinal fictício Baile Horizonte' },
+            receiptOrigin: { book: 'internal', holder: 'nine-organization', originShow: 'ho05-aimi-noite', reference: 'Sinal fictício Baile Horizonte (conta Nine Shows)' },
           },
         ],
         history: [],
@@ -391,7 +391,7 @@ export function ho05Seed() {
             by: 'samyr',
             at: '2026-12-01T15:10:00Z',
             installmentId: 'ho05-inst-pacote-1',
-            receiptOrigin: { book: 'internal', holder: 'ho05-pagador', originShow: 'ho05-pacote-aimi', reference: 'Sinal conjunto pacote fictício' },
+            receiptOrigin: { book: 'internal', holder: 'nine-organization', originShow: 'ho05-pacote-aimi', reference: 'Sinal conjunto pacote fictício (conta Nine Shows)' },
           },
         ],
         history: [],
@@ -425,7 +425,7 @@ export function ho05Seed() {
             by: 'bruno',
             at: '2026-11-30T16:00:00Z',
             installmentId: 'ho05-inst-keevin',
-            receiptOrigin: { book: 'internal', holder: 'ho05-pagador', originShow: 'ho05-keevin-centavos', reference: 'Quitação fictícia Lapa' },
+            receiptOrigin: { book: 'internal', holder: 'nine-organization', originShow: 'ho05-keevin-centavos', reference: 'Quitação fictícia Lapa (conta Nine Shows)' },
           },
         ],
         history: [],
@@ -544,37 +544,53 @@ export function ho05Seed() {
   });
 
   // Termos econômicos iniciais de ensaio (sem presumir taxa externa para DJ Alexia)
+  // Baile Horizonte (DJ Aimi): Nine Shows recebe e paga (expõe honestamente RF-04 para Fee próprio retido)
   saveTerms(state, 'ho05-aimi-noite', 'admin', {
     scope: 'internal',
     sold: '2026-11-28',
-    payer: 'ho05-pagador',
+    payer: 'nine-organization',
     holder: 'nine-organization',
     agreed: true,
-    reason: 'Condições iniciais de ensaio HO05 (DJ Aimi · Nine).',
+    reason: 'Condições iniciais de ensaio HO05 (DJ Aimi · Nine Shows como titular de caixa e pagador).',
     fee: '10',
     feePerson: 'nine-organization',
     commission: '10',
     commissionPerson: 'ho05-samyr',
   });
+  // Sessão Paulista (DJ Aimi · anterior): operadora de ensaio distinta da Nine Shows
+  saveTerms(state, 'ho05-aimi-anterior', 'admin', {
+    scope: 'internal',
+    sold: '2026-11-10',
+    payer: 'ho05-operadora',
+    holder: 'ho05-operadora',
+    agreed: true,
+    reason: 'Condições de ensaio HO05 (Sessão Paulista · operadora distinta para fechamento completo).',
+    fee: '10',
+    feePerson: 'nine-organization',
+    commission: '10',
+    commissionPerson: 'ho05-samyr',
+  });
+  // Virada da Barra (Jhow): operadora de ensaio distinta da Nine Shows (permite quitação integral inclusive Fee + fechamento)
   saveTerms(state, 'ho05-jhow-show', 'admin', {
     scope: 'internal',
     sold: '2026-11-29',
-    payer: 'ho05-pagador',
-    holder: 'nine-organization',
+    payer: 'ho05-operadora',
+    holder: 'ho05-operadora',
     agreed: true,
-    reason: 'Condições iniciais de ensaio HO05 (Jhow · Nine).',
+    reason: 'Condições iniciais de ensaio HO05 (Jhow · operadora distinta para fechamento completo).',
     fee: '10',
     feePerson: 'nine-organization',
     commission: '10',
     commissionPerson: 'ho05-peterson',
   });
+  // Noite da Lapa (DJ Keevin): Nine Shows recebe e paga com Fee 0% (permite quitação 50/50 centavos + fechamento)
   saveTerms(state, 'ho05-keevin-centavos', 'admin', {
     scope: 'internal',
     sold: '2026-11-30',
-    payer: 'ho05-pagador',
+    payer: 'nine-organization',
     holder: 'nine-organization',
     agreed: true,
-    reason: 'Condições iniciais de ensaio HO05 (DJ Keevin · 50/50 centavos).',
+    reason: 'Condições iniciais de ensaio HO05 (DJ Keevin · 50/50 centavos, Fee 0%).',
     fee: '0',
     feePerson: 'nine-organization',
     commission: '0',

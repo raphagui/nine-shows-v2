@@ -1,0 +1,101 @@
+{
+  "viewports": [
+    {
+      "label": "financeiro/aurora",
+      "width": 1366,
+      "height": 768,
+      "scrollW": 1366,
+      "clientW": 1366,
+      "overflowPx": 0
+    },
+    {
+      "label": "financeiro/aurora",
+      "width": 1366,
+      "height": 640,
+      "scrollW": 1366,
+      "clientW": 1366,
+      "overflowPx": 0
+    },
+    {
+      "label": "financeiro/aurora",
+      "width": 1440,
+      "height": 900,
+      "scrollW": 1440,
+      "clientW": 1440,
+      "overflowPx": 0
+    },
+    {
+      "label": "financeiro/aurora",
+      "width": 1024,
+      "height": 900,
+      "scrollW": 1024,
+      "clientW": 1024,
+      "overflowPx": 0
+    },
+    {
+      "label": "financeiro/aurora",
+      "width": 390,
+      "height": 844,
+      "scrollW": 390,
+      "clientW": 390,
+      "overflowPx": 0
+    },
+    {
+      "label": "financeiro/aurora",
+      "width": 320,
+      "height": 740,
+      "scrollW": 320,
+      "clientW": 320,
+      "overflowPx": 0
+    }
+  ],
+  "modals": [
+    {
+      "label": "Corrigir recebimento (1366x640)",
+      "submitName": "Salvar correção",
+      "top": 569,
+      "bottom": 611,
+      "vh": 640,
+      "vw": 1366,
+      "reachable": true
+    },
+    {
+      "label": "Conferir onde foi recebido (1366x680)",
+      "submitName": "Confirmar origem",
+      "top": 506,
+      "bottom": 548,
+      "vh": 680,
+      "vw": 1366,
+      "reachable": true
+    },
+    {
+      "label": "Ajustar comissão PF-C02 (1366x680)",
+      "submitName": "Salvar ajuste",
+      "top": 537,
+      "bottom": 580,
+      "vh": 680,
+      "vw": 1366,
+      "reachable": true
+    },
+    {
+      "label": "Conferir e registrar pagamento PF-C01 (1366x680)",
+      "submitName": "Confirmar registro",
+      "top": 609,
+      "bottom": 651,
+      "vh": 680,
+      "vw": 1366,
+      "reachable": true
+    }
+  ],
+  "screenshots": [
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\01-baile-horizonte-recebimentos-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\02-baile-horizonte-pagamentos-classificar-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\03-baile-horizonte-pos-pagamentos-rf04-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\04-virada-barra-fechado-pdf-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\05-modal-corrigir-recebimento-1366x640.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\08-pfc04-conferir-onde-recebido-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\07-pfc02-corrigir-credor-comissao-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-fix\\06-pfc01-conferir-pix-divergente-1366x680.png"
+  ],
+  "errors": []
+}
