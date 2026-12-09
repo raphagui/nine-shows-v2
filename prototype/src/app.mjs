@@ -2,7 +2,7 @@ import {
   DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
-  incompleteQuote, inheritedInstallmentIssue, installmentBase, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
+  incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { r1Seed as seed } from './r1-demo.mjs';
 import { financeIndex, financeShow } from './r1-finance.mjs';
@@ -1033,6 +1033,19 @@ function refreshDraftSummary(form) {
   }
 }
 
+function installmentsJointPatch(form, deal, show) {
+  const jointBox = form.querySelector('[data-joint-price]');
+  const jointInput = form.querySelector('[data-joint-total-input]');
+  if (!jointBox?.open || !jointInput || jointInput.value.trim() === '') return {};
+  const joint = installmentsJointMode(deal, show);
+  if (!joint.inline) return {};
+  const raw = jointInput.value;
+  if (joint.kind === 'package-global') return { priceMode: 'package', packageMode: joint.packageMode, total: raw };
+  if (joint.kind === 'package-fee') return { priceMode: 'package', packageMode: joint.packageMode, packageFee: raw };
+  if (joint.kind === 'show-fee') return { adaptivePricing: true, pricingMode: joint.pricingMode, fee: raw };
+  return { adaptivePricing: true, pricingMode: joint.pricingMode, price: raw };
+}
+
 function refreshInstallments(form) {
   if (!form) return;
   const status = form.querySelector('[data-installment-status]');
@@ -1050,10 +1063,10 @@ function refreshInstallments(form) {
     if (form.id === 'new-form') {
       total = draftQuote(form).total;
     } else if (form.dataset.form === 'installments') {
-      const jointBox = form.querySelector('[data-joint-price]');
-      const jointInput = form.querySelector('[data-joint-total-input]');
-      const jointVal = jointBox?.open && jointInput && jointInput.value.trim() !== '' ? cents(jointInput.value, 'Valor do acordo') : undefined;
-      total = jointVal !== undefined ? jointVal : installmentBase(current.deal, current.show);
+      const jointPatch = installmentsJointPatch(form, current.deal, current.show);
+      total = Object.keys(jointPatch).length
+        ? projectAgreementEdit(current.deal, current.show, jointPatch).base
+        : installmentBase(current.deal, current.show);
       if (baseDisplay) baseDisplay.textContent = money(total);
     } else if (form.dataset.form === 'agreement') {
       total = projectAgreementEdit(current.deal, current.show, agreementEditInput(form, current.deal, current.show)).base;
@@ -1956,6 +1969,7 @@ function openCommercialEditor(button) {
     const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'installments-modal-title', installmentsDialog(deal, show));
     dialog.dataset.returnTo = '#edit-installments';
     const form = dialog.querySelector('form');
+    form.querySelector('[data-joint-price]')?.addEventListener('toggle', () => refreshInstallments(form));
     refreshInstallments(form);
     form.querySelector('input:not([type=hidden]),button[data-action="add-installment"]')?.focus({ preventScroll: true });
     return;
@@ -2001,6 +2015,30 @@ function openCommercialEditor(button) {
 async function contextAction(action, button, found) {
   const { deal, show } = found;
   if (action === 'r4-edit') { openCommercialEditor(button); return; }
+  if (action === 'continue-joint-agreement') {
+    const form = button.closest('form');
+    const draftInstallments = form ? installmentInputs(form) : [];
+    const currentDialog = button.closest('dialog');
+    const openJointAgreement = () => {
+      const trigger = app.querySelector('#edit-installments') || app.querySelector('#edit-agreement');
+      const nextFound = currentShow();
+      if (!trigger || !nextFound) return;
+      const dialog = openOverlay(trigger, 'r4-editor section-editor h-modal', 'r4-editor-heading',
+        agreementDialog(nextFound.deal, nextFound.show, { draftInstallments, openJoint: true }));
+      dialog.dataset.returnTo = '#edit-installments';
+      const nextForm = dialog.querySelector('form');
+      refreshAgreementModal(nextForm);
+      refreshInstallments(nextForm);
+      nextForm.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true });
+    };
+    if (currentDialog) {
+      currentDialog.addEventListener('close', openJointAgreement, { once: true });
+      currentDialog.close();
+    } else {
+      openJointAgreement();
+    }
+    return;
+  }
   if (action === 'reuse-signal') { openReuseSignal(button.dataset.signalId, button); return; }
   if (action === 'view-detail-rider') {
     const isDeal = button.dataset.target === 'deal-conditions' || deal.shows.length === 1;
@@ -2565,26 +2603,7 @@ function editCommercial(state, id, role, form, data) {
       kind === 'deal-conditions' ? '#edit-deal-conditions' : '#edit-conditions');
   }
   if (kind === 'installments') {
-    const jointBox = form.querySelector('[data-joint-price]');
-    const jointInput = form.querySelector('[data-joint-total-input]');
-    const jointPatch = {};
-    if (jointBox?.open && jointInput && jointInput.value.trim() !== '') {
-      if (deal.shows.length > 1) {
-        jointPatch.total = jointInput.value;
-      } else {
-        const mode = show.composition?.mode ?? 'global';
-        if (['fee', 'client'].includes(mode)) {
-          jointPatch.adaptivePricing = true;
-          jointPatch.pricingMode = mode;
-          jointPatch.fee = jointInput.value;
-          jointPatch.useCalculatedTotal = true;
-        } else {
-          jointPatch.adaptivePricing = true;
-          jointPatch.pricingMode = 'global';
-          jointPatch.price = jointInput.value;
-        }
-      }
-    }
+    const jointPatch = installmentsJointPatch(form, deal, show);
     editAgreement(state, deal, show, role, {
       ...jointPatch,
       installments: installmentInputs(form),
@@ -2749,7 +2768,7 @@ app.addEventListener('submit', async event => {
     errorBox.hidden = false;
     attachRefresh(form);
     if (error.field === 'installments') {
-      const jointBox = form.querySelector('[data-joint-installments]');
+      const jointBox = form.querySelector('[data-joint-installments]') || form.querySelector('[data-joint-price]');
       if (jointBox && !jointBox.open) {
         jointBox.open = true;
         refreshInstallments(form);

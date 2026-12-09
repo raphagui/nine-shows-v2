@@ -1,0 +1,12 @@
+exit_code=0
+
+> build:offline
+> node scripts/build-offline.mjs
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-p03-r1.html
+
+> build:offline
+> node scripts/build-offline.mjs
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-p03-r1.html
+bytes=750330 sha256_run1=1157a7ff7a1e2247899ff8db7d838aed79f6f53b2691439fa8334a2d29df3c6f sha256_run2=1157a7ff7a1e2247899ff8db7d838aed79f6f53b2691439fa8334a2d29df3c6f deterministic=True cr_bytes=0

@@ -268,3 +268,224 @@ test('HARM-05 / PAR-C01 · sinal, contrato e reuso em modal com desambiguação 
     await page.keyboard.press('Escape');
   });
 });
+
+test('HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste cada membro, recarrega coerente e reflete no Comercial e Financeiro', async () => {
+  await session(desktop, async (page, base) => {
+    await role(page, 'ana');
+    await page.goto(base + '/#novo/2026-12-18');
+    const form = page.locator('#new-form');
+    await form.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await form.locator('[data-action="open-add-artist"]').click();
+    const addDlg = page.getByRole('dialog').last();
+    await addDlg.locator('[name="artist"]').selectOption('Duo Maré');
+    await addDlg.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await addDlg.waitFor({ state: 'hidden' });
+
+    await form.locator('[name="clientId"]').selectOption('cliente-norte');
+    await form.locator('[name="common-title"]').fill('Festival C01 E2E');
+    await form.getByLabel('Por apresentação', { exact: true }).click();
+    await form.locator('[name="s0-price"]').fill('5000');
+    await form.locator('[name="s1-pricingType"]').selectOption('breakdown');
+    await form.locator('[name="s1-fee"]').fill('3000');
+    await form.locator('[name="s1-logistics"]').fill('1500');
+    await form.locator('[data-action="add-installment"]').click();
+    await form.locator('[data-parcel-amount]').first().fill('9500');
+    await form.getByRole('button', { name: 'Salvar negociação' }).click();
+    await page.locator('#deal-heading').waitFor();
+
+    // Confirmar Ficha A com sinal para provar preservação de evidências
+    await page.locator('#confirmation [data-panel="signal"]').click();
+    const sigDlg = page.getByRole('dialog').last();
+    await sigDlg.locator('[name="amount"]').fill('2000');
+    await sigDlg.locator('[name="paidAt"]').fill('02/12/2026');
+    await sigDlg.getByRole('button', { name: 'Registrar sinal' }).click();
+    await sigDlg.waitFor({ state: 'hidden' });
+    const showAUrl = page.url();
+
+    // Ficha A: editar valor de A (5000 -> 6000), validar prévia = 10.500,00, salvar e recarregar
+    await page.locator('#edit-agreement').click();
+    const agA = page.getByRole('dialog').last();
+    await agA.locator('[name="sh-0-price"]').fill('6000');
+    assert.match(await agA.locator('[data-agreement-total]').innerText(), /10\.500,00/);
+    await agA.getByRole('button', { name: 'Salvar acordo' }).click();
+    await agA.waitFor({ state: 'hidden' });
+    assert.match(await page.locator('.deal-panel').innerText(), /10\.500,00/);
+    assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*6\.000,00/);
+    await page.reload();
+    await page.locator('#deal-heading').waitFor();
+    assert.match(await page.locator('.deal-panel').innerText(), /10\.500,00/);
+    assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*6\.000,00/);
+    assert.equal(await page.locator('.evidence-list li').count(), 1);
+    assert.match(await page.locator('.timeline').innerText(), /Valores desta apresentação corrigidos.*6\.000,00/s);
+
+    // Navegar para Ficha B (Duo Maré): editar breakdown de B (3000+1500 -> 4000+2000 = 6000), prévia 12.000,00, salvar e recarregar
+    await page.locator('.siblings a').nth(1).click();
+    await page.locator('#deal-heading').waitFor();
+    assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*4\.500,00/);
+    await page.locator('#edit-agreement').click();
+    const agB = page.getByRole('dialog').last();
+    await agB.locator('[name="sh-1-fee"]').fill('4000');
+    await agB.locator('[name="sh-1-logistics"]').fill('2000');
+    assert.match(await agB.locator('[data-agreement-total]').innerText(), /12\.000,00/);
+    await agB.getByRole('button', { name: 'Salvar acordo' }).click();
+    await agB.waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.locator('#deal-heading').waitFor();
+    const panelB = await page.locator('.deal-panel').innerText();
+    assert.match(panelB, /12\.000,00/);
+    assert.match(panelB, /Valor comercial desta apresentação\s*R\$\s*6\.000,00/);
+    assert.match(panelB, /Cachê e logística separados/);
+    assert.match(panelB, /4\.000,00/);
+    assert.match(panelB, /2\.000,00/);
+
+    // Reabrir Ficha A e conferir Comercial e Financeiro coerentes
+    await page.goto(showAUrl);
+    await page.locator('#deal-heading').waitFor();
+    assert.match(await page.locator('.deal-panel').innerText(), /12\.000,00/);
+    assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*6\.000,00/);
+    await page.goto(base + '/#comercial');
+    await page.locator('.commercial-list').waitFor();
+    assert.match(await page.locator('.commercial-list').innerText(), /Festival C01 E2E.*12\.000,00/s);
+    const showAId = showAUrl.split('#show/')[1];
+    await role(page, 'finance');
+    await page.goto(base + '/#financeiro/' + showAId);
+    await page.locator('#p03-heading, h1').first().waitFor();
+    assert.match(await page.locator('#main').innerText(), /Festival C01 E2E.*6\.000,00/s);
+  });
+});
+
+test('HARM-C02 E2E · Editar parcelas preserva breakdown e modo individual via continuidade com rascunho de parcelas, e preserva modo single-field inline', async () => {
+  await session(desktop, async (page, base) => {
+    await role(page, 'ana');
+
+    // 1. Solo breakdown (fee 7000 + logistics 3000 = 10000, parcela 10000)
+    await page.goto(base + '/#novo/2026-12-20');
+    const soloForm = page.locator('#new-form');
+    await soloForm.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await soloForm.locator('[name="clientId"]').selectOption('cliente-norte');
+    await soloForm.locator('[name="common-title"]').fill('Solo Split C02');
+    await soloForm.locator('[name="s0-pricingType"]').selectOption('breakdown');
+    await soloForm.locator('[name="s0-fee"]').fill('7000');
+    await soloForm.locator('[name="s0-logistics"]').fill('3000');
+    await soloForm.locator('[data-action="add-installment"]').click();
+    await soloForm.locator('[data-parcel-amount]').first().fill('10000');
+    await soloForm.getByRole('button', { name: 'Salvar negociação' }).click();
+    await page.locator('#deal-heading').waitFor();
+
+    // Em Editar parcelas: nenhum input global concorrente; excedente auto-abre ação contextual
+    await page.locator('#edit-installments').click();
+    const pDlg = page.getByRole('dialog').last();
+    assert.equal(await pDlg.locator('[data-joint-total-input]').count(), 0);
+    await pDlg.locator('[data-parcel-amount]').first().fill('11000');
+    await pDlg.getByRole('button', { name: 'Salvar parcelas' }).click();
+    await pDlg.locator('.form-error').waitFor({ state: 'visible' });
+    assert.equal(await pDlg.locator('[data-joint-price]').evaluate(el => el.open), true);
+    await pDlg.locator('[data-action="continue-joint-agreement"]').click();
+
+    // Abre Editar negociação com rascunho 11.000,00 preservado; cancelar não grava
+    const agSplitCancel = page.getByRole('dialog').last();
+    await agSplitCancel.locator('#r4-editor-heading').waitFor();
+    assert.equal(await agSplitCancel.locator('[data-joint-installments]').evaluate(el => el.open), true);
+    assert.equal(await agSplitCancel.locator('[data-parcel-amount]').first().inputValue(), '11.000,00');
+    await agSplitCancel.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await agSplitCancel.waitFor({ state: 'hidden' });
+    assert.match(await page.locator('.deal-panel').innerText(), /10\.000,00/);
+
+    // Revisão conjunta legítima: baixar para 6500 + 2500 = 9000 com parcela 9000 preservando breakdown (rejeita 9000,01)
+    await page.locator('#edit-installments').click();
+    const pDlg2 = page.getByRole('dialog').last();
+    await pDlg2.locator('[data-parcel-amount]').first().fill('9000,01');
+    await pDlg2.locator('[data-joint-price] summary').click();
+    await pDlg2.locator('[data-action="continue-joint-agreement"]').click();
+    const agSplit = page.getByRole('dialog').last();
+    await agSplit.locator('#r4-editor-heading').waitFor();
+    await agSplit.locator('[name="fee"]').fill('6500');
+    await agSplit.locator('[name="logistics"]').fill('2500');
+    await agSplit.getByRole('button', { name: 'Salvar acordo' }).click();
+    await agSplit.locator('.form-error').waitFor({ state: 'visible' });
+    assert.match(await agSplit.locator('.form-error').innerText(), /ultrapassam/);
+    await agSplit.locator('[data-parcel-amount]').first().fill('9000');
+    await agSplit.getByRole('button', { name: 'Salvar acordo' }).click();
+    await agSplit.waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.locator('#deal-heading').waitFor();
+    const splitPanel = await page.locator('.deal-panel').innerText();
+    assert.match(splitPanel, /9\.000,00/);
+    assert.match(splitPanel, /Cachê e logística separados/);
+    assert.match(splitPanel, /6\.500,00/);
+    assert.match(splitPanel, /2\.500,00/);
+    assert.match(await page.locator('.agreed-payments').innerText(), /9\.000,00.*Total distribuído/s);
+
+    // 2. Multi-artista individual (5000 + 4500 = 9500): Editar parcelas leva à negociação com rascunho 8000 e atualiza A=4000, B=4000 sem virar pacote global
+    await page.goto(base + '/#novo/2026-12-21');
+    const indForm = page.locator('#new-form');
+    await indForm.locator('[name="s0-artist"]').selectOption('Luna Vale');
+    await indForm.locator('[data-action="open-add-artist"]').click();
+    const addDlg = page.getByRole('dialog').last();
+    await addDlg.locator('[name="artist"]').selectOption('Duo Maré');
+    await addDlg.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await addDlg.waitFor({ state: 'hidden' });
+    await indForm.locator('[name="clientId"]').selectOption('cliente-norte');
+    await indForm.locator('[name="common-title"]').fill('Multi Ind C02');
+    await indForm.getByLabel('Por apresentação', { exact: true }).click();
+    await indForm.locator('[name="s0-price"]').fill('5000');
+    await indForm.locator('[name="s1-price"]').fill('4500');
+    await indForm.locator('[data-action="add-installment"]').click();
+    await indForm.locator('[data-parcel-amount]').first().fill('9500');
+    await indForm.getByRole('button', { name: 'Salvar negociação' }).click();
+    await page.locator('#deal-heading').waitFor();
+
+    await page.locator('#edit-installments').click();
+    const pInd = page.getByRole('dialog').last();
+    assert.equal(await pInd.locator('[data-joint-total-input]').count(), 0);
+    await pInd.locator('[data-parcel-amount]').first().fill('8000');
+    await pInd.locator('[data-joint-price] summary').click();
+    await pInd.locator('[data-action="continue-joint-agreement"]').click();
+    const agInd = page.getByRole('dialog').last();
+    await agInd.locator('#r4-editor-heading').waitFor();
+    assert.equal(await agInd.locator('input[name="priceMode"][value="individual"]').isChecked(), true);
+    assert.equal(await agInd.locator('[data-parcel-amount]').first().inputValue(), '8.000,00');
+    await agInd.locator('[name="sh-0-price"]').fill('4000');
+    await agInd.locator('[name="sh-1-price"]').fill('4000');
+    await agInd.getByRole('button', { name: 'Salvar acordo' }).click();
+    await agInd.waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.locator('#deal-heading').waitFor();
+    assert.match(await page.locator('.deal-panel').innerText(), /Por apresentação/);
+    assert.match(await page.locator('.deal-panel').innerText(), /8\.000,00/);
+    assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*4\.000,00/);
+    assert.match(await page.locator('.agreed-payments').innerText(), /8\.000,00.*Total distribuído/s);
+    await page.locator('.siblings a').nth(1).click();
+    await page.locator('#deal-heading').waitFor();
+    assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*4\.000,00/);
+
+    // 3. Solo client (single-field): ajuste conjunto inline em Editar parcelas preserva modo client e valida teto 0,01
+    await page.goto(base + '/#novo/2026-12-22');
+    const cliForm = page.locator('#new-form');
+    await cliForm.locator('[name="s0-artist"]').selectOption('Caio Nuvem');
+    await cliForm.locator('[name="clientId"]').selectOption('cliente-norte');
+    await cliForm.locator('[name="common-title"]').fill('Solo Client C02');
+    await cliForm.locator('[name="s0-pricingType"]').selectOption('client');
+    await cliForm.locator('[name="s0-fee"]').fill('5000');
+    await cliForm.locator('[data-action="add-installment"]').click();
+    await cliForm.locator('[data-parcel-amount]').first().fill('5000');
+    await cliForm.getByRole('button', { name: 'Salvar negociação' }).click();
+    await page.locator('#deal-heading').waitFor();
+
+    await page.locator('#edit-installments').click();
+    const pCli = page.getByRole('dialog').last();
+    await pCli.locator('[data-joint-price] summary').click();
+    await pCli.locator('[data-joint-total-input]').fill('5500');
+    await pCli.locator('[data-parcel-amount]').first().fill('5500,01');
+    await pCli.getByRole('button', { name: 'Salvar parcelas' }).click();
+    await pCli.locator('.form-error').waitFor({ state: 'visible' });
+    assert.match(await pCli.locator('.form-error').innerText(), /ultrapassam/);
+    await pCli.locator('[data-parcel-amount]').first().fill('5500');
+    await pCli.getByRole('button', { name: 'Salvar parcelas' }).click();
+    await pCli.waitFor({ state: 'hidden' });
+    const cliPanel = await page.locator('.deal-panel').innerText();
+    assert.match(cliPanel, /Logística por conta do cliente/);
+    assert.match(cliPanel, /5\.500,00/);
+    assert.match(await page.locator('.agreed-payments').innerText(), /5\.500,00.*Total distribuído/s);
+  });
+});

@@ -1,6 +1,6 @@
 import {
   agreementValue, ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canRead, canSell, clock, clientsFor, effectiveDate,
-  uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
+  uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, installmentsJointMode, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
 import { reusableSignal, signalScope, signalConference, signalLabel } from './signals.mjs';
@@ -1572,9 +1572,12 @@ export function installmentsDialog(deal, show) {
     ...item, id: item.id || 'anterior-' + (i + 1), amount: amountInput(item.amount),
     percent: item.amount == null ? percentText(item.percent) : '', intent: percentText(item.percent), source: 'saved',
   }));
-  const jointShowInput = packet
-    ? field('Valor global negociado (R$)', input('jointTotal', amountInput(deal.priceMode === 'individual' && deal.explicitTotal == null ? null : deal.total), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input'))
-    : field('Novo valor comercial (R$)', input('jointPrice', amountInput(commercialValue(show)), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input'));
+  const joint = installmentsJointMode(deal, show);
+  const jointBody = joint.inline
+    ? `<p class="help">Use quando uma renegociação legítima exigir atualizar o valor e as parcelas ao mesmo tempo.</p>
+       ${field(joint.label, input('jointAmount', amountInput(joint.initial), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input'))}`
+    : `<p class="help">${esc(joint.reason)}</p>
+       <button type="button" class="button secondary" data-action="continue-joint-agreement">Revisar valor e parcelas na negociação</button>`;
   return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="installments-modal-title">Editar parcelas</h2></div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon('close')}</button></div>
     <form class="h-modal-form" data-form="installments" ${packet ? 'data-package' : ''} novalidate>
@@ -1596,8 +1599,7 @@ export function installmentsDialog(deal, show) {
         </div>
         <details class="inline-edit h-joint-box" data-joint-price>
           <summary>Ajustar valor do acordo junto nesta revisão (opcional)</summary>
-          <p class="help">Use quando uma renegociação legítima exigir atualizar o total e as parcelas ao mesmo tempo.</p>
-          ${jointShowInput}
+          ${jointBody}
         </details>
         <p class="form-error" role="alert" hidden></p>
       </div>
@@ -1706,16 +1708,18 @@ function showToDraftPricing(show) {
   };
 }
 
-export function agreementDialog(deal, show) {
+export function agreementDialog(deal, show, options = {}) {
   const packet = deal.shows.length > 1;
   const base = installmentBase(deal, show);
   const plan = installmentLimits(deal.installments ?? [], base);
   const hasPendingPercent = base != null && (deal.installments ?? []).some(item => item.amount == null && item.percent != null);
-  const openJoint = Boolean(plan.overLimit || hasPendingPercent);
-  const rows = (deal.installments ?? []).map((item, i) => ({
-    ...item, id: item.id || 'anterior-' + (i + 1), amount: amountInput(item.amount),
-    percent: item.amount == null ? percentText(item.percent) : '', intent: percentText(item.percent), source: 'saved',
-  }));
+  const openJoint = Boolean(options.openJoint || plan.overLimit || hasPendingPercent);
+  const rows = options.draftInstallments
+    ? options.draftInstallments.map((item, i) => ({ ...item, id: item.id || 'rascunho-' + (i + 1) }))
+    : (deal.installments ?? []).map((item, i) => ({
+        ...item, id: item.id || 'anterior-' + (i + 1), amount: amountInput(item.amount),
+        percent: item.amount == null ? percentText(item.percent) : '', intent: percentText(item.percent), source: 'saved',
+      }));
   let pricingHtml = '';
   if (!packet) {
     pricingHtml = draftSinglePricingFields(showToDraftPricing(show), 0, { label: 'Como foi negociado?', inPacket: false, prefixOverride: '' }) +

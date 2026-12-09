@@ -2387,11 +2387,71 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return [key, value];
     }));
   }
+  function installmentsJointMode(deal, show) {
+    const packet = deal.shows.length > 1;
+    if (packet) {
+      if (deal.priceBasis) {
+        return { inline: false, reason: "Este acordo possui pre\xE7o anterior de amplia\xE7\xE3o. Revise valor e parcelas juntos na edi\xE7\xE3o da negocia\xE7\xE3o para preservar o hist\xF3rico de abrang\xEAncia." };
+      }
+      if (deal.priceMode === "individual" && deal.explicitTotal == null) {
+        return { inline: false, reason: "Este acordo soma valores por apresenta\xE7\xE3o. Para revisar os valores individuais junto com as parcelas sem converter para pacote global, continue na edi\xE7\xE3o da negocia\xE7\xE3o." };
+      }
+      const pkgMode = deal.packageComposition?.mode || "global";
+      if (pkgMode === "breakdown") {
+        return { inline: false, reason: "Este pacote separa cach\xEA e log\xEDstica. Para revisar os componentes junto com as parcelas sem perder a composi\xE7\xE3o, continue na edi\xE7\xE3o da negocia\xE7\xE3o." };
+      }
+      if (pkgMode === "fee" || pkgMode === "client") {
+        return {
+          inline: true,
+          kind: "package-fee",
+          packageMode: pkgMode,
+          label: pkgMode === "client" ? "Novo cach\xEA do pacote (R$) \xB7 log\xEDstica pelo contratante" : "Novo cach\xEA do pacote (R$)",
+          initial: deal.packageComposition?.fee ?? deal.total
+        };
+      }
+      return {
+        inline: true,
+        kind: "package-global",
+        packageMode: pkgMode,
+        label: "Novo valor global do pacote (R$)",
+        initial: deal.total
+      };
+    }
+    const comp = show.composition ?? defaultComposition;
+    const mode = comp.mode || "global";
+    if (mode === "breakdown") {
+      return { inline: false, reason: "Esta apresenta\xE7\xE3o separa cach\xEA e log\xEDstica. Para revisar os componentes junto com as parcelas sem perder a composi\xE7\xE3o, continue na edi\xE7\xE3o da negocia\xE7\xE3o." };
+    }
+    if (mode === "fee" || mode === "client") {
+      if (show.price != null) {
+        return { inline: false, reason: "Esta apresenta\xE7\xE3o possui total anterior registrado junto \xE0 composi\xE7\xE3o. Revise valor e parcelas na edi\xE7\xE3o da negocia\xE7\xE3o para manter o controle expl\xEDcito da substitui\xE7\xE3o." };
+      }
+      return {
+        inline: true,
+        kind: "show-fee",
+        pricingMode: mode,
+        label: mode === "client" ? "Novo cach\xEA acordado (R$) \xB7 log\xEDstica pelo contratante" : "Novo cach\xEA acordado (R$)",
+        initial: comp.fee
+      };
+    }
+    return {
+      inline: true,
+      kind: "show-global",
+      pricingMode: mode,
+      label: "Novo valor comercial (R$)",
+      initial: show.price
+    };
+  }
   function projectAgreementEdit(deal, show, input2) {
-    const { price: price2, composition: composition2 } = Object.hasOwn(input2, "pricingMode") || Object.hasOwn(input2, "price") || Object.hasOwn(input2, "adaptivePricing") ? readQuote(input2, show) : { price: show.price, composition: show.composition ?? defaultComposition };
+    const hasTopQuote = Object.hasOwn(input2, "pricingMode") || Object.hasOwn(input2, "price") || Object.hasOwn(input2, "adaptivePricing");
+    const topQuote = hasTopQuote ? readQuote(input2, show) : { price: show.price, composition: show.composition ?? defaultComposition };
     const packet = deal.shows.length > 1;
     const nextPriceMode = packet && Object.hasOwn(input2, "priceMode") ? input2.priceMode === "individual" ? "individual" : "package" : deal.priceMode;
-    const implicitIndividual = packet && nextPriceMode === "individual" && !Object.hasOwn(input2, "total") && !Object.hasOwn(input2, "packageMode") && (deal.priceMode === "individual" ? deal.explicitTotal == null : true);
+    const rawTotal = Object.hasOwn(input2, "total") ? cents(input2.total, "Valor global") : void 0;
+    if (packet && nextPriceMode === "individual" && !Object.hasOwn(input2, "priceMode") && deal.explicitTotal == null && rawTotal != null) {
+      throw new Error("Este acordo usa pre\xE7o por apresenta\xE7\xE3o. Ajuste os valores individuais ou altere explicitamente para Pre\xE7o do pacote.");
+    }
+    const implicitIndividual = packet && nextPriceMode === "individual" && !Object.hasOwn(input2, "packageMode") && (deal.priceMode === "individual" ? deal.explicitTotal == null : true) && rawTotal == null;
     let pkgQuote = null;
     let proposed;
     if (packet && nextPriceMode === "package" && Object.hasOwn(input2, "packageMode")) {
@@ -2400,7 +2460,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else if (packet && nextPriceMode === "individual" && Object.hasOwn(input2, "priceMode")) {
       proposed = null;
     } else {
-      proposed = Object.hasOwn(input2, "total") ? cents(input2.total, "Valor global") : implicitIndividual ? null : deal.total;
+      proposed = Object.hasOwn(input2, "total") ? rawTotal : implicitIndividual ? null : deal.total;
     }
     const revisedTotal = packet && (Object.hasOwn(input2, "priceMode") && nextPriceMode !== deal.priceMode || (implicitIndividual ? proposed != null : proposed !== deal.total));
     const patch = revisedTotal ? { priceMode: nextPriceMode, total: proposed, explicitTotal: nextPriceMode === "individual" ? null : proposed, priceBasis: null } : Object.hasOwn(input2, "priceMode") ? { priceMode: nextPriceMode } : {};
@@ -2409,12 +2469,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const q = readQuote(input2.showQuotes[s.id], s);
         return { ...s, price: q.price, composition: q.composition };
       }
-      return s.id === show.id ? { ...s, price: price2, composition: composition2 } : s;
+      return s.id === show.id ? { ...s, price: topQuote.price, composition: topQuote.composition } : s;
     });
+    const nextShow = nextShows.find((s) => s.id === show.id) ?? { ...show, price: topQuote.price, composition: topQuote.composition };
+    const price2 = nextShow.price;
+    const composition2 = nextShow.composition ?? defaultComposition;
     const nextDeal = { ...deal, ...patch, shows: nextShows };
     const quote = packet ? agreementValue(nextDeal) : null;
     const total = packet ? quote.total : null;
-    const base = packet ? total : commercialValue({ price: price2, composition: composition2 });
+    const base = packet ? total : commercialValue(nextShow);
     return { price: price2, composition: composition2, proposed, revisedTotal, patch, nextDeal, quote, total, base, pkgQuote };
   }
   function editAgreement(state2, deal, show, role, input2) {
@@ -2489,22 +2552,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         show.specialConditions = next;
       }
     }
-    if (input2.showQuotes) {
-      for (const target of deal.shows) {
-        if (!Object.hasOwn(input2.showQuotes, target.id)) continue;
-        const prev = target.composition ?? defaultComposition;
-        const next = nextDeal.shows.find((s) => s.id === target.id);
-        const rev = [
-          changes("Valor comercial informado", target.price, next.price, money),
-          changes("Composi\xE7\xE3o", prev.mode, next.composition.mode, (value) => COMPOSITIONS[value]),
-          changes("Cach\xEA", prev.fee, next.composition.fee, money),
-          changes("Log\xEDstica", prev.logistics, next.composition.logistics, money)
-        ].filter(Boolean);
-        if (rev.length && target.id !== show.id) record(target, role, "Valores desta apresenta\xE7\xE3o corrigidos", rev.join(" \xB7 "));
-        Object.assign(target, { price: next.price, composition: next.composition });
+    for (const target of deal.shows) {
+      const next = nextDeal.shows.find((s) => s.id === target.id);
+      if (target.id === show.id) {
+        Object.assign(target, { price: next.price, artistValue, composition: next.composition ?? defaultComposition });
+        continue;
       }
+      if (!input2.showQuotes || !Object.hasOwn(input2.showQuotes, target.id)) continue;
+      const prev = target.composition ?? defaultComposition;
+      const nextComp = next.composition ?? defaultComposition;
+      const rev = [
+        changes("Valor comercial informado", target.price, next.price, money),
+        changes("Composi\xE7\xE3o", prev.mode, nextComp.mode, (value) => COMPOSITIONS[value]),
+        changes("Cach\xEA", prev.fee, nextComp.fee, money),
+        changes("Log\xEDstica", prev.logistics, nextComp.logistics, money)
+      ].filter(Boolean);
+      if (rev.length) record(target, role, "Valores desta apresenta\xE7\xE3o corrigidos", rev.join(" \xB7 "));
+      Object.assign(target, { price: next.price, composition: nextComp });
     }
-    Object.assign(show, { price: price2, artistValue, composition: composition2 });
   }
   function editPartialComposition(state2, deal, show, role, input2 = {}) {
     assertCommercial(deal, role);
@@ -2544,6 +2609,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function editPactedShowValues(state2, deal, role, input2 = {}) {
     assertCommercial(deal, role);
     if (deal.shows.length < 2) throw new Error("Valores individuais pactuados aplicam-se a acordos com mais de uma apresenta\xE7\xE3o.");
+    if (deal.priceMode === "individual" && deal.explicitTotal == null) {
+      throw new Error("Valores individuais pactuados aplicam-se apenas a pacotes com total definido.");
+    }
     const values = input2.values ?? {};
     const nextPrices = /* @__PURE__ */ new Map();
     for (const s of deal.shows) {
@@ -5698,7 +5766,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       intent: percentText(item2.percent),
       source: "saved"
     }));
-    const jointShowInput = packet ? field("Valor global negociado (R$)", input("jointTotal", amountInput(deal.priceMode === "individual" && deal.explicitTotal == null ? null : deal.total), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input')) : field("Novo valor comercial (R$)", input("jointPrice", amountInput(commercialValue(show)), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input'));
+    const joint = installmentsJointMode(deal, show);
+    const jointBody = joint.inline ? `<p class="help">Use quando uma renegocia\xE7\xE3o leg\xEDtima exigir atualizar o valor e as parcelas ao mesmo tempo.</p>
+       ${field(joint.label, input("jointAmount", amountInput(joint.initial), 'inputmode="decimal" data-numeric="money" placeholder="Manter atual" data-joint-total-input'))}` : `<p class="help">${esc(joint.reason)}</p>
+       <button type="button" class="button secondary" data-action="continue-joint-agreement">Revisar valor e parcelas na negocia\xE7\xE3o</button>`;
     return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="installments-modal-title">Editar parcelas</h2></div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
     <form class="h-modal-form" data-form="installments" ${packet ? "data-package" : ""} novalidate>
@@ -5720,8 +5791,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <details class="inline-edit h-joint-box" data-joint-price>
           <summary>Ajustar valor do acordo junto nesta revis\xE3o (opcional)</summary>
-          <p class="help">Use quando uma renegocia\xE7\xE3o leg\xEDtima exigir atualizar o total e as parcelas ao mesmo tempo.</p>
-          ${jointShowInput}
+          ${jointBody}
         </details>
         <p class="form-error" role="alert" hidden></p>
       </div>
@@ -5820,13 +5890,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       logistics: amountInput(c.logistics)
     };
   }
-  function agreementDialog(deal, show) {
+  function agreementDialog(deal, show, options2 = {}) {
     const packet = deal.shows.length > 1;
     const base = installmentBase(deal, show);
     const plan = installmentLimits(deal.installments ?? [], base);
     const hasPendingPercent = base != null && (deal.installments ?? []).some((item2) => item2.amount == null && item2.percent != null);
-    const openJoint = Boolean(plan.overLimit || hasPendingPercent);
-    const rows = (deal.installments ?? []).map((item2, i) => ({
+    const openJoint = Boolean(options2.openJoint || plan.overLimit || hasPendingPercent);
+    const rows = options2.draftInstallments ? options2.draftInstallments.map((item2, i) => ({ ...item2, id: item2.id || "rascunho-" + (i + 1) })) : (deal.installments ?? []).map((item2, i) => ({
       ...item2,
       id: item2.id || "anterior-" + (i + 1),
       amount: amountInput(item2.amount),
@@ -9106,6 +9176,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     }
   }
+  function installmentsJointPatch(form3, deal, show) {
+    const jointBox = form3.querySelector("[data-joint-price]");
+    const jointInput = form3.querySelector("[data-joint-total-input]");
+    if (!jointBox?.open || !jointInput || jointInput.value.trim() === "") return {};
+    const joint = installmentsJointMode(deal, show);
+    if (!joint.inline) return {};
+    const raw = jointInput.value;
+    if (joint.kind === "package-global") return { priceMode: "package", packageMode: joint.packageMode, total: raw };
+    if (joint.kind === "package-fee") return { priceMode: "package", packageMode: joint.packageMode, packageFee: raw };
+    if (joint.kind === "show-fee") return { adaptivePricing: true, pricingMode: joint.pricingMode, fee: raw };
+    return { adaptivePricing: true, pricingMode: joint.pricingMode, price: raw };
+  }
   function refreshInstallments(form3) {
     if (!form3) return;
     const status2 = form3.querySelector("[data-installment-status]");
@@ -9123,10 +9205,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (form3.id === "new-form") {
         total = draftQuote(form3).total;
       } else if (form3.dataset.form === "installments") {
-        const jointBox = form3.querySelector("[data-joint-price]");
-        const jointInput = form3.querySelector("[data-joint-total-input]");
-        const jointVal = jointBox?.open && jointInput && jointInput.value.trim() !== "" ? cents(jointInput.value, "Valor do acordo") : void 0;
-        total = jointVal !== void 0 ? jointVal : installmentBase(current2.deal, current2.show);
+        const jointPatch = installmentsJointPatch(form3, current2.deal, current2.show);
+        total = Object.keys(jointPatch).length ? projectAgreementEdit(current2.deal, current2.show, jointPatch).base : installmentBase(current2.deal, current2.show);
         if (baseDisplay) baseDisplay.textContent = money(total);
       } else if (form3.dataset.form === "agreement") {
         total = projectAgreementEdit(current2.deal, current2.show, agreementEditInput(form3, current2.deal, current2.show)).base;
@@ -9998,6 +10078,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "installments-modal-title", installmentsDialog(deal, show));
       dialog2.dataset.returnTo = "#edit-installments";
       const form3 = dialog2.querySelector("form");
+      form3.querySelector("[data-joint-price]")?.addEventListener("toggle", () => refreshInstallments(form3));
       refreshInstallments(form3);
       form3.querySelector('input:not([type=hidden]),button[data-action="add-installment"]')?.focus({ preventScroll: true });
       return;
@@ -10047,6 +10128,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const { deal, show } = found;
     if (action2 === "r4-edit") {
       openCommercialEditor(button2);
+      return;
+    }
+    if (action2 === "continue-joint-agreement") {
+      const form3 = button2.closest("form");
+      const draftInstallments = form3 ? installmentInputs(form3) : [];
+      const currentDialog = button2.closest("dialog");
+      const openJointAgreement = () => {
+        const trigger = app.querySelector("#edit-installments") || app.querySelector("#edit-agreement");
+        const nextFound = currentShow();
+        if (!trigger || !nextFound) return;
+        const dialog = openOverlay(
+          trigger,
+          "r4-editor section-editor h-modal",
+          "r4-editor-heading",
+          agreementDialog(nextFound.deal, nextFound.show, { draftInstallments, openJoint: true })
+        );
+        dialog.dataset.returnTo = "#edit-installments";
+        const nextForm = dialog.querySelector("form");
+        refreshAgreementModal(nextForm);
+        refreshInstallments(nextForm);
+        nextForm.querySelector("input:not([type=hidden]),select,textarea")?.focus({ preventScroll: true });
+      };
+      if (currentDialog) {
+        currentDialog.addEventListener("close", openJointAgreement, { once: true });
+        currentDialog.close();
+      } else {
+        openJointAgreement();
+      }
       return;
     }
     if (action2 === "reuse-signal") {
@@ -10625,26 +10734,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       );
     }
     if (kind === "installments") {
-      const jointBox = form3.querySelector("[data-joint-price]");
-      const jointInput = form3.querySelector("[data-joint-total-input]");
-      const jointPatch = {};
-      if (jointBox?.open && jointInput && jointInput.value.trim() !== "") {
-        if (deal.shows.length > 1) {
-          jointPatch.total = jointInput.value;
-        } else {
-          const mode = show.composition?.mode ?? "global";
-          if (["fee", "client"].includes(mode)) {
-            jointPatch.adaptivePricing = true;
-            jointPatch.pricingMode = mode;
-            jointPatch.fee = jointInput.value;
-            jointPatch.useCalculatedTotal = true;
-          } else {
-            jointPatch.adaptivePricing = true;
-            jointPatch.pricingMode = "global";
-            jointPatch.price = jointInput.value;
-          }
-        }
-      }
+      const jointPatch = installmentsJointPatch(form3, deal, show);
       editAgreement(state2, deal, show, role, {
         ...jointPatch,
         installments: installmentInputs(form3)
@@ -10817,7 +10907,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       errorBox2.hidden = false;
       attachRefresh(form3);
       if (error.field === "installments") {
-        const jointBox = form3.querySelector("[data-joint-installments]");
+        const jointBox = form3.querySelector("[data-joint-installments]") || form3.querySelector("[data-joint-price]");
         if (jointBox && !jointBox.open) {
           jointBox.open = true;
           refreshInstallments(form3);

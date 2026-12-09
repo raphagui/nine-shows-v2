@@ -720,15 +720,78 @@ function readSpecialConditions(input = {}) {
   }));
 }
 
+export function installmentsJointMode(deal, show) {
+  const packet = deal.shows.length > 1;
+  if (packet) {
+    if (deal.priceBasis) {
+      return { inline: false, reason: 'Este acordo possui preço anterior de ampliação. Revise valor e parcelas juntos na edição da negociação para preservar o histórico de abrangência.' };
+    }
+    if (deal.priceMode === 'individual' && deal.explicitTotal == null) {
+      return { inline: false, reason: 'Este acordo soma valores por apresentação. Para revisar os valores individuais junto com as parcelas sem converter para pacote global, continue na edição da negociação.' };
+    }
+    const pkgMode = deal.packageComposition?.mode || 'global';
+    if (pkgMode === 'breakdown') {
+      return { inline: false, reason: 'Este pacote separa cachê e logística. Para revisar os componentes junto com as parcelas sem perder a composição, continue na edição da negociação.' };
+    }
+    if (pkgMode === 'fee' || pkgMode === 'client') {
+      return {
+        inline: true,
+        kind: 'package-fee',
+        packageMode: pkgMode,
+        label: pkgMode === 'client' ? 'Novo cachê do pacote (R$) · logística pelo contratante' : 'Novo cachê do pacote (R$)',
+        initial: deal.packageComposition?.fee ?? deal.total,
+      };
+    }
+    return {
+      inline: true,
+      kind: 'package-global',
+      packageMode: pkgMode,
+      label: 'Novo valor global do pacote (R$)',
+      initial: deal.total,
+    };
+  }
+  const comp = show.composition ?? defaultComposition;
+  const mode = comp.mode || 'global';
+  if (mode === 'breakdown') {
+    return { inline: false, reason: 'Esta apresentação separa cachê e logística. Para revisar os componentes junto com as parcelas sem perder a composição, continue na edição da negociação.' };
+  }
+  if (mode === 'fee' || mode === 'client') {
+    if (show.price != null) {
+      return { inline: false, reason: 'Esta apresentação possui total anterior registrado junto à composição. Revise valor e parcelas na edição da negociação para manter o controle explícito da substituição.' };
+    }
+    return {
+      inline: true,
+      kind: 'show-fee',
+      pricingMode: mode,
+      label: mode === 'client' ? 'Novo cachê acordado (R$) · logística pelo contratante' : 'Novo cachê acordado (R$)',
+      initial: comp.fee,
+    };
+  }
+  return {
+    inline: true,
+    kind: 'show-global',
+    pricingMode: mode,
+    label: 'Novo valor comercial (R$)',
+    initial: show.price,
+  };
+}
+
 export function projectAgreementEdit(deal, show, input) {
-  const { price, composition } = Object.hasOwn(input, 'pricingMode') || Object.hasOwn(input, 'price') || Object.hasOwn(input, 'adaptivePricing')
+  const hasTopQuote = Object.hasOwn(input, 'pricingMode') || Object.hasOwn(input, 'price') || Object.hasOwn(input, 'adaptivePricing');
+  const topQuote = hasTopQuote
     ? readQuote(input, show)
     : { price: show.price, composition: show.composition ?? defaultComposition };
   const packet = deal.shows.length > 1;
   const nextPriceMode = packet && Object.hasOwn(input, 'priceMode')
     ? (input.priceMode === 'individual' ? 'individual' : 'package')
     : deal.priceMode;
-  const implicitIndividual = packet && nextPriceMode === 'individual' && !Object.hasOwn(input, 'total') && !Object.hasOwn(input, 'packageMode') && (deal.priceMode === 'individual' ? deal.explicitTotal == null : true);
+  const rawTotal = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : undefined;
+  if (packet && nextPriceMode === 'individual' && !Object.hasOwn(input, 'priceMode') && deal.explicitTotal == null && rawTotal != null) {
+    throw new Error('Este acordo usa preço por apresentação. Ajuste os valores individuais ou altere explicitamente para Preço do pacote.');
+  }
+  const implicitIndividual = packet && nextPriceMode === 'individual' && !Object.hasOwn(input, 'packageMode') &&
+    (deal.priceMode === 'individual' ? deal.explicitTotal == null : true) &&
+    rawTotal == null;
   let pkgQuote = null;
   let proposed;
   if (packet && nextPriceMode === 'package' && Object.hasOwn(input, 'packageMode')) {
@@ -737,7 +800,7 @@ export function projectAgreementEdit(deal, show, input) {
   } else if (packet && nextPriceMode === 'individual' && Object.hasOwn(input, 'priceMode')) {
     proposed = null;
   } else {
-    proposed = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : (implicitIndividual ? null : deal.total);
+    proposed = Object.hasOwn(input, 'total') ? rawTotal : (implicitIndividual ? null : deal.total);
   }
   const revisedTotal = packet && (
     (Object.hasOwn(input, 'priceMode') && nextPriceMode !== deal.priceMode) ||
@@ -751,12 +814,15 @@ export function projectAgreementEdit(deal, show, input) {
       const q = readQuote(input.showQuotes[s.id], s);
       return { ...s, price: q.price, composition: q.composition };
     }
-    return s.id === show.id ? { ...s, price, composition } : s;
+    return s.id === show.id ? { ...s, price: topQuote.price, composition: topQuote.composition } : s;
   });
+  const nextShow = nextShows.find(s => s.id === show.id) ?? { ...show, price: topQuote.price, composition: topQuote.composition };
+  const price = nextShow.price;
+  const composition = nextShow.composition ?? defaultComposition;
   const nextDeal = { ...deal, ...patch, shows: nextShows };
   const quote = packet ? agreementValue(nextDeal) : null;
   const total = packet ? quote.total : null;
-  const base = packet ? total : commercialValue({ price, composition });
+  const base = packet ? total : commercialValue(nextShow);
   return { price, composition, proposed, revisedTotal, patch, nextDeal, quote, total, base, pkgQuote };
 }
 
@@ -832,22 +898,24 @@ export function editAgreement(state, deal, show, role, input) {
       show.specialConditions = next;
     }
   }
-  if (input.showQuotes) {
-    for (const target of deal.shows) {
-      if (!Object.hasOwn(input.showQuotes, target.id)) continue;
-      const prev = target.composition ?? defaultComposition;
-      const next = nextDeal.shows.find(s => s.id === target.id);
-      const rev = [
-        changes('Valor comercial informado', target.price, next.price, money),
-        changes('Composição', prev.mode, next.composition.mode, value => COMPOSITIONS[value]),
-        changes('Cachê', prev.fee, next.composition.fee, money),
-        changes('Logística', prev.logistics, next.composition.logistics, money),
-      ].filter(Boolean);
-      if (rev.length && target.id !== show.id) record(target, role, 'Valores desta apresentação corrigidos', rev.join(' · '));
-      Object.assign(target, { price: next.price, composition: next.composition });
+  for (const target of deal.shows) {
+    const next = nextDeal.shows.find(s => s.id === target.id);
+    if (target.id === show.id) {
+      Object.assign(target, { price: next.price, artistValue, composition: next.composition ?? defaultComposition });
+      continue;
     }
+    if (!input.showQuotes || !Object.hasOwn(input.showQuotes, target.id)) continue;
+    const prev = target.composition ?? defaultComposition;
+    const nextComp = next.composition ?? defaultComposition;
+    const rev = [
+      changes('Valor comercial informado', target.price, next.price, money),
+      changes('Composição', prev.mode, nextComp.mode, value => COMPOSITIONS[value]),
+      changes('Cachê', prev.fee, nextComp.fee, money),
+      changes('Logística', prev.logistics, nextComp.logistics, money),
+    ].filter(Boolean);
+    if (rev.length) record(target, role, 'Valores desta apresentação corrigidos', rev.join(' · '));
+    Object.assign(target, { price: next.price, composition: nextComp });
   }
-  Object.assign(show, { price, artistValue, composition });
 }
 
 export function editPartialComposition(state, deal, show, role, input = {}) {
@@ -889,6 +957,9 @@ export function editPartialComposition(state, deal, show, role, input = {}) {
 export function editPactedShowValues(state, deal, role, input = {}) {
   assertCommercial(deal, role);
   if (deal.shows.length < 2) throw new Error('Valores individuais pactuados aplicam-se a acordos com mais de uma apresentação.');
+  if (deal.priceMode === 'individual' && deal.explicitTotal == null) {
+    throw new Error('Valores individuais pactuados aplicam-se apenas a pacotes com total definido.');
+  }
   const values = input.values ?? {};
   const nextPrices = new Map();
   for (const s of deal.shows) {
