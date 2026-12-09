@@ -14,7 +14,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Complemento D09.8: notificações e ações](decisions/D09-NOTIFICACOES-E-ACOES.md) | NT01–05, necessidade transversal expressa, proposta de UX/canais/segurança, avaliação UX-03B e E6/E7 pendentes |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
 | [SCENARIOS](SCENARIOS.md) | Índice modular S01–S102; S92–102 referencia revisões e retificações |
-| [Preparação de avaliação operacional E5](../reviews/PROTOTYPE_E5_HOMOLOGACAO_OPERACIONAL.md) | HO01–04: amostra higienizada, testes por papel e jornada após PF; proposta, sem dados reais ou execução autorizada |
+| [Preparação de avaliação operacional E5](../reviews/PROTOTYPE_E5_HOMOLOGACAO_OPERACIONAL.md) | HO01–05: referência nominal de ensaio autorizada no repo privado; testes por papel e jornada após PF, sem importação real ou execução autorizada |
 | [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
 | [RESUME](RESUME.md) | Comando estável de entrada para novas conversas |
 | [Missão Antigravity](../discovery/ANTIGRAVITY_MISSION.md) | Escopo, segurança, critérios e entregáveis da investigação estrutural |
