@@ -1,6 +1,6 @@
 import {
   agreementValue, ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canRead, canSell, clock, clientsFor, effectiveDate,
-  uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, installmentsJointMode, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
+  uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, installmentsJointMode, isAdmin, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
 import { reusableSignal, signalScope, signalConference, signalLabel } from './signals.mjs';
@@ -72,7 +72,7 @@ export const heading = (title, description, action = '', eyebrow = '') => `
   <header class="page-heading"><div>${eyebrow ? '<p class="eyebrow">' + esc(eyebrow) + '</p>' : ''}<h1 tabindex="-1">${title}</h1><p>${description}</p></div>${action}</header>`;
 export const empty = (title, line) => `<div class="empty">${icon('calendar', 24)}<strong>${title}</strong><p>${line}</p></div>`;
 
-export function shell(content, route, role, flash) {
+export function shell(content, route, role, flash, demoMeta = null) {
   const section = { resumo: 'agenda', novo: 'comercial', show: 'comercial' }[route] ?? route;
   const link = (area, label, symbol) => `<a href="#${area}" class="nav-link ${section === area ? 'current' : ''}" ${section === area ? 'aria-current="page"' : ''}><span>${icon(symbol)}</span>${label}</a>`;
   const links = link('agenda', 'Agenda', 'calendar') +
@@ -80,6 +80,10 @@ export function shell(content, route, role, flash) {
     (productionAccess(role) ? link('producao', 'Produção', 'production') : '') +
     (financeAccess(role) ? link('financeiro', 'Financeiro', 'finance') : '') +
     (financeAccess(role) || role === 'manager' || ROLES[role].artist ? link('artistas', 'Artistas', 'artist') : '');
+  const resetLabel = demoMeta?.resetLabel || 'Reiniciar dados sintéticos';
+  const footerLeft = demoMeta?.footerLeft || 'NINE / Laboratório P03';
+  const footerRight = demoMeta?.footerRight || 'Dados sintéticos · perfis simulados';
+  const resetBody = demoMeta?.resetBody || 'As alterações locais da demonstração serão descartadas e os cenários originais serão restaurados.';
   return `
     <header class="topbar">
       <a href="#agenda" class="brand" aria-label="Nine Shows, início"><span>nine<i>.</i></span><small>SHOWS</small></a>
@@ -88,19 +92,20 @@ export function shell(content, route, role, flash) {
         <summary aria-label="Opções do laboratório · ${ROLES[role].label}"><span class="avatar">${ROLES[role].initials}</span><span class="profile-name">${seller(role)} · ${ROLES[role].label}</span>${icon('down', 14)}</summary>
         <div class="profile-menu">
           <label class="field" for="role"><span>Perfil de teste</span><select id="role" aria-label="Perfil de teste">${Object.entries(ROLES).map(([id, profile]) => option(id, profile.label + ' · ' + profile.name, role)).join('')}</select></label>
-          <p>Perfis simulados para avaliar os acessos de cada papel.</p>
-          <button type="button" class="button secondary" data-action="reset">Reiniciar dados sintéticos</button>
+          <p>${esc(demoMeta?.profileHint || 'Perfis simulados para avaliar os acessos de cada papel.')}</p>
+          <button type="button" class="button secondary" data-action="reset">${esc(resetLabel)}</button>
         </div>
       </details>
     </header>
     <main id="main" class="wrap" tabindex="-1">
+      ${demoMeta?.banner ? `<div class="demo-banner" role="note"><strong>${esc(demoMeta.banner)}</strong>${demoMeta.bannerDetail ? `<span>${esc(demoMeta.bannerDetail)}</span>` : ''}</div>` : ''}
       ${flash ? '<div class="flash" role="status">' + icon('check') + esc(flash) + '</div>' : ''}
       ${content}
-      <footer class="laboratory"><span>NINE / Laboratório P03</span><span>Dados sintéticos · perfis simulados</span></footer>
+      <footer class="laboratory"><span>${esc(footerLeft)}</span><span>${esc(footerRight)}</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="Áreas de trabalho">${links}</nav>
     <dialog id="reset-dialog"><form method="dialog">
-      <h2>Reiniciar os dados?</h2><p>As alterações locais da demonstração serão descartadas e os cenários originais serão restaurados.</p>
+      <h2>${esc(demoMeta?.resetTitle || 'Reiniciar os dados?')}</h2><p>${esc(resetBody)}</p>
       <div class="actions"><button class="button secondary" value="cancel" autofocus>Voltar</button><button class="button danger" value="reset">Reiniciar</button></div>
     </form></dialog>`;
 }
@@ -319,7 +324,7 @@ export function commercialView(state, ui, shows) {
     ['Confirmados',confirmed.length,'Sinal ou contrato'],
     ['Valor confirmado', money(confirmedValue),
       quotes.some(q=>!q.complete) ? (confirmedValue==null?'Preço a definir':'Subtotal conhecido · há preço a definir') : 'Acordos com valor conhecido']];
-  const admin = ui.role === 'admin';
+  const admin = isAdmin(ui.role);
   const codes = ui.commercialGroup === 'history' ? ['postponed', 'canceled', 'expired', 'historical'] : ['negotiation', 'confirmed'];
   return `
     ${heading('Comercial', 'Acompanhe negociações e condições dos Shows.', newLink(ui.role), 'Operação comercial')}
@@ -474,7 +479,7 @@ export function clientOptionLabel(client, entries, showOwner = false) {
     const contactIsDistinct = client.contact && sameName.filter(item => item.contact === client.contact).length === 1;
     label = client.name + ' · ' + (contactIsDistinct ? client.contact : 'Ref. ' + client.id.slice(-8));
   }
-  if (showOwner && client.owner && client.owner !== 'admin') {
+  if (showOwner && client.owner && !isAdmin(client.owner)) {
     label += ' · carteira de ' + seller(client.owner);
   }
   return label;
@@ -487,7 +492,7 @@ export function clientPrivateDetails(client, showClass = false, draftOwner = nul
   const location = [addressLine(postalAddress), postalAddress.city, postalAddress.region, !addressLine(postalAddress) ? postalAddress.country : ''].filter(Boolean).join(' · ');
   const inferredEmail = email || (contact.includes('@') && !telephone ? contact : '');
   const inferredPhone = telephone || (!contact.includes('@') && contact ? contact : '');
-  const institutional = draftOwner === 'admin' && client.owner && client.owner !== 'admin';
+  const institutional = isAdmin(draftOwner) && client.owner && !isAdmin(client.owner);
   const facts = [
     ['Endereço', location, true],
     ['Telefone comercial', inferredPhone, false],
@@ -733,7 +738,7 @@ function draftCatalogField(kind, entries, current, { name = '', showId = '', dra
   const noun = client ? 'cliente' : 'local';
   const key = name || (client ? 'clientId' : 'common-venueId');
   const selectedItem = entries.find(item => item.id === current);
-  const showWallet = client && draftOwner === 'admin';
+  const showWallet = client && isAdmin(draftOwner);
   const previewMarkup = client ? clientPrivateDetails(selectedItem, false, draftOwner) : venuePreview(selectedItem);
   const errorId = 'client-error-' + (++fieldSequence);
   const selectId = 'field-cat-' + (++fieldSequence);
@@ -795,15 +800,15 @@ function draftSelectMembers(draft, state, role) {
         <button type="button" class="button small secondary add-show" data-action="open-add-artist">+ Adicionar artista</button>
       </div>`;
   }
-  if (role === 'admin') {
-    const ownerLabel = draft.owner === 'admin'
-      ? seller('admin') + ' (ADMIN · venda própria)'
+  if (isAdmin(role)) {
+    const ownerLabel = draft.owner === role
+      ? seller(role) + ' (ADMIN · venda própria)'
       : seller(draft.owner);
-    body += `<details class="inline-edit owner-context" ${draft.owner !== 'admin' ? 'open' : ''}>
+    body += `<details class="inline-edit owner-context" ${draft.owner !== role ? 'open' : ''}>
       <summary>Responsável comercial: ${esc(ownerLabel)}</summary>
       ${field('Responsável comercial', select('owner',
-        option('admin', seller('admin') + ' (ADMIN · venda própria)', draft.owner) +
-        Object.keys(ROLES).filter(key => ROLES[key].seller).map(key => option(key, seller(key), draft.owner)).join('')))}
+        option(role, seller(role) + ' (ADMIN · venda própria)', draft.owner) +
+        Object.keys(ROLES).filter(key => key !== role && (ROLES[key].seller || isAdmin(key))).map(key => option(key, seller(key) + (isAdmin(key) ? ' (ADMIN)' : ''), draft.owner)).join('')))}
       <p class="help">Por padrão a venda fica em seu nome. Selecione outro vendedor apenas quando registrar compromisso real em nome dele.</p>
     </details>`;
   }
@@ -1724,7 +1729,7 @@ export function agreementDialog(deal, show, options = {}) {
   if (!packet) {
     pricingHtml = draftSinglePricingFields(showToDraftPricing(show), 0, { label: 'Como foi negociado?', inPacket: false, prefixOverride: '' }) +
       (show.price != null ? `<div data-use-calculated hidden>${check('useCalculatedTotal', false, 'Usar os valores da composição no lugar do total anterior', 'data-pricing-replace')}</div>` : '') +
-      '<div class="r52-price-total"><small>Total da negociação</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p></div>';
+      '<div class="r52-price-total"><small>Total da negociação</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p><div class="h-installment-alert" data-agreement-installment-notice hidden><p data-agreement-installment-text></p><button type="button" class="button small secondary" data-action="open-joint-installments">Revisar parcelas nesta edição</button></div></div>';
   } else {
     const activeMode = deal.priceMode === 'individual' && deal.explicitTotal == null ? 'individual' : 'package';
     const pkgMode = deal.packageComposition?.mode === 'mixed' ? 'global' : (deal.packageComposition?.mode || 'global');
@@ -1756,7 +1761,7 @@ export function agreementDialog(deal, show, options = {}) {
         ${draftSinglePricingFields(showToDraftPricing(s), idx, { label: 'Composição individual', inPacket: true, prefixOverride: 'sh-' + idx + '-' })}
       </div>`).join('')}
     </div>
-    <div class="r52-price-total"><small>Total da negociação</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p></div>`;
+    <div class="r52-price-total"><small>Total da negociação</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p><div class="h-installment-alert" data-agreement-installment-notice hidden><p data-agreement-installment-text></p><button type="button" class="button small secondary" data-action="open-joint-installments">Revisar parcelas nesta edição</button></div></div>`;
   }
   return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="r4-editor-heading">Editar negociação</h2></div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon('close')}</button></div>

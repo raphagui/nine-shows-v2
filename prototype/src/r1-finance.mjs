@@ -4,7 +4,10 @@ import { closed, sum } from './economics.mjs';
 import {
   balance,
   canEditFinance,
+  canonicalCreditor,
   directPaymentQuote,
+  entryName,
+  entryPaymentDetails,
   financeList,
   person,
   knownPreviouslyPaid,
@@ -252,15 +255,18 @@ function payments(state, p, editable) {
   });
   for (const key of ['fee', 'commission']) {
     if (external(p) || p.rows.some((r) => r.kind === key)) continue;
+    const creditorId = p.terms[key]?.personId || canonicalCreditor(state, p.deal, key);
+    const creditor = creditorId ? person(state, creditorId) : null;
     rows.push({
       group: 0,
       id: key,
-      name: key === 'fee' ? 'Fee Nine Shows' : 'Comissão de venda',
-      why: 'Sobre o cachê original',
+      name: creditor?.name || (key === 'fee' ? 'Nine Shows' : 'Comissão de venda (sem vínculo)'),
+      why: key === 'fee' ? 'Fee sobre cachê' : 'Comissão de venda',
       estimated: true,
       value: p.deductions[key],
       left: null,
       paid: 0n,
+      payee: creditor,
       pay: '',
       menu: '',
       rate: editable
@@ -278,16 +284,23 @@ function payments(state, p, editable) {
   for (const c of p.costs) {
     const e = c.entry,
       payee = receiver(state, e),
+      payInfo = entryPaymentDetails(state, e),
       quote = directPaymentQuote(state, e);
+    const profName = e.kind === 'team' ? entryName(state, e) : '';
+    const distinctReceiver = Boolean(profName && payee?.name && payee.name !== profName);
+    const whyText = e.kind === 'team'
+      ? [e.description || 'Equipe', distinctReceiver ? 'Profissional: ' + profName : ''].filter(Boolean).join(' · ')
+      : e.description;
     rows.push({
       group: 1,
       id: c.id,
       name: payee?.name || c.name,
-      why: e.description,
+      why: whyText,
       value: e.amount,
       paid: paid(e),
       left: balance(e),
       payee,
+      payInfo,
       warn: e.payments.some((f) => f.divergence && !f.voided),
       external: c.category === 'external',
       pay: editable && quote ? direct('mark-paid', c.id, JSON.stringify(quote)) : '',
@@ -304,8 +317,47 @@ function payments(state, p, editable) {
       ]),
     });
   }
+  const copyLine = (value, type, label, ariaPrefix, ownerName) =>
+    '<div class="p-pix-group" data-copy-group>' +
+    (label ? '<span class="p-pix-label">' + esc(label) + '</span>' : '') +
+    '<div class="pix r2-destination"><small class="r2-key" tabindex="-1">' +
+    esc(value || 'Não informado') +
+    '</small>' +
+    (value
+      ? action(
+          'copy-destination',
+          '⧉',
+          'aria-label="Copiar ' +
+            esc(ariaPrefix || (type === 'other' ? 'destino' : 'Pix')) +
+            ' de ' +
+            esc(ownerName) +
+            '"',
+          'small ghost',
+        )
+      : '') +
+    '<small data-copy-feedback role="status" hidden></small></div></div>';
   const row = (r) => {
     const pix = r.payee?.destination;
+    const showDivergence = Boolean(r.payInfo?.divergent && r.left != null && r.left > 0n);
+    const pixCell = showDivergence
+      ? '<div class="p-pix-stack">' +
+        copyLine(
+          r.payInfo.recorded.destination,
+          r.payInfo.recorded.destinationType,
+          'No lançamento',
+          (r.payInfo.recorded.destinationType === 'other' ? 'destino' : 'Pix') + ' do lançamento',
+          r.name,
+        ) +
+        '<small class="p-pix-alert">Cadastro atual diferente. Confira antes de pagar.</small>' +
+        copyLine(
+          r.payInfo.current.destination,
+          r.payInfo.current.destinationType,
+          'Cadastro atual',
+          (r.payInfo.current.destinationType === 'other' ? 'destino' : 'Pix') + ' atual',
+          r.name,
+        ) +
+        '</div>'
+      : copyLine(pix, r.payee?.destinationType, '', '', r.name);
     return (
       '<tr class="line" data-entry="' +
       esc(r.id) +
@@ -315,22 +367,9 @@ function payments(state, p, editable) {
       esc(r.why) +
       ' ' +
       (r.rate || '') +
-      '</small></td><td><div class="pix r2-destination"><small class="r2-key" tabindex="-1">' +
-      esc(pix || 'Não informado') +
-      '</small>' +
-      (pix
-        ? action(
-            'copy-destination',
-            '⧉',
-            'aria-label="Copiar ' +
-              (r.payee?.destinationType === 'other' ? 'destino' : 'Pix') +
-              ' de ' +
-              esc(r.name) +
-              '"',
-            'small ghost',
-          )
-        : '') +
-      '<small data-copy-feedback role="status" hidden></small></div></td><td class="num" data-label="Valor">' +
+      '</small></td><td>' +
+      pixCell +
+      '</td><td class="num" data-label="Valor">' +
       fmt(r.value) +
       '</td><td class="num" data-label="Pago">' +
       fmt(r.paid) +

@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = new URL('../', import.meta.url);
-const output = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('offline/nine-shows-p03-r1.html', root));
+const args = process.argv.slice(2);
+const demoArg = args.find((arg) => arg.startsWith('--demo='));
+const demo = demoArg ? demoArg.slice('--demo='.length) : '';
+const positional = args.find((arg) => !arg.startsWith('--'));
+const defaultOut = demo === 'ho05' ? 'offline/nine-shows-demo-ho05.html' : 'offline/nine-shows-p03-r1.html';
+const output = positional ? resolve(positional) : fileURLToPath(new URL(defaultOut, root));
 const lf = text => text.replace(/\r\n/g, '\n');
 const [rawTemplate, rawCss, font, rawLicense, bundle] = await Promise.all([
   readFile(new URL('index.html', root), 'utf8'),
@@ -17,12 +22,16 @@ const rawUxCss = await readFile(new URL('src/ux01.css', root), 'utf8');
 const [template, css, uxCss, license] = [rawTemplate, rawCss, rawUxCss, rawLicense].map(lf);
 const inlineStyles = css.replace('inter.woff2', 'data:font/woff2;base64,' + font.toString('base64')) + '\n' + uxCss;
 const inlineScript = lf(bundle.outputFiles[0].text).replace(/<\/script/gi, '<\\/script');
-const html = template
-  .replace('<html lang="pt-BR">', '<html lang="pt-BR" data-offline>')
+const htmlAttrs = demo ? `lang="pt-BR" data-offline data-demo="${demo}"` : 'lang="pt-BR" data-offline';
+let html = template
+  .replace('<html lang="pt-BR">', `<html ${htmlAttrs}>`)
   .replace(/^ *<link rel="stylesheet" href="\.\/src\/ux01\.css">\r?\n/m, '')
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>\n' + inlineStyles + '\n</style>')
   .replace(/<script type="module"[^>]*><\/script>/, () =>
     '<script type="text/plain" id="inter-license">\n' + license + '\n</script>\n<script>\n' + inlineScript + '\n</script>');
+if (demo === 'ho05') {
+  html = html.replace(/<title>[^<]*<\/title>/, '<title>Nine Shows · Demonstração interna (dados de ensaio HO05)</title>');
+}
 if (/<link\s+rel="stylesheet"/i.test(html) || /<script\s+type="module"/i.test(html)) {
   throw new Error('Build offline inconsistente: referência externa residual encontrada no HTML gerado.');
 }

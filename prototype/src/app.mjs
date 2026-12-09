@@ -1,10 +1,11 @@
 import {
   DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
-  canSee, canSell, changePhase, clientsFor, commercialValue, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
-  incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
+  canSee, canSell, changePhase, clientsFor, commercialValue, configureEnvironment, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
+  editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
+  incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
-import { r1Seed as seed } from './r1-demo.mjs';
+import { r1Seed } from './r1-demo.mjs';
+import { HO05_ARTISTS, HO05_META, HO05_ROLES, HO05_STORAGE, ho05Seed } from './ho05-demo.mjs';
 import { financeIndex, financeShow } from './r1-finance.mjs';
 import { artistIndex, openProfileDialog, showSettings } from './r1-artists.mjs';
 import { payAgreed } from './r1-agreement.mjs';
@@ -16,10 +17,10 @@ import {
   shell, summaryView, conditionEditor, esc, localToday, venuePreview, viewRiderDialog,
 } from './views.mjs';
 
-import { operationDetail, operationDialog, operationList, personDialog } from './production-views.mjs';
+import { importTeamForm, operationDetail, operationDialog, operationList, personDialog, r2ModalCommands } from './production-views.mjs';
 import {
   assignProduction, canEditCosts, canOpenFinance, canOpenProduction, deliver, financeAccess, importTeam,
-  markPaid, peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveEntry, savePayment, undoPayment,
+  markPaid, peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveEntry, savePayment, searchPeople, undoPayment,
 } from './production.mjs';
 
 import { importLegacyReceipts, markReceived, reviseReceiptLink, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
@@ -29,9 +30,14 @@ import { economicCommand, previewTerms } from './settlement-commands.mjs';
 import { auditClosedChanges, reviewImportedClosures, statement } from './settlement.mjs';
 import { artistPdf } from './artist-pdf.mjs';
 
-const STATE_KEY = 'nine-shows-p03-r1-state-v1';
-const PRIOR_STATE_KEYS = ['nine-shows-p03-state-v1', 'nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1', 'nine-shows-p01-r3-state-v1', 'nine-shows-p01-r2-state-v1'];
-const ROLE_KEY = 'nine-shows-p03-r1-role-v1';
+const DEMO_MODE = document.documentElement.dataset.demo || new URLSearchParams(location.search).get('demo') || '';
+const IS_HO05 = DEMO_MODE === 'ho05';
+if (IS_HO05) configureEnvironment({ artists: HO05_ARTISTS, roles: HO05_ROLES });
+const DEMO_META = IS_HO05 ? HO05_META : null;
+const seed = IS_HO05 ? ho05Seed : r1Seed;
+const STATE_KEY = IS_HO05 ? HO05_STORAGE.stateKey : 'nine-shows-p03-r1-state-v1';
+const PRIOR_STATE_KEYS = IS_HO05 ? [] : ['nine-shows-p03-state-v1', 'nine-shows-p02-r3-state-v1', 'nine-shows-p02-r2-state-v1', 'nine-shows-p02-r1-state-v1', 'nine-shows-p02-state-v1', 'nine-shows-p01-r4-3-state-v1', 'nine-shows-p01-r4-2-state-v1', 'nine-shows-p01-r4-state-v1', 'nine-shows-p01-r3-state-v1', 'nine-shows-p01-r2-state-v1'];
+const ROLE_KEY = IS_HO05 ? HO05_STORAGE.roleKey : 'nine-shows-p03-r1-role-v1';
 const CONTRACT_SAMPLE = 'contrato-assinado-sintetico.txt';
 const CONTRACT_TEXT = [
   'NINE SHOWS P01-R4.3 — DOCUMENTO SINTÉTICO PARA TESTE',
@@ -84,9 +90,9 @@ let incompatible = !state;
 state ??= seed();
 let storageMessage = incompatible ? 'O navegador tem dados de teste incompatíveis. O conteúdo original foi preservado.' : '';
 const staleMessage = 'As informações foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.';
-const initialRole = stored(ROLE_KEY) ?? stored('nine-shows-p03-role-v1');
+const initialRole = IS_HO05 ? stored(ROLE_KEY) : (stored(ROLE_KEY) ?? stored('nine-shows-p03-role-v1'));
 const ui = {
-  role: Object.hasOwn(ROLES, initialRole) ? initialRole : document.documentElement.hasAttribute('data-offline') ? 'finance' : 'ana',
+  role: Object.hasOwn(ROLES, initialRole) ? initialRole : IS_HO05 ? 'admin' : document.documentElement.hasAttribute('data-offline') ? 'finance' : 'ana',
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
   ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
 };
@@ -260,19 +266,26 @@ function render(focus = '') {
     content = deniedView('Este perfil tem acesso à sua visão da Agenda.', 'agenda');
   }
   pendingOverlay = null;
-  const ux = area==='artistas' && (financeAccess(ui.role)||ui.role==='manager'||ROLES[ui.role]?.artist) || area==='financeiro' && financeAccess(ui.role);
+  const ux = area==='artistas' && (financeAccess(ui.role)||ui.role==='manager'||ROLES[ui.role]?.artist) ||
+    area==='financeiro' && financeAccess(ui.role) ||
+    area==='producao' && productionAccess(ui.role);
   if (found) {
     if(area==='show' && canRead(ui.role,found.deal)) {
       content += showSettings(state,found.show,ui.role,area);
-    } else if ((ui.role==='admin'||ui.role==='manager') &&
+    } else if ((isAdmin(ui.role) || ui.role==='manager') &&
         (area==='producao' && canOpenProduction(ui.role,found.show) || area==='financeiro' && canOpenFinance(ui.role,found.show) ||
         area==='resumo' && visible.some(s=>s.id===id))) content+=showSettings(state,found.show,ui.role,area);
   }
   const r4 = ['agenda','comercial','novo','show','resumo'].includes(area);
-  if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
+  if (IS_HO05) {
+    const label = 'Demonstração interna — dados de ensaio · HO05 · armazenamento isolado';
+    content = (ux
+      ? '<div class="lab"><span>' + label + '</span><button class="small ghost" data-action="reset">Reiniciar demonstração</button></div>'
+      : '<div class="r4-lab"><span>' + label + '</span><button class="button quiet" aria-label="Reiniciar demonstração" data-action="reset">Reiniciar demonstração</button></div>') + content;
+  } else if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
   else if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
   else content = '<div class="r4-lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
-  app.innerHTML = shell(content, area, ui.role, ui.flash);
+  app.innerHTML = shell(content, area, ui.role, ui.flash, DEMO_META ? { ...DEMO_META, banner: null } : null);
   document.body.classList.add('r1-shell');
   document.body.classList.toggle('r4-shell',r4);
   app.querySelector('.laboratory')?.remove();
@@ -789,6 +802,61 @@ function agreementEditInput(form, deal, show) {
   };
 }
 
+function refreshAgreementInstallmentNotice(form, proj, deal, show) {
+  const box = form?.querySelector('[data-agreement-installment-notice]');
+  if (!box) return;
+  const textEl = box.querySelector('[data-agreement-installment-text]');
+  const btn = box.querySelector('[data-action="open-joint-installments"]');
+  const jointBox = form.querySelector('[data-joint-installments]');
+  const controls = [...form.querySelectorAll('[data-installment]')];
+  const previous = deal.installments ?? [];
+  const hasPlan = previous.length > 0 || controls.length > 0;
+  const initialBase = installmentBase(deal, show);
+  const totalChanged = proj.base !== initialBase;
+  if (!hasPlan || !totalChanged) {
+    box.hidden = true;
+    box.removeAttribute('data-state');
+    return;
+  }
+  if (proj.base == null) {
+    box.dataset.state = 'unknown';
+    textEl.textContent = 'Total a definir: não é possível conciliar o saldo das parcelas sem valor total definido.';
+    if (btn) btn.hidden = Boolean(jointBox?.open);
+    box.hidden = false;
+    return;
+  }
+  try {
+    const plan = calculateInstallments(installmentInputs(form), proj.base, previous);
+    const hasPendingPercent = plan.items.some(item => item.percent != null && item.amount == null);
+    if (plan.overLimit) {
+      box.dataset.state = 'excess';
+      const parts = [];
+      if (plan.excess > 0n) parts.push('Parcelas combinadas (' + money(plan.sum) + ') ultrapassam o novo total em ' + money(plan.excess) + '.');
+      if (plan.percentExcess > 0n) parts.push('Percentuais somam ' + percentText(plan.percentSum) + '%.');
+      textEl.textContent = parts.join(' ');
+      if (btn) btn.hidden = Boolean(jointBox?.open);
+      box.hidden = false;
+    } else if (BigInt(proj.base) > plan.sum) {
+      const diff = BigInt(proj.base) - plan.sum;
+      box.dataset.state = 'unplanned';
+      textEl.textContent = 'Valor revisado: saldo sem previsão de ' + money(diff) + ' (parcelas somam ' + money(plan.sum) + '). Você pode manter parcial ou revisar as parcelas.';
+      if (btn) btn.hidden = Boolean(jointBox?.open);
+      box.hidden = false;
+    } else if (hasPendingPercent) {
+      box.dataset.state = 'unplanned';
+      textEl.textContent = 'Valor revisado: há parcelas percentuais pendentes de cálculo.';
+      if (btn) btn.hidden = Boolean(jointBox?.open);
+      box.hidden = false;
+    } else {
+      box.hidden = true;
+      box.removeAttribute('data-state');
+    }
+  } catch {
+    box.hidden = true;
+    box.removeAttribute('data-state');
+  }
+}
+
 function refreshAgreementModal(form) {
   const found = currentShow();
   if (!form || !found || form.dataset.form !== 'agreement') return;
@@ -840,12 +908,15 @@ function refreshAgreementModal(form) {
       detail.textContent = notes.join(' ');
       detail.classList.remove('attention-text');
     }
+    refreshAgreementInstallmentNotice(form, proj, deal, show);
   } catch (error) {
     if (line) line.textContent = 'Revisar valor';
     if (detail) {
       detail.textContent = error.message;
       detail.classList.add('attention-text');
     }
+    const noticeBox = form.querySelector('[data-agreement-installment-notice]');
+    if (noticeBox) noticeBox.hidden = true;
   }
   if (release?.hidden && release.querySelector('input')) release.querySelector('input').checked = false;
 }
@@ -1156,7 +1227,8 @@ function personControl(picker) {
 
 function hydrateOperation(root) {
   for (const form of root.querySelectorAll('[data-operation]')) restoreOperationDraft(form);
-  for (const picker of root.querySelectorAll('[data-person-picker]')) syncPersonPicker(picker);
+  for (const form of root.querySelectorAll('[data-r2-cost-form]')) syncR2CostForm(form);
+  for (const picker of root.querySelectorAll('[data-person-picker]:not([data-r2-picker])')) syncPersonPicker(picker);
   const dupWarn = root.querySelector('[data-same-receipt-warning]');
   if (dupWarn) {
     const form = dupWarn.closest('form');
@@ -1175,6 +1247,110 @@ function hydrateOperation(root) {
     form?.addEventListener('change', checkDup);
     checkDup();
   }
+}
+
+function r2LinkedTarget(form) {
+  const kind = form.dataset.costKind;
+  if (kind === 'team') {
+    const other = form.querySelector('[data-other-receiver]')?.checked;
+    if (!other) {
+      const pid = form.elements.namedItem('personId')?.value || '';
+      return pid ? person(state, pid) : null;
+    }
+    const rid = form.elements.namedItem('receiverId')?.value || '';
+    const rName = (form.elements.namedItem('receiverIdQuery')?.value || '').trim();
+    const rec = rid ? person(state, rid) : null;
+    return rec && rec.name === rName ? rec : null;
+  }
+  const rid = form.elements.namedItem('receiverId')?.value || '';
+  const rName = (form.elements.namedItem('receiverIdQuery')?.value || '').trim();
+  const rec = rid ? person(state, rid) : null;
+  return rec && rec.name === rName ? rec : null;
+}
+
+function syncR2PaymentToggles(form) {
+  const destInput = form.querySelector('[data-dest-input]');
+  const destType = form.querySelector('[data-dest-type]');
+  const updateBox = form.querySelector('[data-update-pix-box]');
+  const saveBox = form.querySelector('[data-save-receiver-box]');
+  const linked = r2LinkedTarget(form);
+  if (updateBox) {
+    const curDest = (destInput?.value || '').trim();
+    const curType = destType?.value || 'pix';
+    const regDest = (linked?.destination || '').trim();
+    const regType = linked?.destinationType || 'pix';
+    const changed = Boolean(linked && linked.id !== 'nine-organization' && (curDest !== regDest || (curDest && regDest && curType !== regType)));
+    updateBox.hidden = !changed;
+    if (!changed) {
+      const cb = updateBox.querySelector('input[type="checkbox"]');
+      if (cb) cb.checked = false;
+    }
+  }
+  if (saveBox) {
+    const rid = form.elements.namedItem('receiverId')?.value || '';
+    const rName = (form.elements.namedItem('receiverIdQuery')?.value || '').trim();
+    const showSave = !rid && Boolean(rName) && rName.toLocaleLowerCase('pt-BR') !== 'nine shows';
+    saveBox.hidden = !showSave;
+    if (!showSave) {
+      const cb = saveBox.querySelector('input[type="checkbox"]');
+      if (cb) cb.checked = false;
+    }
+  }
+}
+
+function syncR2PersonSearch(form, showResults = false) {
+  const picker = form.querySelector('[data-r2-picker]');
+  if (!picker) return;
+  const queryInput = picker.querySelector('[data-person-query]');
+  const idInput = picker.querySelector('input[name="personId"]');
+  const confirmInput = picker.querySelector('input[name="confirmNewPerson"]');
+  const hint = picker.querySelector('[data-person-summary]');
+  const choices = picker.querySelector('[data-person-matches]');
+  const selected = idInput.value ? person(state, idInput.value) : null;
+  const label = queryInput.value.trim();
+  const confirmedNew = confirmInput.value === '1';
+
+  let stateTag = 'empty';
+  let hintText = '';
+  let suggestionsHtml = '';
+
+  if (selected) {
+    stateTag = 'selected';
+    hintText = 'Cadastro selecionado: ' + selected.name;
+  } else if (!label) {
+    stateTag = 'empty';
+    hintText = '';
+  } else if (confirmedNew) {
+    stateTag = 'new';
+    hintText = 'Novo profissional: o cadastro será criado ao salvar.';
+  } else {
+    const { exact, ordered } = searchPeople(state, label, { includeNine: false });
+    if (exact.length) {
+      stateTag = 'exact';
+      hintText = 'Selecione o cadastro correto. Se for outra pessoa, use a opção abaixo.';
+    } else if (ordered.length) {
+      stateTag = 'matches';
+      hintText = 'Selecione um profissional da lista ou continue digitando o nome.';
+    } else {
+      stateTag = 'new';
+      hintText = 'Novo profissional: o cadastro será criado ao salvar.';
+    }
+    if (ordered.length && showResults) {
+      const hasDup = profile => ordered.some(other => other.id !== profile.id && normalize(other.name) === normalize(profile.name));
+      suggestionsHtml = '<div class="p-suggest-heading">Cadastros encontrados</div>' +
+        ordered.map(profile => `<button type="button" class="p-match" data-action="person-select" data-person-id="${esc(profile.id)}"><strong>${esc(profile.name)}${hasDup(profile) ? ' · ' + esc(profile.id.slice(0, 8)) : ''}</strong><small>Selecionar ›</small></button>`).join('') +
+        `<button type="button" class="p-new-choice ghost" data-action="use-homonym">${exact.length ? 'É outra pessoa com esse nome' : 'Usar o nome digitado como novo'}</button>`;
+    }
+  }
+  hint.textContent = hintText;
+  hint.dataset.state = stateTag;
+  choices.innerHTML = suggestionsHtml;
+  choices.hidden = !suggestionsHtml;
+}
+
+function syncR2CostForm(form, search = false) {
+  syncR2PersonSearch(form, search);
+  syncR2PaymentToggles(form);
 }
 
 function syncPersonPicker(picker, search = false) {
@@ -1371,7 +1547,7 @@ function attachRefresh(form) {
   button.className = 'button secondary';
   button.dataset.action = 'refresh-state';
   button.textContent = 'Carregar dados atuais';
-  (form.querySelector('.actions') ?? form).append(button);
+  (form.querySelector('.p-modalfoot') ?? form.querySelector('.actions') ?? form).append(button);
 }
 
 function openCatalog(trigger) {
@@ -1406,7 +1582,7 @@ function openCatalog(trigger) {
         { valid: () => dialog.open && region.isConnected && ui.role === role });
       if (client) {
         const choices = clientsFor(state, owner);
-        const showWallet = Boolean(draft && owner === 'admin');
+        const showWallet = Boolean(draft && isAdmin(owner));
         for (const option of control.options) {
           const item = choices.find(choice => choice.id === option.value);
           if (item) option.text = clientOptionLabel(item, choices, showWallet);
@@ -1645,6 +1821,10 @@ function updateInstallments(action, button) {
       row.querySelector('[data-action="remove-installment"]').setAttribute('aria-label', 'Remover parcela ' + (i + 1));
     });
   }
+  if (action === 'add-installment' || action === 'remove-installment' || action === 'recalculate-installments') {
+    const ownerForm = button.form ?? list.closest('form');
+    if (ownerForm?.dataset.form === 'agreement') refreshAgreementModal(ownerForm);
+  }
   refreshInstallments(button.form ?? list.closest('form'));
   syncDraft();
 }
@@ -1671,6 +1851,11 @@ function filter(field) {
 
 app.addEventListener('toggle', event => {
   const details = event.target;
+  if (details.matches?.('[data-joint-installments]')) {
+    const form = details.closest('form[data-form="agreement"]');
+    if (form) refreshAgreementModal(form);
+    return;
+  }
   if (!details.matches?.('.r4-price-details')) return;
   const form = details.closest('#new-form');
   if (!form) return;
@@ -1681,9 +1866,32 @@ app.addEventListener('toggle', event => {
 app.addEventListener('input', event => {
   const field = event.target;
   if (field.matches('[data-person-query]')) {
+    const r2Form = field.closest('[data-r2-cost-form]');
+    if (r2Form) {
+      r2Form.elements.namedItem('personId').value = '';
+      r2Form.elements.namedItem('confirmNewPerson').value = '';
+      if (!r2Form.querySelector('[data-other-receiver]')?.checked) {
+        const destInput = r2Form.querySelector('[data-dest-input]');
+        if (destInput) destInput.value = '';
+      }
+      syncR2CostForm(r2Form, true);
+      rememberOperationDraft(r2Form);
+      return;
+    }
     const picker = field.closest('[data-person-picker]');
     personControl(picker).value = '';
     syncPersonPicker(picker, true);
+  }
+  if (field.closest('[data-r2-cost-form]') && field.matches('[data-dest-input], [data-recipient-input]')) {
+    const r2Form = field.closest('[data-r2-cost-form]');
+    if (field.matches('[data-recipient-input]')) {
+      const sel = r2Form.querySelector('[data-receiver-select]');
+      if (sel && sel.value) {
+        const selected = person(state, sel.value);
+        if (!selected || selected.name !== field.value.trim()) sel.value = '';
+      }
+    }
+    syncR2PaymentToggles(r2Form);
   }
   rememberOperationDraft(field.form);
   if (['query', 'operationQuery', 'commercialDate'].includes(field.name)) {
@@ -1765,6 +1973,61 @@ document.addEventListener('click', event => {
 app.addEventListener('change', event => {
   const field = event.target;
   rememberOperationDraft(field.form);
+  if (field.matches('[data-import-source]')) {
+    const dialog = field.closest('dialog');
+    const found = currentShow();
+    if (dialog && found) {
+      const body = dialog.querySelector('.p-modalbody');
+      if (body) {
+        body.innerHTML = importTeamForm(state, found.show, ui.role, field.value);
+        body.querySelector('[data-import-source]')?.focus();
+      }
+    }
+    return;
+  }
+  const r2Form = field.closest('[data-r2-cost-form]');
+  if (r2Form) {
+    if (field.matches('[data-other-receiver]')) {
+      const box = r2Form.querySelector('[data-other-box]');
+      const destInput = r2Form.querySelector('[data-dest-input]');
+      const destType = r2Form.querySelector('[data-dest-type]');
+      if (box) box.hidden = !field.checked;
+      if (field.checked) {
+        r2Form.dataset.ownPix = destInput?.value || '';
+        r2Form.dataset.ownPixType = destType?.value || 'pix';
+        if (destInput) destInput.value = '';
+        if (destType) destType.value = 'pix';
+      } else {
+        const sel = r2Form.querySelector('[data-receiver-select]');
+        const recInput = r2Form.querySelector('[data-recipient-input]');
+        if (sel) sel.value = '';
+        if (recInput) recInput.value = '';
+        const pid = r2Form.elements.namedItem('personId')?.value || '';
+        const prof = pid ? person(state, pid) : null;
+        if (destInput) destInput.value = r2Form.dataset.ownPix ?? prof?.destination ?? '';
+        if (destType) destType.value = r2Form.dataset.ownPixType || prof?.destinationType || 'pix';
+      }
+      syncR2PaymentToggles(r2Form);
+      return;
+    }
+    if (field.matches('[data-receiver-select]')) {
+      const rec = field.value ? person(state, field.value) : null;
+      const recInput = r2Form.querySelector('[data-recipient-input]');
+      const destInput = r2Form.querySelector('[data-dest-input]');
+      const destType = r2Form.querySelector('[data-dest-type]');
+      if (rec) {
+        if (recInput) recInput.value = rec.name;
+        if (destInput) destInput.value = rec.destination || '';
+        if (destType) destType.value = rec.destinationType || 'pix';
+      }
+      syncR2PaymentToggles(r2Form);
+      return;
+    }
+    if (field.matches('[data-dest-type]')) {
+      syncR2PaymentToggles(r2Form);
+      return;
+    }
+  }
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
   }
@@ -2015,6 +2278,18 @@ function openCommercialEditor(button) {
 async function contextAction(action, button, found) {
   const { deal, show } = found;
   if (action === 'r4-edit') { openCommercialEditor(button); return; }
+  if (action === 'open-joint-installments') {
+    const form = button.closest('form[data-form="agreement"]');
+    const jointBox = form?.querySelector('[data-joint-installments]');
+    if (jointBox) {
+      jointBox.open = true;
+      refreshAgreementModal(form);
+      refreshInstallments(form);
+      jointBox.scrollIntoView({ block: 'nearest' });
+      (jointBox.querySelector('[data-installment] input') || jointBox.querySelector('[data-action="add-installment"]'))?.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (action === 'continue-joint-agreement') {
     const form = button.closest('form');
     const draftInstallments = form ? installmentInputs(form) : [];
@@ -2123,7 +2398,12 @@ function toggleRowMenu(button) {
   menu.querySelector('[role="menuitem"]')?.focus();
 }
 
-function operationMarkup(title, body, back) {
+function operationMarkup(title, body, back, r2 = false) {
+  if (r2) {
+    return `<div class="p-modalhead"><h2 id="operation-title" tabindex="-1">${esc(title)}</h2>
+      <button type="button" class="ghost small" aria-label="Fechar" data-action="close-overlay">×</button>
+      </div><div class="p-modalbody">${body}</div>`;
+  }
   return `<header class="modal-heading"><h2 id="operation-title" tabindex="-1">${esc(title)}</h2>
     <button type="button" class="button quiet modal-close" aria-label="Fechar" data-action="close-overlay">${icon('close')}</button>
     </header><div class="r2-modal-body">${back ? `<button type="button" class="button quiet" data-action="operation-pane"
@@ -2137,10 +2417,20 @@ function showOperation(trigger, selection = trigger.dataset) {
   const menu = trigger.closest('[popover]');
   const anchor = menu ? menu.parentElement.querySelector('[data-action="row-menu"]') : trigger;
   if (menu?.matches(':popover-open')) menu.hidePopover();
-  const dialog = openOverlay(anchor, 'catalog-modal r2-operation-modal', 'operation-title', operationMarkup(title, body));
+  const isR2 = r2ModalCommands.has(selection.command);
+  const dialog = openOverlay(
+    anchor,
+    isR2 ? 'r1-modal p-dialog r2-operation-modal' : 'catalog-modal r2-operation-modal',
+    'operation-title',
+    operationMarkup(title, body, '', isR2),
+  );
   trackOverlay(dialog, anchor, button => showOperation(button, selection));
   hydrateOperation(dialog);
-  dialog.querySelector('h2').focus();
+  if (isR2) {
+    (dialog.querySelector('input:not([type="hidden"]):not([type="checkbox"]), select, textarea') || dialog.querySelector('h2'))?.focus();
+  } else {
+    dialog.querySelector('h2').focus();
+  }
 }
 
 function openEconomicDialog(trigger, selection = trigger.dataset) {
@@ -2177,6 +2467,26 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
     dialog.addEventListener('input',preview);
     preview();
   }
+  const rateOut = dialog.querySelector('[data-rate-preview]');
+  if (rateOut) {
+    const pctInput = dialog.querySelector('input[name="percent"]');
+    const updateRatePreview = () => {
+      const baseRaw = pctInput?.dataset.rateBase;
+      const val = (pctInput?.value || '').trim();
+      if (!val) { rateOut.textContent = 'Percentual a definir.'; return; }
+      try {
+        const units = percentUnits(val);
+        if (units == null || units > 1000000) { rateOut.textContent = 'Informe um percentual entre 0% e 100%.'; return; }
+        if (baseRaw === '' || baseRaw == null) { rateOut.textContent = 'Base de cachê ainda não discriminada.'; return; }
+        const calc = (BigInt(baseRaw) * BigInt(units) + 500000n) / 1000000n;
+        rateOut.textContent = 'Valor calculado: ' + money(calc) + ' (' + percentText(units) + '% sobre ' + money(baseRaw) + ')';
+      } catch (err) {
+        rateOut.textContent = err.message;
+      }
+    };
+    pctInput?.addEventListener('input', updateRatePreview);
+    updateRatePreview();
+  }
   dialog.querySelector('h2').focus();
 }
 
@@ -2191,11 +2501,14 @@ function replaceOperationPane(trigger) {
 }
 
 async function copyDestination(button) {
-  const group = button.closest('.r2-destination');
-  const key = group.querySelector('.r2-key');
-  const feedback = group.querySelector('[data-copy-feedback]');
+  const group = button.closest('[data-copy-group]') ?? button.closest('.r2-destination');
+  const key = group?.querySelector('.r2-key');
+  const feedback = group?.querySelector('[data-copy-feedback]');
+  const value = key?.textContent?.trim() || '';
+  if (!key || !feedback || !value) return;
+  feedback.textContent = '';
   try {
-    await navigator.clipboard.writeText(key.textContent);
+    await navigator.clipboard.writeText(value);
     feedback.textContent = 'Copiado.';
   } catch {
     key.focus();
@@ -2251,13 +2564,21 @@ async function markDirect(button, payment) {
 }
 
 app.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.matches('[data-r2-picker] [data-person-query]')) {
+    event.preventDefault();
+    return;
+  }
   const menu = event.target.closest('.r2-menu');
   const picker = event.target.closest('[data-person-picker]');
   const list = menu || picker?.querySelector('[data-person-matches]:not([hidden])');
   if (!list) return;
   if (picker && event.key === 'Tab') {
     requestAnimationFrame(() => {
-      if (picker.isConnected && !picker.contains(document.activeElement)) syncPersonPicker(picker);
+      if (picker.isConnected && !picker.contains(document.activeElement)) {
+        const r2Form = picker.closest('[data-r2-cost-form]');
+        if (r2Form) syncR2CostForm(r2Form, false);
+        else syncPersonPicker(picker);
+      }
     });
     return;
   }
@@ -2267,7 +2588,9 @@ app.addEventListener('keydown', event => {
       menu.hidePopover();
       menu.parentElement.querySelector('[data-action="row-menu"]').focus();
     } else {
-      syncPersonPicker(picker);
+      const r2Form = picker.closest('[data-r2-cost-form]');
+      if (r2Form) syncR2CostForm(r2Form, false);
+      else syncPersonPicker(picker);
       picker.querySelector('[data-person-query]').focus();
     }
     return;
@@ -2338,8 +2661,33 @@ app.addEventListener('click', async event => {
     const picker = button.closest('[data-person-picker]');
     const profile = peopleFor(state, route().id, ui.role, route().area).find(item => item.id === button.dataset.personId);
     if (profile) {
-      selectPerson(picker, profile);
-      picker.querySelector('[data-person-query]').focus();
+      const r2Form = picker.closest('[data-r2-cost-form]');
+      if (r2Form) {
+        r2Form.elements.namedItem('personId').value = profile.id;
+        r2Form.elements.namedItem('personIdQuery').value = profile.name;
+        r2Form.elements.namedItem('confirmNewPerson').value = '';
+        if (!r2Form.querySelector('[data-other-receiver]')?.checked) {
+          const destInput = r2Form.querySelector('[data-dest-input]');
+          const destType = r2Form.querySelector('[data-dest-type]');
+          if (destInput) destInput.value = profile.destination || '';
+          if (destType) destType.value = profile.destinationType || 'pix';
+        }
+        syncR2CostForm(r2Form, false);
+        rememberOperationDraft(r2Form);
+        (r2Form.elements.namedItem('description') || picker.querySelector('[data-person-query]'))?.focus();
+      } else {
+        selectPerson(picker, profile);
+        picker.querySelector('[data-person-query]').focus();
+      }
+    }
+  } else if (action === 'use-homonym') {
+    const r2Form = button.closest('[data-r2-cost-form]');
+    if (r2Form) {
+      r2Form.elements.namedItem('personId').value = '';
+      r2Form.elements.namedItem('confirmNewPerson').value = '1';
+      syncR2CostForm(r2Form, false);
+      rememberOperationDraft(r2Form);
+      r2Form.elements.namedItem('description')?.focus();
     }
   } else if (action === 'pick-date') {
     openDatePicker(button);
@@ -2387,7 +2735,7 @@ app.addEventListener('click', async event => {
         for (const role of Object.keys(ROLES)) {
           try { sessionStorage.removeItem(ROLE_KEY + '-draft-' + role); } catch {}
         }
-        go('#agenda', 'Cenários sintéticos restaurados.');
+        go('#agenda', IS_HO05 ? 'Demonstração interna restaurada.' : 'Cenários sintéticos restaurados.');
       } catch (error) {
         storageMessage = error.message;
         storageNotice();
@@ -2515,7 +2863,14 @@ async function submitOperation(form) {
   }
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
     entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
-    onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof'), nineCost: data.has('nineCost') };
+    onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof'), nineCost: data.has('nineCost'),
+    ...(form.hasAttribute('data-r2-cost-form') ? {
+      createPerson: data.get('createPerson') === '1',
+      confirmNewPerson: data.get('confirmNewPerson') === '1',
+      otherReceiver: form.dataset.costKind === 'team' ? data.has('otherReceiver') : undefined,
+      updatePix: data.has('updatePix'),
+      saveReceiver: data.has('saveReceiver'),
+    } : {}) };
   const costSection = area === 'financeiro' ? 'payments' : values.kind;
   const operations = {
     assignment: [next => assignProduction(next, id, role, values.assignment), 'Responsabilidade salva.', 'context'],
@@ -2753,14 +3108,15 @@ app.addEventListener('submit', async event => {
       return;
     }
     const invalid = form.dataset.operation && form.elements.namedItem(error.field);
-    if (invalid?.closest('.field')) {
+    const invalidField = invalid?.closest?.('.field, .p-field');
+    if (invalidField) {
       const hint = document.createElement('small');
       hint.dataset.fieldError = '';
       hint.className = 'time-error';
       hint.setAttribute('role', 'alert');
       hint.textContent = error.message;
       invalid.setAttribute('aria-invalid', 'true');
-      invalid.closest('.field').append(hint);
+      invalidField.append(hint);
       invalid.focus();
       return;
     }

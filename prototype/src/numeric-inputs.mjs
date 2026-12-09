@@ -25,9 +25,11 @@ function parsed(field, text) {
 }
 
 function notify(field, message = '', rejected = false) {
-  const error = field.closest('.field').querySelector('[data-numeric-error]');
-  error.hidden = !message;
-  if (error.textContent !== message) error.textContent = message;
+  const error = field.closest('.field, .p-field, label')?.querySelector('[data-numeric-error]');
+  if (error) {
+    error.hidden = !message;
+    if (error.textContent !== message) error.textContent = message;
+  }
   field.toggleAttribute('data-numeric-rejected', rejected);
   if (message) field.setAttribute('aria-invalid', 'true');
   else field.removeAttribute('aria-invalid');

@@ -2,16 +2,24 @@ import { reusableSignal, signalScope } from './signals.mjs';
 export const DEMO_DAY = '2026-12-02';
 export const ARTISTS = ['Luna Vale', 'Banda Horizonte', 'Duo Maré', 'Caio Nuvem'];
 export const ROLES = {
-  ana: { name: 'Ana Torres', label: 'Vendedora responsável', initials: 'AT', seller: true },
-  bruno: { name: 'Bruno Lima', label: 'Vendedor colega', initials: 'BL', seller: true },
-  admin: { name: 'Marina Costa', label: 'ADMIN', initials: 'MC' },
+  ana: { name: 'Ana Torres', label: 'Vendedora responsável', initials: 'AT', seller: true, beneficiaryId: 'seller-ana' },
+  bruno: { name: 'Bruno Lima', label: 'Vendedor colega', initials: 'BL', seller: true, beneficiaryId: 'seller-bruno' },
+  admin: { name: 'Marina Costa', label: 'ADMIN', initials: 'MC', admin: true, beneficiaryId: 'seller-admin' },
   artist: { name: 'Luna Vale', label: 'Artista', initials: 'LV', artist: ARTISTS[0] },
   lia: { name: 'Lia Nascimento', label: 'Produtora', initials: 'LN', producer: true },
   ivo: { name: 'Ivo Luz', label: 'Produtor', initials: 'IL', producer: true },
-  dupla: { name: 'Nina Prado', label: 'Vendedora e produtora', initials: 'NP', seller: true, producer: true },
+  dupla: { name: 'Nina Prado', label: 'Vendedora e produtora', initials: 'NP', seller: true, producer: true, beneficiaryId: 'seller-dupla' },
   finance: { name: 'Dani Lopes', label: 'Financeiro', initials: 'DL', finance: true },
   manager: { name: 'Rafa Monte', label: 'Gestor', initials: 'RM' },
 };
+export function configureEnvironment({ artists, roles } = {}) {
+  if (Array.isArray(artists) && artists.length) ARTISTS.splice(0, ARTISTS.length, ...artists);
+  if (roles && typeof roles === 'object') {
+    for (const key of Object.keys(ROLES)) delete ROLES[key];
+    Object.assign(ROLES, roles);
+  }
+}
+export const isAdmin = role => role === 'admin' || Boolean(ROLES[role]?.admin);
 export const LABELS = {
   negotiation: 'Em negociação', confirmed: 'Confirmado', postponed: 'Adiado',
   canceled: 'Cancelado', expired: 'Expirado', historical: 'Fechamento histórico',
@@ -21,15 +29,15 @@ export const uid = () => typeof crypto.randomUUID === 'function' ? crypto.random
 const now = () => new Date().toISOString();
 const active = show => show.phase === 'active';
 export const status = show => active(show) ? (show.confirmedWith ? 'confirmed' : 'negotiation') : show.phase;
-export const canSell = role => role === 'admin' || Boolean(ROLES[role]?.seller);
-export const canRead = (role, deal) => role === 'admin' || (canSell(role) && role === deal.owner);
+export const canSell = role => isAdmin(role) || Boolean(ROLES[role]?.seller);
+export const canRead = (role, deal) => isAdmin(role) || (canSell(role) && role === deal.owner);
 export const canSee = (role, show) => {
   const profile = ROLES[role];
   if (profile?.artist) return show.artist === profile.artist;
   return !profile?.producer || show.productionAssignment === role || (profile.seller && show.owner === role);
 };
 export const clientsFor = (state, owner) =>
-  owner === 'admin' ? [...state.clients] :
+  isAdmin(owner) ? [...state.clients] :
   ROLES[owner]?.seller ? state.clients.filter(client => client.owner === owner) : [];
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export function money(value) {
@@ -437,6 +445,9 @@ function preparePresentation(state, input, client) {
     show.minimumAgreedReference = profile.minimum;
     show.financeScope = profile.finance ?? 'unknown';
     if (['external','none'].includes(profile.production)) show.productionAssignment = profile.production;
+    else if (profile.production === 'internal' && profile.defaultProducer && ROLES[profile.defaultProducer]?.producer) {
+      show.productionAssignment = profile.defaultProducer;
+    }
   }
   if (show.venueId && !state.venues.some(venue => venue.id === show.venueId))
     throw new Error('Selecione um local compartilhado disponível.');
@@ -535,7 +546,7 @@ function packageComponents(input, scope, limit, prior = null) {
 
 export function addDeal(state, role, input) {
   if (!canSell(role)) throw new Error('Este perfil consulta a Agenda.');
-  const owner = role === 'admin' ? (input.owner || 'admin') : role;
+  const owner = isAdmin(role) ? (input.owner || role) : role;
   if (!canSell(owner)) throw new Error('Selecione o vendedor responsável.');
   const client = requireClient(state, owner, input.clientId);
   if (!input.shows.length) throw new Error('Inclua uma apresentação.');

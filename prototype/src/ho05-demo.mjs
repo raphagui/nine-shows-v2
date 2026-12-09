@@ -1,0 +1,634 @@
+import { blankShow } from './domain.mjs';
+import { saveEntry, deliver } from './production.mjs';
+import { saveTerms, saveVersion } from './economics.mjs';
+
+export const HO05_STORAGE = {
+  stateKey: 'nine-shows-demo-ho05-state-v1',
+  roleKey: 'nine-shows-demo-ho05-role-v1',
+};
+
+export const HO05_META = {
+  banner: 'Demonstração interna — dados de ensaio',
+  bannerDetail: 'Parâmetros nominais autorizados HO05 · clientes, locais, valores de evento e chaves Pix fictícios · armazenamento isolado',
+  footerLeft: 'NINE / Demonstração interna HO05',
+  footerRight: 'Demonstração interna — dados de ensaio · armazenamento isolado',
+  resetLabel: 'Reiniciar demonstração',
+  resetTitle: 'Reiniciar a demonstração interna?',
+  resetBody: 'Apenas o armazenamento isolado desta demonstração HO05 será restaurado. A edição técnica P03-R1 não é afetada.',
+  profileHint: 'Perfis de ensaio HO05 para avaliação interna. Não representa credenciais reais nem autorização definitiva.',
+};
+
+export const HO05_ARTISTS = ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'];
+
+export const HO05_ROLES = {
+  admin: { name: 'Guilherme Duarte', label: 'ADMIN Nine', initials: 'GD', admin: true, finance: true, seller: true, beneficiaryId: 'ho05-guilherme' },
+  bruno: { name: 'Bruno Cardoso', label: 'ADMIN · Vendas/Fin.', initials: 'BC', admin: true, finance: true, seller: true, beneficiaryId: 'ho05-bruno' },
+  samyr: { name: 'Samyr', label: 'Vendedor Nine', initials: 'SM', seller: true, beneficiaryId: 'ho05-samyr' },
+  peterson: { name: 'Peterson', label: 'Vendedor Nine', initials: 'PT', seller: true, beneficiaryId: 'ho05-peterson' },
+  pizza: { name: 'Pizza', label: 'Produtor DJ Aimi', initials: 'PZ', producer: true, beneficiaryId: 'ho05-pizza' },
+  ph: { name: 'PH', label: 'Produtor Jhow', initials: 'PH', producer: true, beneficiaryId: 'ho05-ph' },
+  fabio: { name: 'Fabio', label: 'Produtor DJ Keevin', initials: 'FB', producer: true, beneficiaryId: 'ho05-fabio' },
+  lourenco: { name: 'Lourenço', label: 'Produtor eventual', initials: 'LR', producer: true, beneficiaryId: 'ho05-lourenco' },
+  gertrudes: { name: 'Gertrudes', label: 'Financeiro (fictício)', initials: 'GT', finance: true, beneficiaryId: 'ho05-gertrudes' },
+};
+
+const RIDERS = {
+  'DJ Aimi': {
+    technical: [
+      '1 cabo XLR ou RCA; 1 microfone sem fio; 1 retorno de palco; 1 tomada de fácil acesso no palco; 1 mesa para o artista no palco.',
+      '2 gerb (15 segundos); 4 papel picado; 1 cilindro CO2 25 kg.',
+    ].join('\n'),
+    camarim: [
+      'Bebidas: 1 whisky Jack Daniels; 6 cervejas Corona; 8 energéticos (Monster ou Red Bull); 8 águas sem gás; 5 Coca-Cola lata; 5 copos; 2 baldes de gelo.',
+      'Comidas: 5 hambúrgueres; 2 Trident; 1 caixa de bombom; 1 pizza família.',
+    ].join('\n'),
+  },
+  'DJ Alexia': {
+    technical: [
+      '1 caixa de sub SB850 (ou similar, 2 falantes de 18 frontal), atrás da mesa do DJ.',
+      '1 microfone Shure SLXD2, AD2/KSM (sem fio).',
+      '2 monitores SM-400 (ou similar, todos iguais), atrás da mesa do DJ.',
+      '4 monitores SM-400 (ou similar, todos iguais).',
+      '1 central de AC estabilizada 110/220 V 60 Hz, sistema todo aterrado.',
+      '1 praticável 2x1 pantográfico ou rosco, 1 metro de altura.',
+      '6 cabos XLR.',
+    ].join('\n'),
+    camarim: [
+      'Camarim do artista: amendoim com sal sem pele torrado ou castanha de caju; porção de frango ou carne em isca (não à milanesa); 4 lanches pão, carne, queijo; 2 garrafas de whisky (Jack Daniels ou Old Parr) ou gin (Tanqueray ou Bombay Sapphire); 15 energéticos Red Bull sem açúcar (indispensável); tábua de queijos (parmesão, provolone, gouda, canastra, grana padano, pecorino e minas curado).',
+      'Camarim da equipe: 2 pizzas (calabresa ou mussarela); 5 Coca-Cola Zero ou Sprite Zero; 12 águas sem gás geladas.',
+    ].join('\n'),
+  },
+  Jhow: {
+    technical: '1 Direct Box; 2 cabos RCA; par de microfones sem fio (de preferência Sennheiser ou Shure).',
+    camarim: [
+      'Bebidas: 16 garrafinhas de água (600 ml cada); 2 refrigerantes de 1,5 L (Coca-Cola); 12 cervejas long neck (Stella Artois, Heineken ou Spaten); 12 energéticos (Red Bull); 1 garrafa de whisky (Jack Daniels ou Black Label).',
+      'Comidas: 2 pizzas grandes (1 quatro queijos e 1 calabresa) ou 3 pães de metro de sabores variados; salgados diversos (mini kibes, coxinhas, bolinhas de queijo, mini pastéis).',
+    ].join('\n'),
+  },
+  'DJ Keevin': {
+    technical: '2 entradas XLR direto na mesa; 2 microfones sem fio; retorno de som; 3 tomadas 110 V próximas.',
+    camarim: [
+      'Bebidas: 1 whisky Jack Daniels ou Black Label (1 L); 10 Red Bull tradicional; 6 refrigerantes lata (Coca ou guaraná); 8 garrafas de água (4 geladas e 4 naturais); 3 Gatorades; 6 gelos de coco.',
+      'Comidas: 1 pizza (mussarela ou frango com catupiry); salgados mistos (50 unidades); 2 caixas de Bis; 2 pacotes de Doritos médio. (Trecho parcial conforme HO05.)',
+    ].join('\n'),
+  },
+};
+
+export function ho05Seed() {
+  const receivers = Object.fromEntries(
+    [
+      ['ho05-nine-music', 'Nine Music', 'NINE-MUSIC-ENSAIO'],
+      ['ho05-aimi', 'DJ Aimi', 'AIMI-ENSAIO'],
+      ['ho05-alexia', 'DJ Alexia', 'ALEXIA-ENSAIO'],
+      ['ho05-jhow', 'Jhow', 'JHOW-ENSAIO'],
+      ['ho05-keevin', 'DJ Keevin', 'KEEVIN-ENSAIO'],
+      ['ho05-gp-zl', 'GP da ZL', 'GPZL-ENSAIO'],
+      ['ho05-guilherme', 'Guilherme Duarte', ''],
+      ['ho05-bruno', 'Bruno Cardoso', 'BRUNO-ENSAIO'],
+      ['ho05-samyr', 'Samyr', 'SAMYR-ENSAIO'],
+      ['ho05-peterson', 'Peterson', 'PETERSON-ENSAIO'],
+      ['ho05-pizza', 'Pizza', 'PIZZA-ENSAIO'],
+      ['ho05-ph', 'PH', 'PH-ENSAIO'],
+      ['ho05-fabio', 'Fabio', 'FABIO-ENSAIO'],
+      ['ho05-lourenco', 'Lourenço', 'LOURENCO-ENSAIO'],
+      ['ho05-gertrudes', 'Gertrudes', ''],
+      ['ho05-matheus', 'Matheus Alves', ''],
+      ['ho05-forn-luz', 'Luz & Palco Ensaio', 'LUZPALCO-ENSAIO'],
+      ['ho05-forn-van', 'Translado Ensaio Norte', 'TRANSLADO-ENSAIO'],
+      ['ho05-pagador', 'Produtora Ensaio Sul', 'PRODUTORA-ENSAIO'],
+    ].map(([id, name, destination]) => [
+      id,
+      destination ? { id, name, destination, destinationType: 'pix' } : { id, name },
+    ]),
+  );
+
+  const clients = [
+    {
+      id: 'ho05-cli-sul',
+      owner: 'samyr',
+      name: 'Produtora Ensaio Sul',
+      contact: 'contato@ensaio-sul.example.test',
+      telephone: '(11) 90001-0001',
+      email: 'contato@ensaio-sul.example.test',
+      document: { documentType: 'CNPJ', documentNumber: '00.000.000/0001-01', documentCountry: 'Brasil' },
+      postalAddress: { street: 'Rua Ensaio Central', number: '100', city: 'São Paulo', region: 'SP', country: 'Brasil' },
+    },
+    {
+      id: 'ho05-cli-estacao',
+      owner: 'samyr',
+      name: 'Casa Estação Fictícia',
+      contact: 'agenda@estacao-ficticia.example.test',
+      telephone: '(11) 90002-0002',
+      email: 'agenda@estacao-ficticia.example.test',
+      document: { documentType: 'CNPJ', documentNumber: '00.000.000/0002-02', documentCountry: 'Brasil' },
+      postalAddress: { street: 'Av. Exemplo Norte', number: '250', city: 'São Paulo', region: 'SP', country: 'Brasil' },
+    },
+    {
+      id: 'ho05-cli-barra',
+      owner: 'peterson',
+      name: 'Eventos Barra Fictícia',
+      contact: 'producao@barra-ficticia.example.test',
+      telephone: '(21) 90003-0003',
+      email: 'producao@barra-ficticia.example.test',
+      document: { documentType: 'CNPJ', documentNumber: '00.000.000/0003-03', documentCountry: 'Brasil' },
+      postalAddress: { street: 'Av. Litoral Ensaio', number: '400', city: 'Rio de Janeiro', region: 'RJ', country: 'Brasil' },
+    },
+    {
+      id: 'ho05-cli-lapa',
+      owner: 'bruno',
+      name: 'Clube Lapa Ensaio',
+      contact: 'financeiro@lapa-ensaio.example.test',
+      telephone: '(11) 90004-0004',
+      email: 'financeiro@lapa-ensaio.example.test',
+      document: { documentType: 'CNPJ', documentNumber: '00.000.000/0004-04', documentCountry: 'Brasil' },
+      postalAddress: { street: 'Rua Arco Fictício', number: '88', city: 'Campinas', region: 'SP', country: 'Brasil' },
+    },
+  ];
+
+  const venues = [
+    { id: 'ho05-ven-galpao', name: 'Galpão Horizonte (Ensaio)', city: 'São Paulo', region: 'SP', country: 'Brasil', address: 'Rua Ensaio Central, 100 · São Paulo/SP' },
+    { id: 'ho05-ven-estacao', name: 'Arena Estação (Ensaio)', city: 'São Paulo', region: 'SP', country: 'Brasil', address: 'Av. Exemplo Norte, 250 · São Paulo/SP' },
+    { id: 'ho05-ven-barra', name: 'Espaço Barra Sul (Ensaio)', city: 'Rio de Janeiro', region: 'RJ', country: 'Brasil', address: 'Av. Litoral Ensaio, 400 · Rio de Janeiro/RJ' },
+    { id: 'ho05-ven-lapa', name: 'Clube Lapa (Ensaio)', city: 'Campinas', region: 'SP', country: 'Brasil', address: 'Rua Arco Fictício, 88 · Campinas/SP' },
+    { id: 'ho05-ven-costa', name: 'Parque Costa (Ensaio)', city: 'Santos', region: 'SP', country: 'Brasil', address: 'Av. Marítima Ensaio, 500 · Santos/SP' },
+  ];
+
+  const showAimiNoite = {
+    ...blankShow(),
+    id: 'ho05-aimi-noite',
+    title: 'Baile Horizonte (Ensaio)',
+    artist: 'DJ Aimi',
+    date: '2026-12-05',
+    time: '23:30',
+    duration: 60,
+    venueId: 'ho05-ven-galpao',
+    city: 'São Paulo',
+    price: 400000,
+    composition: { mode: 'breakdown', fee: 300000, logistics: 100000 },
+    phase: 'active',
+    confirmedWith: 'ho05-sig-aimi',
+    productionAssignment: 'pizza',
+    financeScope: 'internal',
+    rider: RIDERS['DJ Aimi'].technical,
+    history: [{ at: '2026-11-28T14:00:00Z', by: 'samyr', label: 'Show confirmado por sinal', detail: 'Dados fictícios de ensaio HO05.' }],
+  };
+
+  const showAimiPrior = {
+    ...blankShow(),
+    id: 'ho05-aimi-anterior',
+    title: 'Sessão Paulista (Ensaio)',
+    artist: 'DJ Aimi',
+    date: '2026-11-20',
+    time: '22:00',
+    duration: 60,
+    venueId: 'ho05-ven-galpao',
+    city: 'São Paulo',
+    price: 350000,
+    composition: { mode: 'breakdown', fee: 250000, logistics: 100000 },
+    phase: 'active',
+    confirmedWith: 'ho05-ctr-aimi-prior',
+    productionAssignment: 'pizza',
+    financeScope: 'internal',
+    rider: RIDERS['DJ Aimi'].technical,
+    history: [{ at: '2026-11-10T10:00:00Z', by: 'samyr', label: 'Show confirmado por contrato', detail: 'Ensaio anterior para reaproveitamento de equipe.' }],
+  };
+
+  const showPacoteAimi = {
+    ...blankShow(),
+    id: 'ho05-pacote-aimi',
+    title: 'Noite Estação · Pacote (Ensaio)',
+    artist: 'DJ Aimi',
+    date: '2026-12-18',
+    time: '02:00',
+    overnight: true,
+    duration: 60,
+    venueId: 'ho05-ven-estacao',
+    city: 'São Paulo',
+    price: null,
+    composition: { mode: 'global', fee: null, logistics: null },
+    phase: 'active',
+    confirmedWith: 'ho05-ctr-pacote',
+    productionAssignment: 'pizza',
+    financeScope: 'internal',
+    rider: RIDERS['DJ Aimi'].technical,
+    history: [{ at: '2026-12-01T15:00:00Z', by: 'samyr', label: 'Pacote confirmado por contrato', detail: 'Valor global R$ 13.000,00 sem rateio presumido (HO05).' }],
+  };
+
+  const showPacoteJhow = {
+    ...blankShow(),
+    id: 'ho05-pacote-jhow',
+    title: 'Noite Estação · Pacote (Ensaio)',
+    artist: 'Jhow',
+    date: '2026-12-18',
+    time: '03:00',
+    overnight: true,
+    duration: 60,
+    venueId: 'ho05-ven-estacao',
+    city: 'São Paulo',
+    price: null,
+    composition: { mode: 'global', fee: null, logistics: null },
+    phase: 'active',
+    confirmedWith: 'ho05-ctr-pacote',
+    productionAssignment: 'ph',
+    financeScope: 'internal',
+    rider: RIDERS.Jhow.technical,
+    history: [{ at: '2026-12-01T15:00:00Z', by: 'samyr', label: 'Pacote confirmado por contrato', detail: 'Valor global R$ 13.000,00 sem rateio presumido (HO05).' }],
+  };
+
+  const showJhow = {
+    ...blankShow(),
+    id: 'ho05-jhow-show',
+    title: 'Virada da Barra (Ensaio)',
+    artist: 'Jhow',
+    date: '2026-12-12',
+    time: '22:30',
+    duration: 60,
+    venueId: 'ho05-ven-barra',
+    city: 'Rio de Janeiro',
+    price: 200000,
+    composition: { mode: 'breakdown', fee: 150000, logistics: 50000 },
+    phase: 'active',
+    confirmedWith: 'ho05-ctr-jhow',
+    productionAssignment: 'ph',
+    financeScope: 'internal',
+    rider: RIDERS.Jhow.technical,
+    history: [{ at: '2026-11-29T11:00:00Z', by: 'peterson', label: 'Show confirmado por contrato', detail: 'Ensaio HO05.' }],
+  };
+
+  const showKeevin = {
+    ...blankShow(),
+    id: 'ho05-keevin-centavos',
+    title: 'Noite da Lapa (Ensaio)',
+    artist: 'DJ Keevin',
+    date: '2026-12-10',
+    time: '21:00',
+    duration: 60,
+    venueId: 'ho05-ven-lapa',
+    city: 'Campinas',
+    price: 100001,
+    composition: { mode: 'breakdown', fee: 100001, logistics: 0 },
+    phase: 'active',
+    confirmedWith: 'ho05-sig-keevin',
+    productionAssignment: 'fabio',
+    financeScope: 'internal',
+    rider: RIDERS['DJ Keevin'].technical,
+    history: [{ at: '2026-11-30T16:00:00Z', by: 'bruno', label: 'Show confirmado por sinal', detail: 'Ensaio centavos 50/50 (HO05).' }],
+  };
+
+  const showAlexia = {
+    ...blankShow(),
+    id: 'ho05-alexia-externa',
+    title: 'Festival Costa Fictícia (Ensaio)',
+    artist: 'DJ Alexia',
+    date: '2026-12-15',
+    time: '01:00',
+    overnight: true,
+    duration: 60,
+    venueId: 'ho05-ven-costa',
+    city: 'Santos',
+    price: 850000,
+    composition: { mode: 'breakdown', fee: 850000, logistics: 0 },
+    phase: 'active',
+    confirmedWith: 'ho05-ctr-alexia',
+    productionAssignment: 'external',
+    financeScope: 'external',
+    rider: RIDERS['DJ Alexia'].technical,
+    history: [{ at: '2026-12-01T09:00:00Z', by: 'samyr', label: 'Show externo confirmado', detail: 'Gestor/Produção/Financeiro externo no ensaio: Matheus Alves (sem login próprio nesta etapa).' }],
+  };
+
+  const showAimiNeg = {
+    ...blankShow(),
+    id: 'ho05-aimi-negociacao',
+    title: 'Showcase Centro (Ensaio)',
+    artist: 'DJ Aimi',
+    date: '2026-12-22',
+    time: '20:00',
+    duration: 60,
+    venueId: 'ho05-ven-galpao',
+    city: 'São Paulo',
+    price: 220000,
+    composition: { mode: 'breakdown', fee: 220000, logistics: 0 },
+    phase: 'active',
+    confirmedWith: null,
+    productionAssignment: 'pizza',
+    financeScope: 'internal',
+    rider: RIDERS['DJ Aimi'].technical,
+    history: [{ at: '2026-12-02T10:00:00Z', by: 'samyr', label: 'Negociação iniciada', detail: 'Cachê de R$ 2.200,00 abaixo do mínimo recomendado (R$ 2.500,00).' }],
+  };
+
+  const state = {
+    demoId: 'ho05',
+    excludeDemoPeople: true,
+    roleBeneficiaries: Object.fromEntries(
+      Object.entries(HO05_ROLES).map(([id, profile]) => [id, profile.beneficiaryId]),
+    ),
+    clients,
+    venues,
+    receivers,
+    productionPeople: {
+      'nine-organization': { destination: 'NINE-SHOWS-ENSAIO', destinationType: 'pix' },
+    },
+    unavailability: [
+      { id: 'ho05-unav-aimi', artist: 'DJ Aimi', date: '2026-12-24', note: 'Bloqueio fictício de agenda (ensaio).' },
+    ],
+    deals: [
+      {
+        id: 'ho05-deal-aimi-noite',
+        shows: [showAimiNoite],
+        owner: 'samyr',
+        clientId: 'ho05-cli-sul',
+        terms: 'Sinal de 30% na confirmação e saldo até 48h antes. Dados fictícios de ensaio HO05.',
+        installments: [
+          { id: 'ho05-inst-aimi-1', amount: 120000, percent: 300000, date: '2026-11-28' },
+          { id: 'ho05-inst-aimi-2', amount: 280000, percent: 700000, date: '2026-12-03' },
+        ],
+        evidence: [
+          {
+            id: 'ho05-sig-aimi',
+            type: 'signal',
+            scope: ['ho05-aimi-noite'],
+            amount: 120000,
+            paidAt: '2026-11-28',
+            by: 'samyr',
+            at: '2026-11-28T14:00:00Z',
+            installmentId: 'ho05-inst-aimi-1',
+            receiptOrigin: { book: 'internal', holder: 'ho05-pagador', originShow: 'ho05-aimi-noite', reference: 'Sinal fictício Baile Horizonte' },
+          },
+        ],
+        history: [],
+      },
+      {
+        id: 'ho05-deal-aimi-prior',
+        shows: [showAimiPrior],
+        owner: 'samyr',
+        clientId: 'ho05-cli-sul',
+        terms: 'Apresentação anterior para teste de reaproveitamento de equipe.',
+        installments: [{ id: 'ho05-inst-prior', amount: 350000, percent: 1000000, date: '2026-11-18' }],
+        evidence: [
+          { id: 'ho05-ctr-aimi-prior', type: 'contract', scope: ['ho05-aimi-anterior'], by: 'samyr', at: '2026-11-10T10:00:00Z', file: 'contrato-ensaio-ho05.txt' },
+        ],
+        history: [],
+      },
+      {
+        id: 'ho05-deal-pacote',
+        shows: [showPacoteAimi, showPacoteJhow],
+        total: 1300000,
+        owner: 'samyr',
+        clientId: 'ho05-cli-estacao',
+        terms: 'Pacote conjunto Jhow + DJ Aimi em 18/12/2026 (madrugada D+1: 02:00 e 03:00). Valor global R$ 13.000,00 sem rateio presumido (HO05).',
+        installments: [
+          { id: 'ho05-inst-pacote-1', amount: 500000, percent: null, date: '2026-12-01' },
+          { id: 'ho05-inst-pacote-2', amount: 800000, percent: null, date: '2026-12-16' },
+        ],
+        evidence: [
+          { id: 'ho05-ctr-pacote', type: 'contract', scope: ['ho05-pacote-aimi', 'ho05-pacote-jhow'], by: 'samyr', at: '2026-12-01T15:00:00Z', file: 'contrato-pacote-ensaio.txt' },
+          {
+            id: 'ho05-sig-pacote',
+            type: 'signal',
+            scope: ['ho05-pacote-aimi', 'ho05-pacote-jhow'],
+            amount: 500000,
+            paidAt: '2026-12-01',
+            by: 'samyr',
+            at: '2026-12-01T15:10:00Z',
+            installmentId: 'ho05-inst-pacote-1',
+            receiptOrigin: { book: 'internal', holder: 'ho05-pagador', originShow: 'ho05-pacote-aimi', reference: 'Sinal conjunto pacote fictício' },
+          },
+        ],
+        history: [],
+      },
+      {
+        id: 'ho05-deal-jhow',
+        shows: [showJhow],
+        owner: 'peterson',
+        clientId: 'ho05-cli-barra',
+        terms: 'Contrato padrão Nine de ensaio.',
+        installments: [{ id: 'ho05-inst-jhow', amount: 200000, percent: 1000000, date: '2026-12-10' }],
+        evidence: [
+          { id: 'ho05-ctr-jhow', type: 'contract', scope: ['ho05-jhow-show'], by: 'peterson', at: '2026-11-29T11:00:00Z', file: 'contrato-jhow-ensaio.txt' },
+        ],
+        history: [],
+      },
+      {
+        id: 'ho05-deal-keevin',
+        shows: [showKeevin],
+        owner: 'bruno',
+        clientId: 'ho05-cli-lapa',
+        terms: 'Venda própria ADMIN Bruno Cardoso · ensaio de divisão 50/50 com centavos ímpares.',
+        installments: [{ id: 'ho05-inst-keevin', amount: 100001, percent: 1000000, date: '2026-12-08' }],
+        evidence: [
+          {
+            id: 'ho05-sig-keevin',
+            type: 'signal',
+            scope: ['ho05-keevin-centavos'],
+            amount: 100001,
+            paidAt: '2026-11-30',
+            by: 'bruno',
+            at: '2026-11-30T16:00:00Z',
+            installmentId: 'ho05-inst-keevin',
+            receiptOrigin: { book: 'internal', holder: 'ho05-pagador', originShow: 'ho05-keevin-centavos', reference: 'Quitação fictícia Lapa' },
+          },
+        ],
+        history: [],
+      },
+      {
+        id: 'ho05-deal-alexia',
+        shows: [showAlexia],
+        owner: 'samyr',
+        clientId: 'ho05-cli-sul',
+        terms: 'Operação externa de ensaio (gestor Matheus Alves). Taxa externa e comissão estimada de 5% não presumidas automaticamente (U3-H07/H09).',
+        installments: [{ id: 'ho05-inst-alexia', amount: 850000, percent: 1000000, date: '2026-12-14' }],
+        evidence: [
+          { id: 'ho05-ctr-alexia', type: 'contract', scope: ['ho05-alexia-externa'], by: 'samyr', at: '2026-12-01T09:00:00Z', file: 'contrato-alexia-ensaio.txt' },
+        ],
+        history: [],
+      },
+      {
+        id: 'ho05-deal-aimi-neg',
+        shows: [showAimiNeg],
+        owner: 'samyr',
+        clientId: 'ho05-cli-sul',
+        terms: 'Proposta em aberto abaixo do mínimo recomendado para validação do alerta não bloqueante.',
+        installments: [],
+        evidence: [],
+        history: [],
+      },
+    ],
+    artistProfiles: {
+      'DJ Aimi': [{
+        minimum: 250000,
+        duration: 60,
+        production: 'internal',
+        defaultProducer: 'pizza',
+        finance: 'internal',
+        rider: RIDERS['DJ Aimi'].technical,
+        camarimRider: RIDERS['DJ Aimi'].camarim,
+        by: 'admin',
+        at: '2026-01-01T12:00:00Z',
+        version: 1,
+      }],
+      'DJ Alexia': [{
+        minimum: 800000,
+        duration: 60,
+        production: 'external',
+        finance: 'external',
+        rider: RIDERS['DJ Alexia'].technical,
+        camarimRider: RIDERS['DJ Alexia'].camarim,
+        by: 'admin',
+        at: '2026-01-01T12:00:00Z',
+        version: 1,
+      }],
+      Jhow: [{
+        minimum: 120000,
+        duration: 60,
+        production: 'internal',
+        defaultProducer: 'ph',
+        finance: 'internal',
+        rider: RIDERS.Jhow.technical,
+        camarimRider: RIDERS.Jhow.camarim,
+        by: 'admin',
+        at: '2026-01-01T12:00:00Z',
+        version: 1,
+      }],
+      'DJ Keevin': [{
+        minimum: 100000,
+        duration: 60,
+        production: 'internal',
+        defaultProducer: 'fabio',
+        finance: 'internal',
+        rider: RIDERS['DJ Keevin'].technical,
+        camarimRider: RIDERS['DJ Keevin'].camarim,
+        by: 'admin',
+        at: '2026-01-01T12:00:00Z',
+        version: 1,
+      }],
+    },
+    production: {},
+    careers: {},
+  };
+
+  // Carreiras HO05 (Nine Music distinta de Nine Shows)
+  saveVersion(state, 'DJ Aimi', 'admin', {
+    effective: '2026-01-01',
+    artistPayee: 'ho05-aimi',
+    shares: [
+      { personId: 'ho05-aimi', percent: '60' },
+      { personId: 'ho05-bruno', percent: '20' },
+      { personId: 'ho05-nine-music', percent: '20' },
+    ],
+  });
+  saveVersion(state, 'DJ Alexia', 'admin', {
+    effective: '2026-01-01',
+    artistPayee: 'ho05-alexia',
+    shares: [
+      { personId: 'ho05-alexia', percent: '50' },
+      { personId: 'ho05-gp-zl', percent: '30' },
+      { personId: 'ho05-bruno', percent: '20' },
+    ],
+  });
+  saveVersion(state, 'Jhow', 'admin', {
+    effective: '2026-01-01',
+    artistPayee: 'ho05-jhow',
+    shares: [
+      { personId: 'ho05-jhow', percent: '40' },
+      { personId: 'ho05-nine-music', percent: '50' },
+      { personId: 'ho05-gp-zl', percent: '10' },
+    ],
+  });
+  saveVersion(state, 'DJ Keevin', 'admin', {
+    effective: '2026-01-01',
+    artistPayee: 'ho05-keevin',
+    shares: [
+      { personId: 'ho05-keevin', percent: '50' },
+      { personId: 'ho05-nine-music', percent: '50' },
+    ],
+  });
+
+  // Termos econômicos iniciais de ensaio (sem presumir taxa externa para DJ Alexia)
+  saveTerms(state, 'ho05-aimi-noite', 'admin', {
+    scope: 'internal',
+    sold: '2026-11-28',
+    payer: 'ho05-pagador',
+    holder: 'nine-organization',
+    agreed: true,
+    reason: 'Condições iniciais de ensaio HO05 (DJ Aimi · Nine).',
+    fee: '10',
+    feePerson: 'nine-organization',
+    commission: '10',
+    commissionPerson: 'ho05-samyr',
+  });
+  saveTerms(state, 'ho05-jhow-show', 'admin', {
+    scope: 'internal',
+    sold: '2026-11-29',
+    payer: 'ho05-pagador',
+    holder: 'nine-organization',
+    agreed: true,
+    reason: 'Condições iniciais de ensaio HO05 (Jhow · Nine).',
+    fee: '10',
+    feePerson: 'nine-organization',
+    commission: '10',
+    commissionPerson: 'ho05-peterson',
+  });
+  saveTerms(state, 'ho05-keevin-centavos', 'admin', {
+    scope: 'internal',
+    sold: '2026-11-30',
+    payer: 'ho05-pagador',
+    holder: 'nine-organization',
+    agreed: true,
+    reason: 'Condições iniciais de ensaio HO05 (DJ Keevin · 50/50 centavos).',
+    fee: '0',
+    feePerson: 'nine-organization',
+    commission: '0',
+    commissionPerson: 'ho05-bruno',
+  });
+
+  // Equipe anterior entregue (DJ Aimi) para reaproveitamento
+  saveEntry(state, 'ho05-aimi-anterior', 'pizza', 'producao', {
+    kind: 'team',
+    requestId: 'ho05-prior-pizza',
+    personId: 'ho05-pizza',
+    description: 'Produção',
+    amount: '400',
+  });
+  saveEntry(state, 'ho05-aimi-anterior', 'pizza', 'producao', {
+    kind: 'team',
+    requestId: 'ho05-prior-lourenco',
+    personId: 'ho05-lourenco',
+    description: 'Mídia',
+    amount: '350',
+  });
+  saveEntry(state, 'ho05-aimi-anterior', 'pizza', 'producao', {
+    kind: 'team',
+    requestId: 'ho05-prior-luz',
+    personId: 'ho05-forn-luz',
+    description: 'Técnico de som',
+    amount: '450',
+  });
+  deliver(state, 'ho05-aimi-anterior', 'pizza', 'Equipe e custos fechados no ensaio anterior.');
+
+  // Equipe e despesa em andamento (Baile Horizonte · DJ Aimi)
+  saveEntry(state, 'ho05-aimi-noite', 'pizza', 'producao', {
+    kind: 'team',
+    requestId: 'ho05-noite-pizza',
+    personId: 'ho05-pizza',
+    description: 'Produção',
+    amount: '400',
+  });
+  saveEntry(state, 'ho05-aimi-noite', 'pizza', 'producao', {
+    kind: 'team',
+    requestId: 'ho05-noite-lourenco',
+    personId: 'ho05-lourenco',
+    description: 'Mídia',
+    amount: '350',
+  });
+  saveEntry(state, 'ho05-aimi-noite', 'pizza', 'producao', {
+    kind: 'expense',
+    requestId: 'ho05-noite-van',
+    description: 'Translado equipe (ensaio)',
+    amount: '280',
+    receiverIdQuery: 'Translado Ensaio Norte',
+    costDestination: 'TRANSLADO-ENSAIO',
+    costDestinationType: 'pix',
+  });
+
+  return state;
+}

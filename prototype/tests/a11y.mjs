@@ -100,12 +100,13 @@ try {
     await page.getByText('Adicionar despesa', { exact: true }).click();
     await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Salvar despesa' }).click();
     await audit('produção · edição e erro');
+    await page.locator('form[data-operation="entry"]:visible').getByRole('button', { name: 'Cancelar', exact: true }).click();
     await page.getByText('Adicionar profissional', { exact: true }).click();
     const team = page.locator('form[data-operation="entry"]:visible').filter({ has: page.getByLabel('Nome do profissional') });
     await team.getByLabel('Nome do profissional').fill('L');
     await audit('produção · sugestões por nome');
-    await team.getByRole('button', { name: 'Cadastrar L', exact: true }).click();
-    await audit('produção · popup de profissional');
+    await team.getByRole('button', { name: 'Usar o nome digitado como novo', exact: true }).click();
+    await audit('produção · cadastro atômico de profissional');
     await page.keyboard.press('Escape');
     await role(page, 'finance');
     for (const route of ['financeiro', 'financeiro/aurora']) {

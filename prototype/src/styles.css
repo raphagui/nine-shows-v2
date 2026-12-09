@@ -1275,3 +1275,37 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
   .r5-catalog .inline select { flex-basis: 100%; }
   .r5-catalog .inline > button { width: 100%; }
 }
+.h-installment-alert {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #d7e4cc;
+  background: #f4f7ef;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 13px;
+  color: #202820;
+}
+.h-installment-alert[hidden] { display: none; }
+.h-installment-alert p { margin: 0; flex: 1 1 200px; line-height: 1.4; }
+.h-installment-alert[data-state="excess"] { background: #fbf0d9; border-color: #e6cf9d; color: #79531e; }
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid #d5e0ca;
+  background: #f2f6ec;
+  color: #1f3314;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.demo-banner strong { font-weight: 700; }
+.demo-banner span { color: #3d5230; font-size: 12.5px; }

@@ -1,4 +1,4 @@
-import { ARTISTS, priceGroups, cents, commercialValue, componentTotal, findShow, isDate, percentUnits, uid } from './domain.mjs';
+import { ARTISTS, priceGroups, cents, commercialValue, componentTotal, findShow, isAdmin, isDate, percentUnits, uid } from './domain.mjs';
 import {
   activeEntries,
   canEditFinance,
@@ -107,7 +107,7 @@ export const termsOf = (show) => last(show.economicTerms) ?? {scope: show.financ
 export function saveTerms(state, id, role, input) {
   const { show } = openAccount(state, id, role);
   const previous = termsOf(show);
-  requireValue(!previous.scope || previous.scope === 'unknown' || previous.scope === input.scope || role === 'admin',
+  requireValue(!previous.scope || previous.scope === 'unknown' || previous.scope === input.scope || isAdmin(role),
     'Alterar a responsabilidade de um Show exige ADMIN ou Gestor.');
   requireValue(input.agreed !== true || input.reason?.trim(), 'Identifique a condição expressamente acordada.');
   requireValue(

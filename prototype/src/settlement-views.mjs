@@ -1,5 +1,5 @@
 import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
-import { financeAccess, peopleCatalog, person } from './production.mjs';
+import { canonicalCreditor, financeAccess, peopleCatalog, person } from './production.mjs';
 import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
 import { position } from './settlement.mjs';
 import { receiptAssignments, receiptKey } from './receipts.mjs';
@@ -464,11 +464,29 @@ export function economicDialog(state, role, cmd, id, item) {
         .join('') +
       note();
   } else if (cmd === 'rate') {
-    if (!['fee','commission'].includes(item)) return [];
+    if (!['fee', 'commission'].includes(item)) return [];
+    const recordedId = t[item]?.personId || null;
+    const canonicalId = canonicalCreditor(state, d, item);
+    const effectiveId = recordedId || canonicalId;
+    const creditor = effectiveId ? person(state, effectiveId) : null;
+    const ownerName = ROLES[d.owner]?.name || d.owner || 'A definir';
+    const historicalDiff = Boolean(recordedId && canonicalId && recordedId !== canonicalId);
     title = item === 'fee' ? 'Ajustar Fee' : 'Ajustar comissão';
-    body = '<p class="subtitle">Base: cachê original de '+fmt(p.base)+'. O cálculo da carreira será atualizado.</p>' +
-      hidden('kind',item)+hidden('termsId',t.id)+(!t[item]?.personId?people(state,'Credor acordado','creditor'):'')+textField('Percentual (%)','percent',percentText(t[item]?.units),'inputmode="decimal" required')+
-      (t.scope==='external'?hidden('externalRate','1')+check('specific',t[item]?.specific,'Obrigação expressamente devida nesta operação externa'):'')+
+    body = '<p class="subtitle">' +
+      (p.base != null
+        ? 'Base: cachê original de ' + fmt(p.base) + '. O cálculo da carreira será atualizado.'
+        : 'Base de cachê original ainda não discriminada. Sem base conhecida não há cálculo sobre valor global ou logística.') +
+      '</p>' +
+      (creditor
+        ? '<div class="p-rate-summary"><small>' + (item === 'fee' ? 'Credor do Fee' : 'Credor da comissão') + '</small><strong>' + esc(creditor.name) + '</strong>' +
+          (historicalDiff ? '<small>Credor mantido dos termos anteriores; direitos já registrados são preservados.</small>' : '') + '</div>'
+        : '<p class="note warnnote">Responsável comercial (' + esc(ownerName) + ') sem beneficiário vinculado no cadastro. Vincule em Cadastros antes de constituir repasse.</p>') +
+      hidden('kind', item) + hidden('termsId', t.id) +
+      textField('Percentual (%)', 'percent', percentText(t[item]?.units), 'inputmode="decimal" placeholder="A definir" data-rate-base="' + (p.base ?? '') + '"') +
+      '<output class="p-rate-calc" data-rate-preview aria-live="polite"></output>' +
+      (t.scope === 'external'
+        ? hidden('externalRate', '1') + check('specific', t[item]?.specific, 'Obrigação expressamente devida nesta operação externa')
+        : '') +
       '<p class="note">Pagamentos já registrados permanecem no histórico. Uma diferença real exige conferência.</p>';
     submit = 'Salvar ajuste';
   } else if (cmd==='sale') {

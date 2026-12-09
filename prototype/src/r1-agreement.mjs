@@ -1,10 +1,11 @@
 import { percentText } from './domain.mjs';
 import { closed, openAccount, requireValue, saveTerms, termsOf } from './economics.mjs';
+import { canonicalCreditor } from './production.mjs';
 import { closeAccount, position, recordRights, recordEconomicPayment } from './settlement.mjs';
 
 // Cada editor altera somente a parte do acordo mostrada ao operador.
 export function reviseSection(state, id, role, section, input) {
-  const { show } = openAccount(state, id, role);
+  const { deal, show } = openAccount(state, id, role);
   const t = termsOf(show);
   requireValue((t.id ?? '') === (input.termsId ?? ''), 'Confira a versão atual dos termos.');
   const values = {
@@ -25,9 +26,13 @@ export function reviseSection(state, id, role, section, input) {
   switch (section) {
     case 'rate':
       requireValue(['fee', 'commission'].includes(input.kind), 'Deduções indisponíveis.');
+      requireValue(!input.creditor, 'O ajuste de percentual não substitui o credor acordado.');
       values[input.kind] = input.percent;
-      if (input.creditor) values[input.kind + 'Person'] = input.creditor;
       if (input.specific != null) values[input.kind + 'Due'] = input.specific;
+      if (!values[input.kind + 'Person'] && (values.scope === 'internal' || (values.scope === 'external' && values[input.kind + 'Due'] === true))) {
+        const resolved = canonicalCreditor(state, deal, input.kind);
+        if (resolved) values[input.kind + 'Person'] = resolved;
+      }
       values.reason = 'Percentual acordado ajustado na ficha';
       break;
     case 'terms':

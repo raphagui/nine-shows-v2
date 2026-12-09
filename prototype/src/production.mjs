@@ -1,4 +1,4 @@
-import { ROLES, allShows, amountInput, cents, effectiveDate, findShow, isDate, status, uid } from './domain.mjs';
+import { ROLES, allShows, amountInput, cents, effectiveDate, findShow, isAdmin, isDate, status, uid } from './domain.mjs';
 
 const demoPeople = [
   { id: 'lia', name: 'Lia Nascimento', contact: 'lia@example.test', destination: 'LIA-TESTE' },
@@ -7,11 +7,15 @@ const demoPeople = [
   { id: 'rui', name: 'Rui Cena', destination: 'RUI-TESTE' },
   { id: 'noa', name: 'Noa Alves', destination: 'NOA-TESTE' },
   { id: 'teo', name: 'Teo Lima' },
+  { id: 'seller-ana', name: 'Ana Torres' },
+  { id: 'seller-bruno', name: 'Bruno Lima' },
+  { id: 'seller-admin', name: 'Marina Costa' },
+  { id: 'seller-dupla', name: 'Nina Prado' },
 ];
 
 export const productionModes = { unassigned: 'A definir', external: 'Produção externa', none: 'Não aplicável' };
-export const supervisors = role => role === 'admin' || role === 'manager';
-export const financeAccess = role => role === 'admin' || Boolean(ROLES[role]?.finance);
+export const supervisors = role => isAdmin(role) || role === 'manager';
+export const financeAccess = role => isAdmin(role) || Boolean(ROLES[role]?.finance);
 export const productionAccess = role => supervisors(role) || Boolean(ROLES[role]?.producer || ROLES[role]?.artist);
 export const productionName = assignment => productionModes[assignment ?? 'unassigned'] ?? ROLES[assignment]?.name;
 export const internal = show => Boolean(ROLES[show.productionAssignment]?.producer);
@@ -19,6 +23,7 @@ export const externalProduction = show => ['external', 'none'].includes(show.pro
 const confirmed = show => Boolean(show.confirmedWith);
 const openShow = show => ['confirmed', 'historical'].includes(status(show));
 const text = value => String(value ?? '').trim();
+const normText = value => text(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 const stamp = by => ({ by, at: new Date().toISOString() });
 const fail = (message, field) => { throw Object.assign(new Error(message), { field }); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -57,7 +62,7 @@ export function assignProduction(state, id, role, assignment) {
 
 export function canEditProduction(state, show, role) {
   if (!show || !confirmed(show) || !openShow(show)) return false;
-  return role === 'admin' || (internal(show) && show.productionAssignment === role && !productionRecord(state, show.id).delivery);
+  return isAdmin(role) || (internal(show) && show.productionAssignment === role && !productionRecord(state, show.id).delivery);
 }
 
 export const canDeliverProduction = (state, show, role) => canEditProduction(state, show, role) &&
@@ -73,14 +78,41 @@ export function person(state, id) {
 }
 
 export function peopleCatalog(state) {
-  return [...demoPeople.map(item => item.id), ...Object.keys(state.receivers ?? {}), 'nine-organization']
-    .map(id => person(state, id)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const baseIds = state.excludeDemoPeople ? [] : demoPeople.map(item => item.id);
+  const ids = [...new Set([...baseIds, ...Object.keys(state.receivers ?? {}), 'nine-organization'])];
+  return ids.map(id => person(state, id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+export function canonicalCreditor(state, deal, kind) {
+  if (kind === 'fee') return 'nine-organization';
+  if (kind !== 'commission') return null;
+  const owner = deal?.owner;
+  if (!owner) return null;
+  const mapped = Object.hasOwn(state.roleBeneficiaries ?? {}, owner)
+    ? state.roleBeneficiaries[owner]
+    : ROLES[owner]?.beneficiaryId;
+  return mapped && person(state, mapped) ? mapped : null;
 }
 
 export function peopleFor(state, id, role, area) {
   const show = findShow(state, id)?.show;
   if (!canEditCosts(state, show, role, area)) return [];
   return peopleCatalog(state);
+}
+
+export function searchPeople(state, query, { includeNine = false } = {}) {
+  const n = normText(query);
+  if (!n) return { exact: [], matches: [], ordered: [] };
+  const pool = peopleCatalog(state).filter(p => includeNine || p.id !== 'nine-organization');
+  const exact = pool.filter(p => normText(p.name) === n);
+  const fragments = n.split(/\s+/).filter(Boolean);
+  const matches = pool.filter(p => {
+    const words = normText(p.name).split(/\s+/);
+    return fragments.every(fragment => words.some(word => word.startsWith(fragment))) || normText(p.name).startsWith(n);
+  }).sort((a, b) => Number(normText(b.name).startsWith(n)) - Number(normText(a.name).startsWith(n)))
+    .slice(0, 6);
+  const ordered = [...new Map([...exact, ...matches].map(p => [p.id, p])).values()];
+  return { exact, matches, ordered };
 }
 
 export function registerPerson(state, id, role, area, input) {
@@ -115,8 +147,50 @@ export const externalDue = entry => !['nine', 'other'].includes(entry.funding) &
 export const paid = entry => sum(activePayments(entry).map(payment => payment.amount));
 const settled = entry => sum(activePayments(entry).filter(payment => !payment.divergence).map(payment => payment.amount));
 export const balance = entry => entry.amount == null || !externalDue(entry) ? null : BigInt(entry.amount) - settled(entry);
-export const receiver = (state, entry) => person(state, entry.receiverId) ??
-  (entry.recipient ? { name: entry.recipient, destination: entry.destination, destinationType: entry.destinationType } : person(state, entry.personId));
+export function receiver(state, entry) {
+  const linked = entry.receiverId
+    ? person(state, entry.receiverId)
+    : (!entry.recipient && entry.personId ? person(state, entry.personId) : null);
+  if (linked) {
+    if (entry.destinationOverride || text(entry.destination)) {
+      const dest = text(entry.destination);
+      return { ...linked, destination: dest, destinationType: dest ? (text(entry.destinationType) || 'pix') : '' };
+    }
+    return linked;
+  }
+  if (entry.recipient) {
+    const dest = text(entry.destination);
+    return { name: entry.recipient, destination: dest, destinationType: dest ? (text(entry.destinationType) || 'pix') : '' };
+  }
+  return person(state, entry.personId);
+}
+export function entryPaymentDetails(state, entry) {
+  const linkedId = entry.receiverId || (!entry.recipient ? entry.personId : '');
+  const linked = linkedId ? person(state, linkedId) : null;
+  const recipientName = linked?.name || text(entry.recipient) || '';
+  const hasEntryOverride = Boolean(entry.destinationOverride || text(entry.destination));
+  const recordedDest = hasEntryOverride
+    ? text(entry.destination)
+    : text(entry.receiverAtEntry?.destination ?? linked?.destination ?? '');
+  const recordedType = hasEntryOverride
+    ? (recordedDest ? (text(entry.destinationType) || 'pix') : '')
+    : (recordedDest ? (text(entry.receiverAtEntry?.destinationType ?? linked?.destinationType) || 'pix') : '');
+  const currentDest = linked && linked.name === recipientName ? text(linked.destination) : recordedDest;
+  const currentType = linked && linked.name === recipientName
+    ? (currentDest ? (text(linked.destinationType) || 'pix') : '')
+    : recordedType;
+  const divergent = Boolean(
+    linked && linked.name === recipientName &&
+    (recordedDest !== currentDest || (recordedDest && currentDest && recordedType !== currentType)),
+  );
+  return {
+    linked,
+    recipientName,
+    recorded: { destination: recordedDest, destinationType: recordedType },
+    current: { destination: currentDest, destinationType: currentType },
+    divergent,
+  };
+}
 function recordedReceiver(state, entry) {
   const payee = receiver(state, entry);
   return payee ? { name: payee.name, destination: text(payee.destination), destinationType: text(payee.destinationType) } : null;
@@ -161,58 +235,200 @@ export function saveEntry(state, id, role, area, input) {
   if (input.id && !old) fail('Lançamento indisponível.');
   const entryId = old?.id ?? identifier(input);
   if (!old && record.entries.some(item => item.id === entryId)) return;
-  if (!old && (externalProduction(show) || ['none','external'].includes(show.financeScope)) && input.nineCost !== true) {
+  if (!old && (externalProduction(show) || ['external', 'none'].includes(show.financeScope)) && input.nineCost !== true) {
     fail('Confirme a responsabilidade da Nine por este custo específico.');
   }
   const kind = old?.kind ?? input.kind;
   if (!['team', 'expense'].includes(kind)) fail('Escolha o tipo de lançamento.');
-  const personId = text(input.personId);
+  let personId = text(input.personId);
   if (personId && !person(state, personId)) fail('Escolha um profissional do cadastro de teste.');
-  const receiverId = text(input.receiverId);
-  if (receiverId && !person(state, receiverId)) fail('Selecione quem deve receber.');
   if (kind === 'team' && personId === 'nine-organization') fail('Selecione a pessoa que participou da equipe.');
-  const previousName = kind === 'team' && !old?.personId && personId ? '' : old?.recipient ?? '';
-  const recipient = receiverId ? '' :
-    input.receiverIdQuery == null || (kind === 'team' && !personId) ? previousName : text(input.receiverIdQuery);
-  const destinationData = receiverId ? { destination: '', destinationType: '' } :
-    readDestination(input.costDestination ?? old?.destination, input.costDestinationType ?? old?.destinationType ?? 'pix');
+
   const description = text(input.description);
-  if (!personId && text(input.personIdQuery) && text(input.personIdQuery) !== previousName) {
-    fail('Selecione o nome encontrado ou cadastre a pessoa antes de salvar.');
-  }
-  if (kind === 'team' && !personId && !recipient) fail('Informe o profissional.');
   if (kind === 'expense' && !description) fail('Descreva a despesa.');
   const amount = cents(input.amount);
   const note = text(input.note);
   const funding = old?.funding ?? 'due';
   const proof = input.clearProof ? '' : input.proof || old?.proof || '';
-  const fields = { kind, personId, receiverId, recipient, ...destinationData, description, amount, funding, note, proof };
+
+  const otherExplicit = input.otherReceiver === true;
+  const otherUnchecked = input.otherReceiver === false;
+  const personQuery = text(input.personIdQuery);
+  const previousName = kind === 'team' && !old?.personId && personId ? '' : old?.recipient ?? '';
+
+  let pendingNewPerson = null;
+  if (kind === 'team' && !personId) {
+    if (personQuery && (input.createPerson === true || input.confirmNewPerson === true)) {
+      if (personQuery.length > 100) fail('O nome deve ter até 100 caracteres.');
+      if (isNine(personQuery)) fail('Selecione a pessoa que participou da equipe.');
+      const found = searchPeople(state, personQuery, { includeNine: false });
+      if (found.ordered.length && input.confirmNewPerson !== true) {
+        fail('Selecione o cadastro encontrado, complete o nome ou indique que deseja usar o nome digitado como novo.');
+      }
+      pendingNewPerson = { id: uid(), name: personQuery, ...stamp(role) };
+    } else if (personQuery && personQuery !== previousName) {
+      fail('Selecione o nome encontrado ou cadastre a pessoa antes de salvar.');
+    }
+  }
+
+  if (kind === 'team' && !personId && !pendingNewPerson && !previousName) fail('Informe o profissional.');
+
+  let receiverId = otherUnchecked ? '' : text(input.receiverId);
+  if (receiverId && !person(state, receiverId)) fail('Selecione quem deve receber.');
+  const receiverQuery = input.receiverIdQuery == null ? null : text(input.receiverIdQuery);
+  if (kind === 'expense' && receiverId && receiverQuery && person(state, receiverId)?.name !== receiverQuery) {
+    receiverId = '';
+  }
+  let recipient = '';
+  if (kind === 'team') {
+    if (otherExplicit) {
+      recipient = receiverId ? '' : (receiverQuery ?? '');
+    } else if (otherUnchecked) {
+      recipient = '';
+    } else if (receiverId) {
+      recipient = '';
+    } else {
+      recipient = receiverQuery == null || !personId ? previousName : receiverQuery;
+    }
+  } else {
+    recipient = receiverId ? '' : (receiverQuery == null ? previousName : receiverQuery);
+  }
+
+  const destProvided = Object.hasOwn(input, 'costDestination');
+  const rawDest = destProvided ? input.costDestination : (receiverId || (kind === 'team' && !recipient) ? old?.destination : old?.destination);
+  const rawDestType = Object.hasOwn(input, 'costDestinationType') ? input.costDestinationType : (old?.destinationType || 'pix');
+  const destDetails = destProvided
+    ? readDestination(input.costDestination, rawDestType)
+    : (receiverId || (kind === 'team' && !recipient && !old?.destinationOverride)
+      ? { destination: '', destinationType: '' }
+      : readDestination(rawDest, rawDestType));
+
+  if (kind === 'team' && otherExplicit && destDetails.destination && !receiverId && !recipient) {
+    fail('Identifique quem recebe este Pix.');
+  }
+
+  let pendingNewReceiver = null;
+  if (kind === 'expense' && input.saveReceiver === true && !receiverId && recipient) {
+    if (isNine(recipient)) fail('Selecione Nine Shows no cadastro existente.');
+    if (recipient.length > 100) fail('O nome deve ter até 100 caracteres.');
+    pendingNewReceiver = { id: uid(), name: recipient, ...destDetails, ...stamp(role) };
+  }
+
+  if (pendingNewPerson) {
+    Object.assign(pendingNewPerson, otherExplicit ? { destination: '', destinationType: '' } : destDetails);
+  }
+
+  const linkedTargetId = receiverId || (kind === 'team' && !otherExplicit && !recipient ? personId : '');
+  const linkedTarget = linkedTargetId ? person(state, linkedTargetId) : null;
+  let pendingPixUpdate = null;
+  let destinationData = { destination: '', destinationType: '' };
+  let destinationOverride = false;
+
+  if (pendingNewPerson && !otherExplicit) {
+    destinationData = { destination: '', destinationType: '' };
+  } else if (pendingNewReceiver) {
+    destinationData = { destination: '', destinationType: '' };
+  } else if (linkedTarget) {
+    if (destProvided) {
+      const sameAsCatalog = text(linkedTarget.destination) === destDetails.destination &&
+        (!destDetails.destination || (text(linkedTarget.destinationType) || 'pix') === destDetails.destinationType);
+      if (input.updatePix === true && linkedTargetId !== 'nine-organization' && !sameAsCatalog) {
+        pendingPixUpdate = { personId: linkedTargetId, ...destDetails };
+      } else if (!sameAsCatalog) {
+        destinationData = destDetails;
+        destinationOverride = true;
+      }
+    } else if (old && old.destinationOverride && (linkedTargetId === (old.receiverId || old.personId))) {
+      destinationData = { destination: text(old.destination), destinationType: text(old.destinationType) };
+      destinationOverride = true;
+    }
+  } else {
+    destinationData = destDetails;
+  }
+
   if (old?.shared && (kind !== 'expense' || amount !== old.amount)) {
     fail('Este custo tem divisão histórica. Preserve o valor para conciliação.');
   }
-  const category = input.costCategory ?? (!old && area==='producao' && kind==='expense' ? 'unknown' : null);
+  const category = input.costCategory ? input.costCategory : (!old && area === 'producao' && kind === 'expense' ? 'unknown' : null);
   if (area !== 'financeiro' && category === 'external') fail('Finalidade financeira fora do escopo da Produção.');
-  if (category && !['own','logistics','unknown','external'].includes(category)) fail('Finalidade inválida.');
-  if (category === 'external' && (old && activePayments(old).length || ['nine','refund'].includes(funding)))
+  if (category && !['own', 'logistics', 'unknown', 'external'].includes(category)) fail('Finalidade inválida.');
+  if (category === 'external' && (old && activePayments(old).length || ['nine', 'refund'].includes(funding))) {
     fail('Confira o pagamento registrado antes de alterar a finalidade.');
-  const reclassified = category && category !== old?.classifications?.at(-1)?.category;
-  if (!reclassified && old && Object.keys(fields).every(key => same(fields[key], old[key]))) return;
-  const entry = { ...old, ...fields, receiverAtEntry: recordedReceiver(state, fields), id: entryId, payments: old?.payments ?? [],
-    origin: old?.origin ?? { ...stamp(role), area, ...(input.nineCost ? { nineCost: true } : {}) },
-    revisions: old ? [...old.revisions, { ...stamp(role), area, previous: {
-      ...Object.fromEntries(Object.keys(fields).map(key => [key, old[key]])), receiverAtEntry: old.receiverAtEntry,
-    } }] : [],
-  };
-  if (reclassified) entry.classifications = [...(old?.classifications ?? []), { category, ...stamp(role), reason: 'Finalidade informada no lançamento' }];
+  }
+
+  const resolvedPersonId = pendingNewPerson ? pendingNewPerson.id : personId;
+  const resolvedReceiverId = pendingNewReceiver ? pendingNewReceiver.id : receiverId;
+  const resolvedRecipient = pendingNewReceiver ? '' : recipient;
+  const nextPayeeName = pendingNewReceiver
+    ? pendingNewReceiver.name
+    : resolvedReceiverId
+      ? person(state, resolvedReceiverId)?.name
+      : resolvedRecipient || (pendingNewPerson ? pendingNewPerson.name : person(state, resolvedPersonId)?.name);
   if (old && (activePayments(old).length || !externalDue(old)) &&
-    (receiver(state, entry)?.name !== receiver(state, old)?.name || personId !== text(old.personId) || receiverId !== text(old.receiverId))) {
+    (nextPayeeName !== receiver(state, old)?.name || resolvedPersonId !== text(old.personId) || resolvedReceiverId !== text(old.receiverId))) {
     fail('Há pagamento registrado. Confira o pagamento no Financeiro antes de mudar quem recebe.');
   }
-  const label = role === 'admin' && record.delivery
-    ? (old ? 'Custo corrigido após a entrega' : 'Complemento após a entrega') : (old ? 'Custo corrigido' : 'Custo registrado');
+
+  const fields = {
+    kind, personId: resolvedPersonId, receiverId: resolvedReceiverId, recipient: resolvedRecipient,
+    ...destinationData, ...(destinationOverride ? { destinationOverride: true } : {}),
+    description, amount, funding, note, proof,
+  };
+  const reclassified = Boolean(category && category !== old?.classifications?.at(-1)?.category);
+  const unchanged = !reclassified && !pendingNewPerson && !pendingNewReceiver && !pendingPixUpdate && old &&
+    ['kind', 'personId', 'receiverId', 'recipient', 'destination', 'destinationType', 'description', 'amount', 'funding', 'note', 'proof'].every(key => same(fields[key], old[key])) &&
+    Boolean(old.destinationOverride) === destinationOverride;
+  if (unchanged) return;
+
+  // Commit phase: only after every validation succeeds (zero orphan registrations).
+  let history = record.history;
+  if (pendingNewPerson) {
+    state.receivers ??= {};
+    state.receivers[pendingNewPerson.id] = pendingNewPerson;
+    history = withHistory(history, role, 'Profissional cadastrado no lançamento', pendingNewPerson.name);
+  }
+  if (pendingNewReceiver) {
+    state.receivers ??= {};
+    state.receivers[pendingNewReceiver.id] = pendingNewReceiver;
+    history = withHistory(history, role, 'Destinatário cadastrado no lançamento', pendingNewReceiver.name);
+  }
+  if (pendingPixUpdate) {
+    const current = person(state, pendingPixUpdate.personId);
+    state.productionPeople ??= {};
+    state.productionPeople[pendingPixUpdate.personId] = {
+      destination: pendingPixUpdate.destination,
+      destinationType: pendingPixUpdate.destinationType,
+      ...stamp(role),
+      previous: { destination: current.destination, destinationType: current.destinationType, at: current.at, by: current.by },
+    };
+    history = withHistory(history, role, 'Dados de recebimento atualizados', current.name);
+  }
+
+  const cleanOld = old ? { ...old } : null;
+  if (cleanOld && !destinationOverride) delete cleanOld.destinationOverride;
+  const entry = {
+    ...cleanOld, ...fields,
+    receiverAtEntry: recordedReceiver(state, fields),
+    id: entryId,
+    payments: old?.payments ?? [],
+    origin: old?.origin ?? { ...stamp(role), area, ...(input.nineCost ? { nineCost: true } : {}) },
+    revisions: old ? [...old.revisions, {
+      ...stamp(role), area,
+      previous: {
+        ...Object.fromEntries(['kind', 'personId', 'receiverId', 'recipient', 'destination', 'destinationType', 'description', 'amount', 'funding', 'note', 'proof'].map(key => [key, old[key]])),
+        receiverAtEntry: old.receiverAtEntry,
+      },
+    }] : [],
+  };
+  if (reclassified) {
+    entry.classifications = [...(old?.classifications ?? []), { category, ...stamp(role), reason: 'Finalidade informada no lançamento' }];
+  }
+  const label = (isAdmin(role) || area === 'financeiro') && record.delivery
+    ? (old ? 'Custo corrigido após a entrega' : 'Complemento após a entrega')
+    : (old ? 'Custo corrigido' : 'Custo registrado');
   write(state, id, {
     entries: old ? record.entries.map(item => item === old ? entry : item) : [...record.entries, entry],
-    history: withHistory(record.history, role, label, entryName(state, entry)),
+    history: withHistory(history, role, label, entryName(state, entry)),
   });
 }
 
@@ -224,7 +440,7 @@ export function removeEntry(state, id, role, area, entryId, note) {
     fail('Há um fato de pagamento informado ou o custo já foi retirado. Use a correção contextual.');
   }
   if (!text(note)) fail('Informe o motivo da retirada da apuração.');
-  const label = role === 'admin' && record.delivery ? 'Custo retirado após a entrega' : 'Custo retirado da apuração';
+  const label = isAdmin(role) && record.delivery ? 'Custo retirado após a entrega' : 'Custo retirado da apuração';
   write(state, id, {
     entries: record.entries.map(item => item === entry ? { ...item, removed: { ...stamp(role), note: text(note) } } : item),
     history: withHistory(record.history, role, label, entryName(state, entry) + ' · ' + text(note)),
@@ -234,7 +450,7 @@ export function removeEntry(state, id, role, area, entryId, note) {
 export function deliver(state, id, role) {
   const show = findShow(state, id)?.show;
   const record = productionRecord(state, id);
-  if (record.delivery && (show?.productionAssignment === role || role === 'admin')) return;
+  if (record.delivery && (show?.productionAssignment === role || isAdmin(role))) return;
   if (!canDeliverProduction(state, show, role)) fail('A entrega exige Produção interna, Show confirmado e perfil autorizado.');
   const total = totals(record);
   write(state, id, {
@@ -271,7 +487,7 @@ export function importTeam(state, id, role, input) {
     return { ...entry, receiverAtEntry: recordedReceiver(state, entry) };
   });
   if (!additions.length) fail('As pessoas selecionadas já estão nesta equipe.');
-  const label = role === 'admin' && record.delivery ? 'Equipe complementada após a entrega' : 'Pessoas reaproveitadas da equipe anterior';
+  const label = isAdmin(role) && record.delivery ? 'Equipe complementada após a entrega' : 'Pessoas reaproveitadas da equipe anterior';
   write(state, id, { entries: [...record.entries, ...additions], history: withHistory(record.history, role, label) });
 }
 

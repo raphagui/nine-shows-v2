@@ -1,0 +1,13 @@
+tech-prod-list-1440: vw=1440 sw=1440 overflow=0
+tech-prod-detail-1440: vw=1440 sw=1440 overflow=0
+tech-prod-detail-1024: vw=1024 sw=1024 overflow=0
+tech-prod-detail-390: vw=390 sw=390 overflow=0
+tech-prod-detail-320: vw=320 sw=320 overflow=0
+tech-prod-list-390: vw=390 sw=390 overflow=0
+tech-fin-divergence-1440: vw=1440 sw=1440 overflow=0
+demo-ho05-artistas-1440: vw=1440 sw=1440 overflow=0
+demo-ho05-producao-1440: vw=1440 sw=1440 overflow=0
+demo-ho05-producao-1024: vw=1024 sw=1024 overflow=0
+demo-ho05-producao-390: vw=390 sw=390 overflow=0
+demo-ho05-producao-320: vw=320 sw=320 overflow=0
+STATUS=OK

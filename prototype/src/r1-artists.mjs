@@ -4,6 +4,7 @@ import {
   amountInput,
   findShow,
   formatDate,
+  isAdmin,
   money,
   percentText,
   percentUnits,
@@ -253,7 +254,7 @@ export function showSettings(state, show, role, area) {
         '. A negociação pode prosseguir. ' +
         (show.minimumSeen?.base === base && show.minimumSeen.minimum === min
           ? 'Ciência ADMIN registrada.'
-          : role === 'admin'
+          : isAdmin(role)
             ? command('ack', 'Registrar ciência', show.id)
             : 'Para ciência de ADMIN.') +
         '</p>'
@@ -316,7 +317,7 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
         select(
           'Produção',
           'assignment',
-          { ...productionModes, lia: ROLES.lia.name, ivo: ROLES.ivo.name },
+          { ...productionModes, ...Object.fromEntries(Object.entries(ROLES).filter(([, entry]) => entry.producer).map(([k, entry]) => [k, entry.name])) },
           show.productionAssignment,
         ) + select('Financeiro', 'finance', scopes, show.financeScope ?? show.economicTerms?.at(-1)?.scope);
       break;
@@ -407,7 +408,7 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
           if (section === 'ack') {
             const s = findShow(next, target).show,
               { minimum, base, below } = minimumComparison(next, s);
-            if (role !== 'admin' || !below) throw new Error('Confira o valor atual e a alçada de ADMIN.');
+            if (!isAdmin(role) || !below) throw new Error('Confira o valor atual e a alçada de ADMIN.');
             s.minimumSeen = { base, minimum, by: role, at: new Date().toISOString() };
             s.history.push({ ...s.minimumSeen, label: 'Ciência do cachê abaixo do mínimo' });
             return;

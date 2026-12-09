@@ -25,7 +25,12 @@ const openForm = async (owner, label, key) => {
   if(financial) {
     await owner.getByRole('button',{name:'Pagamentos',exact:true}).click();
     await owner.getByRole('button',{name:label.endsWith('despesa')?'+ Despesa':'+ Profissional',exact:true}).click();
-  } else await owner.getByText(label, { exact: true }).click();
+  } else {
+    const mapped = label === 'Concluir prestação' ? 'Entregar ao Financeiro' : label;
+    const btn = owner.getByRole('button', { name: mapped, exact: true });
+    if (await btn.count()) await btn.first().click();
+    else await owner.getByText(mapped, { exact: true }).click();
+  }
   return operation(owner, key);
 };
 const submit = async (page, form, name, message) => {
@@ -53,8 +58,21 @@ async function session(device, fn) {
 }
 
 async function choose(editor, label, name) {
+  if (label === 'Quem deve receber?') {
+    const select = editor.locator('[data-receiver-select]');
+    const optionValue = await select.evaluate((el, target) => {
+      const opt = [...el.options].find(o => o.textContent.trim() === target);
+      return opt?.value || '';
+    }, name);
+    if (optionValue) {
+      await select.selectOption(optionValue);
+    } else {
+      await editor.getByLabel('Quem deve receber ou ser ressarcido?', { exact: true }).fill(name);
+    }
+    return;
+  }
   await editor.getByLabel(label, { exact: true }).fill(name);
-  await editor.getByRole('button', { name, exact: true }).click();
+  await editor.locator('[data-person-matches] button[data-action="person-select"]').filter({ hasText: name }).first().click();
 }
 
 function costRow(page, name) {
@@ -127,7 +145,7 @@ test('S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmo
     await role(page, 'lia');
     await goto(page, 'producao/' + id, 'Sessão Horizonte');
     const delivery = await openForm(page, 'Concluir prestação', 'delivery');
-    await submit(page, delivery, 'Entregar ao Financeiro', 'Prestação entregue ao Financeiro.');
+    await submit(page, delivery, 'Confirmar entrega', 'Prestação entregue ao Financeiro.');
     await role(page, 'finance');
     await goto(page, 'financeiro/' + id, 'Sessão Horizonte');
     await addExpense(page, 'Custo tardio do Show', '150');
@@ -152,21 +170,23 @@ test('S72 · emulação touch, comprovante, validação contextual, foco e rascu
     await editor.getByRole('alert').getByText('Descreva a despesa.').waitFor();
     await editor.getByLabel('Descrição da despesa').fill('Uber de teste');
     await editor.getByLabel('Valor da despesa').fill('60');
-    const input = editor.getByLabel('Comprovante fictício (opcional)');
+    const input = editor.getByLabel('Comprovante da despesa');
     await input.setInputFiles({ name: 'recibo-teste.txt', mimeType: 'text/plain', buffer: Buffer.from('Recibo fictício') });
+    await editor.getByRole('button', { name: 'Cancelar', exact: true }).tap();
     await page.getByRole('link', { name: 'Resumo na Agenda' }).tap();
     await heading(page, 'Festival Aurora').waitFor();
     await page.getByRole('link', { name: 'Abrir Produção' }).tap();
+    await page.getByText('Adicionar despesa', { exact: true }).tap();
     editor = operation(page, 'entry');
     assert.equal(await editor.getByLabel('Descrição da despesa').inputValue(), 'Uber de teste');
     assert.equal(await editor.getByLabel('Valor da despesa').inputValue(), '60,00');
-    assert.equal(await editor.getByLabel('Comprovante fictício (opcional)').evaluate(field => field.files[0].name), 'recibo-teste.txt');
+    assert.equal(await editor.getByLabel('Comprovante da despesa').evaluate(field => field.files[0].name), 'recibo-teste.txt');
     await editor.getByRole('button', { name: 'Salvar despesa' }).tap();
     await page.locator('.flash').getByText('Lançamento salvo.', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'p02-expense');
     const row = costRow(page, 'Uber de teste');
     await menuAction(row, 'Histórico do lançamento');
-    const receipt = page.getByRole('link', { name: 'recibo-teste.txt' });
+    const receipt = activeDialog(page).getByRole('link', { name: 'recibo-teste.txt' });
     assert.match(await receipt.getAttribute('href'), /^data:text\/plain;base64,/);
     await fits(page);
   });
@@ -296,32 +316,25 @@ test('HTML autônomo, sem rede, com navegação e persistência após recarregar
   }
 });
 
-test('A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutilizado e handoff de 543,42', async () => {
+test('A4/A5 · cadastro atômico de profissional, cancelar sem órfão, Pix reutilizado e handoff de 543,42', async () => {
   await session(mobile, async page => {
     await role(page, 'ivo');
     await goto(page, 'producao/amanhecer', 'Palco Amanhecer');
-    const form = await openForm(page, 'Adicionar profissional', 'entry');
+    let form = await openForm(page, 'Adicionar profissional', 'entry');
     assert.equal(await form.locator('input:not([type="hidden"])').first().getAttribute('name'), 'personIdQuery');
     await form.getByLabel('Nome do profissional').fill('Dara Fictícia');
     await form.getByLabel('Função', { exact: true }).fill('Luz');
     await form.getByLabel('Remuneração').fill('150');
-    const trigger = form.getByRole('button', { name: 'Cadastrar Dara Fictícia', exact: true }).first();
-    await trigger.tap();
-    let dialog = page.getByRole('dialog', { name: 'Cadastrar novo profissional' });
-    await dialog.getByLabel('Chave Pix ou dado de recebimento (opcional)').fill('PIX-DEMO-DARA');
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
-    assert.equal(await form.getByLabel('Função', { exact: true }).inputValue(), 'Luz');
-    assert.equal(await snapshot(page), null);
-    await trigger.tap();
-    dialog = page.getByRole('dialog', { name: 'Cadastrar novo profissional' });
-    assert.equal(await dialog.getByLabel('Nome da pessoa ou empresa').inputValue(), 'Dara Fictícia');
-    await dialog.getByLabel('Chave Pix ou dado de recebimento (opcional)').fill('PIX-DEMO-DARA');
+    await form.getByLabel('Pix ou dados de recebimento').fill('PIX-DEMO-DARA');
+    assert.match(await form.locator('[data-person-summary]').first().innerText(), /Novo profissional: o cadastro será criado ao salvar/);
     await fits(page);
-    await dialog.getByRole('button', { name: 'Salvar e selecionar' }).tap();
-    await dialog.waitFor({ state: 'hidden' });
-    assert.match(await form.locator('[data-person-summary]').first().innerText(), /Dara Fictícia.*PIX-DEMO-DARA/);
+    await page.keyboard.press('Escape');
+    await activeDialog(page).waitFor({ state: 'hidden' });
+    assert.equal(await snapshot(page), null);
+    form = await openForm(page, 'Adicionar profissional', 'entry');
+    assert.equal(await form.getByLabel('Nome do profissional').inputValue(), 'Dara Fictícia');
+    assert.equal(await form.getByLabel('Função', { exact: true }).inputValue(), 'Luz');
+    assert.equal(await form.getByLabel('Pix ou dados de recebimento').inputValue(), 'PIX-DEMO-DARA');
     await submit(page, form, 'Salvar profissional', 'Lançamento salvo.');
     await addTeam(page, 'Ivo Luz', '150');
     await addTeam(page, 'Teo Lima', '150');
@@ -330,7 +343,7 @@ test('A4/A5 · popup de profissional, cancelar e retornar ao foco, Pix reutiliza
     assert.equal(await page.getByLabel('Situação do pagamento').count(), 0);
     assert.equal(await page.getByText('Recursos disponibilizados', { exact: true }).count(), 0);
     const delivery = await openForm(page, 'Concluir prestação', 'delivery');
-    await submit(page, delivery, 'Entregar ao Financeiro', 'Prestação entregue ao Financeiro.');
+    await submit(page, delivery, 'Confirmar entrega', 'Prestação entregue ao Financeiro.');
     await goto(page, 'producao/mares', 'Encontro das Marés');
     await addExpense(page, 'Frete reutilizado', '0', { recipient: 'Dara Fictícia' });
     await page.reload();
@@ -367,12 +380,9 @@ test('A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino hi
     await payment(page, lia, null);
     await menuAction(lia, 'Editar lançamento');
     const edit = operation(activeDialog(page), 'entry');
-    await edit.getByRole('button', { name: 'Editar recebimento', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Editar recebimento' });
-    await dialog.getByLabel('Chave Pix ou dado de recebimento (opcional)').fill('PIX-NOVO-DEMO');
-    await dialog.getByRole('button', { name: 'Salvar recebimento' }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    await activeDialog(page).getByRole('button', { name: 'Fechar', exact: true }).click();
+    await edit.getByLabel('Pix ou dados de recebimento').fill('PIX-NOVO-DEMO');
+    await edit.getByLabel('Atualizar também o cadastro para próximos Shows').check();
+    await submit(page, edit, 'Salvar profissional', 'Lançamento salvo.');
     await page.reload();
     await page.getByRole('button',{name:'Pagamentos',exact:true}).click();
     assert.match(await rui.innerText(), /A pagar/);
@@ -503,7 +513,7 @@ test('A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e par
     await page.reload();
     await role(page, 'manager');
     await goto(page, 'producao/aurora', 'Festival Aurora');
-    await page.getByText('Produção sem responsável.', { exact: false }).waitFor();
+    await page.locator('.p-fact').filter({ hasText: 'Responsável' }).getByText('A definir', { exact: true }).waitFor();
     const assignment = await openForm(page, 'Alterar responsabilidade', 'assignment');
     await assignment.getByLabel('Responsabilidade de Produção').selectOption('lia');
     await submit(page, assignment, 'Salvar responsabilidade', 'Responsabilidade salva.');
@@ -529,10 +539,10 @@ test('B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cóp
     const team = await openForm(page, 'Adicionar profissional', 'entry');
     const query = team.getByLabel('Nome do profissional', { exact: true });
     await query.fill('z');
-    await team.locator('[data-person-matches]:visible').getByText('Nenhum nome encontrado.', { exact: true }).waitFor();
+    await team.locator('[data-person-summary]').getByText('Novo profissional: o cadastro será criado ao salvar.', { exact: true }).waitFor();
     await query.fill('luz');
     await query.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Ivo Luz');
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /Ivo Luz/);
     await page.keyboard.press('Enter');
     assert.equal(await query.inputValue(), 'Ivo Luz');
     await team.getByLabel('Remuneração').fill('150');
@@ -540,9 +550,9 @@ test('B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cóp
     const expense = await openForm(page, 'Adicionar despesa', 'entry');
     await expense.getByLabel('Descrição da despesa').fill('Efeitos');
     await expense.getByLabel('Valor da despesa').fill('500');
-    await expense.getByLabel('Quem deve receber?', { exact: true }).fill('Fornecedor eventual fictício');
+    await expense.getByLabel('Quem deve receber ou ser ressarcido?', { exact: true }).fill('Fornecedor eventual fictício');
     const key = 'PIX-DEMO-CHAVE-PROPOSITALMENTE-LONGA-123456789';
-    await expense.getByLabel('Pix ou dado de recebimento (opcional)').fill(key);
+    await expense.getByLabel('Pix ou dados de recebimento').fill(key);
     await submit(page, expense, 'Salvar despesa', 'Lançamento salvo.');
     const expenseState = await snapshot(page);
     assert.equal(Object.values(expenseState.receivers??{}).some(r=>r.name==='Fornecedor eventual fictício'),false);
@@ -726,20 +736,16 @@ test('B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complemen
     await goto(page, 'producao/aurora', 'Festival Aurora');
     const team = await openForm(page, 'Adicionar profissional', 'entry');
     await team.getByLabel('Nome do profissional', { exact: true }).fill('Vera Teste');
-    await team.getByRole('button', { name: 'Cadastrar Vera Teste', exact: true }).click();
-    const personForm = activeDialog(page);
-    await personForm.getByLabel('Chave Pix ou dado de recebimento (opcional)', { exact: true }).fill('PIX-ADMIN-VERA');
-    await personForm.getByRole('button', { name: 'Salvar e selecionar', exact: true }).click();
-    await personForm.waitFor({ state: 'hidden' });
     await team.getByLabel('Remuneração').fill('150');
+    await team.getByLabel('Pix ou dados de recebimento').fill('PIX-ADMIN-VERA');
     await submit(page, team, 'Salvar profissional', 'Lançamento salvo.');
-    assert.equal(await page.getByText('Concluir prestação', { exact: true }).count(), 0);
+    assert.equal(await page.getByText('Entregar ao Financeiro', { exact: true }).count(), 0);
     await goto(page, 'financeiro/aurora', 'Festival Aurora');
     const external = await openForm(page, 'Adicionar despesa', 'entry');
     await external.getByLabel('Descrição da despesa').fill('Despesa eventual de ADMIN');
     await external.getByLabel('Valor da despesa').fill('40');
-    await external.getByLabel('Quem deve receber?', { exact: true }).fill('Fornecedor fictício ADMIN');
-    await external.getByLabel('Pix ou dado de recebimento (opcional)').fill('PIX-ADMIN-EVENTUAL');
+    await external.getByLabel('Quem deve receber ou ser ressarcido?', { exact: true }).fill('Fornecedor fictício ADMIN');
+    await external.getByLabel('Pix ou dados de recebimento').fill('PIX-ADMIN-EVENTUAL');
     await submit(page, external, 'Salvar despesa', 'Lançamento salvo.');
     const vera = costRow(page, 'Vera Teste');
     await menuAction(vera, 'Registrar pagamento parcial');
@@ -749,7 +755,7 @@ test('B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complemen
     await vera.getByRole('button', { name: 'Marcar pago' }).click();
     await vera.locator('td:nth-child(6)').getByText('Pago', { exact: true }).waitFor();
     await goto(page, 'producao/amanhecer', 'Palco Amanhecer · revisão ADMIN');
-    await page.getByText('Você pode complementar ou corrigir custos.', { exact: false }).waitFor();
+    await page.getByText('Entregue por Ivo Luz', { exact: false }).waitFor();
     const nextTeam = await openForm(page, 'Adicionar profissional', 'entry');
     await choose(nextTeam, 'Nome do profissional', 'Vera Teste');
     await nextTeam.getByLabel('Remuneração').fill('80');
@@ -758,9 +764,10 @@ test('B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complemen
     const edit = operation(activeDialog(page), 'entry');
     await edit.getByLabel('Remuneração').fill('90');
     await submit(page, edit, 'Salvar profissional', 'Lançamento salvo.');
-    await page.getByText('Histórico do Show', { exact: true }).click();
-    await page.getByText('Custo corrigido após a entrega', { exact: true }).waitFor();
-    assert.equal(await page.getByText('Concluir prestação', { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Consultar histórico', exact: true }).click();
+    await activeDialog(page).getByText('Custo corrigido após a entrega', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByText('Entregar ao Financeiro', { exact: true }).count(), 0);
     const persisted = await snapshot(page);
     const prior = persisted.deals.find(deal => deal.id === 'acordo-amanhecer');
     assert.equal(prior.owner, 'bruno');
@@ -789,11 +796,11 @@ test('B10 · caminho externo explícito e consulta ADMIN de cancelado em 320 px'
     await form.getByRole('alert').getByText(/responsabilidade da Nine/).waitFor();
     await form.getByLabel('A Nine é responsável por este custo específico.').check();
     await submit(page, form, 'Salvar despesa', 'Lançamento salvo.');
-    assert.equal(await page.getByText('Concluir prestação', { exact: true }).count(), 0);
-    assert.equal(await page.getByText('Reaproveitar equipe anterior', { exact: true }).count(), 0);
+    assert.equal(await page.getByText('Entregar ao Financeiro', { exact: true }).count(), 0);
+    assert.equal(await page.getByText('Reaproveitar equipe', { exact: true }).count(), 0);
     await goto(page, 'producao/virada', 'Virada no Mirante');
     form = await openForm(page, 'Concluir prestação', 'delivery');
-    await submit(page, form, 'Entregar ao Financeiro', 'Prestação entregue ao Financeiro.');
+    await submit(page, form, 'Confirmar entrega', 'Prestação entregue ao Financeiro.');
     await goto(page, 'financeiro/aurora', 'Festival Aurora');
     assert.equal(await page.getByText('Adicionar despesa', { exact: true }).count(), 0);
     await openReceipts(page);
