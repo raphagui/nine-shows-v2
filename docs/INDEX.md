@@ -14,7 +14,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Complemento D09.8: notificações e ações](decisions/D09-NOTIFICACOES-E-ACOES.md) | NT01–05, necessidade transversal expressa, proposta de UX/canais/segurança, avaliação UX-03B e E6/E7 pendentes |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
 | [SCENARIOS](SCENARIOS.md) | Índice modular S01–S102; S92–102 referencia revisões e retificações |
-| [Preparação de avaliação operacional E5](../reviews/PROTOTYPE_E5_HOMOLOGACAO_OPERACIONAL.md) | HO01–02: amostra higienizada, testes por papel e jornada após PF; proposta, sem dados reais ou execução autorizada |
+| [Preparação de avaliação operacional E5](../reviews/PROTOTYPE_E5_HOMOLOGACAO_OPERACIONAL.md) | HO01–04: amostra higienizada, testes por papel e jornada após PF; proposta, sem dados reais ou execução autorizada |
 | [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
 | [RESUME](RESUME.md) | Comando estável de entrada para novas conversas |
 | [Missão Antigravity](../discovery/ANTIGRAVITY_MISSION.md) | Escopo, segurança, critérios e entregáveis da investigação estrutural |
@@ -42,10 +42,10 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Portão focal de paridade Novo Show](../reviews/PROTOTYPE_UX_02A_PARITY_GATE.md) | Missão Antigravity publicada em d980bc9; aceite visual inicial com ressalvas |
 | [Entrega paridade Novo Show](https://github.com/raphagui/nine-shows-v2/blob/d980bc9ab6b187f1a5eaf29b2a6e2e9b18039cc1/reviews/PROTOTYPE_UX_02A_NEW_SHOW_PARITY_REPORT.md) | Relatório/matriz e evidências do executor, d980bc9 |
 | [Harmonia Comercial navegável](design/NINE_UX_STUDY_02_A_HARMONIA.html) | Estudo focal PAR-H01–04/C01; negociação sem duplicação, edições/modais e cabeçalho; aceite visual/usabilidade inicial |
-| [Missão focal Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_MISSION.md) | HARM-01–05, entregue; revisão independente com HARM-C01/C02 impeditivos; execução proporcional |
+| [Missão focal Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_MISSION.md) | HARM-01–05 entregue, correção HARM-C01/C02 revisada e avaliação focal favorável; consultar revisão |
 | [Entrega Harmonia Comercial](https://github.com/raphagui/nine-shows-v2/blob/ed2f57959d6f4b0c1994eaab2ee43480dd74875c/reviews/PROTOTYPE_UX_02A_HARMONIA_REPORT.md) | Relatório/matriz/logs/evidências do executor |
 | [Entrega corretiva Harmonia](https://github.com/raphagui/nine-shows-v2/blob/0ba68f7e4aaea3d9262d4b3cefa0633f2272cd50/reviews/PROTOTYPE_UX_02A_HARMONIA_FIX_REPORT.md) | Correções, reprodução, logs, HTML e PNG focal |
-| [Revisão ChatGPT Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_REVIEW.md) | Evidências conferidas, HARM-C01/C02 reproduzidos e correção focal revisada, avaliação humana pendente; ressalva G1 |
+| [Revisão ChatGPT Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_REVIEW.md) | Evidências conferidas, HARM-C01/C02 corrigidos na amostra, avaliação humana focal favorável; HARM-H01 melhoria pendente e G1 |
 | [Revisão ChatGPT paridade Novo Show](../reviews/PROTOTYPE_UX_02A_NEW_SHOW_PARITY_REVIEW.md) | Inspeção focal, nove verificações independentes, aceite inicial, PAR-H01–04/C01, estudo Harmonia Comercial e limites |
 | [Revisão ChatGPT R5.2 integrada](../reviews/PROTOTYPE_UX_02A_R52_CHATGPT_REVIEW.md) | Revisão focal, R52-C01, reprovação humana R52-H01–06, mudança de método proposta e limites |
 | [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Portão 0 satisfeito; R4 integrado, parecer independente e avaliação humana recebidos; refinamento pendente |
@@ -68,7 +68,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02B-R1 Produção navegável](design/NINE_UX_STUDY_02_B_R1.html) | Cadastro direto e melhoria visual aceitos no recorte humano; ressalvas refinadas na R2 |
 | [UX-02B-R2 Produção navegável](design/NINE_UX_STUDY_02_B_R2.html) | Busca com estados claros, incentivo e anexo visível sem obrigatoriedade, Pix na Produção autorizada; aceite humano inicial desktop |
 | [UX-02B-R2.1 Produção navegável](design/NINE_UX_STUDY_02_B_R2_1.html) | Microacabamento derivado da R2 aceita, histórico/reuso/entrega, ensaio focal pendente |
-| [Preparação focal Produção/Financeiro](../reviews/PROTOTYPE_UX_02B_FINANCE_PREPARATION.md) | PF01–06/TPF01–06; fontes confrontadas, preparação paralela, depende de HEAD Harmonia aceito e autorização |
+| [Preparação focal Produção/Financeiro](../reviews/PROTOTYPE_UX_02B_FINANCE_PREPARATION.md) | PF01–06/TPF01–06; baseline Harmonia corrigida definida, reconciliar diff e obter autorização |
 | [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
 | [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–11 |
 | [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas e limites; sem autorização de integração |
