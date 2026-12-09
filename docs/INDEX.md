@@ -69,6 +69,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02B-R2 Produção navegável](design/NINE_UX_STUDY_02_B_R2.html) | Busca com estados claros, incentivo e anexo visível sem obrigatoriedade, Pix na Produção autorizada; aceite humano inicial desktop |
 | [UX-02B-R2.1 Produção navegável](design/NINE_UX_STUDY_02_B_R2_1.html) | Microacabamento derivado da R2 aceita, histórico/reuso/entrega, ensaio focal pendente |
 | [Entrega PF01–06 e demonstração HO05](https://github.com/raphagui/nine-shows-v2/blob/89f8559ca0caa8748dff3b6e7aca4ebe3b09ff74/reviews/PROTOTYPE_UX_02B_PF_REPORT.md) | Relatório e matriz do executor; revisão ChatGPT no documento PF abaixo, PF-C01/C02 e PF-L01 pendentes |
+| [Correção focal PF-fix](https://github.com/raphagui/nine-shows-v2/blob/0820a1f6519f29527d735dbfea514e0464d99f78/reviews/PROTOTYPE_UX_02B_PF_FIX_REPORT.md) | Entrega corretiva, jornada HO05, decisão focal RF-04 pendente; revisão ChatGPT no documento PF |
 | [Preparação, missão e revisão focal Produção/Financeiro](../reviews/PROTOTYPE_UX_02B_FINANCE_PREPARATION.md) | PF01–06/TPF01–06; baseline Harmonia corrigida definida, reconciliar diff e obter autorização |
 | [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
 | [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–11 |
