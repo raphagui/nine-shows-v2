@@ -42,7 +42,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Harmonia Comercial navegável](design/NINE_UX_STUDY_02_A_HARMONIA.html) | Estudo focal PAR-H01–04/C01; negociação sem duplicação, edições/modais e cabeçalho; aceite visual/usabilidade inicial |
 | [Missão focal Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_MISSION.md) | HARM-01–05, entregue; revisão independente com HARM-C01/C02 impeditivos; execução proporcional |
 | [Entrega Harmonia Comercial](https://github.com/raphagui/nine-shows-v2/blob/ed2f57959d6f4b0c1994eaab2ee43480dd74875c/reviews/PROTOTYPE_UX_02A_HARMONIA_REPORT.md) | Relatório/matriz/logs/evidências do executor |
-| [Revisão ChatGPT Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_REVIEW.md) | Evidências conferidas, HARM-C01/C02 reproduzidos, correção focal preparada, não autorizada |
+| [Revisão ChatGPT Harmonia Comercial](../reviews/PROTOTYPE_UX_02A_HARMONIA_REVIEW.md) | Evidências conferidas, HARM-C01/C02 reproduzidos, correção focal autorizada; execução pendente |
 | [Revisão ChatGPT paridade Novo Show](../reviews/PROTOTYPE_UX_02A_NEW_SHOW_PARITY_REVIEW.md) | Inspeção focal, nove verificações independentes, aceite inicial, PAR-H01–04/C01, estudo Harmonia Comercial e limites |
 | [Revisão ChatGPT R5.2 integrada](../reviews/PROTOTYPE_UX_02A_R52_CHATGPT_REVIEW.md) | Revisão focal, R52-C01, reprovação humana R52-H01–06, mudança de método proposta e limites |
 | [Missão UX-02A Agenda/Comercial](../reviews/PROTOTYPE_UX_02A_IMPLEMENTATION_MISSION.md) | Portão 0 satisfeito; R4 integrado, parecer independente e avaliação humana recebidos; refinamento pendente |
