@@ -128,12 +128,13 @@ test('TPF03 · terceiro recebedor, ajuste pontual vs cadastro, divergência e pr
   assert.equal(details.recorded.destination, 'PIX-PONTUAL-SHOW');
   assert.equal(details.current.destination, 'LIA-TESTE');
 
-  // Pagamento parcial registra destino usado; atualização posterior de cadastro preserva destino pago
+  // Pagamento parcial registra destino usado (PF-C01a: escolha explícita em item divergente); atualização posterior de cadastro preserva destino pago
   savePayment(state, 'aurora', 'finance', {
     entryId: pontual.id,
     requestId: 'pay-1',
     amount: '200',
     date: '2026-12-02',
+    destinationChoice: 'recorded',
     destination: 'PIX-PONTUAL-SHOW',
   });
   saveEntry(state, 'aurora', 'finance', 'financeiro', {

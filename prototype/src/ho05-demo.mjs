@@ -544,7 +544,7 @@ export function ho05Seed() {
   });
 
   // Termos econômicos iniciais de ensaio (sem presumir taxa externa para DJ Alexia)
-  // Baile Horizonte (DJ Aimi): Nine Shows recebe e paga (expõe honestamente RF-04 para Fee próprio retido)
+  // Baile Horizonte (DJ Aimi): Nine Shows recebe e paga (Fee próprio acertado no fluxo ordinário PF-C05)
   saveTerms(state, 'ho05-aimi-noite', 'admin', {
     scope: 'internal',
     sold: '2026-11-28',

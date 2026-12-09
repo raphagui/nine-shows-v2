@@ -112,11 +112,23 @@ export function saveReceipt(state, showId, role, input) {
     ? { amount: prior.amount, date: prior.date, note: text(prior.note), installmentId: prior.installmentId ?? null }
     : receiptFields(deal, input, prior);
   const origin = originPatch(state,deal,input,prior);
-  const simpleComplement = Boolean(
-    originOnly &&
-    (!prior.book || prior.book === 'unknown' || !prior.holder),
+  const knownBook = Boolean(prior?.book && prior.book !== 'unknown');
+  const knownHolder = Boolean(prior?.holder);
+  const knownOriginShow = Boolean(prior?.originShow);
+  const mutatesKnownOrigin = Boolean(
+    prior &&
+    (('book' in origin && knownBook && origin.book !== prior.book) ||
+      ('holder' in origin && knownHolder && origin.holder !== prior.holder) ||
+      ('originShow' in origin && knownOriginShow && origin.originShow !== prior.originShow)),
   );
-  if (prior && !simpleComplement && !text(input.reason)) fail('Informe o motivo da correção.');
+  const fillsMissingOrigin = Boolean(
+    prior &&
+    ((!knownBook && origin.book && origin.book !== 'unknown') ||
+      (!knownHolder && origin.holder) ||
+      (!knownOriginShow && origin.originShow)),
+  );
+  const simpleComplement = Boolean(originOnly && fillsMissingOrigin && !mutatesKnownOrigin);
+  if (prior && !simpleComplement && !text(input.reason)) fail('Informe o motivo da correção.', 'reason');
   if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date &&
     fields.note === text(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
   const reason = text(input.reason) || (simpleComplement ? 'Origem e titular conferidos' : '');

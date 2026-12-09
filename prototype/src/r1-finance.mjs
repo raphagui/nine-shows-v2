@@ -17,7 +17,7 @@ import {
 import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
-import { position, receiptAllocation } from './settlement.mjs';
+import { isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -82,8 +82,9 @@ function balances(p) {
     due: unknown ? null : sum([...costDue, ...repasses].map((x) => (x > 0n ? x : 0))),
     paid: sum([
       ...costs.map((c) => paid(c.entry) + BigInt(knownPreviouslyPaid(c.entry) ?? 0)),
-      ...p.rows.map((r) => r.paid),
+      ...p.rows.map((r) => r.externalPaid ?? r.paid),
     ]),
+    ownSettled: sum(p.rows.map((r) => r.ownSettled ?? 0n)),
   };
 }
 export function financeIndex(state, ui) {
@@ -222,15 +223,21 @@ function payments(state, p, editable) {
     const left = r.remaining ?? difference(r.forecast?.amount, r.paid);
     const effectivePayer = r.right?.payer ?? p.rights?.payer ?? p.terms.payer;
     const expectedAmt = r.right ? BigInt(r.right.amount) : BigInt(r.forecast?.amount ?? 0);
-    const selfPay = Boolean(effectivePayer && r.personId === effectivePayer && expectedAmt > 0n);
+    const ownFee = Boolean(r.ownFee);
+    const selfPayBlocked = Boolean(effectivePayer && r.personId === effectivePayer && expectedAmt > 0n && !ownFee);
     const activeFacts = r.facts.filter((f) => !f.voided);
     const preRightPaid = Boolean(
       !r.right &&
-        !selfPay &&
+        !selfPayBlocked &&
+        !r.ownFeeOverdrawn &&
         r.paid > 0n &&
         left === 0n &&
         activeFacts.length > 0 &&
-        activeFacts.every((f) => f.recipient === r.payee?.name && f.payer === p.terms.payer),
+        activeFacts.every((f) =>
+          ownFee
+            ? isOwnFeeFact(f) && f.recipient === r.payee?.name && f.payer === p.terms.payer
+            : !isOwnFeeFact(f) && f.recipient === r.payee?.name && f.payer === p.terms.payer,
+        ),
     );
     const canonicalId = key === 'commission' ? canonicalCreditor(state, p.deal, 'commission') : null;
     const creditorDiff = Boolean(canonicalId && r.personId !== canonicalId && !r.right && !r.paid);
@@ -238,25 +245,46 @@ function payments(state, p, editable) {
       key !== 'share' && editable
         ? modal('rate', percentText(p.terms[key]?.units) + '% ✎', id, key, 'p03-dialog', 'pct')
         : '';
-    const warn = Boolean(!preRightPaid && !selfPay && (r.divergence || (!!r.right && r.difference) || (left != null && left < 0n)));
+    const warn = Boolean(
+      (!preRightPaid && !selfPayBlocked && (r.divergence || (!!r.right && r.difference) || (left != null && left < 0n))) ||
+        r.ownFeeOverdrawn,
+    );
     let note = '';
-    if (selfPay) note = 'Mesmo titular do recebimento e pagamento · retenção própria aguarda regra RF-04';
-    else if (preRightPaid) note = 'Pagamento registrado · aguarda definição de custos para fechar';
+    if (selfPayBlocked) note = 'Titular pagador e credor são o mesmo · confira os titulares do acordo';
+    else if (r.ownFeeOverdrawn) note = 'Recebimento disponível no titular menor que o Fee já acertado';
+    else if (ownFee && left != null && left > 0n && (r.ownFeeAvailable ?? 0n) < left) {
+      note =
+        (r.ownFeeAvailable ?? 0n) > 0n
+          ? 'Disponível no caixa do titular: ' + fmt(r.ownFeeAvailable)
+          : 'Aguarda recebimento disponível em ' + (r.payee?.name || 'titular');
+    } else if (ownFee && left === 0n && r.ownSettled > 0n) {
+      note = preRightPaid
+        ? 'Acerto interno registrado · aguarda definição de custos para fechar'
+        : 'Acerto interno · sem saída bancária';
+    } else if (preRightPaid) note = 'Pagamento registrado · aguarda definição de custos para fechar';
     else if (left != null && left < 0n) note = 'Pagamento acima do previsto';
     else if (r.divergence) note = 'Destinatário ou origem divergente do previsto';
     else if (r.right && r.difference) note = 'Condição alterada após registro';
     else if (creditorDiff) note = 'Credor difere do vendedor responsável (' + (person(state, canonicalId)?.name || '') + ')';
-    const menuItems = selfPay
+    const menuItems = selfPayBlocked
       ? r.facts.length
         ? [['Histórico e correções', 'facts']]
         : []
-      : [
-          editable &&
-            (left == null || left > 0n
-              ? ['Registrar pagamento parcial ou com outros dados', 'payment']
-              : ['Registrar pagamento adicional ocorrido', 'payment']),
-          ['Histórico e correções', 'facts'],
-        ];
+      : ownFee
+        ? [
+            editable &&
+              (left == null || left > 0n) &&
+              (r.ownFeeAvailable ?? 0n) > 0n &&
+              ['Registrar acerto parcial ou ajustar data', 'payment'],
+            ['Histórico e correções', 'facts'],
+          ]
+        : [
+            editable &&
+              (left == null || left > 0n
+                ? ['Registrar pagamento parcial ou com outros dados', 'payment']
+                : ['Registrar pagamento adicional ocorrido', 'payment']),
+            ['Histórico e correções', 'facts'],
+          ];
     return {
       group: key === 'share' ? 2 : 0,
       id: r.line,
@@ -273,11 +301,13 @@ function payments(state, p, editable) {
       paid: r.paid,
       left,
       warn,
-      selfPay,
+      ownFee,
+      ownSettled: r.ownSettled ?? 0n,
+      selfPayBlocked,
       preRightPaid,
       estimated: !r.right && !p.terms.agreed,
       payee: r.payee,
-      pay: editable && !selfPay ? direct('p03-paid', r.line, agreedQuote(p, r)) : '',
+      pay: editable && !selfPayBlocked ? direct('p03-paid', r.line, agreedQuote(p, r)) : '',
       menu: menuItems.filter(Boolean).length
         ? rowMenu(r.payee?.name, id, menuItems, 'p03-dialog', r.line)
         : '',
@@ -381,25 +411,27 @@ function payments(state, p, editable) {
   const row = (r) => {
     const pix = r.payee?.destination;
     const showDivergence = Boolean(r.payInfo?.divergent && r.left != null && r.left > 0n);
-    const pixCell = showDivergence
-      ? '<div class="p-pix-stack">' +
-        copyLine(
-          r.payInfo.recorded.destination,
-          r.payInfo.recorded.destinationType,
-          'No lançamento',
-          (r.payInfo.recorded.destinationType === 'other' ? 'destino' : 'Pix') + ' do lançamento',
-          r.name,
-        ) +
-        '<small class="p-pix-alert">Cadastro atual diferente. Confira antes de pagar.</small>' +
-        copyLine(
-          r.payInfo.current.destination,
-          r.payInfo.current.destinationType,
-          'Cadastro atual',
-          (r.payInfo.current.destinationType === 'other' ? 'destino' : 'Pix') + ' atual',
-          r.name,
-        ) +
-        '</div>'
-      : copyLine(pix, r.payee?.destinationType, '', '', r.name);
+    const pixCell = r.ownFee
+      ? '<div class="p-pix-group"><small class="muted">Acerto interno</small></div>'
+      : showDivergence
+        ? '<div class="p-pix-stack">' +
+          copyLine(
+            r.payInfo.recorded.destination,
+            r.payInfo.recorded.destinationType,
+            'No lançamento',
+            (r.payInfo.recorded.destinationType === 'other' ? 'destino' : 'Pix') + ' do lançamento',
+            r.name,
+          ) +
+          '<small class="p-pix-alert">Cadastro atual diferente. Confira antes de pagar.</small>' +
+          copyLine(
+            r.payInfo.current.destination,
+            r.payInfo.current.destinationType,
+            'Cadastro atual',
+            (r.payInfo.current.destinationType === 'other' ? 'destino' : 'Pix') + ' atual',
+            r.name,
+          ) +
+          '</div>'
+        : copyLine(pix, r.payee?.destinationType, '', '', r.name);
     return (
       '<tr class="line" data-entry="' +
       esc(r.id) +
@@ -423,8 +455,8 @@ function payments(state, p, editable) {
       pill(
         r.external
           ? 'Externo'
-          : r.selfPay
-            ? 'Retenção RF-04'
+          : r.selfPayBlocked
+            ? 'Conferir'
             : r.preRightPaid
               ? 'Registrado'
               : r.estimated
@@ -432,13 +464,15 @@ function payments(state, p, editable) {
                 : r.warn || r.left < 0n
                   ? 'Conferir'
                   : r.left === 0n
-                    ? 'Pago'
+                    ? r.ownFee && r.ownSettled > 0n
+                      ? 'Acertado'
+                      : 'Pago'
                     : r.paid
                       ? 'Parcial'
                       : r.left == null
                         ? 'A conferir'
                         : 'A pagar',
-        r.selfPay || r.warn || (r.left != null && r.left < 0n)
+        r.selfPayBlocked || r.warn || (r.left != null && r.left < 0n)
           ? 'warn'
           : r.preRightPaid || r.left === 0n
             ? 'ok'
@@ -680,7 +714,7 @@ export function financeShow(state, ui, show) {
     if (t === 'Classifique a finalidade dos custos na ficha.' && unclassified.length) {
       return 'Definir tipo de custo para liberar carreira e fechamento: ' + unclassified.map((c) => c.name).join(', ') + '.';
     }
-    return t;
+    return t.replace(/^RF-04\s*·\s*/i, '');
   });
   const controls = editable
     ? modal('terms', 'Conferir composição', id) +
@@ -798,7 +832,13 @@ export function financeShow(state, ui, show) {
                   : 'Falta receber ' + fmt(showBal),
             p.disputed || p.pendingAssignment,
           ],
-          ['Pago registrado', account.paid, 'Pagamentos externos'],
+          [
+            'Pago registrado',
+            account.paid,
+            account.ownSettled > 0n
+              ? 'Saídas externas · + ' + fmt(account.ownSettled) + ' Fee próprio acertado'
+              : 'Pagamentos externos',
+          ],
           [
             'Falta pagar',
             account.due,

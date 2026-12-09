@@ -2045,6 +2045,33 @@ app.addEventListener('change', event => {
     }
     return;
   }
+  if (field.name === 'destinationType' && field.form?.dataset.operation === 'payment' && field.form.querySelector('[data-divergent-dest]')) {
+    const form = field.form;
+    const picked = form.querySelector('input[name="destPick"]:checked');
+    if (picked && (picked.value === 'recorded' || picked.value === 'current') && picked.dataset.choiceDest && picked.dataset.choiceType !== field.value) {
+      if (form.elements.destinationChoice) form.elements.destinationChoice.value = 'other';
+      const otherRadio = form.querySelector('input[name="destPick"][value="other"]');
+      if (otherRadio) otherRadio.checked = true;
+    }
+  }
+  if (['book', 'holder', 'originShow'].includes(field.name) && field.form?.querySelector('[data-origin-guard]')) {
+    const form = field.form;
+    const guard = form.querySelector('[data-origin-guard]');
+    const priorBook = guard.dataset.priorBook || '';
+    const priorHolder = guard.dataset.priorHolder || '';
+    const priorShow = guard.dataset.priorShow || '';
+    const nextBook = form.elements.book?.value || '';
+    const nextHolder = form.elements.holder?.value || '';
+    const nextShow = form.elements.originShow?.value || '';
+    const mutatesKnown =
+      (priorBook && nextBook !== priorBook) ||
+      (priorHolder && nextHolder !== priorHolder) ||
+      (priorShow && nextShow !== priorShow);
+    const label = form.querySelector('[data-origin-reason-wrap] label');
+    const reasonInput = form.elements.reason;
+    if (label) label.textContent = mutatesKnown ? 'Motivo da alteração' : 'Observação (opcional)';
+    if (reasonInput) reasonInput.placeholder = mutatesKnown ? 'Informe o motivo da alteração' : 'Opcional · fica no histórico';
+  }
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
   }

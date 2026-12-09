@@ -1,7 +1,7 @@
 import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
 import { canonicalCreditor, financeAccess, peopleCatalog, person } from './production.mjs';
 import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
-import { position } from './settlement.mjs';
+import { isOwnFeeFact, position } from './settlement.mjs';
 import { receiptAssignments, receiptKey } from './receipts.mjs';
 import { check, esc, fact, field, heading, icon, input, localToday, option, rowMenu, select } from './views.mjs';
 
@@ -617,11 +617,9 @@ export function economicDialog(state, role, cmd, id, item) {
               ' · ' +
               formatDate(f.date) +
               '</strong><p>' +
-              esc(f.recipient) +
-              ' · ' +
-              esc(f.destination) +
-              ' · ' +
-              esc(author(f.by)) +
+              (isOwnFeeFact(f)
+                ? 'Acerto interno de Fee próprio · sem transferência bancária · ' + esc(author(f.by))
+                : esc(f.recipient) + ' · ' + esc(f.destination) + ' · ' + esc(author(f.by))) +
               (f.voided ? ' · Registro desfeito: ' + esc(f.voided.reason) : '') +
               '</p>' +
               history('Revisões do registro', paymentVersions(f)) +
@@ -638,31 +636,50 @@ export function economicDialog(state, role, cmd, id, item) {
         title,
         body +
           (!closed(show) && show.phase !== 'canceled'
-            ? actions(modal('Anotar outro pagamento ocorrido', 'payment', id, line))
+            ? actions(modal(row.ownFee ? 'Anotar outro acerto de Fee' : 'Anotar outro pagamento ocorrido', 'payment', id, line))
             : ''),
       ];
     }
     if (cmd === 'undo') {
       title = 'Desfazer anotação';
-      body = note() + check('onlyWrongRecord', false, 'Este pagamento específico não ocorreu.');
+      body = note() + check('onlyWrongRecord', false, row.ownFee ? 'Este acerto de Fee não ocorreu.' : 'Este pagamento específico não ocorreu.');
     } else if (cmd === 'payment') {
-      title = prior ? 'Corrigir pagamento' : 'Registrar pagamento ocorrido';
-      body =
-        amountField('Valor pago', 'amount', prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) +
-        dateField('Data do pagamento', 'paidDate', prior?.date ?? localToday()) +
-        textField('Destinatário efetivo', 'recipient', prior?.recipient ?? row.payee.name) +
-        textField('Destino efetivo', 'destination', prior?.destination ?? row.payee.destination) +
-        choice(
-          'Meio',
-          'destinationType',
-          [
-            ['pix', 'Pix'],
-            ['other', 'Outro meio'],
-          ],
-          prior?.destinationType ?? row.payee.destinationType ?? 'pix',
-        ) +
-        (prior ? note() : '') +
-        check('occurred', false, 'Conferi o destinatário e os dados do pagamento realizado.');
+      const ownFeeForm = Boolean(row.ownFee || (prior && isOwnFeeFact(prior)));
+      if (ownFeeForm) {
+        const leftSug = row.remaining ?? (row.forecast ? BigInt(row.forecast.amount) - row.paid : null);
+        const cap = (row.ownFeeAvailable ?? 0n) + (prior && isOwnFeeFact(prior) ? BigInt(prior.amount) : 0n);
+        const suggested = prior?.amount ?? (leftSug > 0n ? (cap > 0n && cap < leftSug ? cap : leftSug) : null);
+        title = prior ? 'Corrigir acerto de Fee' : 'Registrar acerto de Fee';
+        body =
+          hidden('ownFeeSettlement', '1') +
+          '<div class="p-rate-summary"><small>Fee próprio no caixa de ' +
+          esc(row.payee?.name) +
+          '</small><strong>Disponível: ' +
+          fmt(cap > 0n ? cap : 0n) +
+          '</strong><small>Registra o acerto do Fee sem criar transferência bancária externa.</small></div>' +
+          amountField('Valor acertado', 'amount', suggested) +
+          dateField('Data do acerto', 'paidDate', prior?.date ?? localToday()) +
+          (prior ? note() : '') +
+          check('occurred', false, 'Confirmo o valor efetivamente acertado de Fee próprio.');
+      } else {
+        title = prior ? 'Corrigir pagamento' : 'Registrar pagamento ocorrido';
+        body =
+          amountField('Valor pago', 'amount', prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) +
+          dateField('Data do pagamento', 'paidDate', prior?.date ?? localToday()) +
+          textField('Destinatário efetivo', 'recipient', prior?.recipient ?? row.payee.name) +
+          textField('Destino efetivo', 'destination', prior?.destination ?? row.payee.destination) +
+          choice(
+            'Meio',
+            'destinationType',
+            [
+              ['pix', 'Pix'],
+              ['other', 'Outro meio'],
+            ],
+            prior?.destinationType ?? row.payee.destinationType ?? 'pix',
+          ) +
+          (prior ? note() : '') +
+          check('occurred', false, 'Conferi o destinatário e os dados do pagamento realizado.');
+      }
     } else return [];
   }
   return [title, form(cmd, id, item, body, submit)];
@@ -673,7 +690,11 @@ function paymentVersions(payment) {
     events.push(
       event(
         p,
-        fmt(p.amount) + ' · ' + p.recipient + ' · ' + p.destination + ' · ' + (p.reason || 'Registro original'),
+        fmt(p.amount) +
+          ' · ' +
+          (isOwnFeeFact(p) ? 'Acerto interno de Fee próprio' : p.recipient + ' · ' + p.destination) +
+          ' · ' +
+          (p.reason || 'Registro original'),
       ),
     );
   return events;

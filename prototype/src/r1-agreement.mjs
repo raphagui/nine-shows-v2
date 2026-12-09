@@ -121,13 +121,20 @@ export function agreedQuote(p, row) {
     !p.terms.agreed ||
     !row.forecast ||
     row.paid ||
-    !row.payee?.destination ||
     !p.terms.payer ||
-    p.terms.payer === row.personId ||
     closed(p.show) ||
     BigInt(row.forecast.amount) <= 0n
   )
     return null;
+  if (row.ownFee) {
+    if ((p.result != null && p.result < 0n) || row.ownFeeAvailable < BigInt(row.forecast.amount)) return null;
+    if (p.agreementIssues.length) {
+      if (blockingIssuesFor(p, 'fee').length) return null;
+      return JSON.stringify(['advance-own-fee', p.terms.id, p.base, row.forecast]);
+    }
+    return JSON.stringify(['own-fee-agreed', p.terms.id, p.version?.id, p.base, p.projections, row.line]);
+  }
+  if (!row.payee?.destination || p.terms.payer === row.personId) return null;
   if (p.agreementIssues.length) {
     if (!['fee', 'commission'].includes(row.kind) || blockingIssuesFor(p, row.kind).length) return null;
     return JSON.stringify([
@@ -188,11 +195,18 @@ export function payAgreed(state, id, role, input) {
       personId: row.personId,
       amount: amountInput(row.forecast.amount),
       date: input.date,
-      recipient: row.payee.name,
-      destination: row.payee.destination,
-      destinationType: row.payee.destinationType || 'pix',
+      ...(row.ownFee
+        ? {
+            ownFeeSettlement: true,
+            reason: 'Acerto operacional de Fee próprio sobre base de cachê acordada',
+          }
+        : {
+            recipient: row.payee.name,
+            destination: row.payee.destination,
+            destinationType: row.payee.destinationType || 'pix',
+            reason: 'Pagamento registrado sobre base de cachê acordada',
+          }),
       occurred: true,
-      reason: 'Pagamento registrado sobre base de cachê acordada',
     });
     return;
   }

@@ -1,0 +1,70 @@
+{
+  "viewports": [
+    {
+      "label": "ho05/baile-horizonte",
+      "width": 1440,
+      "height": 900,
+      "scrollW": 1440,
+      "clientW": 1440,
+      "overflowPx": 0
+    },
+    {
+      "label": "ho05/baile-horizonte",
+      "width": 1366,
+      "height": 768,
+      "scrollW": 1366,
+      "clientW": 1366,
+      "overflowPx": 0
+    },
+    {
+      "label": "ho05/baile-horizonte",
+      "width": 1366,
+      "height": 640,
+      "scrollW": 1366,
+      "clientW": 1366,
+      "overflowPx": 0
+    },
+    {
+      "label": "ho05/baile-horizonte",
+      "width": 1024,
+      "height": 900,
+      "scrollW": 1024,
+      "clientW": 1024,
+      "overflowPx": 0
+    },
+    {
+      "label": "ho05/baile-horizonte",
+      "width": 390,
+      "height": 844,
+      "scrollW": 390,
+      "clientW": 390,
+      "overflowPx": 0
+    },
+    {
+      "label": "ho05/baile-horizonte",
+      "width": 320,
+      "height": 740,
+      "scrollW": 320,
+      "clientW": 320,
+      "overflowPx": 0
+    }
+  ],
+  "screenshots": [
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\01-baile-horizonte-mesa-ordinaria-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\05-baile-horizonte-desktop-1440x900.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\02-baile-horizonte-acertado-pronto-fechar-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\06-pfc05-correcao-contextual-historico-fee-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\03-baile-horizonte-fechado-pdf-1366x680.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\04-baile-horizonte-mobile-390x844.png",
+    "c:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\ux02b-pf-ordinary\\07-pfc04a-origem-motivo-dinamico-1366x680.png"
+  ],
+  "interactions": {
+    "baileHorizonteFromShowCard": {
+      "totalClicks": 16,
+      "typedFields": 0,
+      "payActionsCount": 8,
+      "breakdown": "2 sinal + 1 parcela final + 1 aba Pagamentos + 2 Definir tipo + 8 baixas diretas (Fee, Comissão, 3 custos, 3 carreira) + 2 Concluir fechamento = 16 cliques, 0 campos digitados"
+    }
+  },
+  "errors": []
+}

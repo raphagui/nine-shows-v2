@@ -505,7 +505,7 @@ function paymentForm(state, entry, { prior, already = false, partial = false } =
   return form('payment', prior ? 'Salvar correção' : 'Confirmar registro', `
     ${hidden('entryId', entry.id)}${hidden('paymentId', prior?.id)}
     ${hidden('already', already ? '1' : '')}${hidden('partial', partial ? '1' : '')}
-    ${divergent ? hidden('destinationChoice', 'pending') : ''}
+    ${divergent ? hidden('destinationChoice', 'pending') + hidden('destinationVersion', payInfo.version) : ''}
     ${destChooser}
     <div class="field-grid">
       ${price('Valor pago', 'amount', prior?.amount ?? suggestion)}
@@ -696,16 +696,19 @@ function originFields(state, deal, origin = {}, legacy = false) {
 function receiptOriginForm(state, deal, prior) {
   const expectedId = receiptHolder(deal);
   const expected = expectedId ? person(state, expectedId) : null;
-  const isSimpleComplement = !prior.book || prior.book === 'unknown' || !prior.holder;
-  const suggestedBook = prior.book && prior.book !== 'unknown' ? prior.book : (expected ? 'internal' : 'unknown');
-  const suggestedHolder = prior.holder || expected?.id || '';
+  const priorKnownBook = prior.book && prior.book !== 'unknown' ? prior.book : '';
+  const priorKnownHolder = prior.holder || '';
+  const priorKnownShow = prior.originShow || '';
+  const isSimpleComplement = !priorKnownBook || !priorKnownHolder || (deal.shows.length > 1 && !priorKnownShow);
+  const suggestedBook = priorKnownBook || (expected ? 'internal' : 'unknown');
+  const suggestedHolder = priorKnownHolder || expected?.id || '';
   const currentSummary = [
     receiptBooks[prior.book] ?? 'Origem não registrada',
     prior.holder ? 'Titular: ' + (person(state, prior.holder)?.name || prior.holder) : 'Titular não informado',
   ].join(' · ');
   return form('receipt', 'Confirmar origem', `
     ${hidden('receiptId', receiptKey(prior))}${hidden('originOnly', '1')}
-    <div class="p-rate-summary">
+    <div class="p-rate-summary" data-origin-guard data-prior-book="${esc(priorKnownBook)}" data-prior-holder="${esc(priorKnownHolder)}" data-prior-show="${esc(priorKnownShow)}">
       <small>Depósito preservado (valor e data não serão alterados)</small>
       <strong>${money(prior.amount)} · ${date(prior.date)}</strong>
       <small>Atual: ${esc(currentSummary)}${expected ? ' · Previsto no acordo: ' + esc(expected.name) : ''}</small>
@@ -718,9 +721,7 @@ function receiptOriginForm(state, deal, prior) {
       ? field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', prior.originShow ?? '') +
           deal.shows.filter(s => canOpenFinance('admin', s) || s.id === prior.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, prior.originShow)).join('')))
       : ''}
-    ${isSimpleComplement
-      ? field('Observação (opcional)', input('reason', '', 'maxlength="240" placeholder="Opcional · fica no histórico"'))
-      : field('Motivo da alteração', input('reason', '', 'maxlength="240"'))}
+    <div class="field" data-origin-reason-wrap><label for="r-origin-reason">${isSimpleComplement ? 'Observação (opcional)' : 'Motivo da alteração'}</label><input id="r-origin-reason" name="reason" value="" maxlength="240" placeholder="${isSimpleComplement ? 'Opcional · fica no histórico' : 'Informe o motivo da alteração'}"></div>
   `);
 }
 

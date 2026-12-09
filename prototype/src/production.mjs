@@ -183,12 +183,14 @@ export function entryPaymentDetails(state, entry) {
     linked && linked.name === recipientName &&
     (recordedDest !== currentDest || (recordedDest && currentDest && recordedType !== currentType)),
   );
+  const version = JSON.stringify([recordedDest, recordedType, currentDest, currentType]);
   return {
     linked,
     recipientName,
     recorded: { destination: recordedDest, destinationType: recordedType },
     current: { destination: currentDest, destinationType: currentType },
     divergent,
+    version,
   };
 }
 function recordedReceiver(state, entry) {
@@ -536,12 +538,34 @@ export function savePayment(state, id, role, input) {
   if (!recipient || isNine(recipient)) fail('Identifique quem recebeu efetivamente. A Nine não paga a si mesma.');
   if (!prior && isNine(expected?.name) && !already) fail('Para um custo bancado pela Nine, registre apenas o pagamento já realizado ao destinatário externo.');
   const divergence = Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
-  if (!prior && entryPaymentDetails(state, entry).divergent && input.destinationChoice === 'pending') {
-    fail('Selecione ou informe o destino efetivo utilizado no pagamento.', 'destination');
+  const payDetails = entryPaymentDetails(state, entry);
+  let destination = input.destination == null ? prior?.destination ?? '' : text(input.destination);
+  let destinationType = text(input.destinationType ?? prior?.destinationType);
+  if (!prior && payDetails.divergent) {
+    const choice = text(input.destinationChoice);
+    if (!['recorded', 'current', 'other'].includes(choice)) {
+      fail('Selecione ou informe o destino efetivo utilizado no pagamento.', 'destination');
+    }
+    if (input.destinationVersion && input.destinationVersion !== payDetails.version) {
+      fail('Os dados de recebimento mudaram. Recarregue e confira o destino efetivo antes de registrar.', 'destination');
+    }
+    if (choice === 'recorded' || choice === 'current') {
+      const picked = payDetails[choice];
+      if (input.destination != null && text(input.destination) !== picked.destination) {
+        fail('O destino informado não corresponde à opção selecionada. Escolha "Outro destino efetivo" se pagou em outro dado.', 'destination');
+      }
+      if (picked.destination && input.destinationType != null && text(input.destinationType) && text(input.destinationType) !== picked.destinationType) {
+        fail('O meio informado não corresponde à opção selecionada. Escolha "Outro destino efetivo" se pagou por outro meio.', 'destination');
+      }
+      destination = picked.destination;
+      destinationType = picked.destination ? picked.destinationType : '';
+    } else {
+      destination = input.destination == null ? '' : text(input.destination);
+      destinationType = destination ? (destinationType || 'other') : '';
+    }
   }
-  const destination = input.destination == null ? prior?.destination ?? '' : text(input.destination);
   const payment = { id: paymentId, amount, date: input.date, recipient, destination,
-    destinationType: text(input.destinationType ?? prior?.destinationType),
+    destinationType,
     already, divergence, ...stamp(role), note: text(input.note), previous: prior || null };
   const payments = prior ? entry.payments.map(item => item === prior ? payment : item) : [...entry.payments, payment];
   writePayments(state, id, record, entry, payments, role,

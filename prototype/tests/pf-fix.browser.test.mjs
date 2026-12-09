@@ -47,7 +47,7 @@ async function assertModalSubmitReachable(page, submitName) {
   );
 }
 
-test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: recebimentos sem fricção, comissão antes da classificação, classificação inline, valores exatos e RF-04 honesto', async () => {
+test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: jornada ordinária completa com Fee próprio acertado, 3.700 saídas externas, fechamento e PDF', async () => {
   const demoUrl = new URL('../offline/nine-shows-demo-ho05.html', import.meta.url);
   const s = await openOfflineFile(demoUrl, { ...desktop, viewport: { width: 1366, height: 768 } });
   try {
@@ -69,10 +69,9 @@ test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: recebimentos sem 
 
     await page.locator('[data-action="mark-received"]').click();
     await page.locator('.pill.ok', { hasText: 'Recebido integralmente' }).waitFor();
-    // Sem pendência repetitiva de origem/titular!
     assert.equal(await page.getByRole('button', { name: /Conferir onde foi recebido/ }).count(), 0);
 
-    // 2) Pagamentos: Samyr (Comissão R$ 300,00) liberado ANTES de classificar Translado; Fee mostra Retenção RF-04
+    // 2) Pagamentos: Samyr (Comissão R$ 300,00) e Fee Nine Shows (R$ 300,00) já na mesa comum UX-01-A, sem RF-04
     await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
     const samyrRow = page.locator('tr.line[data-entry="commission:ho05-samyr"]');
     const feeRow = page.locator('tr.line[data-entry="fee:nine-organization"]');
@@ -80,13 +79,17 @@ test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: recebimentos sem 
 
     assert.match(await vanRow.innerText(), /A classificar/);
     assert.equal(await vanRow.getByRole('button', { name: 'Definir tipo', exact: true }).isVisible(), true);
-    assert.match(await feeRow.innerText(), /Retenção RF-04/);
-    assert.equal(await feeRow.getByRole('button', { name: 'Marcar pago', exact: true }).count(), 0);
+    assert.match(await feeRow.innerText(), /Acerto interno/);
+    assert.equal(await feeRow.getByRole('button', { name: 'Marcar pago', exact: true }).isVisible(), true);
+    assert.equal((await page.locator('main').innerText()).includes('RF-04'), false);
 
-    // Pagar Samyr ANTES da classificação -> vira "Registrado" (nunca "Conferir" verde)
+    // Pagar Samyr e acertar Fee Nine Shows ANTES da classificação -> viram "Registrado" (sem ordem artificial, sem modal especial)
     await samyrRow.getByRole('button', { name: 'Marcar pago', exact: true }).click();
     await samyrRow.locator('.pill', { hasText: 'Registrado' }).waitFor();
+    await feeRow.getByRole('button', { name: 'Marcar pago', exact: true }).click();
+    await feeRow.locator('.pill', { hasText: 'Registrado' }).waitFor();
     assert.equal(await samyrRow.locator('.pill.ok', { hasText: 'Conferir' }).count(), 0);
+    assert.equal(await feeRow.locator('.pill.ok', { hasText: 'Conferir' }).count(), 0);
 
     // 3) Classificar Translado diretamente na linha, sem exigir motivo obrigatório na primeira classificação
     await vanRow.getByRole('button', { name: 'Definir tipo', exact: true }).click();
@@ -94,19 +97,7 @@ test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: recebimentos sem 
     await clsDlg.getByRole('button', { name: 'Confirmar tipo', exact: true }).click();
     await clsDlg.waitFor({ state: 'hidden' });
 
-    // 4) Verificar exatamente todos os valores do cenário Baile Horizonte
-    const bodyText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-    assert.match(bodyText, /Contratado R\$ 4\.000,00/);
-    assert.match(bodyText, /Recebido R\$ 4\.000,00/);
-    assert.match(bodyText, /Custos R\$ 1\.030,00/);
-    assert.match(bodyText, /Fee R\$ 300,00/);
-    assert.match(bodyText, /Comissão R\$ 300,00/);
-    assert.match(bodyText, /Carreira R\$ 2\.370,00/);
-    assert.match(bodyText, /DJ Aimi.*1\.422,00/);
-    assert.match(bodyText, /Bruno Cardoso.*474,00/);
-    assert.match(bodyText, /Nine Music.*474,00/);
-
-    // 5) Pagar todos os itens legítimos (Pizza 400, Lourenço 350, Translado 280, DJ Aimi 1.422, Bruno 474, Nine Music 474)
+    // 4) Pagar todos os 6 itens restantes (Pizza 400, Lourenço 350, Translado 280, DJ Aimi 1.422, Bruno 474, Nine Music 474)
     const payBtns = page.locator('[data-action="mark-paid"],[data-action="p03-paid"]');
     const initialCount = await payBtns.count();
     assert.equal(initialCount, 6);
@@ -118,18 +109,70 @@ test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: recebimentos sem 
       );
     }
 
-    // 6) Fechamento mantém bloqueio honesto EXCLUSIVO de RF-04 (Fee Nine Shows -> Nine Shows)
-    const closing = page.locator('.closing');
-    assert.equal(await closing.getByRole('button', { name: 'Concluir fechamento' }).isEnabled(), false);
-    const closingIssues = await closing.locator('.r52-closing-issues li').allInnerTexts();
-    assert.equal(closingIssues.length, 1);
-    assert.match(closingIssues[0], /RF-04.*Fee Nine Shows/i);
+    // 5) Verificar valores exatos e separação rigorosa: 4.000 recebidos, 3.700 saídas externas, + 300 Fee próprio acertado, 0 falta pagar
+    const bodyText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+    assert.match(bodyText, /Contratado R\$ 4\.000,00/);
+    assert.match(bodyText, /Recebido R\$ 4\.000,00/);
+    assert.match(bodyText, /Pago registrado R\$ 3\.700,00/);
+    assert.match(bodyText, /300,00 Fee próprio acertado/);
+    assert.match(bodyText, /Falta pagar R\$ 0,00/);
+    assert.match(bodyText, /Custos R\$ 1\.030,00/);
+    assert.match(bodyText, /Fee R\$ 300,00/);
+    assert.match(bodyText, /Comissão R\$ 300,00/);
+    assert.match(bodyText, /Carreira R\$ 2\.370,00/);
+    assert.match(bodyText, /DJ Aimi.*1\.422,00/);
+    assert.match(bodyText, /Bruno Cardoso.*474,00/);
+    assert.match(bodyText, /Nine Music.*474,00/);
+    assert.equal(bodyText.includes('RF-04'), false);
+    assert.match(await feeRow.innerText(), /Acertado/);
 
-    // Recarga preserva tudo
+    // 6) Fechamento legítimo + PDF disponível (e preservado após recarga)
+    const closing = page.locator('.closing');
+    assert.equal(await closing.getByRole('button', { name: 'Concluir fechamento' }).isEnabled(), true);
+    await closing.getByRole('button', { name: 'Concluir fechamento' }).click();
+    await activeDialog(page).getByRole('button', { name: 'Confirmar fechamento', exact: true }).click();
+    await activeDialog(page).waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /Ver demonstrativo PDF/i }).first().waitFor();
+
+    // Download real do PDF
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Ver demonstrativo PDF/i }).first().click(),
+    ]);
+    assert.match(download.suggestedFilename(), /\.pdf$/i);
+
+    // Recarga preserva fechamento, e mobile 390px sem overflow
     await page.reload();
-    await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
-    assert.equal(await page.locator('[data-action="mark-paid"],[data-action="p03-paid"]').count(), 0);
+    await page.getByRole('button', { name: /Ver demonstrativo PDF/i }).first().waitFor();
     await fits(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await fits(page);
+
+    // 7) Correção contextual pós-fechamento: abrir revisão, desfazer acerto de Fee no histórico, re-acertar e fechar v2
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.locator('details.note summary').filter({ hasText: 'Condições, pendências e histórico' }).click();
+    await page.getByRole('button', { name: 'Abrir revisão', exact: true }).click();
+    await activeDialog(page).getByLabel('Erro ou fato novo').fill('Conferência de acerto de Fee');
+    await activeDialog(page).getByRole('button', { name: 'Abrir revisão', exact: true }).click();
+    await activeDialog(page).waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
+    const feeRowRev = page.locator('tr.line[data-entry="fee:nine-organization"]');
+    await feeRowRev.getByRole('button', { name: /Mais ações/ }).click();
+    await feeRowRev.getByRole('menuitem', { name: 'Histórico e correções' }).click();
+    await activeDialog(page).getByRole('button', { name: 'Desfazer anotação', exact: true }).click();
+    await activeDialog(page).getByLabel('Motivo ou referência').fill('Ajuste de data do acerto');
+    await activeDialog(page).locator('input[name="onlyWrongRecord"]').check();
+    await activeDialog(page).getByRole('button', { name: 'Salvar', exact: true }).click();
+    await activeDialog(page).waitFor({ state: 'hidden' });
+
+    // Re-acerta na mesma ação comum Marcar pago e fecha v2
+    await feeRowRev.getByRole('button', { name: 'Marcar pago', exact: true }).click();
+    await feeRowRev.locator('.pill.ok', { hasText: 'Acertado' }).waitFor();
+    await page.locator('.closing').getByRole('button', { name: 'Concluir fechamento' }).click();
+    await activeDialog(page).getByRole('button', { name: 'Confirmar fechamento', exact: true }).click();
+    await activeDialog(page).waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /Ver demonstrativo PDF/i }).first().waitFor();
     s.check();
   } finally {
     await s.context.close();
@@ -333,6 +376,18 @@ test('PF-FIX-03 · PF-C01 conferência de Pix divergente (parcial + centavos), P
     await origDlg.getByRole('button', { name: 'Confirmar origem', exact: true }).click();
     await origDlg.waitFor({ state: 'hidden' });
     assert.equal(await page.getByRole('button', { name: /Conferir onde foi recebido/ }).count(), 0);
+
+    // PF-C04a UI: alterar titular já conhecido via "Conferir onde foi recebido" exige motivo (rótulo atualiza dinamicamente)
+    const confirmedRecRow = page.locator('[data-receipt]').last();
+    await confirmedRecRow.getByRole('button', { name: /Mais ações/ }).click();
+    await confirmedRecRow.getByRole('menuitem', { name: 'Conferir onde foi recebido' }).click();
+    const editOrigDlg = activeDialog(page);
+    await editOrigDlg.locator('[name="holder"]').selectOption('nine-organization');
+    assert.match(await editOrigDlg.locator('[data-origin-reason-wrap] label').innerText(), /Motivo da alteração/);
+    await editOrigDlg.getByRole('button', { name: 'Confirmar origem', exact: true }).click();
+    await editOrigDlg.locator('[role="alert"]:visible').first().waitFor();
+    await editOrigDlg.locator('[data-action="close-overlay"]').first().click();
+    await editOrigDlg.waitFor({ state: 'hidden' });
 
     check();
   } finally {

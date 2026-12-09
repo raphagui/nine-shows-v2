@@ -1,6 +1,6 @@
 import { receiptLink, signalScope } from './signals.mjs';
 import { amountInput, cents, findShow, isDate, money, priceGroups, ROLES, status, uid } from './domain.mjs';
-import { activePayments, balance, financeAccess, paymentDivergence, person, receiver } from './production.mjs';
+import { activePayments, balance, financeAccess, knownPreviouslyPaid, paid, paymentDivergence, person, receiver } from './production.mjs';
 import { accountReceipts, receiptAssignments, receiptKey } from './receipts.mjs';
 import {
   closed,
@@ -149,12 +149,36 @@ export function receiptPosition(deal, show) {
     issues.push('Depósito do pacote com atribuição a conferir.');
   return { receipts, received: disputed ? null : validReceived, validReceived, pendingAssignment, disputed, issues };
 }
+export const isOwnFeeFact = (payment) => payment?.settlementType === 'own_fee_settlement';
 const lineId = (line) => line.kind + ':' + line.personId;
 export function position(state, id) {
   const calc = economic(state, id);
   const { show, deal, terms } = calc;
+  const intake = receiptPosition(deal, show);
   const rights = last(show.rights);
   const ledger = show.economicPayments ?? [];
+  const costsExternalPaid = sum(
+    calc.costs
+      .filter((c) => c.category !== 'external')
+      .map((c) => paid(c.entry) + BigInt(knownPreviouslyPaid(c.entry) ?? 0)),
+  );
+  const activeLedger = ledger.filter((p) => !p.voided);
+  const ledgerExternalPaid = sum(activeLedger.filter((p) => !isOwnFeeFact(p)).map((p) => p.amount));
+  const ledgerOwnSettled = sum(activeLedger.filter((p) => isOwnFeeFact(p)).map((p) => p.amount));
+  const internalHolderReceived =
+    terms.scope === 'internal' &&
+    terms.holder &&
+    terms.holder === terms.payer &&
+    !intake.disputed &&
+    !intake.pendingAssignment
+      ? sum(
+          intake.receipts
+            .filter((r) => r.book === 'internal' && r.holder === terms.payer)
+            .map((r) => r.amount),
+        )
+      : 0n;
+  const availableCashBeforeOwnFee = internalHolderReceived - costsExternalPaid - ledgerExternalPaid;
+  const availableForNextOwnFee = availableCashBeforeOwnFee - ledgerOwnSettled;
   const projections = calc.lines.map((l) => ({
     id: lineId(l),
     kind: l.kind,
@@ -175,28 +199,60 @@ export function position(state, id) {
     const forecast = projections.find((l) => l.id === line);
     const right = original.findLast((l) => l.id === line);
     const payer = right?.payer ?? rights?.payer;
+    const effectivePayer = payer ?? terms.payer;
     const facts = ledger.filter((p) => p.lineId === line);
     const who = right ?? forecast ?? facts[0];
     const payee = person(state, who.personId);
     const active = facts.filter((p) => !p.voided);
-    const paid = sum(active.map((p) => p.amount));
-    const matched = active.filter((p) => p.recipient === payee?.name && p.payer === payer);
+    const ownFee = Boolean(
+      who.kind === 'fee' &&
+        terms.scope === 'internal' &&
+        effectivePayer &&
+        effectivePayer === who.personId &&
+        terms.holder === effectivePayer,
+    );
+    const paidTotal = sum(active.map((p) => p.amount));
+    const externalPaid = sum(active.filter((p) => !isOwnFeeFact(p)).map((p) => p.amount));
+    const ownSettled = sum(active.filter((p) => isOwnFeeFact(p)).map((p) => p.amount));
+    const matched = active.filter((p) =>
+      ownFee
+        ? isOwnFeeFact(p) && p.payer === payer && p.personId === who.personId && p.recipient === payee?.name
+        : !isOwnFeeFact(p) && p.recipient === payee?.name && p.payer === payer,
+    );
     const specificChanged = right?.termsId && (right.payer!==terms.payer || right.base!==calc.base);
     const difference = !!specificChanged || changedAgreement || !same(forecast?.amount, right?.amount) || forecast?.units !== right?.units;
     const remaining = right ? BigInt(right.amount) - sum(matched.map((p) => p.amount)) : null;
     const divergence = active.length > 0 && (!right || matched.length !== active.length);
+    const ownFeeOverdrawn = Boolean(ownFee && ownSettled > 0n && availableCashBeforeOwnFee < ownSettled);
     const destinationChanged =
+      !ownFee &&
       !!right &&
       !same([right.destination, right.destinationType], [payee?.destination || '', payee?.destinationType || 'pix']);
-    const quote =
-      right &&
-      remaining > 0n &&
-      !difference &&
-      !divergence &&
-      !destinationChanged &&
-      payee?.destination &&
-      payer !== who.personId &&
-      (terms.scope === 'internal' || terms.scope === 'external' && terms[who.kind]?.specific)
+    const quote = ownFee
+      ? right &&
+        remaining > 0n &&
+        !difference &&
+        !divergence &&
+        !ownFeeOverdrawn &&
+        (calc.result == null || calc.result >= 0n) &&
+        availableForNextOwnFee >= remaining
+        ? JSON.stringify([
+            'own-fee',
+            right.id,
+            right.termsId ?? rights?.id,
+            terms.id,
+            remaining.toString(),
+            payee.name,
+          ])
+        : null
+      : right &&
+          remaining > 0n &&
+          !difference &&
+          !divergence &&
+          !destinationChanged &&
+          payee?.destination &&
+          payer !== who.personId &&
+          (terms.scope === 'internal' || terms.scope === 'external' && terms[who.kind]?.specific)
         ? JSON.stringify([
             right.id,
             right.termsId ?? rights?.id,
@@ -215,14 +271,18 @@ export function position(state, id) {
       right,
       payee,
       facts,
-      paid,
+      paid: paidTotal,
+      externalPaid,
+      ownSettled,
+      ownFee,
+      ownFeeAvailable: ownFee ? availableForNextOwnFee : null,
+      ownFeeOverdrawn,
       remaining,
       difference,
       divergence,
       quote,
     };
   });
-  const intake = receiptPosition(deal, show);
   const issues = [...calc.issues, ...intake.issues];
   if (!['confirmed', 'historical'].includes(status(show)))
     issues.push('Situação comercial fora do fechamento experimental.');
@@ -249,14 +309,29 @@ export function position(state, id) {
   for (const row of rows) {
     const effectivePayer = row.right?.payer ?? rights?.payer ?? terms.payer;
     const effectiveAmount = row.right ? BigInt(row.right.amount) : row.forecast ? BigInt(row.forecast.amount) : 0n;
-    const isSelfPay = Boolean(effectivePayer && row.personId === effectivePayer && effectiveAmount > 0n);
-    if (isSelfPay)
-      issues.push('RF-04 · credor e pagador são o mesmo titular em ' + label[row.kind] + '.');
+    const isSelfPayBlocked = Boolean(effectivePayer && row.personId === effectivePayer && effectiveAmount > 0n && !row.ownFee);
+    if (isSelfPayBlocked)
+      issues.push('Credor e pagador são o mesmo titular em ' + label[row.kind] + '.');
+    if (row.ownFee && row.ownFeeOverdrawn)
+      issues.push('Recebimento disponível no titular insuficiente para o Fee já acertado.');
     if (row.difference || row.divergence || row.remaining < 0n)
       issues.push('Conferir prévia, direito e fatos · ' + row.payee.name);
-    else if (row.remaining > 0n && !isSelfPay) issues.push('Falta pagar · ' + row.payee.name);
+    else if (row.remaining > 0n && !isSelfPayBlocked)
+      issues.push((row.ownFee ? 'Falta acertar · ' : 'Falta pagar · ') + row.payee.name);
   }
-  return { ...calc, agreementIssues: calc.issues, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
+  return {
+    ...calc,
+    agreementIssues: calc.issues,
+    projections,
+    rights,
+    rows,
+    costsExternalPaid,
+    externalPaidTotal: costsExternalPaid + ledgerExternalPaid,
+    ownSettledTotal: ledgerOwnSettled,
+    availableOwnFeeCash: availableForNextOwnFee,
+    ...intake,
+    issues: [...new Set(issues)],
+  };
 }
 export function recordRights(state, id, role, input) {
   openAccount(state, id, role);
@@ -294,7 +369,8 @@ export function recordEconomicPayment(state, id, role, input) {
   const { show } = openAccount(state, id, role);
   const list = show.economicPayments ?? [];
   if (input.requestId && list.some((p) => p.id === input.requestId || p.requestId === input.requestId)) return;
-  const { rows, terms, rights } = position(state, id);
+  const pos = position(state, id);
+  const { rows, terms, rights } = pos;
   let row = rows.find((r) => r.line === input.line);
   if (!row && !input.direct && !input.paymentId && input.occurred && Object.hasOwn(label, input.kind)) {
     const payee = person(state, input.personId);
@@ -311,16 +387,40 @@ export function recordEconomicPayment(state, id, role, input) {
   if (input.undo) {
     requireValue(
       prior && input.onlyWrongRecord && prior.recipient === row.payee?.name,
-      'Confirme que este pagamento específico não aconteceu.',
+      'Confirme que este registro específico não aconteceu.',
     );
     prior.voided = { ...stamp(role), reason: input.reason.trim() };
     return;
   }
+  const ownFeeMode = Boolean(
+    (input.direct && row.ownFee) ||
+      (!input.direct && (input.ownFeeSettlement === true || (prior && isOwnFeeFact(prior)))),
+  );
   let amount, destination, recipient, destinationType;
   if (input.direct) {
     requireValue(row.quote && row.quote === input.quote, 'Confira o saldo, a versão e o destino atual.');
     amount = cents(amountInput(row.remaining));
-    ({ destination, name: recipient, destinationType = 'pix' } = row.payee);
+    if (ownFeeMode) {
+      recipient = row.payee.name;
+      destination = '';
+      destinationType = 'internal_settlement';
+    } else {
+      ({ destination, name: recipient, destinationType = 'pix' } = row.payee);
+    }
+  } else if (ownFeeMode) {
+    requireValue(row.ownFee, 'Acerto interno de Fee próprio só se aplica quando o titular do caixa é o mesmo do Fee.');
+    requireValue(pos.result == null || pos.result >= 0n, 'Confira o resultado negativo do Show antes de acertar o Fee próprio.');
+    amount = cents(input.amount);
+    requireValue(input.occurred && amount > 0, 'Informe o valor acertado e confirme o registro.');
+    const refundablePrior = prior && isOwnFeeFact(prior) ? BigInt(prior.amount) : 0n;
+    const availableLimit = (row.ownFeeAvailable ?? 0n) + refundablePrior;
+    requireValue(
+      BigInt(amount) <= availableLimit,
+      'Recebimento disponível no titular insuficiente para acertar este valor de Fee.',
+    );
+    recipient = row.payee.name;
+    destination = '';
+    destinationType = 'internal_settlement';
   } else {
     amount = cents(input.amount);
     destination = input.destination?.trim();
@@ -333,16 +433,19 @@ export function recordEconomicPayment(state, id, role, input) {
   }
   requireValue(isDate(input.date), 'Informe a data real do pagamento.');
   const payer = prior?.payer ?? (terms.scope === 'external' ? row.right?.payer ?? rights?.payer : null) ?? terms.payer;
-  requireValue(
-    person(state, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
-    'Quitação entre contas do mesmo titular exige definição financeira.',
-  );
+  if (!ownFeeMode) {
+    requireValue(
+      person(state, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
+      'Quitação entre contas do mesmo titular exige definição financeira.',
+    );
+  }
   const payment = {
     id: prior?.id || input.requestId || uid(),
     requestId: input.requestId,
     lineId: row.line,
     kind: row.kind,
     personId: row.personId,
+    ...(ownFeeMode ? { settlementType: 'own_fee_settlement' } : {}),
     amount,
     recipient,
     destination,
@@ -352,7 +455,7 @@ export function recordEconomicPayment(state, id, role, input) {
     termsId: prior?.termsId ?? terms.id,
     rightsId: prior ? prior.rightsId : (row.right?.termsId ?? rights?.id ?? null),
     ...stamp(role),
-    reason: input.reason?.trim() || '',
+    reason: input.reason?.trim() || (ownFeeMode ? 'Acerto operacional de Fee próprio' : ''),
     previous: prior || null,
   };
   show.economicPayments = prior ? list.map((p) => (p === prior ? payment : p)) : [...list, payment];
@@ -418,6 +521,8 @@ export function closeAccount(state, id, role) {
     commission: String(p.deductions.commission),
     result: String(p.result),
     received: String(p.received),
+    externalPaid: String(p.externalPaidTotal),
+    ownSettled: String(p.ownSettledTotal),
     priceAttributionId: last(p.deal.showPrices)?.id ?? null,
     receipts: p.receipts.map(r => {
       const entry = p.deal.receipts.find(e => receiptKey(e) === r.id);
@@ -530,6 +635,8 @@ export function statement(state, id, role, version) {
     commission: snap.commission,
     result: snap.result,
     received: snap.received,
+    externalPaid: snap.externalPaid ?? null,
+    ownSettled: snap.ownSettled ?? '0',
     cost: snap.cost,
     own: String(sum(own.map((r) => r.amount))),
     share: own[0]?.units ?? null,

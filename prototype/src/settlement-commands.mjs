@@ -74,6 +74,7 @@ export function economicCommand(state, role, cmd, data) {
         undo: cmd === 'undo',
         occurred: data.has('occurred'),
         onlyWrongRecord: data.has('onlyWrongRecord'),
+        ownFeeSettlement: data.get('ownFeeSettlement') === '1',
       });
     }
     default:

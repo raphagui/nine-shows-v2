@@ -3176,12 +3176,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const divergent = Boolean(
       linked && linked.name === recipientName && (recordedDest !== currentDest || recordedDest && currentDest && recordedType !== currentType)
     );
+    const version = JSON.stringify([recordedDest, recordedType, currentDest, currentType]);
     return {
       linked,
       recipientName,
       recorded: { destination: recordedDest, destinationType: recordedType },
       current: { destination: currentDest, destinationType: currentType },
-      divergent
+      divergent,
+      version
     };
   }
   function recordedReceiver(state2, entry) {
@@ -3509,17 +3511,39 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!recipient || isNine(recipient)) fail("Identifique quem recebeu efetivamente. A Nine n\xE3o paga a si mesma.");
     if (!prior && isNine(expected?.name) && !already) fail("Para um custo bancado pela Nine, registre apenas o pagamento j\xE1 realizado ao destinat\xE1rio externo.");
     const divergence = Boolean(expected && !isNine(expected.name) && nameKey(recipient) !== nameKey(expected.name));
-    if (!prior && entryPaymentDetails(state2, entry).divergent && input2.destinationChoice === "pending") {
-      fail("Selecione ou informe o destino efetivo utilizado no pagamento.", "destination");
+    const payDetails = entryPaymentDetails(state2, entry);
+    let destination = input2.destination == null ? prior?.destination ?? "" : text(input2.destination);
+    let destinationType = text(input2.destinationType ?? prior?.destinationType);
+    if (!prior && payDetails.divergent) {
+      const choice2 = text(input2.destinationChoice);
+      if (!["recorded", "current", "other"].includes(choice2)) {
+        fail("Selecione ou informe o destino efetivo utilizado no pagamento.", "destination");
+      }
+      if (input2.destinationVersion && input2.destinationVersion !== payDetails.version) {
+        fail("Os dados de recebimento mudaram. Recarregue e confira o destino efetivo antes de registrar.", "destination");
+      }
+      if (choice2 === "recorded" || choice2 === "current") {
+        const picked = payDetails[choice2];
+        if (input2.destination != null && text(input2.destination) !== picked.destination) {
+          fail('O destino informado n\xE3o corresponde \xE0 op\xE7\xE3o selecionada. Escolha "Outro destino efetivo" se pagou em outro dado.', "destination");
+        }
+        if (picked.destination && input2.destinationType != null && text(input2.destinationType) && text(input2.destinationType) !== picked.destinationType) {
+          fail('O meio informado n\xE3o corresponde \xE0 op\xE7\xE3o selecionada. Escolha "Outro destino efetivo" se pagou por outro meio.', "destination");
+        }
+        destination = picked.destination;
+        destinationType = picked.destination ? picked.destinationType : "";
+      } else {
+        destination = input2.destination == null ? "" : text(input2.destination);
+        destinationType = destination ? destinationType || "other" : "";
+      }
     }
-    const destination = input2.destination == null ? prior?.destination ?? "" : text(input2.destination);
     const payment = {
       id: paymentId,
       amount: amount2,
       date: input2.date,
       recipient,
       destination,
-      destinationType: text(input2.destinationType ?? prior?.destinationType),
+      destinationType,
       already,
       divergence,
       ...stamp(role),
@@ -4573,10 +4597,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!prior && all(deal).some((entry2) => entry2.id === id)) return;
     const fields = originOnly ? { amount: prior.amount, date: prior.date, note: text2(prior.note), installmentId: prior.installmentId ?? null } : receiptFields(deal, input2, prior);
     const origin = originPatch(state2, deal, input2, prior);
-    const simpleComplement = Boolean(
-      originOnly && (!prior.book || prior.book === "unknown" || !prior.holder)
+    const knownBook = Boolean(prior?.book && prior.book !== "unknown");
+    const knownHolder = Boolean(prior?.holder);
+    const knownOriginShow = Boolean(prior?.originShow);
+    const mutatesKnownOrigin = Boolean(
+      prior && ("book" in origin && knownBook && origin.book !== prior.book || "holder" in origin && knownHolder && origin.holder !== prior.holder || "originShow" in origin && knownOriginShow && origin.originShow !== prior.originShow)
     );
-    if (prior && !simpleComplement && !text2(input2.reason)) fail2("Informe o motivo da corre\xE7\xE3o.");
+    const fillsMissingOrigin = Boolean(
+      prior && (!knownBook && origin.book && origin.book !== "unknown" || !knownHolder && origin.holder || !knownOriginShow && origin.originShow)
+    );
+    const simpleComplement = Boolean(originOnly && fillsMissingOrigin && !mutatesKnownOrigin);
+    if (prior && !simpleComplement && !text2(input2.reason)) fail2("Informe o motivo da corre\xE7\xE3o.", "reason");
     if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date && fields.note === text2(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
     const reason = text2(input2.reason) || (simpleComplement ? "Origem e titular conferidos" : "");
     const entry = {
@@ -4822,12 +4853,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       issues.push("Dep\xF3sito do pacote com atribui\xE7\xE3o a conferir.");
     return { receipts: receipts3, received: disputed ? null : validReceived, validReceived, pendingAssignment, disputed, issues };
   }
+  var isOwnFeeFact = (payment) => payment?.settlementType === "own_fee_settlement";
   var lineId = (line) => line.kind + ":" + line.personId;
   function position(state2, id) {
     const calc = economic(state2, id);
     const { show, deal, terms } = calc;
+    const intake = receiptPosition(deal, show);
     const rights = last(show.rights);
     const ledger = show.economicPayments ?? [];
+    const costsExternalPaid = sum2(
+      calc.costs.filter((c) => c.category !== "external").map((c) => paid(c.entry) + BigInt(knownPreviouslyPaid(c.entry) ?? 0))
+    );
+    const activeLedger = ledger.filter((p) => !p.voided);
+    const ledgerExternalPaid = sum2(activeLedger.filter((p) => !isOwnFeeFact(p)).map((p) => p.amount));
+    const ledgerOwnSettled = sum2(activeLedger.filter((p) => isOwnFeeFact(p)).map((p) => p.amount));
+    const internalHolderReceived = terms.scope === "internal" && terms.holder && terms.holder === terms.payer && !intake.disputed && !intake.pendingAssignment ? sum2(
+      intake.receipts.filter((r) => r.book === "internal" && r.holder === terms.payer).map((r) => r.amount)
+    ) : 0n;
+    const availableCashBeforeOwnFee = internalHolderReceived - costsExternalPaid - ledgerExternalPaid;
+    const availableForNextOwnFee = availableCashBeforeOwnFee - ledgerOwnSettled;
     const projections = calc.lines.map((l) => ({
       id: lineId(l),
       kind: l.kind,
@@ -4853,18 +4897,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const forecast = projections.find((l) => l.id === line);
       const right = original.findLast((l) => l.id === line);
       const payer = right?.payer ?? rights?.payer;
+      const effectivePayer = payer ?? terms.payer;
       const facts = ledger.filter((p) => p.lineId === line);
       const who = right ?? forecast ?? facts[0];
       const payee = person(state2, who.personId);
       const active3 = facts.filter((p) => !p.voided);
-      const paid2 = sum2(active3.map((p) => p.amount));
-      const matched = active3.filter((p) => p.recipient === payee?.name && p.payer === payer);
+      const ownFee = Boolean(
+        who.kind === "fee" && terms.scope === "internal" && effectivePayer && effectivePayer === who.personId && terms.holder === effectivePayer
+      );
+      const paidTotal = sum2(active3.map((p) => p.amount));
+      const externalPaid = sum2(active3.filter((p) => !isOwnFeeFact(p)).map((p) => p.amount));
+      const ownSettled = sum2(active3.filter((p) => isOwnFeeFact(p)).map((p) => p.amount));
+      const matched = active3.filter(
+        (p) => ownFee ? isOwnFeeFact(p) && p.payer === payer && p.personId === who.personId && p.recipient === payee?.name : !isOwnFeeFact(p) && p.recipient === payee?.name && p.payer === payer
+      );
       const specificChanged = right?.termsId && (right.payer !== terms.payer || right.base !== calc.base);
       const difference2 = !!specificChanged || changedAgreement || !same2(forecast?.amount, right?.amount) || forecast?.units !== right?.units;
       const remaining = right ? BigInt(right.amount) - sum2(matched.map((p) => p.amount)) : null;
       const divergence = active3.length > 0 && (!right || matched.length !== active3.length);
-      const destinationChanged = !!right && !same2([right.destination, right.destinationType], [payee?.destination || "", payee?.destinationType || "pix"]);
-      const quote = right && remaining > 0n && !difference2 && !divergence && !destinationChanged && payee?.destination && payer !== who.personId && (terms.scope === "internal" || terms.scope === "external" && terms[who.kind]?.specific) ? JSON.stringify([
+      const ownFeeOverdrawn = Boolean(ownFee && ownSettled > 0n && availableCashBeforeOwnFee < ownSettled);
+      const destinationChanged = !ownFee && !!right && !same2([right.destination, right.destinationType], [payee?.destination || "", payee?.destinationType || "pix"]);
+      const quote = ownFee ? right && remaining > 0n && !difference2 && !divergence && !ownFeeOverdrawn && (calc.result == null || calc.result >= 0n) && availableForNextOwnFee >= remaining ? JSON.stringify([
+        "own-fee",
+        right.id,
+        right.termsId ?? rights?.id,
+        terms.id,
+        remaining.toString(),
+        payee.name
+      ]) : null : right && remaining > 0n && !difference2 && !divergence && !destinationChanged && payee?.destination && payer !== who.personId && (terms.scope === "internal" || terms.scope === "external" && terms[who.kind]?.specific) ? JSON.stringify([
         right.id,
         right.termsId ?? rights?.id,
         terms.id,
@@ -4881,14 +4941,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         right,
         payee,
         facts,
-        paid: paid2,
+        paid: paidTotal,
+        externalPaid,
+        ownSettled,
+        ownFee,
+        ownFeeAvailable: ownFee ? availableForNextOwnFee : null,
+        ownFeeOverdrawn,
         remaining,
         difference: difference2,
         divergence,
         quote
       };
     });
-    const intake = receiptPosition(deal, show);
     const issues = [...calc.issues, ...intake.issues];
     if (!["confirmed", "historical"].includes(status(show)))
       issues.push("Situa\xE7\xE3o comercial fora do fechamento experimental.");
@@ -4908,14 +4972,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     for (const row of rows) {
       const effectivePayer = row.right?.payer ?? rights?.payer ?? terms.payer;
       const effectiveAmount = row.right ? BigInt(row.right.amount) : row.forecast ? BigInt(row.forecast.amount) : 0n;
-      const isSelfPay = Boolean(effectivePayer && row.personId === effectivePayer && effectiveAmount > 0n);
-      if (isSelfPay)
-        issues.push("RF-04 \xB7 credor e pagador s\xE3o o mesmo titular em " + label[row.kind] + ".");
+      const isSelfPayBlocked = Boolean(effectivePayer && row.personId === effectivePayer && effectiveAmount > 0n && !row.ownFee);
+      if (isSelfPayBlocked)
+        issues.push("Credor e pagador s\xE3o o mesmo titular em " + label[row.kind] + ".");
+      if (row.ownFee && row.ownFeeOverdrawn)
+        issues.push("Recebimento dispon\xEDvel no titular insuficiente para o Fee j\xE1 acertado.");
       if (row.difference || row.divergence || row.remaining < 0n)
         issues.push("Conferir pr\xE9via, direito e fatos \xB7 " + row.payee.name);
-      else if (row.remaining > 0n && !isSelfPay) issues.push("Falta pagar \xB7 " + row.payee.name);
+      else if (row.remaining > 0n && !isSelfPayBlocked)
+        issues.push((row.ownFee ? "Falta acertar \xB7 " : "Falta pagar \xB7 ") + row.payee.name);
     }
-    return { ...calc, agreementIssues: calc.issues, projections, rights, rows, ...intake, issues: [...new Set(issues)] };
+    return {
+      ...calc,
+      agreementIssues: calc.issues,
+      projections,
+      rights,
+      rows,
+      costsExternalPaid,
+      externalPaidTotal: costsExternalPaid + ledgerExternalPaid,
+      ownSettledTotal: ledgerOwnSettled,
+      availableOwnFeeCash: availableForNextOwnFee,
+      ...intake,
+      issues: [...new Set(issues)]
+    };
   }
   function recordRights(state2, id, role, input2) {
     openAccount(state2, id, role);
@@ -4953,7 +5032,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const { show } = openAccount(state2, id, role);
     const list = show.economicPayments ?? [];
     if (input2.requestId && list.some((p) => p.id === input2.requestId || p.requestId === input2.requestId)) return;
-    const { rows, terms, rights } = position(state2, id);
+    const pos = position(state2, id);
+    const { rows, terms, rights } = pos;
     let row = rows.find((r) => r.line === input2.line);
     if (!row && !input2.direct && !input2.paymentId && input2.occurred && Object.hasOwn(label, input2.kind)) {
       const payee = person(state2, input2.personId);
@@ -4970,16 +5050,39 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (input2.undo) {
       requireValue(
         prior && input2.onlyWrongRecord && prior.recipient === row.payee?.name,
-        "Confirme que este pagamento espec\xEDfico n\xE3o aconteceu."
+        "Confirme que este registro espec\xEDfico n\xE3o aconteceu."
       );
       prior.voided = { ...stamp2(role), reason: input2.reason.trim() };
       return;
     }
+    const ownFeeMode = Boolean(
+      input2.direct && row.ownFee || !input2.direct && (input2.ownFeeSettlement === true || prior && isOwnFeeFact(prior))
+    );
     let amount2, destination, recipient, destinationType;
     if (input2.direct) {
       requireValue(row.quote && row.quote === input2.quote, "Confira o saldo, a vers\xE3o e o destino atual.");
       amount2 = cents(amountInput(row.remaining));
-      ({ destination, name: recipient, destinationType = "pix" } = row.payee);
+      if (ownFeeMode) {
+        recipient = row.payee.name;
+        destination = "";
+        destinationType = "internal_settlement";
+      } else {
+        ({ destination, name: recipient, destinationType = "pix" } = row.payee);
+      }
+    } else if (ownFeeMode) {
+      requireValue(row.ownFee, "Acerto interno de Fee pr\xF3prio s\xF3 se aplica quando o titular do caixa \xE9 o mesmo do Fee.");
+      requireValue(pos.result == null || pos.result >= 0n, "Confira o resultado negativo do Show antes de acertar o Fee pr\xF3prio.");
+      amount2 = cents(input2.amount);
+      requireValue(input2.occurred && amount2 > 0, "Informe o valor acertado e confirme o registro.");
+      const refundablePrior = prior && isOwnFeeFact(prior) ? BigInt(prior.amount) : 0n;
+      const availableLimit = (row.ownFeeAvailable ?? 0n) + refundablePrior;
+      requireValue(
+        BigInt(amount2) <= availableLimit,
+        "Recebimento dispon\xEDvel no titular insuficiente para acertar este valor de Fee."
+      );
+      recipient = row.payee.name;
+      destination = "";
+      destinationType = "internal_settlement";
     } else {
       amount2 = cents(input2.amount);
       destination = input2.destination?.trim();
@@ -4992,16 +5095,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     requireValue(isDate(input2.date), "Informe a data real do pagamento.");
     const payer = prior?.payer ?? (terms.scope === "external" ? row.right?.payer ?? rights?.payer : null) ?? terms.payer;
-    requireValue(
-      person(state2, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
-      "Quita\xE7\xE3o entre contas do mesmo titular exige defini\xE7\xE3o financeira."
-    );
+    if (!ownFeeMode) {
+      requireValue(
+        person(state2, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
+        "Quita\xE7\xE3o entre contas do mesmo titular exige defini\xE7\xE3o financeira."
+      );
+    }
     const payment = {
       id: prior?.id || input2.requestId || uid(),
       requestId: input2.requestId,
       lineId: row.line,
       kind: row.kind,
       personId: row.personId,
+      ...ownFeeMode ? { settlementType: "own_fee_settlement" } : {},
       amount: amount2,
       recipient,
       destination,
@@ -5011,7 +5117,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       termsId: prior?.termsId ?? terms.id,
       rightsId: prior ? prior.rightsId : row.right?.termsId ?? rights?.id ?? null,
       ...stamp2(role),
-      reason: input2.reason?.trim() || "",
+      reason: input2.reason?.trim() || (ownFeeMode ? "Acerto operacional de Fee pr\xF3prio" : ""),
       previous: prior || null
     };
     show.economicPayments = prior ? list.map((p) => p === prior ? payment : p) : [...list, payment];
@@ -5075,6 +5181,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       commission: String(p.deductions.commission),
       result: String(p.result),
       received: String(p.received),
+      externalPaid: String(p.externalPaidTotal),
+      ownSettled: String(p.ownSettledTotal),
       priceAttributionId: last(p.deal.showPrices)?.id ?? null,
       receipts: p.receipts.map((r) => {
         const entry = p.deal.receipts.find((e) => receiptKey(e) === r.id);
@@ -5182,6 +5290,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       commission: snap.commission,
       result: snap.result,
       received: snap.received,
+      externalPaid: snap.externalPaid ?? null,
+      ownSettled: snap.ownSettled ?? "0",
       cost: snap.cost,
       own: String(sum2(own.map((r) => r.amount))),
       share: own[0]?.units ?? null,
@@ -7114,29 +7224,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (cmd === "facts") {
         title = "Hist\xF3rico \xB7 " + row.payee.name;
         body = row.facts.map(
-          (f) => '<div class="p03-fact"><strong>' + fmt(f.amount) + " \xB7 " + formatDate(f.date) + "</strong><p>" + esc(f.recipient) + " \xB7 " + esc(f.destination) + " \xB7 " + esc(author(f.by)) + (f.voided ? " \xB7 Registro desfeito: " + esc(f.voided.reason) : "") + "</p>" + history2("Revis\xF5es do registro", paymentVersions(f)) + (closed(show) || f.voided ? "" : actions(
+          (f) => '<div class="p03-fact"><strong>' + fmt(f.amount) + " \xB7 " + formatDate(f.date) + "</strong><p>" + (isOwnFeeFact(f) ? "Acerto interno de Fee pr\xF3prio \xB7 sem transfer\xEAncia banc\xE1ria \xB7 " + esc(author(f.by)) : esc(f.recipient) + " \xB7 " + esc(f.destination) + " \xB7 " + esc(author(f.by))) + (f.voided ? " \xB7 Registro desfeito: " + esc(f.voided.reason) : "") + "</p>" + history2("Revis\xF5es do registro", paymentVersions(f)) + (closed(show) || f.voided ? "" : actions(
             modal("Corrigir registro", "payment", id, line + "|" + f.id) + modal("Desfazer anota\xE7\xE3o", "undo", id, line + "|" + f.id)
           )) + "</div>"
         ).join("") || "<p>Nenhum pagamento registrado.</p>";
         return [
           title,
-          body + (!closed(show) && show.phase !== "canceled" ? actions(modal("Anotar outro pagamento ocorrido", "payment", id, line)) : "")
+          body + (!closed(show) && show.phase !== "canceled" ? actions(modal(row.ownFee ? "Anotar outro acerto de Fee" : "Anotar outro pagamento ocorrido", "payment", id, line)) : "")
         ];
       }
       if (cmd === "undo") {
         title = "Desfazer anota\xE7\xE3o";
-        body = note() + check("onlyWrongRecord", false, "Este pagamento espec\xEDfico n\xE3o ocorreu.");
+        body = note() + check("onlyWrongRecord", false, row.ownFee ? "Este acerto de Fee n\xE3o ocorreu." : "Este pagamento espec\xEDfico n\xE3o ocorreu.");
       } else if (cmd === "payment") {
-        title = prior ? "Corrigir pagamento" : "Registrar pagamento ocorrido";
-        body = amountField("Valor pago", "amount", prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) + dateField2("Data do pagamento", "paidDate", prior?.date ?? localToday()) + textField("Destinat\xE1rio efetivo", "recipient", prior?.recipient ?? row.payee.name) + textField("Destino efetivo", "destination", prior?.destination ?? row.payee.destination) + choice(
-          "Meio",
-          "destinationType",
-          [
-            ["pix", "Pix"],
-            ["other", "Outro meio"]
-          ],
-          prior?.destinationType ?? row.payee.destinationType ?? "pix"
-        ) + (prior ? note() : "") + check("occurred", false, "Conferi o destinat\xE1rio e os dados do pagamento realizado.");
+        const ownFeeForm = Boolean(row.ownFee || prior && isOwnFeeFact(prior));
+        if (ownFeeForm) {
+          const leftSug = row.remaining ?? (row.forecast ? BigInt(row.forecast.amount) - row.paid : null);
+          const cap = (row.ownFeeAvailable ?? 0n) + (prior && isOwnFeeFact(prior) ? BigInt(prior.amount) : 0n);
+          const suggested = prior?.amount ?? (leftSug > 0n ? cap > 0n && cap < leftSug ? cap : leftSug : null);
+          title = prior ? "Corrigir acerto de Fee" : "Registrar acerto de Fee";
+          body = hidden("ownFeeSettlement", "1") + '<div class="p-rate-summary"><small>Fee pr\xF3prio no caixa de ' + esc(row.payee?.name) + "</small><strong>Dispon\xEDvel: " + fmt(cap > 0n ? cap : 0n) + "</strong><small>Registra o acerto do Fee sem criar transfer\xEAncia banc\xE1ria externa.</small></div>" + amountField("Valor acertado", "amount", suggested) + dateField2("Data do acerto", "paidDate", prior?.date ?? localToday()) + (prior ? note() : "") + check("occurred", false, "Confirmo o valor efetivamente acertado de Fee pr\xF3prio.");
+        } else {
+          title = prior ? "Corrigir pagamento" : "Registrar pagamento ocorrido";
+          body = amountField("Valor pago", "amount", prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) + dateField2("Data do pagamento", "paidDate", prior?.date ?? localToday()) + textField("Destinat\xE1rio efetivo", "recipient", prior?.recipient ?? row.payee.name) + textField("Destino efetivo", "destination", prior?.destination ?? row.payee.destination) + choice(
+            "Meio",
+            "destinationType",
+            [
+              ["pix", "Pix"],
+              ["other", "Outro meio"]
+            ],
+            prior?.destinationType ?? row.payee.destinationType ?? "pix"
+          ) + (prior ? note() : "") + check("occurred", false, "Conferi o destinat\xE1rio e os dados do pagamento realizado.");
+        }
       } else return [];
     }
     return [title, form(cmd, id, item2, body, submit)];
@@ -7147,7 +7266,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       events.push(
         event(
           p,
-          fmt(p.amount) + " \xB7 " + p.recipient + " \xB7 " + p.destination + " \xB7 " + (p.reason || "Registro original")
+          fmt(p.amount) + " \xB7 " + (isOwnFeeFact(p) ? "Acerto interno de Fee pr\xF3prio" : p.recipient + " \xB7 " + p.destination) + " \xB7 " + (p.reason || "Registro original")
         )
       );
     return events;
@@ -7600,7 +7719,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return form2("payment", prior ? "Salvar corre\xE7\xE3o" : "Confirmar registro", `
     ${hidden2("entryId", entry.id)}${hidden2("paymentId", prior?.id)}
     ${hidden2("already", already ? "1" : "")}${hidden2("partial", partial ? "1" : "")}
-    ${divergent ? hidden2("destinationChoice", "pending") : ""}
+    ${divergent ? hidden2("destinationChoice", "pending") + hidden2("destinationVersion", payInfo.version) : ""}
     ${destChooser}
     <div class="field-grid">
       ${price("Valor pago", "amount", prior?.amount ?? suggestion)}
@@ -7768,16 +7887,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function receiptOriginForm(state2, deal, prior) {
     const expectedId = receiptHolder(deal);
     const expected = expectedId ? person(state2, expectedId) : null;
-    const isSimpleComplement = !prior.book || prior.book === "unknown" || !prior.holder;
-    const suggestedBook = prior.book && prior.book !== "unknown" ? prior.book : expected ? "internal" : "unknown";
-    const suggestedHolder = prior.holder || expected?.id || "";
+    const priorKnownBook = prior.book && prior.book !== "unknown" ? prior.book : "";
+    const priorKnownHolder = prior.holder || "";
+    const priorKnownShow = prior.originShow || "";
+    const isSimpleComplement = !priorKnownBook || !priorKnownHolder || deal.shows.length > 1 && !priorKnownShow;
+    const suggestedBook = priorKnownBook || (expected ? "internal" : "unknown");
+    const suggestedHolder = priorKnownHolder || expected?.id || "";
     const currentSummary = [
       receiptBooks[prior.book] ?? "Origem n\xE3o registrada",
       prior.holder ? "Titular: " + (person(state2, prior.holder)?.name || prior.holder) : "Titular n\xE3o informado"
     ].join(" \xB7 ");
     return form2("receipt", "Confirmar origem", `
     ${hidden2("receiptId", receiptKey(prior))}${hidden2("originOnly", "1")}
-    <div class="p-rate-summary">
+    <div class="p-rate-summary" data-origin-guard data-prior-book="${esc(priorKnownBook)}" data-prior-holder="${esc(priorKnownHolder)}" data-prior-show="${esc(priorKnownShow)}">
       <small>Dep\xF3sito preservado (valor e data n\xE3o ser\xE3o alterados)</small>
       <strong>${money(prior.amount)} \xB7 ${date(prior.date)}</strong>
       <small>Atual: ${esc(currentSummary)}${expected ? " \xB7 Previsto no acordo: " + esc(expected.name) : ""}</small>
@@ -7785,7 +7907,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${field("Origem do recebimento", select("book", Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, suggestedBook)).join("")))}
     ${field("Titular efetivo", select("holder", option("", "A conferir", suggestedHolder) + peopleCatalog(state2).map((p) => option(p.id, p.name, suggestedHolder)).join("")))}
     ${deal.shows.length > 1 ? field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", prior.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === prior.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, prior.originShow)).join(""))) : ""}
-    ${isSimpleComplement ? field("Observa\xE7\xE3o (opcional)", input("reason", "", 'maxlength="240" placeholder="Opcional \xB7 fica no hist\xF3rico"')) : field("Motivo da altera\xE7\xE3o", input("reason", "", 'maxlength="240"'))}
+    <div class="field" data-origin-reason-wrap><label for="r-origin-reason">${isSimpleComplement ? "Observa\xE7\xE3o (opcional)" : "Motivo da altera\xE7\xE3o"}</label><input id="r-origin-reason" name="reason" value="" maxlength="240" placeholder="${isSimpleComplement ? "Opcional \xB7 fica no hist\xF3rico" : "Informe o motivo da altera\xE7\xE3o"}"></div>
   `);
   }
   function receiptForm(state2, deal, account, installment, prior) {
@@ -8220,8 +8342,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         row.payee.destination,
         row.payee.destinationType
       ]);
-    if (p.rights || !p.terms.agreed || !row.forecast || row.paid || !row.payee?.destination || !p.terms.payer || p.terms.payer === row.personId || closed(p.show) || BigInt(row.forecast.amount) <= 0n)
+    if (p.rights || !p.terms.agreed || !row.forecast || row.paid || !p.terms.payer || closed(p.show) || BigInt(row.forecast.amount) <= 0n)
       return null;
+    if (row.ownFee) {
+      if (p.result != null && p.result < 0n || row.ownFeeAvailable < BigInt(row.forecast.amount)) return null;
+      if (p.agreementIssues.length) {
+        if (blockingIssuesFor(p, "fee").length) return null;
+        return JSON.stringify(["advance-own-fee", p.terms.id, p.base, row.forecast]);
+      }
+      return JSON.stringify(["own-fee-agreed", p.terms.id, p.version?.id, p.base, p.projections, row.line]);
+    }
+    if (!row.payee?.destination || p.terms.payer === row.personId) return null;
     if (p.agreementIssues.length) {
       if (!["fee", "commission"].includes(row.kind) || blockingIssuesFor(p, row.kind).length) return null;
       return JSON.stringify([
@@ -8280,11 +8411,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         personId: row.personId,
         amount: amountInput(row.forecast.amount),
         date: input2.date,
-        recipient: row.payee.name,
-        destination: row.payee.destination,
-        destinationType: row.payee.destinationType || "pix",
-        occurred: true,
-        reason: "Pagamento registrado sobre base de cach\xEA acordada"
+        ...row.ownFee ? {
+          ownFeeSettlement: true,
+          reason: "Acerto operacional de Fee pr\xF3prio sobre base de cach\xEA acordada"
+        } : {
+          recipient: row.payee.name,
+          destination: row.payee.destination,
+          destinationType: row.payee.destinationType || "pix",
+          reason: "Pagamento registrado sobre base de cach\xEA acordada"
+        },
+        occurred: true
       });
       return;
     }
@@ -8340,8 +8476,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       due: unknown ? null : sum2([...costDue, ...repasses].map((x) => x > 0n ? x : 0)),
       paid: sum2([
         ...costs.map((c) => paid(c.entry) + BigInt(knownPreviouslyPaid(c.entry) ?? 0)),
-        ...p.rows.map((r) => r.paid)
-      ])
+        ...p.rows.map((r) => r.externalPaid ?? r.paid)
+      ]),
+      ownSettled: sum2(p.rows.map((r) => r.ownSettled ?? 0n))
     };
   }
   function financeIndex(state2, ui2) {
@@ -8407,23 +8544,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const left = r.remaining ?? difference(r.forecast?.amount, r.paid);
       const effectivePayer = r.right?.payer ?? p.rights?.payer ?? p.terms.payer;
       const expectedAmt = r.right ? BigInt(r.right.amount) : BigInt(r.forecast?.amount ?? 0);
-      const selfPay = Boolean(effectivePayer && r.personId === effectivePayer && expectedAmt > 0n);
+      const ownFee = Boolean(r.ownFee);
+      const selfPayBlocked = Boolean(effectivePayer && r.personId === effectivePayer && expectedAmt > 0n && !ownFee);
       const activeFacts = r.facts.filter((f) => !f.voided);
       const preRightPaid = Boolean(
-        !r.right && !selfPay && r.paid > 0n && left === 0n && activeFacts.length > 0 && activeFacts.every((f) => f.recipient === r.payee?.name && f.payer === p.terms.payer)
+        !r.right && !selfPayBlocked && !r.ownFeeOverdrawn && r.paid > 0n && left === 0n && activeFacts.length > 0 && activeFacts.every(
+          (f) => ownFee ? isOwnFeeFact(f) && f.recipient === r.payee?.name && f.payer === p.terms.payer : !isOwnFeeFact(f) && f.recipient === r.payee?.name && f.payer === p.terms.payer
+        )
       );
       const canonicalId = key === "commission" ? canonicalCreditor(state2, p.deal, "commission") : null;
       const creditorDiff = Boolean(canonicalId && r.personId !== canonicalId && !r.right && !r.paid);
       const rate = key !== "share" && editable ? modal2("rate", percentText(p.terms[key]?.units) + "% \u270E", id, key, "p03-dialog", "pct") : "";
-      const warn = Boolean(!preRightPaid && !selfPay && (r.divergence || !!r.right && r.difference || left != null && left < 0n));
+      const warn = Boolean(
+        !preRightPaid && !selfPayBlocked && (r.divergence || !!r.right && r.difference || left != null && left < 0n) || r.ownFeeOverdrawn
+      );
       let note2 = "";
-      if (selfPay) note2 = "Mesmo titular do recebimento e pagamento \xB7 reten\xE7\xE3o pr\xF3pria aguarda regra RF-04";
-      else if (preRightPaid) note2 = "Pagamento registrado \xB7 aguarda defini\xE7\xE3o de custos para fechar";
+      if (selfPayBlocked) note2 = "Titular pagador e credor s\xE3o o mesmo \xB7 confira os titulares do acordo";
+      else if (r.ownFeeOverdrawn) note2 = "Recebimento dispon\xEDvel no titular menor que o Fee j\xE1 acertado";
+      else if (ownFee && left != null && left > 0n && (r.ownFeeAvailable ?? 0n) < left) {
+        note2 = (r.ownFeeAvailable ?? 0n) > 0n ? "Dispon\xEDvel no caixa do titular: " + fmt2(r.ownFeeAvailable) : "Aguarda recebimento dispon\xEDvel em " + (r.payee?.name || "titular");
+      } else if (ownFee && left === 0n && r.ownSettled > 0n) {
+        note2 = preRightPaid ? "Acerto interno registrado \xB7 aguarda defini\xE7\xE3o de custos para fechar" : "Acerto interno \xB7 sem sa\xEDda banc\xE1ria";
+      } else if (preRightPaid) note2 = "Pagamento registrado \xB7 aguarda defini\xE7\xE3o de custos para fechar";
       else if (left != null && left < 0n) note2 = "Pagamento acima do previsto";
       else if (r.divergence) note2 = "Destinat\xE1rio ou origem divergente do previsto";
       else if (r.right && r.difference) note2 = "Condi\xE7\xE3o alterada ap\xF3s registro";
       else if (creditorDiff) note2 = "Credor difere do vendedor respons\xE1vel (" + (person(state2, canonicalId)?.name || "") + ")";
-      const menuItems = selfPay ? r.facts.length ? [["Hist\xF3rico e corre\xE7\xF5es", "facts"]] : [] : [
+      const menuItems = selfPayBlocked ? r.facts.length ? [["Hist\xF3rico e corre\xE7\xF5es", "facts"]] : [] : ownFee ? [
+        editable && (left == null || left > 0n) && (r.ownFeeAvailable ?? 0n) > 0n && ["Registrar acerto parcial ou ajustar data", "payment"],
+        ["Hist\xF3rico e corre\xE7\xF5es", "facts"]
+      ] : [
         editable && (left == null || left > 0n ? ["Registrar pagamento parcial ou com outros dados", "payment"] : ["Registrar pagamento adicional ocorrido", "payment"]),
         ["Hist\xF3rico e corre\xE7\xF5es", "facts"]
       ];
@@ -8438,11 +8588,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         paid: r.paid,
         left,
         warn,
-        selfPay,
+        ownFee,
+        ownSettled: r.ownSettled ?? 0n,
+        selfPayBlocked,
         preRightPaid,
         estimated: !r.right && !p.terms.agreed,
         payee: r.payee,
-        pay: editable && !selfPay ? direct("p03-paid", r.line, agreedQuote(p, r)) : "",
+        pay: editable && !selfPayBlocked ? direct("p03-paid", r.line, agreedQuote(p, r)) : "",
         menu: menuItems.filter(Boolean).length ? rowMenu(r.payee?.name, id, menuItems, "p03-dialog", r.line) : ""
       };
     });
@@ -8517,7 +8669,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const row = (r) => {
       const pix = r.payee?.destination;
       const showDivergence = Boolean(r.payInfo?.divergent && r.left != null && r.left > 0n);
-      const pixCell = showDivergence ? '<div class="p-pix-stack">' + copyLine(
+      const pixCell = r.ownFee ? '<div class="p-pix-group"><small class="muted">Acerto interno</small></div>' : showDivergence ? '<div class="p-pix-stack">' + copyLine(
         r.payInfo.recorded.destination,
         r.payInfo.recorded.destinationType,
         "No lan\xE7amento",
@@ -8531,8 +8683,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         r.name
       ) + "</div>" : copyLine(pix, r.payee?.destinationType, "", "", r.name);
       return '<tr class="line" data-entry="' + esc(r.id) + '"><td><span class="person">' + esc(r.name) + "</span><small>" + esc(r.why) + " " + (r.rate || "") + "</small>" + (r.note ? '<small class="p-row-note">' + esc(r.note) + "</small>" : "") + "</td><td>" + pixCell + '</td><td class="num" data-label="Valor">' + fmt2(r.value) + '</td><td class="num" data-label="Pago">' + fmt2(r.paid) + '</td><td class="num" data-label="Saldo"><b>' + fmt2(r.left) + "</b></td><td>" + pill(
-        r.external ? "Externo" : r.selfPay ? "Reten\xE7\xE3o RF-04" : r.preRightPaid ? "Registrado" : r.estimated ? "Previs\xE3o" : r.warn || r.left < 0n ? "Conferir" : r.left === 0n ? "Pago" : r.paid ? "Parcial" : r.left == null ? "A conferir" : "A pagar",
-        r.selfPay || r.warn || r.left != null && r.left < 0n ? "warn" : r.preRightPaid || r.left === 0n ? "ok" : ""
+        r.external ? "Externo" : r.selfPayBlocked ? "Conferir" : r.preRightPaid ? "Registrado" : r.estimated ? "Previs\xE3o" : r.warn || r.left < 0n ? "Conferir" : r.left === 0n ? r.ownFee && r.ownSettled > 0n ? "Acertado" : "Pago" : r.paid ? "Parcial" : r.left == null ? "A conferir" : "A pagar",
+        r.selfPayBlocked || r.warn || r.left != null && r.left < 0n ? "warn" : r.preRightPaid || r.left === 0n ? "ok" : ""
       ) + (r.needsClass ? ' <span class="pill warn">A classificar</span>' : "") + '</td><td><div class="actions">' + r.pay + r.menu + "</div></td></tr>";
     };
     return '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Marque como pago somente depois do pagamento externo.</p></div><div class="actions">' + (editable ? op("cost-team", "+ Profissional") + op("cost-expense", "+ Despesa", "", "", "primary small") : "") + '</div></div><table class="table"><colgroup>' + [25, 19, 11, 11, 11, 9, 14].map((n) => '<col style="width:' + n + '%">').join("") + "</colgroup><thead><tr>" + ["Benefici\xE1rio / motivo", "Pix de exemplo", "Valor", "Pago", "Saldo", "Situa\xE7\xE3o", "A\xE7\xF5es"].map((v, i) => '<th class="' + (i >= 2 && i <= 4 ? "num" : "") + '">' + v + "</th>").join("") + "</tr></thead><tbody>" + ["Fee e comiss\xE3o", "Equipe e despesas", "Divis\xE3o da carreira"].map((title, i) => {
@@ -8614,7 +8766,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (t === "Classifique a finalidade dos custos na ficha." && unclassified.length) {
         return "Definir tipo de custo para liberar carreira e fechamento: " + unclassified.map((c) => c.name).join(", ") + ".";
       }
-      return t;
+      return t.replace(/^RF-04\s*·\s*/i, "");
     });
     const controls = editable ? modal2("terms", "Conferir composi\xE7\xE3o", id) + modal2("holders", "Titulares do acordo", id) + modal2("sale", "Venda e carreira", id) + (isExternal ? modal2("rate", "Fee espec\xEDfico", id, "fee") + modal2("rate", "Comiss\xE3o espec\xEDfica", id, "commission") : "") + (p.deal.shows.length > 1 ? modal2("prices", "Pre\xE7os por Show", id) : "") + ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length ? modal2("rights", "Conciliar repasses acordados", id) : "") + modal2("fact", "Pagamento avulso ocorrido", id) : "";
     const acc = accountReceipts(p.deal, show);
@@ -8685,7 +8837,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         p.disputed || p.pendingAssignment ? "Saldo a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) : showBal != null && showBal < 0n ? "Excedente " + fmt2(-showBal) : showBal === 0n ? "Recebido integralmente" : "Falta receber " + fmt2(showBal),
         p.disputed || p.pendingAssignment
       ],
-      ["Pago registrado", account.paid, "Pagamentos externos"],
+      [
+        "Pago registrado",
+        account.paid,
+        account.ownSettled > 0n ? "Sa\xEDdas externas \xB7 + " + fmt2(account.ownSettled) + " Fee pr\xF3prio acertado" : "Pagamentos externos"
+      ],
       [
         "Falta pagar",
         account.due,
@@ -9498,7 +9654,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           date: input2.paidDate,
           undo: cmd === "undo",
           occurred: data.has("occurred"),
-          onlyWrongRecord: data.has("onlyWrongRecord")
+          onlyWrongRecord: data.has("onlyWrongRecord"),
+          ownFeeSettlement: data.get("ownFeeSettlement") === "1"
         });
       }
       default:
@@ -11560,6 +11717,30 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         form3.elements.destination?.focus();
       }
       return;
+    }
+    if (field3.name === "destinationType" && field3.form?.dataset.operation === "payment" && field3.form.querySelector("[data-divergent-dest]")) {
+      const form3 = field3.form;
+      const picked = form3.querySelector('input[name="destPick"]:checked');
+      if (picked && (picked.value === "recorded" || picked.value === "current") && picked.dataset.choiceDest && picked.dataset.choiceType !== field3.value) {
+        if (form3.elements.destinationChoice) form3.elements.destinationChoice.value = "other";
+        const otherRadio = form3.querySelector('input[name="destPick"][value="other"]');
+        if (otherRadio) otherRadio.checked = true;
+      }
+    }
+    if (["book", "holder", "originShow"].includes(field3.name) && field3.form?.querySelector("[data-origin-guard]")) {
+      const form3 = field3.form;
+      const guard = form3.querySelector("[data-origin-guard]");
+      const priorBook = guard.dataset.priorBook || "";
+      const priorHolder = guard.dataset.priorHolder || "";
+      const priorShow = guard.dataset.priorShow || "";
+      const nextBook = form3.elements.book?.value || "";
+      const nextHolder = form3.elements.holder?.value || "";
+      const nextShow = form3.elements.originShow?.value || "";
+      const mutatesKnown = priorBook && nextBook !== priorBook || priorHolder && nextHolder !== priorHolder || priorShow && nextShow !== priorShow;
+      const label2 = form3.querySelector("[data-origin-reason-wrap] label");
+      const reasonInput = form3.elements.reason;
+      if (label2) label2.textContent = mutatesKnown ? "Motivo da altera\xE7\xE3o" : "Observa\xE7\xE3o (opcional)";
+      if (reasonInput) reasonInput.placeholder = mutatesKnown ? "Informe o motivo da altera\xE7\xE3o" : "Opcional \xB7 fica no hist\xF3rico";
     }
     if (field3.name === "existingId" && field3.form?.dataset.operation === "signal-review") {
       field3.form.querySelector("[data-signal-origin]").hidden = Boolean(field3.value);

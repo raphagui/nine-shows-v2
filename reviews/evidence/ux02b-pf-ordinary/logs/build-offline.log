@@ -1,0 +1,28 @@
+﻿=== Build 1 ===
+
+> build:offline
+> node scripts/build-offline.mjs
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-p03-r1.html
+TECH_SHA256_1=50E0465053AEE29D1366BD733440339D45B8F268A619C15AC03FA06EEF97F713
+
+> build:offline:demo
+> node scripts/build-offline.mjs --demo=ho05
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-demo-ho05.html
+DEMO_SHA256_1=03014656FCD219C9C8337E0867F0C8B9A2537A12DCC0F65A6A36EDB3038DDFEC
+=== Build 2 ===
+
+> build:offline
+> node scripts/build-offline.mjs
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-p03-r1.html
+TECH_SHA256_2=50E0465053AEE29D1366BD733440339D45B8F268A619C15AC03FA06EEF97F713
+
+> build:offline:demo
+> node scripts/build-offline.mjs --demo=ho05
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\offline\nine-shows-demo-ho05.html
+DEMO_SHA256_2=03014656FCD219C9C8337E0867F0C8B9A2537A12DCC0F65A6A36EDB3038DDFEC
+TECH_DETERMINISTIC=True TECH_BYTES=848099 TECH_CR=0
+DEMO_DETERMINISTIC=True DEMO_BYTES=865519 DEMO_CR=0
