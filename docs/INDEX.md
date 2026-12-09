@@ -11,6 +11,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [D06.5](DECISIONS-D06.md#d065--retificação-após-avaliação-humana-p02-03122026) | Retificação P02: simplicidade, Pix, responsabilidade financeira, rejeição de alocação inter-Show |
 | [Complemento D01: disponibilidade](decisions/D01-DISPONIBILIDADE.md) | Aceite de indisponibilidade, limites, evidência focal 1.x e pendências; posterior ao baseline P01 |
 | [Complemento D01: condições especiais](decisions/D01-CONDICOES-ESPECIAIS.md) | Exclusividade, rider comercial, passagem/ensaio, contrato; posterior à partida P01-R2 |
+| [Complemento D09.8: notificações e ações](decisions/D09-NOTIFICACOES-E-ACOES.md) | NT01–05, necessidade transversal expressa, proposta de UX/canais/segurança, avaliação UX-03B e E6/E7 pendentes |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
 | [SCENARIOS](SCENARIOS.md) | Índice modular S01–S102; S92–102 referencia revisões e retificações |
 | [ROADMAP](ROADMAP.md) | Ordem estratégica, portões e trabalho futuro; não é autorização de execução |
@@ -67,7 +68,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-02B-R2.1 Produção navegável](design/NINE_UX_STUDY_02_B_R2_1.html) | Microacabamento derivado da R2 aceita, histórico/reuso/entrega, ensaio focal pendente |
 | [Preparação focal Produção/Financeiro](../reviews/PROTOTYPE_UX_02B_FINANCE_PREPARATION.md) | PF01–06/TPF01–06; fontes confrontadas, preparação paralela, depende de HEAD Harmonia aceito e autorização |
 | [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
-| [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–10 |
+| [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–11 |
 | [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas e limites; sem autorização de integração |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
