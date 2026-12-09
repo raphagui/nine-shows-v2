@@ -1,6 +1,33 @@
 import { addDays, formatDate, isDate, parseLocalDate } from './domain.mjs';
 import { icon, localToday } from './views.mjs';
 
+function serializeDialogForm(dialog) {
+  const form = dialog.querySelector('form');
+  if (!form) return '';
+  const items = [];
+  for (const el of form.elements) {
+    const key = el.name || el.dataset?.catalogKey || el.id;
+    if (!key || el.type === 'hidden' || el.disabled || el.tagName === 'BUTTON' || el.tagName === 'FIELDSET') continue;
+    if (el.type === 'checkbox' || el.type === 'radio') {
+      items.push([key, el.value, el.checked]);
+    } else if (el.type === 'file') {
+      items.push([key, [...(el.files ?? [])].map(f => f.name + ':' + f.size)]);
+    } else {
+      items.push([key, el.value]);
+    }
+  }
+  return JSON.stringify(items);
+}
+
+export function requestCloseOverlay(dialog) {
+  if (!dialog?.open) return;
+  if (typeof dialog._requestClose === 'function') {
+    dialog._requestClose();
+    return;
+  }
+  dialog.close();
+}
+
 export function openOverlay(trigger, kind, title, markup) {
   const dialog = document.createElement('dialog');
   dialog.className = 'overlay ' + kind;
@@ -8,6 +35,83 @@ export function openOverlay(trigger, kind, title, markup) {
   dialog.innerHTML = markup;
   trigger.closest('#app').append(dialog);
   const scroll = { top: window.scrollY, left: window.scrollX };
+  const isEditable = () => Boolean(dialog.querySelector('form')) && !dialog.classList.contains('date-picker');
+  let initialSnapshot = null;
+  let userMutated = false;
+  let pointerDownOnBackdrop = false;
+  let showingGuard = false;
+
+  const ensureSnapshot = () => {
+    if (initialSnapshot === null && isEditable()) {
+      initialSnapshot = serializeDialogForm(dialog);
+    }
+  };
+  queueMicrotask(ensureSnapshot);
+
+  const isDirty = () => {
+    if (!isEditable()) return false;
+    ensureSnapshot();
+    return userMutated && serializeDialogForm(dialog) !== initialSnapshot;
+  };
+
+  const clearGuard = () => {
+    dialog.querySelector('[data-draft-guard]')?.remove();
+  };
+
+  const showDraftGuard = () => {
+    let guard = dialog.querySelector('[data-draft-guard]');
+    if (!guard) {
+      guard = document.createElement('div');
+      guard.className = 'draft-guard';
+      guard.dataset.draftGuard = '';
+      guard.setAttribute('role', 'region');
+      guard.setAttribute('aria-label', 'Alterações não salvas');
+      guard.innerHTML = `<p>Há alterações não salvas neste formulário.</p>
+        <div class="draft-guard-actions">
+          <button type="button" class="button secondary small" data-draft-keep>Continuar editando</button>
+          <button type="button" class="button quiet small" data-draft-discard>Descartar alterações</button>
+        </div>`;
+      const header = dialog.querySelector(':scope > .p-modalhead, :scope > .modal-heading, :scope > .h-modalhead, :scope > .row');
+      if (header) header.after(guard);
+      else dialog.prepend(guard);
+    }
+    showingGuard = true;
+    guard.querySelector('[data-draft-keep]')?.focus({ preventScroll: true });
+    showingGuard = false;
+  };
+
+  const requestClose = () => {
+    if (!isDirty()) {
+      dialog.close();
+      return;
+    }
+    showDraftGuard();
+  };
+  dialog._requestClose = requestClose;
+
+  dialog.addEventListener('input', () => {
+    ensureSnapshot();
+    userMutated = true;
+    clearGuard();
+  });
+  dialog.addEventListener('change', () => {
+    ensureSnapshot();
+    userMutated = true;
+    if (!showingGuard) clearGuard();
+  });
+  dialog.addEventListener('pointerdown', event => {
+    pointerDownOnBackdrop = event.target === dialog;
+  });
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !isDirty()) return;
+    event.preventDefault();
+    showDraftGuard();
+  });
+  dialog.addEventListener('cancel', event => {
+    if (!isDirty()) return;
+    event.preventDefault();
+    showDraftGuard();
+  });
   dialog.addEventListener('close', () => {
     dialog.remove();
     if (trigger.isConnected) {
@@ -16,7 +120,23 @@ export function openOverlay(trigger, kind, title, markup) {
     }
   }, { once: true });
   dialog.addEventListener('click', event => {
-    if (event.target === dialog || event.target.closest('[data-action="close-overlay"]')) dialog.close();
+    if (event.target.closest('[data-draft-keep]')) {
+      clearGuard();
+      dialog.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.target.closest('[data-draft-discard]')) {
+      userMutated = false;
+      dialog.close();
+      return;
+    }
+    if (event.target.closest('[data-action="close-overlay"]')) {
+      requestClose();
+      return;
+    }
+    if (event.target === dialog && pointerDownOnBackdrop && !isEditable()) {
+      dialog.close();
+    }
   });
   dialog.showModal();
   return dialog;

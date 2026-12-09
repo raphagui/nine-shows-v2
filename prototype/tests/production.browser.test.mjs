@@ -59,15 +59,11 @@ async function session(device, fn) {
 
 async function choose(editor, label, name) {
   if (label === 'Quem deve receber?') {
-    const select = editor.locator('[data-receiver-select]');
-    const optionValue = await select.evaluate((el, target) => {
-      const opt = [...el.options].find(o => o.textContent.trim() === target);
-      return opt?.value || '';
-    }, name);
-    if (optionValue) {
-      await select.selectOption(optionValue);
-    } else {
-      await editor.getByLabel('Quem deve receber ou ser ressarcido?', { exact: true }).fill(name);
+    const input = editor.locator('[data-receiver-query]');
+    await input.fill(name);
+    const match = editor.locator('[data-receiver-matches] button[data-action="receiver-select"]').filter({ hasText: name }).first();
+    if (await match.count()) {
+      await match.click();
     }
     return;
   }
@@ -173,6 +169,8 @@ test('S72 · emulação touch, comprovante, validação contextual, foco e rascu
     const input = editor.getByLabel('Comprovante da despesa');
     await input.setInputFiles({ name: 'recibo-teste.txt', mimeType: 'text/plain', buffer: Buffer.from('Recibo fictício') });
     await editor.getByRole('button', { name: 'Cancelar', exact: true }).tap();
+    await activeDialog(page).getByRole('button', { name: 'Descartar alterações', exact: true }).tap();
+    await activeDialog(page).waitFor({ state: 'hidden' });
     await page.getByRole('link', { name: 'Resumo na Agenda' }).tap();
     await heading(page, 'Festival Aurora').waitFor();
     await page.getByRole('link', { name: 'Abrir Produção' }).tap();
@@ -329,6 +327,7 @@ test('A4/A5 · cadastro atômico de profissional, cancelar sem órfão, Pix reut
     assert.match(await form.locator('[data-person-summary]').first().innerText(), /Novo profissional: o cadastro será criado ao salvar/);
     await fits(page);
     await page.keyboard.press('Escape');
+    await activeDialog(page).getByRole('button', { name: 'Descartar alterações', exact: true }).tap();
     await activeDialog(page).waitFor({ state: 'hidden' });
     assert.equal(await snapshot(page), null);
     form = await openForm(page, 'Adicionar profissional', 'entry');

@@ -2,6 +2,7 @@ import { ARTISTS, priceGroups, cents, commercialValue, componentTotal, findShow,
 import {
   activeEntries,
   canEditFinance,
+  canonicalCreditor,
   entryName,
   financeAccess,
   legacyShared,
@@ -103,7 +104,67 @@ export function openAccount(state, id, role) {
   return found;
 }
 export const closed = (show) => Boolean(last(show?.closures) && !show.financialReview);
-export const termsOf = (show) => last(show.economicTerms) ?? {scope: show.financeScope};
+export function inheritedTerms(state, deal, show) {
+  if (!show) return { scope: 'unknown' };
+  const recorded = last(show.economicTerms);
+  if (recorded) return recorded;
+  const profile = state?.artistProfiles?.[show.artist]?.at(-1) ?? {};
+  const scope = show.financeScope || 'unknown';
+  if (!state || !deal || !show.confirmedWith) return { scope };
+  const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
+  const sold = (ev?.type === 'signal' ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
+  if (scope !== 'internal') {
+    return {
+      id: 'inherited:' + show.id,
+      inherited: true,
+      artist: show.artist,
+      scope,
+      sold,
+      versionId: null,
+      explicitVersion: false,
+      agreed: false,
+      payer: null,
+      holder: null,
+      fee: { units: null, personId: null, specific: false },
+      commission: { units: null, personId: null, specific: false },
+      reason: 'Responsabilidade herdada do perfil do artista',
+    };
+  }
+  const version = sold ? versionAt(state, show.artist, sold) : null;
+  const holder = profile.defaultHolder && person(state, profile.defaultHolder) ? profile.defaultHolder : null;
+  const payer = profile.defaultPayer && person(state, profile.defaultPayer) ? profile.defaultPayer : null;
+  const feeUnits = profile.defaultFee != null ? percentUnits(profile.defaultFee) : null;
+  const feePerson = feeUnits != null ? canonicalCreditor(state, deal, 'fee') : null;
+  const commUnits = profile.defaultCommission != null ? percentUnits(profile.defaultCommission) : null;
+  const commPerson = commUnits != null ? canonicalCreditor(state, deal, 'commission') : null;
+  const agreed = Boolean(
+    sold &&
+      version &&
+      payer &&
+      holder &&
+      feeUnits != null &&
+      commUnits != null &&
+      (feeUnits === 0 || feePerson) &&
+      (commUnits === 0 || commPerson),
+  );
+  return {
+    id: 'inherited:' + show.id,
+    inherited: true,
+    artist: show.artist,
+    scope,
+    sold,
+    versionId: version?.id ?? null,
+    explicitVersion: false,
+    agreed,
+    payer,
+    holder,
+    fee: { units: feeUnits, personId: feePerson, specific: false },
+    commission: { units: commUnits, personId: commPerson, specific: false },
+    reason: 'Condições herdadas do cadastro vigente do artista e acordo comercial',
+  };
+}
+export const termsOf = (show, state, deal) =>
+  state && deal ? inheritedTerms(state, deal, show) : (last(show.economicTerms) ?? { scope: show.financeScope });
 export function saveTerms(state, id, role, input) {
   const { show } = openAccount(state, id, role);
   const previous = termsOf(show);
@@ -193,13 +254,15 @@ function priceDependency(deal, show) {
 
 export function savePrices(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
+  const isFirstPrices = !deal?.showPrices?.length;
+  const priceReason = input.reason?.trim() || (isFirstPrices ? 'Valores individuais definidos pelo Financeiro' : '');
   requireValue(
     show &&
       show.confirmedWith &&
       show.phase !== 'canceled' &&
       (role === 'manager' || financeAccess(role)) &&
       deal.shows.length > 1 &&
-      input.reason?.trim(),
+      priceReason,
     'Informe o acordo que sustenta a atribuição por Show.',
   );
   const priorValues = last(deal.showPrices)?.values ?? {};
@@ -213,16 +276,16 @@ export function savePrices(state, id, role, input) {
   const sources = Object.fromEntries(deal.shows.map(s => [s.id,
     !Object.hasOwn(input.values,s.id) && Object.hasOwn(priorSources ?? {},s.id)
       ? priorSources[s.id] : commercialValue(s)]));
-  (deal.showPrices ??= []).push({id:uid(),values,sources,reason:input.reason.trim(),...stamp(role)});
+  (deal.showPrices ??= []).push({id:uid(),values,sources,reason:priceReason,...stamp(role)});
   deal.shows.forEach((s,i) => {
     if (closed(s) && (before[i][0] !== individual(deal,s) || before[i][1] !== priceDependency(deal,s))) {
-      s.financialReview = { version: last(s.closures).version, reason: input.reason.trim(), ...stamp(role) };
+      s.financialReview = { version: last(s.closures).version, reason: priceReason, ...stamp(role) };
     }
   });
 }
 export function economic(state, id) {
   const { deal, show } = findShow(state, id);
-  const terms = termsOf(show);
+  const terms = termsOf(show, state, deal);
   const version = versions(state, show.artist).find((v) => v.id === terms.versionId);
   const issues = [];
   const gross = individual(deal, show);
@@ -231,13 +294,29 @@ export function economic(state, id) {
     issues.push('O valor comercial individual mudou. Confira a atribuição acordada.');
   const comp = terms.composition ?? show.composition ?? {};
   const base = comp.fee;
-  const costs = activeEntries(productionRecord(state, id)).map((entry) => ({
-    id: entry.id,
-    name: entryName(state, entry),
-    amount: entry.amount,
-    category: categoryOf(entry),
-    entry,
-  }));
+  const known =
+    gross != null &&
+    base != null &&
+    (componentTotal(comp) === gross ||
+      (['mixed', 'global'].includes(comp.mode) &&
+        comp.logistics != null &&
+        sum([base, comp.logistics]) === BigInt(gross)));
+  const hasLogisticsBudget = Boolean(known && comp.mode === 'breakdown' && (comp.logistics ?? 0) > 0);
+  const costs = activeEntries(productionRecord(state, id)).map((entry) => {
+    const explicitCategory = categoryOf(entry);
+    const unclassified = explicitCategory == null || explicitCategory === 'unknown';
+    const category = unclassified ? (hasLogisticsBudget ? explicitCategory : 'own') : explicitCategory;
+    const needsClassification = Boolean(hasLogisticsBudget && unclassified);
+    return {
+      id: entry.id,
+      name: entryName(state, entry),
+      amount: entry.amount,
+      category,
+      explicitCategory,
+      needsClassification,
+      entry,
+    };
+  });
   const relevant = costs.filter((c) => c.category !== 'external');
   const cost = sum(relevant.map((c) => c.amount ?? 0));
   const travel = sum(relevant.filter((c) => c.category === 'logistics').map((c) => c.amount ?? 0));
@@ -251,17 +330,10 @@ export function economic(state, id) {
   if (!terms.payer) issues.push('Identifique o titular pagador.');
   if (terms.composition && terms.commercialAtRecord !== JSON.stringify(show.composition))
     issues.push('A composição comercial mudou. Confira os termos financeiros.');
-  const known =
-    gross != null &&
-    base != null &&
-    (componentTotal(comp) === gross ||
-      (['mixed', 'global'].includes(comp.mode) &&
-        comp.logistics != null &&
-        sum([base, comp.logistics]) === BigInt(gross)));
   if (!known) issues.push('Concilie cachê e logística com o valor individual acordado.');
   const priceIssue = priceDependency(deal,show);
   if (deal.shows.length > 1 && priceIssue) issues.push(priceIssue);
-  if (costs.some((c) => !c.category || c.category === 'unknown')) issues.push('Classifique a finalidade dos custos na ficha.');
+  if (costs.some((c) => c.needsClassification)) issues.push('Classifique a finalidade dos custos na ficha.');
   if (relevant.some((c) => c.amount == null)) issues.push('Há custo com valor a definir.');
   if (legacyShared(state, id).length) issues.push('Custo compartilhado histórico exige conciliação específica.');
   const lines = [];

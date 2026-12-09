@@ -8,7 +8,7 @@ import { RUNTIME } from './runtime-config.mjs';
 import { financeIndex, financeShow } from './r1-finance.mjs';
 import { artistIndex, openProfileDialog, showSettings } from './r1-artists.mjs';
 import { payAgreed } from './r1-agreement.mjs';
-import { openDatePicker, openOverlay } from './overlays.mjs';
+import { openDatePicker, openOverlay, requestCloseOverlay } from './overlays.mjs';
 import { useAddressCatalog } from './address-catalog.mjs';
 import { checkNumericInputs, useNumericInputs } from './numeric-inputs.mjs';
 import {
@@ -1349,8 +1349,69 @@ function syncR2PersonSearch(form, showResults = false) {
   choices.hidden = !suggestionsHtml;
 }
 
-function syncR2CostForm(form, search = false) {
+function syncR2ReceiverSearch(form, showResults = false) {
+  const picker = form.querySelector('[data-receiver-picker]');
+  if (!picker) return;
+  const queryInput = picker.querySelector('[data-receiver-query]');
+  const idInput = picker.querySelector('input[name="receiverId"]');
+  const adHocInput = picker.querySelector('input[name="confirmAdHocReceiver"]');
+  const hint = picker.querySelector('[data-receiver-summary]');
+  const choices = picker.querySelector('[data-receiver-matches]');
+  const selected = idInput?.value ? person(state, idInput.value) : null;
+  const label = (queryInput?.value || '').trim();
+  const adHoc = adHocInput?.value === '1';
+
+  let stateTag = 'empty';
+  let hintText = '';
+  let suggestionsHtml = '';
+
+  if (selected) {
+    stateTag = 'selected';
+    hintText = 'Cadastro selecionado: ' + selected.name +
+      (selected.destination ? ' · ' + (selected.destinationType === 'other' ? 'Outro meio: ' : 'Pix: ') + selected.destination : '');
+  } else if (!label) {
+    stateTag = 'empty';
+    hintText = '';
+  } else if (adHoc) {
+    stateTag = 'new';
+    hintText = 'Destinatário avulso: será usado apenas neste lançamento.';
+  } else {
+    const { exact, ordered } = searchPeople(state, label, { includeNine: false });
+    if (exact.length) {
+      stateTag = 'exact';
+      hintText = 'Selecione o cadastro correto ou use como destinatário avulso.';
+    } else if (ordered.length) {
+      stateTag = 'matches';
+      hintText = 'Selecione um cadastro da lista ou continue digitando para destinatário avulso.';
+    } else {
+      stateTag = 'new';
+      hintText = 'Destinatário avulso (não encontrado no cadastro).';
+    }
+    if (ordered.length && showResults) {
+      const hasDup = profile => ordered.some(other => other.id !== profile.id && normalize(other.name) === normalize(profile.name));
+      suggestionsHtml = '<div class="p-suggest-heading">Destinatários encontrados</div>' +
+        ordered.map(profile => {
+          const destHint = profile.destination
+            ? (profile.destinationType === 'other' ? 'Outro meio · ' : 'Pix · ') + profile.destination
+            : 'Sem Pix cadastrado';
+          return `<button type="button" class="p-match" data-action="receiver-select" data-person-id="${esc(profile.id)}"><strong>${esc(profile.name)}${hasDup(profile) ? ' · ' + esc(profile.id.slice(0, 8)) : ''}</strong><small>${esc(destHint)}</small></button>`;
+        }).join('') +
+        `<button type="button" class="p-new-choice ghost" data-action="use-adhoc-receiver">${exact.length ? 'É outro destinatário com esse nome (avulso)' : 'Usar como destinatário avulso'}</button>`;
+    }
+  }
+  if (hint) {
+    hint.textContent = hintText;
+    hint.dataset.state = stateTag;
+  }
+  if (choices) {
+    choices.innerHTML = suggestionsHtml;
+    choices.hidden = !suggestionsHtml;
+  }
+}
+
+function syncR2CostForm(form, search = false, receiverSearch = false) {
   syncR2PersonSearch(form, search);
+  syncR2ReceiverSearch(form, receiverSearch);
   syncR2PaymentToggles(form);
 }
 
@@ -1886,11 +1947,20 @@ app.addEventListener('input', event => {
   if (field.closest('[data-r2-cost-form]') && field.matches('[data-dest-input], [data-recipient-input]')) {
     const r2Form = field.closest('[data-r2-cost-form]');
     if (field.matches('[data-recipient-input]')) {
-      const sel = r2Form.querySelector('[data-receiver-select]');
-      if (sel && sel.value) {
-        const selected = person(state, sel.value);
-        if (!selected || selected.name !== field.value.trim()) sel.value = '';
+      const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+      const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
+      if (idInput && idInput.value) {
+        const selected = person(state, idInput.value);
+        if (!selected || selected.name !== field.value.trim()) {
+          idInput.value = '';
+          const destInput = r2Form.querySelector('[data-dest-input]');
+          if (destInput && selected && destInput.value === (selected.destination || '')) destInput.value = '';
+        }
       }
+      if (adHocInput) adHocInput.value = '';
+      syncR2CostForm(r2Form, false, true);
+      rememberOperationDraft(r2Form);
+      return;
     }
     syncR2PaymentToggles(r2Form);
   }
@@ -2004,29 +2074,18 @@ app.addEventListener('change', event => {
         if (destInput) destInput.value = '';
         if (destType) destType.value = 'pix';
       } else {
-        const sel = r2Form.querySelector('[data-receiver-select]');
+        const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+        const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
         const recInput = r2Form.querySelector('[data-recipient-input]');
-        if (sel) sel.value = '';
+        if (idInput) idInput.value = '';
+        if (adHocInput) adHocInput.value = '';
         if (recInput) recInput.value = '';
         const pid = r2Form.elements.namedItem('personId')?.value || '';
         const prof = pid ? person(state, pid) : null;
         if (destInput) destInput.value = r2Form.dataset.ownPix ?? prof?.destination ?? '';
         if (destType) destType.value = r2Form.dataset.ownPixType || prof?.destinationType || 'pix';
       }
-      syncR2PaymentToggles(r2Form);
-      return;
-    }
-    if (field.matches('[data-receiver-select]')) {
-      const rec = field.value ? person(state, field.value) : null;
-      const recInput = r2Form.querySelector('[data-recipient-input]');
-      const destInput = r2Form.querySelector('[data-dest-input]');
-      const destType = r2Form.querySelector('[data-dest-type]');
-      if (rec) {
-        if (recInput) recInput.value = rec.name;
-        if (destInput) destInput.value = rec.destination || '';
-        if (destType) destType.value = rec.destinationType || 'pix';
-      }
-      syncR2PaymentToggles(r2Form);
+      syncR2CostForm(r2Form, false, false);
       return;
     }
     if (field.matches('[data-dest-type]')) {
@@ -2382,7 +2441,7 @@ async function contextAction(action, button, found) {
   }
   if (action === 'close-client') {
     const dialog = button.closest('dialog');
-    if (dialog) { dialog.close(); return; }
+    if (dialog) { requestCloseOverlay(dialog); return; }
     button.closest('form').hidden = true;
     app.querySelector('#edit-client')?.focus();
   }
@@ -2456,6 +2515,10 @@ function operationMarkup(title, body, back, r2 = false) {
 }
 
 function showOperation(trigger, selection = trigger.dataset) {
+  if (selection.command === 'p03-attribute-menu') {
+    openEconomicDialog(trigger, { command: 'attribute', id: route().id, item: selection.id });
+    return;
+  }
   const [title, body] = operationDialog(state, currentShow(), ui.role, route().area, selection.command, selection.id, selection.item) ?? [];
   if (!title) return;
   const menu = trigger.closest('[popover]');
@@ -2530,6 +2593,33 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
     };
     pctInput?.addEventListener('input', updateRatePreview);
     updateRatePreview();
+  }
+  const splitOut = dialog.querySelector('[data-split-preview]');
+  if (splitOut) {
+    const targetRaw = splitOut.dataset.splitTarget;
+    const updateSplitPreview = () => {
+      const inputs = [...dialog.querySelectorAll('input[name^="value-"]')];
+      let total = 0n;
+      for (const inp of inputs) {
+        const v = cents(inp.value);
+        if (v != null && v > 0) total += BigInt(v);
+      }
+      if (!targetRaw) {
+        splitOut.textContent = 'Soma informada: ' + money(total);
+        return;
+      }
+      const target = BigInt(targetRaw);
+      const diff = target - total;
+      if (diff === 0n) {
+        splitOut.textContent = 'Soma informada: ' + money(total) + ' · Distribuição completa.';
+      } else if (diff > 0n) {
+        splitOut.textContent = 'Soma informada: ' + money(total) + ' · Saldo a distribuir: ' + money(diff);
+      } else {
+        splitOut.textContent = 'Soma informada: ' + money(total) + ' · Excede em ' + money(-diff) + ' o total disponível.';
+      }
+    };
+    dialog.addEventListener('input', updateSplitPreview);
+    updateSplitPreview();
   }
   dialog.querySelector('h2').focus();
 }
@@ -2608,19 +2698,19 @@ async function markDirect(button, payment) {
 }
 
 app.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && event.target.matches('[data-r2-picker] [data-person-query]')) {
+  if (event.key === 'Enter' && event.target.matches('[data-r2-picker] [data-person-query], [data-receiver-picker] [data-receiver-query]')) {
     event.preventDefault();
     return;
   }
   const menu = event.target.closest('.r2-menu');
-  const picker = event.target.closest('[data-person-picker]');
-  const list = menu || picker?.querySelector('[data-person-matches]:not([hidden])');
+  const picker = event.target.closest('[data-person-picker], [data-receiver-picker]');
+  const list = menu || picker?.querySelector('[data-person-matches]:not([hidden]), [data-receiver-matches]:not([hidden])');
   if (!list) return;
   if (picker && event.key === 'Tab') {
     requestAnimationFrame(() => {
       if (picker.isConnected && !picker.contains(document.activeElement)) {
         const r2Form = picker.closest('[data-r2-cost-form]');
-        if (r2Form) syncR2CostForm(r2Form, false);
+        if (r2Form) syncR2CostForm(r2Form, false, false);
         else syncPersonPicker(picker);
       }
     });
@@ -2633,9 +2723,9 @@ app.addEventListener('keydown', event => {
       menu.parentElement.querySelector('[data-action="row-menu"]').focus();
     } else {
       const r2Form = picker.closest('[data-r2-cost-form]');
-      if (r2Form) syncR2CostForm(r2Form, false);
+      if (r2Form) syncR2CostForm(r2Form, false, false);
       else syncPersonPicker(picker);
-      picker.querySelector('[data-person-query]').focus();
+      picker.querySelector('[data-person-query], [data-receiver-query]')?.focus();
     }
     return;
   }
@@ -2679,6 +2769,49 @@ app.addEventListener('click', async event => {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } else if (action === 'p03-paid') {
     await markDirect(button,true);
+  } else if (action === 'p03-distribute') {
+    const targetId = button.dataset.id;
+    const role = ui.role;
+    if (!targetId) return;
+    const fd = new FormData();
+    fd.set('target', targetId);
+    try {
+      await saveChange(next => economicCommand(next, role, 'distribute-receipts', fd));
+      ui.flash = 'Recebimentos distribuídos entre as apresentações.';
+      render('[data-tab="' + ui.financeTab + '"]');
+    } catch (error) {
+      ui.flash = error.message;
+      render('[data-tab="' + ui.financeTab + '"]');
+    }
+  } else if (action === 'receiver-select') {
+    const r2Form = button.closest('[data-r2-cost-form]');
+    const profile = person(state, button.dataset.personId);
+    if (r2Form && profile) {
+      const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+      const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
+      const recInput = r2Form.querySelector('[data-recipient-input]');
+      const destInput = r2Form.querySelector('[data-dest-input]');
+      const destType = r2Form.querySelector('[data-dest-type]');
+      if (idInput) idInput.value = profile.id;
+      if (adHocInput) adHocInput.value = '';
+      if (recInput) recInput.value = profile.name;
+      if (destInput) destInput.value = profile.destination || '';
+      if (destType) destType.value = profile.destinationType || 'pix';
+      syncR2CostForm(r2Form, false, false);
+      rememberOperationDraft(r2Form);
+      (profile.destination ? recInput : destInput)?.focus();
+    }
+  } else if (action === 'use-adhoc-receiver') {
+    const r2Form = button.closest('[data-r2-cost-form]');
+    if (r2Form) {
+      const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+      const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
+      if (idInput) idInput.value = '';
+      if (adHocInput) adHocInput.value = '1';
+      syncR2CostForm(r2Form, false, false);
+      rememberOperationDraft(r2Form);
+      r2Form.querySelector('[data-dest-input]')?.focus();
+    }
   } else if (action === 'row-menu') {
     toggleRowMenu(button);
   } else if (action === 'operation-dialog') {

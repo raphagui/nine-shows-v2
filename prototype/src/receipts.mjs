@@ -26,15 +26,23 @@ export function importLegacyReceipts(state) {
   return state;
 }
 
-export function receiptHolder(deal) {
+export function receiptHolder(deal, state = null) {
   const holders = deal.shows.map(s => {
-    const terms=s.economicTerms?.at(-1);
-    return terms?.scope === 'internal' ? terms.holder : null;
+    const terms = s.economicTerms?.at(-1);
+    if (terms) return terms.scope === 'internal' ? terms.holder : null;
+    if (state && s.confirmedWith) {
+      const profile = state.artistProfiles?.[s.artist]?.at(-1);
+      const scope = s.financeScope || 'unknown';
+      if (scope === 'internal' && profile?.defaultHolder && person(state, profile.defaultHolder)) {
+        return profile.defaultHolder;
+      }
+    }
+    return null;
   });
   return holders[0] && holders.every(id => id === holders[0]) ? holders[0] : null;
 }
 
-export function accountReceipts(deal, show) {
+export function accountReceipts(deal, show, state = null) {
   const plan = installmentIds(deal);
   const entries = active(deal);
   const total = installmentBase(deal, show);
@@ -43,18 +51,59 @@ export function accountReceipts(deal, show) {
   const signals = showSignals(deal);
   const pending = signals.some(item => item.status === 'pending');
   const shared = deal.shows.length > 1;
+  const planSum = sum(plan);
+  const accountRemaining = total == null ? null : BigInt(total) - received;
+  // PF-C07: depósitos confirmados sem vínculo explícito a parcela (ex.: sinal criado no Comercial)
+  // abatem parcelas elegíveis quando fazem parte do plano negociado, sem criar fatos duplicados
+  // e sem abater duas vezes quando o plano representa apenas o saldo posterior ao sinal.
+  const unlinkedTotal = sum(links);
+  const unplanned = total != null && planSum < BigInt(total) ? BigInt(total) - planSum : 0n;
+  let creditPool = unlinkedTotal > unplanned ? unlinkedTotal - unplanned : 0n;
+  const holder = receiptHolder(deal, state);
+  const rawInstallments = plan.map((item, index) => {
+    const explicit = sum(entries.filter(entry => entry.installmentId === item.id));
+    let credited = 0n;
+    if (item.amount != null && creditPool > 0n) {
+      const need = BigInt(item.amount) - explicit;
+      if (need > 0n) {
+        credited = creditPool < need ? creditPool : need;
+        creditPool -= credited;
+      }
+    }
+    const allocated = explicit + credited;
+    const remaining = item.amount == null ? null : BigInt(item.amount) - allocated;
+    return { ...item, index, explicit, credited, allocated, remaining };
+  });
+  const installments = rawInstallments.map(item => {
+    const allowed =
+      item.remaining > 0n &&
+      !pending &&
+      creditPool === 0n &&
+      (accountRemaining == null || accountRemaining > 0n);
+    const quote = allowed
+      ? JSON.stringify([item.id, item.amount, String(item.remaining), item.date, item.percent, total, holder])
+      : '';
+    return { ...item, quote };
+  });
   return {
-    total, received, remaining: total == null ? null : BigInt(total) - received,
+    total, received, remaining: accountRemaining,
     entries: all(deal), links, signals, pending,
-    installments: plan.map((item, index) => {
-      const allocated = sum(entries.filter(entry => entry.installmentId === item.id));
-      const remaining = item.amount == null ? null : BigInt(item.amount) - allocated;
-      const allowed = remaining > 0n && !pending && !links.length;
-      const quote = allowed ? JSON.stringify([item.id, item.amount, String(remaining), item.date, item.percent, total, receiptHolder(deal)]) : '';
-      return { ...item, index, allocated, remaining, quote };
-    }),
+    installments,
     shared,
   };
+}
+
+export function suggestSignalInstallment(deal, account, evidence) {
+  if (evidence.installmentId) return evidence.installmentId;
+  const open = (account.installments ?? []).filter(i => i.remaining != null && i.remaining > 0n);
+  if (!open.length) return '';
+  const planSum = sum(account.installments ?? []);
+  const total = account.total;
+  const amt = BigInt(evidence.amount ?? 0);
+  // Se o plano representa apenas o saldo além do sinal, não pré-vincular automaticamente
+  if (total != null && planSum + amt <= BigInt(total)) return '';
+  const exact = open.find(i => i.remaining === amt);
+  return (exact ?? open[0]).id;
 }
 
 function accountFor(state, showId, role) {
@@ -140,7 +189,7 @@ export function saveReceipt(state, showId, role, input) {
 export function markReceived(state, showId, role, input) {
   const { deal, show } = accountFor(state, showId, role);
   if (input.requestId && all(deal).some(entry => entry.id === input.requestId)) return;
-  const installment = accountReceipts(deal, show).installments.find(item => item.id === input.installmentId);
+  const installment = accountReceipts(deal, show, state).installments.find(item => item.id === input.installmentId);
   if (!installment?.quote || installment.quote !== input.quote) {
     fail('Confira o saldo da parcela e os sinais ou vínculos pendentes antes de registrar.');
   }
@@ -175,7 +224,7 @@ export function eligibleForSignal(entry, evidence, scope = evidence.scope, deal)
 
 export function reviewSignal(state, showId, role, input) {
   const { deal, show } = accountFor(state, showId, role);
-  const current = accountReceipts(deal, show).signals.find(item => item.evidence.id === input.signalId);
+  const current = accountReceipts(deal, show, state).signals.find(item => item.evidence.id === input.signalId);
   if (!current) fail('Sinal fora do acordo.');
   if (current.confirmed) return;
   if (current.incoherent) fail('Confira os recebimentos vinculados a este sinal antes de registrar a conferência.');

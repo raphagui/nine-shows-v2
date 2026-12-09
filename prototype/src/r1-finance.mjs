@@ -1,6 +1,6 @@
 import { receiptLink, signalLabel } from './signals.mjs';
 import { ARTISTS, findShow, formatDate, money, percentText, status, uid } from './domain.mjs';
-import { closed, sum } from './economics.mjs';
+import { closed, sum, termsOf } from './economics.mjs';
 import {
   balance,
   canEditFinance,
@@ -17,7 +17,7 @@ import {
 import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
-import { isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
+import { isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -154,7 +154,9 @@ export function financeIndex(state, ui) {
           '</small></div><div>' +
           (external(p) && !p.rows.length && !p.costs.some((c) => c.category !== 'external')
             ? scopeLabel(p)
-            : fmt(balances(p).due) + '<br><small>Falta pagar</small>') +
+            : p.gross == null && p.deal.shows.length > 1
+              ? 'Definir valor<br><small>Pacote</small>'
+              : fmt(balances(p).due) + '<br><small>Falta pagar</small>') +
           '</div><div>' +
           pill(
             external(p) ? scopeLabel(p) : closed(p.show) ? 'Fechado' : 'Em andamento',
@@ -171,6 +173,15 @@ function composition(p) {
   const colors = ['#8c9d91', '#9f94bd', '#c6ac79', '#b8d879'];
   const labels = ['Custos', 'Fee', 'Comissão', 'Carreira'];
   const total = sum(vals.map((v) => (v > 0n ? v : 0)));
+  const compMode = (p.terms.composition ?? p.show.composition)?.mode;
+  const logisticsLine =
+    p.budget != null
+      ? 'Logística ' + fmt(p.budget)
+      : compMode === 'fee'
+        ? 'Logística R$ 0,00'
+        : compMode === 'client'
+          ? 'Logística por conta do cliente'
+          : 'Logística ' + fmt(p.budget);
   return (
     '<div class="panel composition"><div><div class="eyebrow">Resultado da carreira</div><h2 style="font-size:28px;color:' +
     (p.result < 0n ? '#88392d' : '#315c40') +
@@ -178,8 +189,8 @@ function composition(p) {
     fmt(p.result) +
     '</h2><small>Cachê ' +
     fmt(p.base) +
-    ' · Logística ' +
-    fmt(p.budget) +
+    ' · ' +
+    logisticsLine +
     '</small></div><div><div class="row"><b>Composição financeira</b><small>Valores calculados automaticamente</small></div><div class="bar">' +
     vals
       .map(
@@ -351,7 +362,7 @@ function payments(state, p, editable) {
     const whyText = e.kind === 'team'
       ? [e.description || 'Equipe', distinctReceiver ? 'Profissional: ' + profName : ''].filter(Boolean).join(' · ')
       : e.description;
-    const needsClass = !c.category || c.category === 'unknown';
+    const needsClass = Boolean(c.needsClassification);
     const classifyBtn =
       editable && needsClass ? modal('classify', 'Definir tipo', id, c.id, 'p03-dialog', 'small') : '';
     const payAction = editable
@@ -486,7 +497,7 @@ function payments(state, p, editable) {
     );
   };
   return (
-    '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Marque como pago somente depois do pagamento externo.</p></div><div class="actions">' +
+    '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Registre os valores já pagos ou acertados.</p></div><div class="actions">' +
     (editable
       ? op('cost-team', '+ Profissional') + op('cost-expense', '+ Despesa', '', '', 'primary small')
       : '') +
@@ -514,8 +525,40 @@ function payments(state, p, editable) {
   );
 }
 function receipts(state, p, editable) {
-  const a = accountReceipts(p.deal, p.show);
-  const expected = person(state, receiptHolder(p.deal));
+  const a = accountReceipts(p.deal, p.show, state);
+  const expected = person(state, receiptHolder(p.deal, state));
+  const dealFullyReceived = a.remaining != null && a.remaining <= 0n;
+  const activeList = a.entries.filter((e) => !e.voided);
+  const hasInternalShows = p.deal.shows.some((s) => termsOf(s, state, p.deal).scope === 'internal');
+  const hasExternalShows = p.deal.shows.some((s) => ['external', 'none'].includes(termsOf(s, state, p.deal).scope));
+  const isMixedDeal = a.shared && hasInternalShows && hasExternalShows;
+  const internalCash = sum(activeList.filter((e) => e.book === 'internal').map((e) => e.amount));
+  const externalCash = sum(activeList.filter((e) => e.book === 'external').map((e) => e.amount));
+  const unknownCash = sum(activeList.filter((e) => !e.book || e.book === 'unknown').map((e) => e.amount));
+  const externalTransit = isMixedDeal
+    ? sum(
+        activeList
+          .filter((e) => e.book === 'internal')
+          .map((e) => {
+            const alloc = receiptAllocation(e, p.deal);
+            const explicitExt = Object.entries(alloc.values).reduce((n, [sid, v]) => {
+              const sh = p.deal.shows.find((s) => s.id === sid);
+              return sh && termsOf(sh, state, p.deal).scope !== 'internal' ? n + BigInt(v ?? 0) : n;
+            }, 0n);
+            if (explicitExt > 0n) return explicitExt;
+            const orig = e.originShow && p.deal.shows.find((s) => s.id === e.originShow);
+            return orig && termsOf(orig, state, p.deal).scope !== 'internal' ? BigInt(e.amount) : 0n;
+          }),
+      )
+    : 0n;
+  const unattributed = a.shared
+    ? activeList.filter((e) => receiptAllocation(e, p.deal).difference !== 0n || !e.attributions?.length)
+    : [];
+  const canAutoDistribute =
+    a.shared &&
+    editable &&
+    unattributed.length > 0 &&
+    unattributed.some((e) => Object.values(suggestReceiptDistribution(state, p.deal, e)).some((v) => v > 0));
   const identifyFor = (installmentId) =>
     expected
       ? '<div class="r-intake-inline"><label class="r-intake-check"><input type="checkbox" data-intake-holder="' +
@@ -564,10 +607,11 @@ function receipts(state, p, editable) {
         : '',
       'data-signal-row="' + esc(s.evidence.id) + '"',
     );
-  const entryMenu = (e) =>
+  const entryMenu = (e, alreadyDistributed) =>
     rowMenu('Recebimento ' + fmt(e.amount), receiptKey(e), [
       ['Histórico', 'receipt-history'],
       editable && !e.voided && ['Conferir onde foi recebido', 'receipt-origin'],
+      editable && !e.voided && a.shared && alreadyDistributed && ['Redistribuir recebimento', 'p03-attribute-menu'],
       editable && !e.voided && (e.signalId != null || e.sourceOfOrigin === 'signal-review' || a.signals.length > 0) && ['Revisar vínculo ao sinal', 'receipt-link'],
       editable && !e.voided && ['Corrigir recebimento', 'receipt-edit'],
       editable && !e.voided && ['Desfazer anotação', 'receipt-undo'],
@@ -596,6 +640,7 @@ function receipts(state, p, editable) {
           'Vencimento · ' + formatDate(i.date),
           i.amount != null ? 'Previsto ' + fmt(i.amount) : '',
           i.allocated > 0n || paidFull ? 'Recebido ' + fmt(i.allocated) : '',
+          i.credited > 0n && i.explicit === 0n ? 'Abatido por sinal/depósito confirmado' : '',
         ].filter(Boolean);
         return section(
           i.percent
@@ -611,7 +656,7 @@ function receipts(state, p, editable) {
             paidFull ? 'ok' : 'warn',
           ),
           excess ? -i.remaining : (i.remaining ?? i.amount),
-          editable && open
+          editable && open && !dealFullyReceived
             ? i.quote
               ? direct('mark-received', i.id, i.quote, 'Marcar recebido') + identifyFor(i.id)
               : op('receipt-new', 'Registrar depósito', i.id)
@@ -628,25 +673,53 @@ function receipts(state, p, editable) {
     (a.shared ? ' no acordo' : '') +
     '</span><b class="total' + (overpaid ? ' r52-excess-val' : '') + '">' +
     fmt(overpaid ? -a.remaining : a.remaining) +
-    '</b></div></div>' +
+    '</b></div>' +
+    (isMixedDeal && a.received > 0n
+      ? '<div class="r-cash-segregation" data-cash-segregation><small>Caixa Nine: <strong>' +
+        fmt(internalCash) +
+        '</strong> · Recebido fora do caixa Nine: <strong>' +
+        fmt(externalCash) +
+        '</strong>' +
+        (unknownCash > 0n ? ' · Origem a conferir: <strong>' + fmt(unknownCash) + '</strong>' : '') +
+        '</small></div>'
+      : '') +
+    '</div>' +
+    (externalTransit > 0n
+      ? '<p class="note warnnote" data-external-transit>Valor de terceiros em trânsito no caixa Nine: <strong>' +
+        fmt(externalTransit) +
+        '</strong>. Preservado fora da receita própria e do saldo deste Show.</p>'
+      : '') +
     (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lançamentos abaixo para corrigir ou desfazer anotação incorreta.</p>' : '') +
     '<div class="bar"><span style="background:' + (overpaid ? '#c58b2b' : '#90b477') + ';width:' +
     (a.total ? Math.min(100, (Number(a.received) * 100) / a.total) : 0) +
-    '%"></span></div><div class="row"><small>O vínculo com a parcela preserva o depósito original.</small>' +
+    '%"></span></div><div class="row"><small>O vínculo com a parcela preserva o depósito original.</small><div class="actions">' +
+    (canAutoDistribute
+      ? action('p03-distribute', 'Distribuir recebimentos', 'data-id="' + esc(p.show.id) + '"', 'primary small')
+      : '') +
     (editable ? op('receipt-new', 'Outro depósito') : '') +
-    '</div>' +
+    '</div></div>' +
     a.entries
       .map(
         (e) => {
           const holderName = e.holder ? person(state, e.holder)?.name : '';
+          const alloc = a.shared && !e.voided ? receiptAllocation(e, p.deal) : null;
+          const needsDistribution = Boolean(a.shared && !e.voided && (!e.attributions?.length || alloc.difference !== 0n));
+          const alreadyDistributed = Boolean(a.shared && !e.voided && e.attributions?.length && alloc.difference === 0n);
           const originMismatch =
             !e.voided &&
-            (!e.holder ||
-              !e.book ||
+            (!e.book ||
               e.book === 'unknown' ||
-              (p.terms.scope === 'internal' &&
+              (e.book === 'internal' && !e.holder) ||
+              (!isMixedDeal &&
+                p.terms.scope === 'internal' &&
                 p.terms.holder &&
-                (e.holder !== p.terms.holder || (p.terms.payer && e.holder !== p.terms.payer))));
+                (e.holder !== p.terms.holder || (p.terms.payer && e.holder !== p.terms.payer))) ||
+              (isMixedDeal &&
+                e.book === 'internal' &&
+                p.terms.scope === 'internal' &&
+                p.terms.holder &&
+                e.holder &&
+                e.holder !== p.terms.holder));
           return (
             '<div class="item" data-receipt="' +
             esc(receiptKey(e)) +
@@ -654,20 +727,21 @@ function receipts(state, p, editable) {
             fmt(e.amount) +
             ' · ' +
             esc(formatDate(e.date)) +
-            (e.book === 'external' ? ' · recebido externamente' : e.book === 'internal' ? ' · recebido internamente' : e.book === 'unknown' ? ' · origem a conferir' : ' · origem não registrada') +
+            (e.book === 'external' ? ' · recebido fora do caixa Nine' : e.book === 'internal' ? ' · recebido internamente' : e.book === 'unknown' ? ' · origem a conferir' : ' · origem não registrada') +
             (holderName ? ' · ' + esc(holderName) : '') +
-            (!e.voided && a.shared && receiptAllocation(e, p.deal).difference < 0n ?
-              ' · Atribuição excedente ' + fmt(-receiptAllocation(e, p.deal).difference) : '') +
+            (alloc && alloc.difference < 0n ?
+              ' · Atribuição excedente ' + fmt(-alloc.difference) : '') +
+            (alreadyDistributed ? ' · distribuído' : '') +
             (receiptLink(p.deal,e).issue ? ' · ' + esc(receiptLink(p.deal,e).issue) : '') +
             (e.voided ? ' · anotação desfeita' : '') +
             '</span><div class="actions">' +
             (originMismatch && editable
               ? op('receipt-origin', 'Conferir onde foi recebido', receiptKey(e), '', 'small')
               : '') +
-            (a.shared && editable && !e.voided
-              ? modal('attribute', 'Atribuir depósito', p.show.id, receiptKey(e))
+            (needsDistribution && editable
+              ? modal('attribute', 'Distribuir recebimento', p.show.id, receiptKey(e))
               : '') +
-            entryMenu(e) +
+            entryMenu(e, alreadyDistributed) +
             '</div></div>'
           );
         },
@@ -695,7 +769,7 @@ export function financeShow(state, ui, show) {
     '</p></div>' +
     profile +
     '</div>';
-  const unclassified = p.costs.filter((c) => !c.category || c.category === 'unknown');
+  const unclassified = p.costs.filter((c) => c.needsClassification);
   const onlyUnclassifiedBlocksRights =
     !p.rights &&
     p.terms.agreed &&
@@ -731,7 +805,7 @@ export function financeShow(state, ui, show) {
         : '') +
       modal('fact', 'Pagamento avulso ocorrido', id)
     : '';
-  const acc = accountReceipts(p.deal, show);
+  const acc = accountReceipts(p.deal, show, state);
   const tabs =
     '<div class="tabs" role="group" aria-label="Áreas da ficha">' +
     ['receipts', 'payments']
@@ -784,9 +858,14 @@ export function financeShow(state, ui, show) {
     for (const c of unclassified) {
       closingActions.push(modal('classify', 'Definir tipo · ' + c.name, id, c.id, 'p03-dialog', 'small'));
     }
-    if (acc.shared && ui.financeTab !== 'receipts' && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
-      for (const e of acc.entries.filter((item) => !item.voided && (receiptAllocation(item, p.deal).difference !== 0n || !item.attributions?.length))) {
-        closingActions.push(modal('attribute', 'Atribuir depósito · ' + fmt(e.amount), id, receiptKey(e), 'p03-dialog', 'small'));
+    if (acc.shared && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
+      const pendingDist = acc.entries.filter((item) => !item.voided && (receiptAllocation(item, p.deal).difference !== 0n || !item.attributions?.length));
+      if (pendingDist.some((item) => Object.values(suggestReceiptDistribution(state, p.deal, item)).some((v) => v > 0))) {
+        closingActions.push(action('p03-distribute', 'Distribuir recebimentos', 'data-id="' + esc(id) + '"', 'primary small'));
+      } else if (ui.financeTab !== 'receipts') {
+        for (const e of pendingDist) {
+          closingActions.push(modal('attribute', 'Distribuir recebimento · ' + fmt(e.amount), id, receiptKey(e), 'p03-dialog', 'small'));
+        }
       }
     }
     for (const e of acc.entries.filter((item) => !item.voided && receiptLink(p.deal, item).issue)) {
@@ -799,13 +878,13 @@ export function financeShow(state, ui, show) {
       closingActions.push(action('finance-tab', 'Ver pagamentos', 'data-tab="payments"', 'small'));
     }
     if (p.deal.shows.length > 1 && p.gross == null) {
-      closingActions.push(modal('prices', 'Definir preços por Show', id, '', 'p03-dialog', 'small'));
+      closingActions.push(modal('prices', 'Definir valores dos Shows', id, '', 'p03-dialog', 'primary small'));
     }
     if ((((p.rights && p.rows.some((r) => r.difference || (!r.quote && r.remaining > 0n))) || (!p.rights && !p.terms.agreed)) && !p.agreementIssues.length)) {
       closingActions.push(modal('rights', 'Abrir conciliação de repasses', id, '', 'p03-dialog', 'small'));
     }
     if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) || issues.some((t) => /composição|cachê/i.test(t))) {
-      closingActions.push(modal('terms', 'Revisar composição', id, '', 'p03-dialog', 'small'));
+      closingActions.push(modal('terms', p.base == null ? 'Informar cachê e logística' : 'Revisar composição', id, '', 'p03-dialog', 'small'));
     }
     if (issues.some((t) => /venda|carreira|participações|beneficiário/i.test(t))) {
       closingActions.push(modal('sale', 'Revisar venda e carreira', id, '', 'p03-dialog', 'small'));
@@ -844,7 +923,12 @@ export function financeShow(state, ui, show) {
             account.due,
             p.agreementIssues.length ? 'Condições a conferir' : 'Condições acordadas',
           ],
-        ]) + composition(p)) +
+        ]) + composition(p) +
+        (editable && p.deal.shows.length > 1 && p.gross == null
+          ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma única vez o valor de cada Show para liberar recebimentos e apuração individual.</small></div>' +
+            modal('prices', 'Definir valores dos Shows', id, '', 'p03-dialog', 'primary small') +
+            '</div></div>'
+          : '')) +
     (isExternal && !p.rows.length && !p.costs.length
       ? '<details class="note"><summary>Entrada comprovada ou obrigação específica</summary>' +
         tabs +

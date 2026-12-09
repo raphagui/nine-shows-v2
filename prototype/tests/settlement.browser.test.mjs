@@ -15,10 +15,10 @@ before(async () => {
 after(async () => runtime?.close());
 const btn = (root, name) => root.getByRole('button', { name, exact: true });
 const dialog = (page) => page.getByRole('dialog').last();
-async function submit(page, name = 'Salvar') {
+async function submit(page, name = /^(?:Salvar|Salvar valores|Confirmar distribuição)$/) {
   const form = dialog(page).locator('form'),
     handle = await form.elementHandle();
-  await btn(form, name).click();
+  await form.getByRole('button', { name }).click();
   await page.waitForFunction((el) => !el.isConnected, handle);
   await handle.dispose();
 }

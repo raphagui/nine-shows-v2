@@ -1323,3 +1323,18 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
 }
 .demo-banner strong { font-weight: 700; }
 .demo-banner span { color: #3d5230; font-size: 12.5px; }
+.draft-guard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  background: #fbf0d9;
+  border-bottom: 1px solid #e4c98d;
+  color: #5e4014;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.draft-guard p { margin: 0; font-weight: 600; }
+.draft-guard-actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -1331,6 +1331,21 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
 }
 .demo-banner strong { font-weight: 700; }
 .demo-banner span { color: #3d5230; font-size: 12.5px; }
+.draft-guard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  background: #fbf0d9;
+  border-bottom: 1px solid #e4c98d;
+  color: #5e4014;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.draft-guard p { margin: 0; font-weight: 600; }
+.draft-guard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Transposição do estudo UX-01-A, blob a12cbc1. Escopo restrito às duas áreas aprovadas. */
 @scope (.r1-page, .r1-modal) {
@@ -3623,7 +3638,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!["recorded", "current", "other"].includes(choice2)) {
         fail("Selecione ou informe o destino efetivo utilizado no pagamento.", "destination");
       }
-      if (input2.destinationVersion && input2.destinationVersion !== payDetails.version) {
+      if (!input2.destinationVersion || input2.destinationVersion !== payDetails.version) {
         fail("Os dados de recebimento mudaram. Recarregue e confira o destino efetivo antes de registrar.", "destination");
       }
       if (choice2 === "recorded" || choice2 === "current") {
@@ -3782,7 +3797,59 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return found;
   }
   var closed = (show) => Boolean(last(show?.closures) && !show.financialReview);
-  var termsOf = (show) => last(show.economicTerms) ?? { scope: show.financeScope };
+  function inheritedTerms(state2, deal, show) {
+    if (!show) return { scope: "unknown" };
+    const recorded = last(show.economicTerms);
+    if (recorded) return recorded;
+    const profile = state2?.artistProfiles?.[show.artist]?.at(-1) ?? {};
+    const scope = show.financeScope || "unknown";
+    if (!state2 || !deal || !show.confirmedWith) return { scope };
+    const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
+    const sold = (ev?.type === "signal" ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
+    if (scope !== "internal") {
+      return {
+        id: "inherited:" + show.id,
+        inherited: true,
+        artist: show.artist,
+        scope,
+        sold,
+        versionId: null,
+        explicitVersion: false,
+        agreed: false,
+        payer: null,
+        holder: null,
+        fee: { units: null, personId: null, specific: false },
+        commission: { units: null, personId: null, specific: false },
+        reason: "Responsabilidade herdada do perfil do artista"
+      };
+    }
+    const version = sold ? versionAt(state2, show.artist, sold) : null;
+    const holder = profile.defaultHolder && person(state2, profile.defaultHolder) ? profile.defaultHolder : null;
+    const payer = profile.defaultPayer && person(state2, profile.defaultPayer) ? profile.defaultPayer : null;
+    const feeUnits = profile.defaultFee != null ? percentUnits(profile.defaultFee) : null;
+    const feePerson = feeUnits != null ? canonicalCreditor(state2, deal, "fee") : null;
+    const commUnits = profile.defaultCommission != null ? percentUnits(profile.defaultCommission) : null;
+    const commPerson = commUnits != null ? canonicalCreditor(state2, deal, "commission") : null;
+    const agreed = Boolean(
+      sold && version && payer && holder && feeUnits != null && commUnits != null && (feeUnits === 0 || feePerson) && (commUnits === 0 || commPerson)
+    );
+    return {
+      id: "inherited:" + show.id,
+      inherited: true,
+      artist: show.artist,
+      scope,
+      sold,
+      versionId: version?.id ?? null,
+      explicitVersion: false,
+      agreed,
+      payer,
+      holder,
+      fee: { units: feeUnits, personId: feePerson, specific: false },
+      commission: { units: commUnits, personId: commPerson, specific: false },
+      reason: "Condi\xE7\xF5es herdadas do cadastro vigente do artista e acordo comercial"
+    };
+  }
+  var termsOf = (show, state2, deal) => state2 && deal ? inheritedTerms(state2, deal, show) : last(show.economicTerms) ?? { scope: show.financeScope };
   function saveTerms(state2, id, role, input2) {
     const { show } = openAccount(state2, id, role);
     const previous = termsOf(show);
@@ -3867,8 +3934,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function savePrices(state2, id, role, input2) {
     const { deal, show } = findShow(state2, id) ?? {};
+    const isFirstPrices = !deal?.showPrices?.length;
+    const priceReason = input2.reason?.trim() || (isFirstPrices ? "Valores individuais definidos pelo Financeiro" : "");
     requireValue(
-      show && show.confirmedWith && show.phase !== "canceled" && (role === "manager" || financeAccess(role)) && deal.shows.length > 1 && input2.reason?.trim(),
+      show && show.confirmedWith && show.phase !== "canceled" && (role === "manager" || financeAccess(role)) && deal.shows.length > 1 && priceReason,
       "Informe o acordo que sustenta a atribui\xE7\xE3o por Show."
     );
     const priorValues = last(deal.showPrices)?.values ?? {};
@@ -3883,16 +3952,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       s.id,
       !Object.hasOwn(input2.values, s.id) && Object.hasOwn(priorSources ?? {}, s.id) ? priorSources[s.id] : commercialValue(s)
     ]));
-    (deal.showPrices ??= []).push({ id: uid(), values, sources, reason: input2.reason.trim(), ...stamp2(role) });
+    (deal.showPrices ??= []).push({ id: uid(), values, sources, reason: priceReason, ...stamp2(role) });
     deal.shows.forEach((s, i) => {
       if (closed(s) && (before[i][0] !== individual(deal, s) || before[i][1] !== priceDependency(deal, s))) {
-        s.financialReview = { version: last(s.closures).version, reason: input2.reason.trim(), ...stamp2(role) };
+        s.financialReview = { version: last(s.closures).version, reason: priceReason, ...stamp2(role) };
       }
     });
   }
   function economic(state2, id) {
     const { deal, show } = findShow(state2, id);
-    const terms = termsOf(show);
+    const terms = termsOf(show, state2, deal);
     const version = versions(state2, show.artist).find((v) => v.id === terms.versionId);
     const issues = [];
     const gross = individual(deal, show);
@@ -3901,13 +3970,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       issues.push("O valor comercial individual mudou. Confira a atribui\xE7\xE3o acordada.");
     const comp = terms.composition ?? show.composition ?? {};
     const base = comp.fee;
-    const costs = activeEntries(productionRecord(state2, id)).map((entry) => ({
-      id: entry.id,
-      name: entryName(state2, entry),
-      amount: entry.amount,
-      category: categoryOf(entry),
-      entry
-    }));
+    const known = gross != null && base != null && (componentTotal(comp) === gross || ["mixed", "global"].includes(comp.mode) && comp.logistics != null && sum2([base, comp.logistics]) === BigInt(gross));
+    const hasLogisticsBudget = Boolean(known && comp.mode === "breakdown" && (comp.logistics ?? 0) > 0);
+    const costs = activeEntries(productionRecord(state2, id)).map((entry) => {
+      const explicitCategory = categoryOf(entry);
+      const unclassified = explicitCategory == null || explicitCategory === "unknown";
+      const category = unclassified ? hasLogisticsBudget ? explicitCategory : "own" : explicitCategory;
+      const needsClassification = Boolean(hasLogisticsBudget && unclassified);
+      return {
+        id: entry.id,
+        name: entryName(state2, entry),
+        amount: entry.amount,
+        category,
+        explicitCategory,
+        needsClassification,
+        entry
+      };
+    });
     const relevant = costs.filter((c) => c.category !== "external");
     const cost = sum2(relevant.map((c) => c.amount ?? 0));
     const travel = sum2(relevant.filter((c) => c.category === "logistics").map((c) => c.amount ?? 0));
@@ -3919,11 +3998,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!terms.payer) issues.push("Identifique o titular pagador.");
     if (terms.composition && terms.commercialAtRecord !== JSON.stringify(show.composition))
       issues.push("A composi\xE7\xE3o comercial mudou. Confira os termos financeiros.");
-    const known = gross != null && base != null && (componentTotal(comp) === gross || ["mixed", "global"].includes(comp.mode) && comp.logistics != null && sum2([base, comp.logistics]) === BigInt(gross));
     if (!known) issues.push("Concilie cach\xEA e log\xEDstica com o valor individual acordado.");
     const priceIssue = priceDependency(deal, show);
     if (deal.shows.length > 1 && priceIssue) issues.push(priceIssue);
-    if (costs.some((c) => !c.category || c.category === "unknown")) issues.push("Classifique a finalidade dos custos na ficha.");
+    if (costs.some((c) => c.needsClassification)) issues.push("Classifique a finalidade dos custos na ficha.");
     if (relevant.some((c) => c.amount == null)) issues.push("H\xE1 custo com valor a definir.");
     if (legacyShared(state2, id).length) issues.push("Custo compartilhado hist\xF3rico exige concilia\xE7\xE3o espec\xEDfica.");
     const lines = [];
@@ -4199,14 +4277,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return state2;
   }
-  function receiptHolder(deal) {
+  function receiptHolder(deal, state2 = null) {
     const holders = deal.shows.map((s) => {
       const terms = s.economicTerms?.at(-1);
-      return terms?.scope === "internal" ? terms.holder : null;
+      if (terms) return terms.scope === "internal" ? terms.holder : null;
+      if (state2 && s.confirmedWith) {
+        const profile = state2.artistProfiles?.[s.artist]?.at(-1);
+        const scope = s.financeScope || "unknown";
+        if (scope === "internal" && profile?.defaultHolder && person(state2, profile.defaultHolder)) {
+          return profile.defaultHolder;
+        }
+      }
+      return null;
     });
     return holders[0] && holders.every((id) => id === holders[0]) ? holders[0] : null;
   }
-  function accountReceipts(deal, show) {
+  function accountReceipts(deal, show, state2 = null) {
     const plan = installmentIds(deal);
     const entries = active2(deal);
     const total = installmentBase(deal, show);
@@ -4215,23 +4301,53 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const signals = showSignals(deal);
     const pending = signals.some((item2) => item2.status === "pending");
     const shared = deal.shows.length > 1;
+    const planSum = sum3(plan);
+    const accountRemaining = total == null ? null : BigInt(total) - received;
+    const unlinkedTotal = sum3(links);
+    const unplanned = total != null && planSum < BigInt(total) ? BigInt(total) - planSum : 0n;
+    let creditPool = unlinkedTotal > unplanned ? unlinkedTotal - unplanned : 0n;
+    const holder = receiptHolder(deal, state2);
+    const rawInstallments = plan.map((item2, index) => {
+      const explicit = sum3(entries.filter((entry) => entry.installmentId === item2.id));
+      let credited = 0n;
+      if (item2.amount != null && creditPool > 0n) {
+        const need = BigInt(item2.amount) - explicit;
+        if (need > 0n) {
+          credited = creditPool < need ? creditPool : need;
+          creditPool -= credited;
+        }
+      }
+      const allocated = explicit + credited;
+      const remaining = item2.amount == null ? null : BigInt(item2.amount) - allocated;
+      return { ...item2, index, explicit, credited, allocated, remaining };
+    });
+    const installments = rawInstallments.map((item2) => {
+      const allowed = item2.remaining > 0n && !pending && creditPool === 0n && (accountRemaining == null || accountRemaining > 0n);
+      const quote = allowed ? JSON.stringify([item2.id, item2.amount, String(item2.remaining), item2.date, item2.percent, total, holder]) : "";
+      return { ...item2, quote };
+    });
     return {
       total,
       received,
-      remaining: total == null ? null : BigInt(total) - received,
+      remaining: accountRemaining,
       entries: all(deal),
       links,
       signals,
       pending,
-      installments: plan.map((item2, index) => {
-        const allocated = sum3(entries.filter((entry) => entry.installmentId === item2.id));
-        const remaining = item2.amount == null ? null : BigInt(item2.amount) - allocated;
-        const allowed = remaining > 0n && !pending && !links.length;
-        const quote = allowed ? JSON.stringify([item2.id, item2.amount, String(remaining), item2.date, item2.percent, total, receiptHolder(deal)]) : "";
-        return { ...item2, index, allocated, remaining, quote };
-      }),
+      installments,
       shared
     };
+  }
+  function suggestSignalInstallment(deal, account, evidence) {
+    if (evidence.installmentId) return evidence.installmentId;
+    const open = (account.installments ?? []).filter((i) => i.remaining != null && i.remaining > 0n);
+    if (!open.length) return "";
+    const planSum = sum3(account.installments ?? []);
+    const total = account.total;
+    const amt = BigInt(evidence.amount ?? 0);
+    if (total != null && planSum + amt <= BigInt(total)) return "";
+    const exact = open.find((i) => i.remaining === amt);
+    return (exact ?? open[0]).id;
   }
   function accountFor(state2, showId, role) {
     const found = findShow(state2, showId);
@@ -4307,7 +4423,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function markReceived(state2, showId, role, input2) {
     const { deal, show } = accountFor(state2, showId, role);
     if (input2.requestId && all(deal).some((entry) => entry.id === input2.requestId)) return;
-    const installment = accountReceipts(deal, show).installments.find((item2) => item2.id === input2.installmentId);
+    const installment = accountReceipts(deal, show, state2).installments.find((item2) => item2.id === input2.installmentId);
     if (!installment?.quote || installment.quote !== input2.quote) {
       fail2("Confira o saldo da parcela e os sinais ou v\xEDnculos pendentes antes de registrar.");
     }
@@ -4337,7 +4453,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function reviewSignal(state2, showId, role, input2) {
     const { deal, show } = accountFor(state2, showId, role);
-    const current2 = accountReceipts(deal, show).signals.find((item2) => item2.evidence.id === input2.signalId);
+    const current2 = accountReceipts(deal, show, state2).signals.find((item2) => item2.evidence.id === input2.signalId);
     if (!current2) fail2("Sinal fora do acordo.");
     if (current2.confirmed) return;
     if (current2.incoherent) fail2("Confira os recebimentos vinculados a este sinal antes de registrar a confer\xEAncia.");
@@ -4430,11 +4546,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function attributeReceipt(state2, id, role, input2) {
     const { deal, show } = findShow(state2, id) ?? {};
+    const entry = deal?.receipts?.find((e) => !e.voided && receiptKey(e) === input2.receiptId);
+    const isFirst = !entry?.attributions?.length;
+    const reason = input2.reason?.trim() || (isFirst ? "Distribui\xE7\xE3o do recebimento entre apresenta\xE7\xF5es do acordo" : "");
     requireValue(
-      show?.confirmedWith && show.phase !== "canceled" && financeAccess(role) && deal.shows.length > 1 && input2.reason?.trim(),
+      show?.confirmedWith && show.phase !== "canceled" && financeAccess(role) && deal.shows.length > 1 && reason,
       "Informe o fundamento da atribui\xE7\xE3o deste recebimento."
     );
-    const entry = deal.receipts?.find((e) => !e.voided && receiptKey(e) === input2.receiptId);
     requireValue(entry, "Recebimento indispon\xEDvel.");
     const { scope, issue } = receiptLink(deal, entry);
     requireValue(!issue, issue);
@@ -4459,15 +4577,65 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       deal.shows.every((s, i) => individual(deal, s) == null || byShow[i] <= BigInt(individual(deal, s))),
       "Atribui\xE7\xE3o excede o valor individual conhecido."
     );
-    const before = deal.shows.map((s) => receiptPosition(deal, s));
-    entry.attributions = [...entry.attributions ?? [], { id: uid(), values, reason: input2.reason.trim(), ...stamp2(role) }];
+    const before = deal.shows.map((s) => receiptPosition(deal, s, state2));
+    entry.attributions = [...entry.attributions ?? [], { id: uid(), values, reason, ...stamp2(role) }];
     deal.shows.forEach((s, i) => {
       if (!closed(s)) return;
-      const current2 = receiptPosition(deal, s);
+      const current2 = receiptPosition(deal, s, state2);
       if (!same2(current2.receipts, before[i].receipts) || !same2(current2.issues, before[i].issues)) {
-        s.financialReview = { version: last(s.closures).version, ...stamp2(role), reason: input2.reason.trim() };
+        s.financialReview = { version: last(s.closures).version, ...stamp2(role), reason };
       }
     });
+  }
+  function suggestReceiptDistribution(state2, deal, entry) {
+    const { scope, issue } = receiptLink(deal, entry);
+    if (issue) return {};
+    const others = (deal.receipts ?? []).filter((e) => e !== entry && !e.voided);
+    const remainingByShow = /* @__PURE__ */ new Map();
+    for (const s of deal.shows) {
+      const gross = individual(deal, s);
+      if (gross == null || !scope.includes(s.id) || s.phase === "canceled") continue;
+      const prior = sum2(others.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+      const need = BigInt(gross) - prior;
+      if (need > 0n) remainingByShow.set(s.id, need);
+    }
+    const showScope = (s) => termsOf(s, state2, deal).scope;
+    const ordered = [...deal.shows].filter((s) => remainingByShow.has(s.id));
+    ordered.sort((a, b) => {
+      const aMatch = entry.book === "external" === ["external", "none"].includes(showScope(a)) ? 0 : 1;
+      const bMatch = entry.book === "external" === ["external", "none"].includes(showScope(b)) ? 0 : 1;
+      return aMatch - bMatch;
+    });
+    let pool = BigInt(entry.amount);
+    const values = {};
+    for (const s of ordered) {
+      if (pool <= 0n) break;
+      if (entry.book === "external" && showScope(s) === "internal") continue;
+      const need = remainingByShow.get(s.id);
+      const take = pool < need ? pool : need;
+      if (take > 0n) {
+        values[s.id] = Number(take);
+        pool -= take;
+      }
+    }
+    return values;
+  }
+  function distributeDealReceipts(state2, id, role) {
+    const { deal, show } = findShow(state2, id) ?? {};
+    requireValue(show?.confirmedWith && financeAccess(role) && deal.shows.length > 1, "Distribui\xE7\xE3o indispon\xEDvel neste acordo.");
+    const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
+    requireValue(pending.length > 0, "Todos os recebimentos deste acordo j\xE1 est\xE3o distribu\xEDdos.");
+    for (const entry of pending) {
+      const suggested = suggestReceiptDistribution(state2, deal, entry);
+      const totalSuggested = sum2(Object.values(suggested));
+      if (totalSuggested <= 0n) continue;
+      const values = Object.fromEntries(deal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : ""]));
+      attributeReceipt(state2, id, role, {
+        receiptId: receiptKey(entry),
+        values,
+        reason: "Distribui\xE7\xE3o conforme valores individuais e titularidade do acordo"
+      });
+    }
   }
   var legacyOriginIssue = "Origem do recebimento n\xE3o registrada. Confira o extrato antes do fechamento interno.";
   function exceedsOriginalPrice(deal, show, entries) {
@@ -4488,8 +4656,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return received > BigInt(basis.amount);
   }
-  function receiptPosition(deal, show) {
-    const account = accountReceipts(deal, show);
+  function receiptPosition(deal, show, state2 = null) {
+    const account = accountReceipts(deal, show, state2);
+    const showTerms = termsOf(show, state2, deal);
     const issues = [];
     const receipts3 = [];
     let unassigned = false;
@@ -4513,14 +4682,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         issues.push("Atribui\xE7\xF5es do dep\xF3sito excedem o recebimento efetivo em " + money(-allocation.difference) + ".");
       }
       if (account.shared && allocation.difference > 0n && applies) unassigned = true;
-      if (amount2 && e.book === "external" && termsOf(show).scope === "internal")
+      if (amount2 && e.book === "external" && showTerms.scope === "internal")
         issues.push("Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.");
-      if (amount2 && e.book == null && termsOf(show).scope === "internal") {
+      if (amount2 && e.book == null && showTerms.scope === "internal") {
         const scope = e.signalId ? link2.scope : [show.id, ...Object.keys(allocation.values).filter((id) => allocation.values[id] > 0)];
         const externalContext = deal.shows.some((s) => (scope.includes(s.id) || s.id === e.originShow) && [s.financeScope, ...(s.economicTerms ?? []).map((t) => t.scope)].some((v) => v === "external" || v === "none"));
         if (externalContext) issues.push(legacyOriginIssue);
       }
-      if (amount2 && (e.book === "unknown" || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
+      if (amount2 && (e.book === "unknown" || !e.holder || e.holder !== showTerms.holder || e.holder !== showTerms.payer)) {
         issues.push("Confira o titular efetivo do recebimento e a origem dos pagamentos.");
       }
       if (amount2)
@@ -4542,7 +4711,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function position(state2, id) {
     const calc = economic(state2, id);
     const { show, deal, terms } = calc;
-    const intake = receiptPosition(deal, show);
+    const intake = receiptPosition(deal, show, state2);
     const rights = last(show.rights);
     const ledger = show.economicPayments ?? [];
     const costsExternalPaid = sum2(
@@ -4686,6 +4855,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     requireValue(calc.issues.length === 0, calc.issues.join(" "));
     requireValue(input2.reason?.trim(), "Identifique o acordo que constitui estes direitos.");
     const { show, terms } = calc;
+    if (!show.economicTerms?.length && terms?.inherited) {
+      (show.economicTerms ??= []).push({ ...terms, inherited: false });
+    }
     const items = calc.lines.map((l) => {
       const p = person(state2, l.personId);
       return {
@@ -4882,7 +5054,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function financialInputs(state2, id) {
     const { show, deal } = findShow(state2, id);
     const p = economic(state2, id);
-    const intake = receiptPosition(deal, show);
+    const intake = receiptPosition(deal, show, state2);
     return JSON.stringify([
       show.title,
       show.artist,
@@ -4890,7 +5062,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       status(show),
       show.composition,
       p.gross,
-      termsOf(show).id,
+      termsOf(show, state2, deal).id,
       p.issues,
       deal.clientId,
       deal.terms,
@@ -6813,14 +6985,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ) + '<p class="help">At\xE9 quatro casas decimais. Uma vers\xE3o incompleta pode ser salva.</p>';
     } else if (cmd === "prices" || cmd === "attribute") {
       const receipt = d.receipts?.find((r) => receiptKey(r) === item2);
-      title = cmd === "prices" ? "Atribui\xE7\xE3o econ\xF4mica do pacote" : "Atribui\xE7\xE3o do dep\xF3sito";
-      body = "<p>" + fmt(cmd === "prices" ? d.total : receipt?.amount) + " \xB7 " + (cmd === "prices" ? "Pre\xE7o negociado" : "Recebimento \xFAnico") + "</p>" + d.shows.map(
+      const isPrices = cmd === "prices";
+      title = isPrices ? "Definir valores dos Shows" : "Distribuir recebimento entre apresenta\xE7\xF5es";
+      const isFirst = isPrices ? !d.showPrices?.length : !receipt?.attributions?.length;
+      const suggested = !isPrices && receipt && !receipt.attributions?.length ? suggestReceiptDistribution(state2, d, receipt) : null;
+      const knownTotal = isPrices ? d.total : receipt?.amount;
+      const headerSummary = isPrices ? '<div class="p-rate-summary"><small>Total negociado no acordo</small><strong>' + fmt(d.total) + "</strong><small>Informe o valor individual de cada apresenta\xE7\xE3o. Os valores conhecidos s\xE3o preservados.</small></div>" : '<div class="p-rate-summary"><small>Recebimento a distribuir \xB7 ' + formatDate(receipt?.date) + (receipt?.holder ? " \xB7 " + esc(person(state2, receipt.holder)?.name || "") : "") + "</small><strong>" + fmt(receipt?.amount) + "</strong><small>Indique qual parte deste dep\xF3sito pertence a cada apresenta\xE7\xE3o do acordo (n\xE3o cria novo recebimento).</small></div>";
+      const showLabel = (s) => {
+        const scopeTag = ["external", "none"].includes(termsOf(s, state2, d).scope) ? "Gest\xE3o externa" : "Nine";
+        const parts = [s.artist, s.title, s.date ? formatDate(s.date) + (s.time ? " " + s.time : "") : "Sem data", scopeTag];
+        if (!isPrices) {
+          const g = individual(d, s);
+          const others = (d.receipts ?? []).filter((e) => e !== receipt && !e.voided);
+          const priorAssigned = sum2(others.map((e) => receiptAllocation(e, d).values[s.id] ?? 0));
+          if (g != null) {
+            const left = BigInt(g) - priorAssigned;
+            parts.push("Valor " + fmt(g) + " \xB7 Falta " + fmt(left > 0n ? left : 0n));
+          }
+        }
+        return parts.join(" \xB7 ");
+      };
+      body = headerSummary + d.shows.map(
         (s) => amountField(
-          esc(s.title),
+          esc(showLabel(s)),
           "value-" + s.id,
-          cmd === "prices" ? individual(d, s) : receiptAssignments(receipt, d)[s.id]
+          isPrices ? individual(d, s) : receipt?.attributions?.length ? receiptAssignments(receipt, d)[s.id] : suggested?.[s.id] ?? receiptAssignments(receipt, d)[s.id]
         )
-      ).join("") + note();
+      ).join("") + '<output class="p-rate-calc" data-split-preview data-split-target="' + (knownTotal ?? "") + '" aria-live="polite"></output>' + (isFirst ? textField("Motivo ou refer\xEAncia (opcional)", "reason", "") : note());
+      submit = isPrices ? "Salvar valores" : "Confirmar distribui\xE7\xE3o";
     } else if (cmd === "rate") {
       if (!["fee", "commission"].includes(item2)) return [];
       const recordedId = t[item2]?.personId || null;
@@ -6854,13 +7046,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else if (cmd === "terms") {
       title = "Composi\xE7\xE3o do pre\xE7o individual";
       const c = t.composition ?? show.composition ?? {};
+      const isInitialTerms = !show.economicTerms?.length;
       body = hidden("termsId", t.id) + choice("Composi\xE7\xE3o individual", "mode", [
         ["", "Usar termos comerciais"],
         ["global", "Global a discriminar"],
         ["fee", "Cach\xEA integral"],
         ["client", "Log\xEDstica por conta do cliente"],
         ["breakdown", "Cach\xEA e log\xEDstica separados"]
-      ], t.composition?.mode) + amountField("Cach\xEA original", "base", c.fee) + amountField("Verba log\xEDstica", "logistics", c.logistics) + note() + '<output data-terms-preview aria-live="polite"></output>';
+      ], t.composition?.mode ?? show.composition?.mode) + amountField("Cach\xEA original", "base", c.fee ?? (show.composition?.mode === "global" ? p.gross : null)) + amountField("Verba log\xEDstica", "logistics", c.logistics) + (isInitialTerms ? textField("Motivo ou refer\xEAncia (opcional)", "reason", "") : note()) + '<output data-terms-preview aria-live="polite"></output>';
     } else if (cmd === "classify") {
       const chosen = item2 ? p.costs.find((c) => c.id === item2) : p.costs.find((c) => !c.category || c.category === "unknown") ?? p.costs[0];
       const isFirst = !chosen?.category || chosen.category === "unknown";
@@ -6919,7 +7112,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       if (cmd === "undo") {
         title = "Desfazer anota\xE7\xE3o";
-        body = note() + check("onlyWrongRecord", false, row.ownFee ? "Este acerto de Fee n\xE3o ocorreu." : "Este pagamento espec\xEDfico n\xE3o ocorreu.");
+        body = (row.ownFee ? '<p class="help">Altera apenas o registro de acerto interno, sem movimenta\xE7\xE3o banc\xE1ria.</p>' : "") + note() + check("onlyWrongRecord", false, row.ownFee ? "Este acerto de Fee n\xE3o ocorreu." : "Este pagamento espec\xEDfico n\xE3o ocorreu.");
       } else if (cmd === "payment") {
         const ownFeeForm = Boolean(row.ownFee || prior && isOwnFeeFact(prior));
         if (ownFeeForm) {
@@ -7197,9 +7390,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function proofLink(proof) {
     return proof?.data && /^data:(?:image\/(?:png|jpeg|webp)|application\/pdf|text\/plain);base64,[a-z0-9+/=]+$/i.test(proof.data) ? `<a class="link" href="${esc(proof.data)}" download="${esc(proof.name)}">\u{1F4CE} ${esc(proof.name)}</a>` : noProof;
   }
-  function receiverSelectOptions(state2, selectedId = "") {
-    return option("", "Informar diretamente", selectedId) + peopleCatalog(state2).map((p) => option(p.id, p.name, selectedId)).join("");
-  }
   function costForm(state2, kind, entry = {}, external2 = false, financial = false) {
     const team = kind === "team";
     const isEdit = Boolean(entry.id);
@@ -7209,14 +7399,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const pixValue = isEdit ? entry.destinationOverride || entry.destination ? entry.destination : payInfo?.recorded?.destination || "" : "";
     const pixType = isEdit ? entry.destinationOverride || entry.destination ? entry.destinationType || "pix" : payInfo?.recorded?.destinationType || "pix" : "pix";
     const linkedReceiverId = team ? otherChecked ? entry.receiverId || "" : "" : entry.receiverId || "";
-    const recipientText = team ? otherChecked ? entry.receiverId ? person(state2, entry.receiverId)?.name || "" : entry.recipient || "" : "" : entry.receiverId ? person(state2, entry.receiverId)?.name || "" : entry.recipient || "";
+    const linkedRec = linkedReceiverId ? person(state2, linkedReceiverId) : null;
+    const recipientText = team ? otherChecked ? linkedRec?.name || entry.recipient || "" : "" : linkedRec?.name || entry.recipient || "";
     const descId = "r2-desc-" + uid();
     const amountId = "r2-amount-" + uid();
     const queryId = "r2-query-" + uid();
     const hintId = "r2-hint-" + uid();
     const matchesId = "r2-matches-" + uid();
-    const receiverSelectId = "r2-rec-sel-" + uid();
     const recipientId = "r2-recipient-" + uid();
+    const recHintId = "r2-rec-hint-" + uid();
+    const recMatchesId = "r2-rec-matches-" + uid();
     const destTypeId = "r2-dest-type-" + uid();
     const destId = "r2-dest-" + uid();
     const pixHelpId = "r2-pix-help-" + uid();
@@ -7235,16 +7427,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <p class="p-picked" id="${hintId}" role="status" data-person-summary data-state="${prof ? "selected" : "empty"}">${prof ? "Cadastro selecionado: " + esc(prof.name) : ""}</p>
         <div class="p-suggestions" id="${matchesId}" data-person-matches role="group" aria-label="Cadastros encontrados" hidden></div>
       </div>` : "";
+    const receiverPickerHtml = `<div data-receiver-picker>
+      <label for="${recipientId}">${team ? "Quem deve receber?" : "Quem deve receber ou ser ressarcido?"}</label>
+      <input id="${recipientId}" name="receiverIdQuery" type="search" value="${esc(recipientText)}"
+        placeholder="Busque um cadastro ou informe pessoa/empresa" maxlength="100" autocomplete="off"
+        data-recipient-input data-receiver-query aria-describedby="${recHintId}" aria-controls="${recMatchesId}">
+      ${hidden2("receiverId", linkedReceiverId)}
+      ${hidden2("confirmAdHocReceiver", "")}
+      <p class="p-picked" id="${recHintId}" role="status" data-receiver-summary data-state="${linkedRec ? "selected" : "empty"}">${linkedRec ? "Cadastro selecionado: " + esc(linkedRec.name) : ""}</p>
+      <div class="p-suggestions" id="${recMatchesId}" data-receiver-matches role="group" aria-label="Destinat\xE1rios encontrados" hidden></div>
+    </div>`;
     const recipientBlock = team ? `<label class="p-check"><input type="checkbox" name="otherReceiver" value="1" data-other-receiver ${otherChecked ? "checked" : ""}>Outra pessoa recebe este pagamento</label>
-      <div data-other-box ${otherChecked ? "" : "hidden"}>
-        <div><label for="${receiverSelectId}">Usar cadastro existente (opcional)</label>
-          <select id="${receiverSelectId}" name="receiverId" data-receiver-select>${receiverSelectOptions(state2, linkedReceiverId)}</select></div>
-        <div style="margin-top:8px"><label for="${recipientId}">Quem deve receber?</label>
-          <input id="${recipientId}" name="receiverIdQuery" value="${esc(recipientText)}" placeholder="Pessoa ou empresa" maxlength="100" autocomplete="off" data-recipient-input></div>
-      </div>` : `<div><label for="${receiverSelectId}">Usar cadastro existente (opcional)</label>
-        <select id="${receiverSelectId}" name="receiverId" data-receiver-select>${receiverSelectOptions(state2, linkedReceiverId)}</select></div>
-      <div><label for="${recipientId}">Quem deve receber ou ser ressarcido?</label>
-        <input id="${recipientId}" name="receiverIdQuery" value="${esc(recipientText)}" placeholder="Pessoa ou empresa" maxlength="100" autocomplete="off" data-recipient-input></div>`;
+      <div data-other-box ${otherChecked ? "" : "hidden"}>${receiverPickerHtml}</div>` : receiverPickerHtml;
     const categoryBlock = !team && financial ? `<div><label for="${catId}">Finalidade no Show</label>
         <select id="${catId}" name="costCategory">${[
       ["own", "Despesa do Show"],
@@ -7569,7 +7763,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return field("Origem do recebimento", select("book", (legacy && origin.book == null ? option("", "Origem n\xE3o registrada", "") : "") + Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, origin.book ?? (legacy ? "" : "unknown"))).join(""))) + field("Titular efetivo", select("holder", option("", "A conferir", origin.holder ?? "") + peopleCatalog(state2).map((p) => option(p.id, p.name, origin.holder)).join(""))) + field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", origin.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === origin.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, origin.originShow)).join("")));
   }
   function receiptOriginForm(state2, deal, prior) {
-    const expectedId = receiptHolder(deal);
+    const expectedId = receiptHolder(deal, state2);
     const expected = expectedId ? person(state2, expectedId) : null;
     const priorKnownBook = prior.book && prior.book !== "unknown" ? prior.book : "";
     const priorKnownHolder = prior.holder || "";
@@ -7597,6 +7791,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function receiptForm(state2, deal, account, installment, prior) {
     const existing = !prior ? account.entries.filter((e) => !e.voided).map((e) => ({ amount: Number(e.amount), date: e.date })) : [];
     const alreadyPaid = !prior && (installment && installment.remaining != null && installment.remaining <= 0n || account.remaining != null && account.remaining <= 0n);
+    const expectedId = receiptHolder(deal, state2);
+    const isMixed = deal.shows.length > 1 && !expectedId;
+    const initialOrigin = expectedId ? { book: "internal", holder: expectedId } : {};
+    const originBody = (expectedId ? "<p>Titular previsto nos termos: " + esc(person(state2, expectedId)?.name) + "</p>" : isMixed ? "<p>Acordo com gest\xE3o mista: informe se o valor entrou no caixa da Nine ou fora dele.</p>" : "") + originFields(state2, deal, initialOrigin, true);
     return form2("receipt", prior ? "Salvar corre\xE7\xE3o" : "Salvar recebimento", `
     ${hidden2("receiptId", prior ? receiptKey(prior) : "")}${hidden2("draftInstallmentId", installment?.id)}
     ${alreadyPaid ? '<p class="notice warnnote" data-duplicate-warning>O valor previsto j\xE1 foi recebido integralmente' + (account.remaining != null && account.remaining < 0n ? " (h\xE1 excedente registrado de " + money(-account.remaining) + ")" : "") + ". Confirme apenas se houve um novo dep\xF3sito real; para ajustar um lan\xE7amento existente, use o menu de a\xE7\xF5es do recebimento.</p>" : ""}
@@ -7606,7 +7804,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ${dateControl("Data do recebimento", "date", date(prior?.date || localToday()))}
       ${field("Parcela", select("installmentId", installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${prior ? originFields(state2, deal, prior, true) : editor("Identificar origem e titular", (receiptHolder(deal) ? "<p>Titular previsto nos termos: " + esc(person(state2, receiptHolder(deal))?.name) + "</p>" : "") + originFields(state2, deal, {}, true))}
+    ${prior ? originFields(state2, deal, prior, true) : isMixed ? `<details class="inline-edit r1-editor" open><summary>Identificar origem e titular</summary>${originBody}</details>` : editor("Identificar origem e titular", originBody)}
     ${noteField("Observa\xE7\xE3o (opcional)", prior?.note)}
     ${prior ? field("Motivo da corre\xE7\xE3o", input("reason", "", 'maxlength="240"')) : ""}
   `);
@@ -7631,18 +7829,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function signalForm(state2, deal, account, evidence) {
     const eligible = account.entries.filter((entry) => eligibleForSignal(entry, evidence, signalScope(deal, evidence), deal));
+    const expectedId = receiptHolder(deal, state2);
+    const proofOrigin = evidence.receiptOrigin ?? {};
+    const initialOrigin = {
+      ...proofOrigin,
+      book: proofOrigin.book || (expectedId ? "internal" : "unknown"),
+      holder: proofOrigin.holder || (expectedId && (!proofOrigin.book || proofOrigin.book === "internal") ? expectedId : "")
+    };
+    const suggestedInst = suggestSignalInstallment(deal, account, evidence);
+    const isMixed = deal.shows.length > 1 && !expectedId;
+    const originBody = (proofOrigin.reference ? "<p>" + esc(proofOrigin.reference) + "</p>" : expectedId ? "<p>Titular previsto no acordo: " + esc(person(state2, expectedId)?.name) + ". Altere apenas se o dep\xF3sito entrou em outra conta.</p>" : "<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>") + originFields(state2, deal, initialOrigin);
     return form2("signal-review", "Confirmar recebimento do sinal", `
     ${hidden2("signalId", evidence.id)}${hidden2("status", "confirmed")}
     <p><strong>${money(evidence.amount)} \xB7 ${date(evidence.paidAt)}</strong></p>
     <p class="help">Confira o dep\xF3sito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela j\xE1 aparece no acordo, selecione-a.</p>
     ${eligible.length ? field("Recebimento existente", select("existingId", option("", "Registrar a partir do sinal informado") + eligible.map((entry) => option(receiptKey(entry), money(entry.amount) + " \xB7 " + date(entry.date) + (entry.note ? " \xB7 " + entry.note : ""))).join(""))) : ""}
-    <div data-signal-origin>${editor("Origem e titular do dep\xF3sito", (evidence.receiptOrigin?.reference ? "<p>" + esc(evidence.receiptOrigin.reference) + "</p>" : "<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>") + originFields(state2, deal, evidence.receiptOrigin))}</div>
-    ${field("Parcela (opcional)", select("installmentId", installmentOptions(account, evidence.installmentId)))}
+    <div data-signal-origin>${isMixed ? `<details class="inline-edit r1-editor" open><summary>Origem e titular do dep\xF3sito</summary>${originBody}</details>` : editor("Origem e titular do dep\xF3sito", originBody)}</div>
+    ${field("Parcela (opcional)", select("installmentId", installmentOptions(account, suggestedInst)))}
   `);
   }
   function receipts(state2, deal, show, role, editable) {
-    const account = accountReceipts(deal, show);
-    const heldBy = person(state2, receiptHolder(deal));
+    const account = accountReceipts(deal, show, state2);
+    const heldBy = person(state2, receiptHolder(deal, state2));
     const scopedTitles = (ids) => deal.shows.filter((item2) => ids.includes(item2.id) && canOpenFinance(role, item2)).map((item2) => item2.title).join(" \xB7 ");
     return `<section class="panel edit-section r2-receipts"><div class="section-head r1-section-head"><div>
     <h2 id="p02-receipts" tabindex="-1">${account.shared ? "Recebimentos do acordo" : "Recebimentos"}</h2>
@@ -7748,7 +7956,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         form2("payment-undo", "Desfazer apenas a anota\xE7\xE3o", hidden2("entryId", id) + hidden2("paymentId", payment.id) + noteField("Motivo") + check("onlyWrongRecord", false, "Este pagamento n\xE3o ocorreu para esta pessoa neste item. Estou corrigindo somente a anota\xE7\xE3o."))
       ];
     }
-    const account = accountReceipts(deal, show);
+    const account = accountReceipts(deal, show, state2);
     const installment = account.installments.find((row) => row.id === id);
     const receipt = account.entries.find((row) => receiptKey(row) === id);
     const signal = account.signals.find((row) => row.evidence.id === id);
@@ -7827,7 +8035,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const paidRights = econ?.rows.reduce((n, r) => n + r.paid, 0n) ?? 0n;
     const dueRights = econ?.rows.reduce((n, r) => n + (r.remaining > 0n ? r.remaining : 0n), 0n) ?? 0n;
     const total = totals(record2);
-    const received = finance ? accountReceipts(deal, show).received : 0n;
+    const received = finance ? accountReceipts(deal, show, state2).received : 0n;
     return `<section class="panel edit-section p02-totals r1-totals" aria-label="Resumo de valores">
     <dl class="facts">
       ${fact("Custo conhecido", money(total.cost), true)}
@@ -7936,7 +8144,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // src/r1-agreement.mjs
   function reviseSection(state2, id, role, section, input2) {
     const { deal, show } = openAccount(state2, id, role);
-    const t = termsOf(show);
+    const t = termsOf(show, state2, deal);
     requireValue((t.id ?? "") === (input2.termsId ?? ""), "Confira a vers\xE3o atual dos termos.");
     const values = {
       scope: t.scope ?? "unknown",
@@ -7986,7 +8194,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         break;
       }
       case "terms":
-        Object.assign(values, { mode: input2.mode, base: input2.base, logistics: input2.logistics });
+        Object.assign(values, {
+          mode: input2.mode,
+          base: input2.base,
+          logistics: input2.logistics,
+          reason: input2.reason?.trim() || (!show.economicTerms?.length ? "Composi\xE7\xE3o financeira informada na ficha" : "")
+        });
         break;
       case "sale":
         Object.assign(values, { sold: input2.sold, versionId: input2.versionId });
@@ -8198,7 +8411,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ].map(
       ([v, t]) => '<option value="' + v + '" ' + (ui2.financeMode === v ? "selected" : "") + ">" + t + "</option>"
     ).join("") + '</select></div><div class="panel">' + (visible.map(
-      (p) => '<button type="button" class="listrow" data-action="r1-link" data-hash="#financeiro/' + esc(p.show.id) + '"><div><b>' + esc(p.show.title) + "</b><br><small>" + esc(p.show.artist + " \xB7 " + p.show.city) + "</small></div><div><small>" + esc(formatDate(p.show.date)) + "</small></div><div>" + (external(p) && !p.rows.length && !p.costs.some((c) => c.category !== "external") ? scopeLabel(p) : fmt2(balances(p).due) + "<br><small>Falta pagar</small>") + "</div><div>" + pill(
+      (p) => '<button type="button" class="listrow" data-action="r1-link" data-hash="#financeiro/' + esc(p.show.id) + '"><div><b>' + esc(p.show.title) + "</b><br><small>" + esc(p.show.artist + " \xB7 " + p.show.city) + "</small></div><div><small>" + esc(formatDate(p.show.date)) + "</small></div><div>" + (external(p) && !p.rows.length && !p.costs.some((c) => c.category !== "external") ? scopeLabel(p) : p.gross == null && p.deal.shows.length > 1 ? "Definir valor<br><small>Pacote</small>" : fmt2(balances(p).due) + "<br><small>Falta pagar</small>") + "</div><div>" + pill(
         external(p) ? scopeLabel(p) : closed(p.show) ? "Fechado" : "Em andamento",
         external(p) ? "" : closed(p.show) ? "ok" : "warn"
       ) + "</div><span>\u203A</span></button>"
@@ -8209,7 +8422,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const colors = ["#8c9d91", "#9f94bd", "#c6ac79", "#b8d879"];
     const labels2 = ["Custos", "Fee", "Comiss\xE3o", "Carreira"];
     const total = sum2(vals.map((v) => v > 0n ? v : 0));
-    return '<div class="panel composition"><div><div class="eyebrow">Resultado da carreira</div><h2 style="font-size:28px;color:' + (p.result < 0n ? "#88392d" : "#315c40") + '">' + fmt2(p.result) + "</h2><small>Cach\xEA " + fmt2(p.base) + " \xB7 Log\xEDstica " + fmt2(p.budget) + '</small></div><div><div class="row"><b>Composi\xE7\xE3o financeira</b><small>Valores calculados automaticamente</small></div><div class="bar">' + vals.map(
+    const compMode = (p.terms.composition ?? p.show.composition)?.mode;
+    const logisticsLine = p.budget != null ? "Log\xEDstica " + fmt2(p.budget) : compMode === "fee" ? "Log\xEDstica R$ 0,00" : compMode === "client" ? "Log\xEDstica por conta do cliente" : "Log\xEDstica " + fmt2(p.budget);
+    return '<div class="panel composition"><div><div class="eyebrow">Resultado da carreira</div><h2 style="font-size:28px;color:' + (p.result < 0n ? "#88392d" : "#315c40") + '">' + fmt2(p.result) + "</h2><small>Cach\xEA " + fmt2(p.base) + " \xB7 " + logisticsLine + '</small></div><div><div class="row"><b>Composi\xE7\xE3o financeira</b><small>Valores calculados automaticamente</small></div><div class="bar">' + vals.map(
       (v, i) => '<span style="background:' + colors[i] + ";width:" + (total && v > 0n ? Number(v * 10000n / total) / 100 : 0) + '%"></span>'
     ).join("") + '</div><div class="legend">' + vals.map(
       (v, i) => '<div><small><i class="dot" style="background:' + colors[i] + '"></i>' + labels2[i] + "</small><b>" + fmt2(v) + "</b></div>"
@@ -8313,7 +8528,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const profName = e.kind === "team" ? entryName(state2, e) : "";
       const distinctReceiver = Boolean(profName && payee?.name && payee.name !== profName);
       const whyText = e.kind === "team" ? [e.description || "Equipe", distinctReceiver ? "Profissional: " + profName : ""].filter(Boolean).join(" \xB7 ") : e.description;
-      const needsClass = !c.category || c.category === "unknown";
+      const needsClass = Boolean(c.needsClassification);
       const classifyBtn = editable && needsClass ? modal2("classify", "Definir tipo", id, c.id, "p03-dialog", "small") : "";
       const payAction = editable ? quote ? direct("mark-paid", c.id, JSON.stringify(quote)) : payInfo.divergent && balance(e) > 0n && payee?.id !== "nine-organization" && payee?.name?.toLocaleLowerCase("pt-BR") !== "nine shows" ? op("payment-new", "Conferir e pagar", c.id, "", "pay small") : "" : "";
       rows.push({
@@ -8371,14 +8586,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         r.selfPayBlocked || r.warn || r.left != null && r.left < 0n ? "warn" : r.preRightPaid || r.left === 0n ? "ok" : ""
       ) + (r.needsClass ? ' <span class="pill warn">A classificar</span>' : "") + '</td><td><div class="actions">' + r.pay + r.menu + "</div></td></tr>";
     };
-    return '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Marque como pago somente depois do pagamento externo.</p></div><div class="actions">' + (editable ? op("cost-team", "+ Profissional") + op("cost-expense", "+ Despesa", "", "", "primary small") : "") + '</div></div><table class="table"><colgroup>' + [25, 19, 11, 11, 11, 9, 14].map((n) => '<col style="width:' + n + '%">').join("") + "</colgroup><thead><tr>" + ["Benefici\xE1rio / motivo", "Pix de exemplo", "Valor", "Pago", "Saldo", "Situa\xE7\xE3o", "A\xE7\xF5es"].map((v, i) => '<th class="' + (i >= 2 && i <= 4 ? "num" : "") + '">' + v + "</th>").join("") + "</tr></thead><tbody>" + ["Fee e comiss\xE3o", "Equipe e despesas", "Divis\xE3o da carreira"].map((title, i) => {
+    return '<div class="panel"><div class="sectionhead"><div><h2>Pagamentos e repasses</h2><p class="muted">Registre os valores j\xE1 pagos ou acertados.</p></div><div class="actions">' + (editable ? op("cost-team", "+ Profissional") + op("cost-expense", "+ Despesa", "", "", "primary small") : "") + '</div></div><table class="table"><colgroup>' + [25, 19, 11, 11, 11, 9, 14].map((n) => '<col style="width:' + n + '%">').join("") + "</colgroup><thead><tr>" + ["Benefici\xE1rio / motivo", "Pix de exemplo", "Valor", "Pago", "Saldo", "Situa\xE7\xE3o", "A\xE7\xF5es"].map((v, i) => '<th class="' + (i >= 2 && i <= 4 ? "num" : "") + '">' + v + "</th>").join("") + "</tr></thead><tbody>" + ["Fee e comiss\xE3o", "Equipe e despesas", "Divis\xE3o da carreira"].map((title, i) => {
       const group = rows.filter((r) => r.group === i);
       return '<tr class="group"><td colspan="7">' + title + "<b>" + fmt2(group.length && group.every((r) => r.value != null) ? sum2(group.map((r) => r.value)) : null) + "</b></td></tr>" + group.map(row).join("");
     }).join("") + "</tbody></table></div>";
   }
   function receipts2(state2, p, editable) {
-    const a = accountReceipts(p.deal, p.show);
-    const expected = person(state2, receiptHolder(p.deal));
+    const a = accountReceipts(p.deal, p.show, state2);
+    const expected = person(state2, receiptHolder(p.deal, state2));
+    const dealFullyReceived = a.remaining != null && a.remaining <= 0n;
+    const activeList = a.entries.filter((e) => !e.voided);
+    const hasInternalShows = p.deal.shows.some((s) => termsOf(s, state2, p.deal).scope === "internal");
+    const hasExternalShows = p.deal.shows.some((s) => ["external", "none"].includes(termsOf(s, state2, p.deal).scope));
+    const isMixedDeal = a.shared && hasInternalShows && hasExternalShows;
+    const internalCash = sum2(activeList.filter((e) => e.book === "internal").map((e) => e.amount));
+    const externalCash = sum2(activeList.filter((e) => e.book === "external").map((e) => e.amount));
+    const unknownCash = sum2(activeList.filter((e) => !e.book || e.book === "unknown").map((e) => e.amount));
+    const externalTransit = isMixedDeal ? sum2(
+      activeList.filter((e) => e.book === "internal").map((e) => {
+        const alloc = receiptAllocation(e, p.deal);
+        const explicitExt = Object.entries(alloc.values).reduce((n, [sid, v]) => {
+          const sh = p.deal.shows.find((s) => s.id === sid);
+          return sh && termsOf(sh, state2, p.deal).scope !== "internal" ? n + BigInt(v ?? 0) : n;
+        }, 0n);
+        if (explicitExt > 0n) return explicitExt;
+        const orig = e.originShow && p.deal.shows.find((s) => s.id === e.originShow);
+        return orig && termsOf(orig, state2, p.deal).scope !== "internal" ? BigInt(e.amount) : 0n;
+      })
+    ) : 0n;
+    const unattributed = a.shared ? activeList.filter((e) => receiptAllocation(e, p.deal).difference !== 0n || !e.attributions?.length) : [];
+    const canAutoDistribute = a.shared && editable && unattributed.length > 0 && unattributed.some((e) => Object.values(suggestReceiptDistribution(state2, p.deal, e)).some((v) => v > 0));
     const identifyFor = (installmentId) => expected ? '<div class="r-intake-inline"><label class="r-intake-check"><input type="checkbox" data-intake-holder="' + esc(expected.id) + '" checked><span>Recebido internamente por <strong>' + esc(expected.name) + "</strong></span></label>" + op("receipt-new", "Outro titular ou valor", installmentId, "", "small ghost") + "</div>" : "";
     const section = (title, detail, badge2, amount2, buttons, attrs = "", amountLabel = "") => '<div class="receipt r2-installment" ' + attrs + "><div><h3>" + esc(title) + "</h3><small>" + esc(detail) + "</small><p>" + badge2 + '</p></div><div class="right">' + (amountLabel ? '<small class="r52-bal-label">' + esc(amountLabel) + "</small>" : "") + "<strong" + (amountLabel === "Excedente" ? ' class="r52-excess-val"' : "") + ">" + fmt2(amount2) + "</strong>" + (buttons ? "<br>" + buttons : "") + "</div></div>";
     const signalRow = (s) => section(
@@ -8392,9 +8629,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ]) : "",
       'data-signal-row="' + esc(s.evidence.id) + '"'
     );
-    const entryMenu = (e) => rowMenu("Recebimento " + fmt2(e.amount), receiptKey(e), [
+    const entryMenu = (e, alreadyDistributed) => rowMenu("Recebimento " + fmt2(e.amount), receiptKey(e), [
       ["Hist\xF3rico", "receipt-history"],
       editable && !e.voided && ["Conferir onde foi recebido", "receipt-origin"],
+      editable && !e.voided && a.shared && alreadyDistributed && ["Redistribuir recebimento", "p03-attribute-menu"],
       editable && !e.voided && (e.signalId != null || e.sourceOfOrigin === "signal-review" || a.signals.length > 0) && ["Revisar v\xEDnculo ao sinal", "receipt-link"],
       editable && !e.voided && ["Corrigir recebimento", "receipt-edit"],
       editable && !e.voided && ["Desfazer anota\xE7\xE3o", "receipt-undo"]
@@ -8412,7 +8650,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const detailParts = [
         "Vencimento \xB7 " + formatDate(i.date),
         i.amount != null ? "Previsto " + fmt2(i.amount) : "",
-        i.allocated > 0n || paidFull ? "Recebido " + fmt2(i.allocated) : ""
+        i.allocated > 0n || paidFull ? "Recebido " + fmt2(i.allocated) : "",
+        i.credited > 0n && i.explicit === 0n ? "Abatido por sinal/dep\xF3sito confirmado" : ""
       ].filter(Boolean);
       return section(
         i.percent ? "Parcela " + (index === 0 && a.installments.length === 2 ? "final" : "") + " \xB7 " + percentText(i.percent) + "%" : "Parcela " + (i.index + 1),
@@ -8422,15 +8661,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           paidFull ? "ok" : "warn"
         ),
         excess ? -i.remaining : i.remaining ?? i.amount,
-        editable && open ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") + identifyFor(i.id) : op("receipt-new", "Registrar dep\xF3sito", i.id) : "",
+        editable && open && !dealFullyReceived ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") + identifyFor(i.id) : op("receipt-new", "Registrar dep\xF3sito", i.id) : "",
         "",
         paidFull ? "Saldo" : excess ? "Excedente" : ""
       );
-    }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div></div>" + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small>' + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div>" + a.entries.map(
+    }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div>" + (isMixedDeal && a.received > 0n ? '<div class="r-cash-segregation" data-cash-segregation><small>Caixa Nine: <strong>' + fmt2(internalCash) + "</strong> \xB7 Recebido fora do caixa Nine: <strong>" + fmt2(externalCash) + "</strong>" + (unknownCash > 0n ? " \xB7 Origem a conferir: <strong>" + fmt2(unknownCash) + "</strong>" : "") + "</small></div>" : "") + "</div>" + (externalTransit > 0n ? '<p class="note warnnote" data-external-transit>Valor de terceiros em tr\xE2nsito no caixa Nine: <strong>' + fmt2(externalTransit) + "</strong>. Preservado fora da receita pr\xF3pria e do saldo deste Show.</p>" : "") + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small><div class="actions">' + (canAutoDistribute ? action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(p.show.id) + '"', "primary small") : "") + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div></div>" + a.entries.map(
       (e) => {
         const holderName = e.holder ? person(state2, e.holder)?.name : "";
-        const originMismatch = !e.voided && (!e.holder || !e.book || e.book === "unknown" || p.terms.scope === "internal" && p.terms.holder && (e.holder !== p.terms.holder || p.terms.payer && e.holder !== p.terms.payer));
-        return '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido externamente" : e.book === "internal" ? " \xB7 recebido internamente" : e.book === "unknown" ? " \xB7 origem a conferir" : " \xB7 origem n\xE3o registrada") + (holderName ? " \xB7 " + esc(holderName) : "") + (!e.voided && a.shared && receiptAllocation(e, p.deal).difference < 0n ? " \xB7 Atribui\xE7\xE3o excedente " + fmt2(-receiptAllocation(e, p.deal).difference) : "") + (receiptLink(p.deal, e).issue ? " \xB7 " + esc(receiptLink(p.deal, e).issue) : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + '</span><div class="actions">' + (originMismatch && editable ? op("receipt-origin", "Conferir onde foi recebido", receiptKey(e), "", "small") : "") + (a.shared && editable && !e.voided ? modal2("attribute", "Atribuir dep\xF3sito", p.show.id, receiptKey(e)) : "") + entryMenu(e) + "</div></div>";
+        const alloc = a.shared && !e.voided ? receiptAllocation(e, p.deal) : null;
+        const needsDistribution = Boolean(a.shared && !e.voided && (!e.attributions?.length || alloc.difference !== 0n));
+        const alreadyDistributed = Boolean(a.shared && !e.voided && e.attributions?.length && alloc.difference === 0n);
+        const originMismatch = !e.voided && (!e.book || e.book === "unknown" || e.book === "internal" && !e.holder || !isMixedDeal && p.terms.scope === "internal" && p.terms.holder && (e.holder !== p.terms.holder || p.terms.payer && e.holder !== p.terms.payer) || isMixedDeal && e.book === "internal" && p.terms.scope === "internal" && p.terms.holder && e.holder && e.holder !== p.terms.holder);
+        return '<div class="item" data-receipt="' + esc(receiptKey(e)) + '"><span>' + fmt2(e.amount) + " \xB7 " + esc(formatDate(e.date)) + (e.book === "external" ? " \xB7 recebido fora do caixa Nine" : e.book === "internal" ? " \xB7 recebido internamente" : e.book === "unknown" ? " \xB7 origem a conferir" : " \xB7 origem n\xE3o registrada") + (holderName ? " \xB7 " + esc(holderName) : "") + (alloc && alloc.difference < 0n ? " \xB7 Atribui\xE7\xE3o excedente " + fmt2(-alloc.difference) : "") + (alreadyDistributed ? " \xB7 distribu\xEDdo" : "") + (receiptLink(p.deal, e).issue ? " \xB7 " + esc(receiptLink(p.deal, e).issue) : "") + (e.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + '</span><div class="actions">' + (originMismatch && editable ? op("receipt-origin", "Conferir onde foi recebido", receiptKey(e), "", "small") : "") + (needsDistribution && editable ? modal2("attribute", "Distribuir recebimento", p.show.id, receiptKey(e)) : "") + entryMenu(e, alreadyDistributed) + "</div></div>";
       }
     ).join("") + "</div></div>";
   }
@@ -8439,7 +8681,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const frozen = closed(show), isExternal = external(p), id = show.id;
     const profile = link("#artistas/" + ARTISTS.indexOf(show.artist), "Perfil do artista \u2197");
     const head = link("#financeiro", "\u2039 Financeiro", "back") + '<div class="head"><div><div class="eyebrow">Ficha financeira</div><div class="statusline"><h1>' + esc(show.title) + "</h1>" + pill(frozen ? "Fechado" : status(show) === "canceled" ? "Cancelado" : "Confirmado", "ok") + '</div><p class="subtitle">' + esc(show.artist + " \xB7 " + formatDate(show.date) + " \xB7 " + show.city) + "</p></div>" + profile + "</div>";
-    const unclassified = p.costs.filter((c) => !c.category || c.category === "unknown");
+    const unclassified = p.costs.filter((c) => c.needsClassification);
     const onlyUnclassifiedBlocksRights = !p.rights && p.terms.agreed && p.agreementIssues.length > 0 && p.agreementIssues.every((t) => /Classifique a finalidade/.test(t));
     const rawIssues = (isExternal ? p.issues.filter((t) => t.includes("escopo confirmado") || t.includes("titular efetivo") || t.includes("excedem o recebimento efetivo")) : p.issues).filter((t) => {
       if (p.terms.agreed && !p.rights && !p.agreementIssues.length && /condições acordadas|prévia, direito/.test(t)) return false;
@@ -8453,7 +8695,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return t.replace(/^RF-04\s*·\s*/i, "");
     });
     const controls = editable ? modal2("terms", "Conferir composi\xE7\xE3o", id) + modal2("holders", "Titulares do acordo", id) + modal2("sale", "Venda e carreira", id) + (isExternal ? modal2("rate", "Fee espec\xEDfico", id, "fee") + modal2("rate", "Comiss\xE3o espec\xEDfica", id, "commission") : "") + (p.deal.shows.length > 1 ? modal2("prices", "Pre\xE7os por Show", id) : "") + ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length ? modal2("rights", "Conciliar repasses acordados", id) : "") + modal2("fact", "Pagamento avulso ocorrido", id) : "";
-    const acc = accountReceipts(p.deal, show);
+    const acc = accountReceipts(p.deal, show, state2);
     const tabs = '<div class="tabs" role="group" aria-label="\xC1reas da ficha">' + ["receipts", "payments"].map(
       (v, i) => action(
         "finance-tab",
@@ -8486,9 +8728,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       for (const c of unclassified) {
         closingActions.push(modal2("classify", "Definir tipo \xB7 " + c.name, id, c.id, "p03-dialog", "small"));
       }
-      if (acc.shared && ui2.financeTab !== "receipts" && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
-        for (const e of acc.entries.filter((item2) => !item2.voided && (receiptAllocation(item2, p.deal).difference !== 0n || !item2.attributions?.length))) {
-          closingActions.push(modal2("attribute", "Atribuir dep\xF3sito \xB7 " + fmt2(e.amount), id, receiptKey(e), "p03-dialog", "small"));
+      if (acc.shared && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
+        const pendingDist = acc.entries.filter((item2) => !item2.voided && (receiptAllocation(item2, p.deal).difference !== 0n || !item2.attributions?.length));
+        if (pendingDist.some((item2) => Object.values(suggestReceiptDistribution(state2, p.deal, item2)).some((v) => v > 0))) {
+          closingActions.push(action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(id) + '"', "primary small"));
+        } else if (ui2.financeTab !== "receipts") {
+          for (const e of pendingDist) {
+            closingActions.push(modal2("attribute", "Distribuir recebimento \xB7 " + fmt2(e.amount), id, receiptKey(e), "p03-dialog", "small"));
+          }
         }
       }
       for (const e of acc.entries.filter((item2) => !item2.voided && receiptLink(p.deal, item2).issue)) {
@@ -8501,13 +8748,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         closingActions.push(action("finance-tab", "Ver pagamentos", 'data-tab="payments"', "small"));
       }
       if (p.deal.shows.length > 1 && p.gross == null) {
-        closingActions.push(modal2("prices", "Definir pre\xE7os por Show", id, "", "p03-dialog", "small"));
+        closingActions.push(modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small"));
       }
       if ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length) {
         closingActions.push(modal2("rights", "Abrir concilia\xE7\xE3o de repasses", id, "", "p03-dialog", "small"));
       }
       if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) || issues.some((t) => /composição|cachê/i.test(t))) {
-        closingActions.push(modal2("terms", "Revisar composi\xE7\xE3o", id, "", "p03-dialog", "small"));
+        closingActions.push(modal2("terms", p.base == null ? "Informar cach\xEA e log\xEDstica" : "Revisar composi\xE7\xE3o", id, "", "p03-dialog", "small"));
       }
       if (issues.some((t) => /venda|carreira|participações|beneficiário/i.test(t))) {
         closingActions.push(modal2("sale", "Revisar venda e carreira", id, "", "p03-dialog", "small"));
@@ -8531,7 +8778,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         account.due,
         p.agreementIssues.length ? "Condi\xE7\xF5es a conferir" : "Condi\xE7\xF5es acordadas"
       ]
-    ]) + composition(p)) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (issues.length ? '<ul class="r52-closing-issues">' + issues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + '</div><div class="r52-closing-cta">' + (frozen ? action(
+    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (issues.length ? '<ul class="r52-closing-issues">' + issues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + '</div><div class="r52-closing-cta">' + (frozen ? action(
       "p03-pdf",
       "Ver demonstrativo PDF",
       'data-id="' + esc(id) + '" data-item="' + show.closures.at(-1).version + '"',
@@ -8666,6 +8913,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   // src/overlays.mjs
+  function serializeDialogForm(dialog) {
+    const form3 = dialog.querySelector("form");
+    if (!form3) return "";
+    const items = [];
+    for (const el of form3.elements) {
+      const key = el.name || el.dataset?.catalogKey || el.id;
+      if (!key || el.type === "hidden" || el.disabled || el.tagName === "BUTTON" || el.tagName === "FIELDSET") continue;
+      if (el.type === "checkbox" || el.type === "radio") {
+        items.push([key, el.value, el.checked]);
+      } else if (el.type === "file") {
+        items.push([key, [...el.files ?? []].map((f) => f.name + ":" + f.size)]);
+      } else {
+        items.push([key, el.value]);
+      }
+    }
+    return JSON.stringify(items);
+  }
+  function requestCloseOverlay(dialog) {
+    if (!dialog?.open) return;
+    if (typeof dialog._requestClose === "function") {
+      dialog._requestClose();
+      return;
+    }
+    dialog.close();
+  }
   function openOverlay(trigger, kind, title, markup) {
     const dialog = document.createElement("dialog");
     dialog.className = "overlay " + kind;
@@ -8673,6 +8945,77 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     dialog.innerHTML = markup;
     trigger.closest("#app").append(dialog);
     const scroll = { top: window.scrollY, left: window.scrollX };
+    const isEditable = () => Boolean(dialog.querySelector("form")) && !dialog.classList.contains("date-picker");
+    let initialSnapshot = null;
+    let userMutated = false;
+    let pointerDownOnBackdrop = false;
+    let showingGuard = false;
+    const ensureSnapshot = () => {
+      if (initialSnapshot === null && isEditable()) {
+        initialSnapshot = serializeDialogForm(dialog);
+      }
+    };
+    queueMicrotask(ensureSnapshot);
+    const isDirty = () => {
+      if (!isEditable()) return false;
+      ensureSnapshot();
+      return userMutated && serializeDialogForm(dialog) !== initialSnapshot;
+    };
+    const clearGuard = () => {
+      dialog.querySelector("[data-draft-guard]")?.remove();
+    };
+    const showDraftGuard = () => {
+      let guard = dialog.querySelector("[data-draft-guard]");
+      if (!guard) {
+        guard = document.createElement("div");
+        guard.className = "draft-guard";
+        guard.dataset.draftGuard = "";
+        guard.setAttribute("role", "region");
+        guard.setAttribute("aria-label", "Altera\xE7\xF5es n\xE3o salvas");
+        guard.innerHTML = `<p>H\xE1 altera\xE7\xF5es n\xE3o salvas neste formul\xE1rio.</p>
+        <div class="draft-guard-actions">
+          <button type="button" class="button secondary small" data-draft-keep>Continuar editando</button>
+          <button type="button" class="button quiet small" data-draft-discard>Descartar altera\xE7\xF5es</button>
+        </div>`;
+        const header = dialog.querySelector(":scope > .p-modalhead, :scope > .modal-heading, :scope > .h-modalhead, :scope > .row");
+        if (header) header.after(guard);
+        else dialog.prepend(guard);
+      }
+      showingGuard = true;
+      guard.querySelector("[data-draft-keep]")?.focus({ preventScroll: true });
+      showingGuard = false;
+    };
+    const requestClose = () => {
+      if (!isDirty()) {
+        dialog.close();
+        return;
+      }
+      showDraftGuard();
+    };
+    dialog._requestClose = requestClose;
+    dialog.addEventListener("input", () => {
+      ensureSnapshot();
+      userMutated = true;
+      clearGuard();
+    });
+    dialog.addEventListener("change", () => {
+      ensureSnapshot();
+      userMutated = true;
+      if (!showingGuard) clearGuard();
+    });
+    dialog.addEventListener("pointerdown", (event2) => {
+      pointerDownOnBackdrop = event2.target === dialog;
+    });
+    dialog.addEventListener("keydown", (event2) => {
+      if (event2.key !== "Escape" || event2.defaultPrevented || !isDirty()) return;
+      event2.preventDefault();
+      showDraftGuard();
+    });
+    dialog.addEventListener("cancel", (event2) => {
+      if (!isDirty()) return;
+      event2.preventDefault();
+      showDraftGuard();
+    });
     dialog.addEventListener("close", () => {
       dialog.remove();
       if (trigger.isConnected) {
@@ -8681,7 +9024,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     }, { once: true });
     dialog.addEventListener("click", (event2) => {
-      if (event2.target === dialog || event2.target.closest('[data-action="close-overlay"]')) dialog.close();
+      if (event2.target.closest("[data-draft-keep]")) {
+        clearGuard();
+        dialog.querySelector("input:not([type=hidden]),select,textarea")?.focus({ preventScroll: true });
+        return;
+      }
+      if (event2.target.closest("[data-draft-discard]")) {
+        userMutated = false;
+        dialog.close();
+        return;
+      }
+      if (event2.target.closest('[data-action="close-overlay"]')) {
+        requestClose();
+        return;
+      }
+      if (event2.target === dialog && pointerDownOnBackdrop && !isEditable()) {
+        dialog.close();
+      }
     });
     dialog.showModal();
     return dialog;
@@ -9202,6 +9561,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         return beginReview(state2, id, role, input2.reason);
       case "close":
         return closeAgreed(state2, id, role);
+      case "distribute-receipts":
+        return distributeDealReceipts(state2, id, role);
       case "prices":
       case "attribute": {
         input2.values = Object.fromEntries(
@@ -10619,8 +10980,61 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     choices.innerHTML = suggestionsHtml;
     choices.hidden = !suggestionsHtml;
   }
-  function syncR2CostForm(form3, search = false) {
+  function syncR2ReceiverSearch(form3, showResults = false) {
+    const picker = form3.querySelector("[data-receiver-picker]");
+    if (!picker) return;
+    const queryInput = picker.querySelector("[data-receiver-query]");
+    const idInput = picker.querySelector('input[name="receiverId"]');
+    const adHocInput = picker.querySelector('input[name="confirmAdHocReceiver"]');
+    const hint2 = picker.querySelector("[data-receiver-summary]");
+    const choices = picker.querySelector("[data-receiver-matches]");
+    const selected2 = idInput?.value ? person(state, idInput.value) : null;
+    const label2 = (queryInput?.value || "").trim();
+    const adHoc = adHocInput?.value === "1";
+    let stateTag = "empty";
+    let hintText = "";
+    let suggestionsHtml = "";
+    if (selected2) {
+      stateTag = "selected";
+      hintText = "Cadastro selecionado: " + selected2.name + (selected2.destination ? " \xB7 " + (selected2.destinationType === "other" ? "Outro meio: " : "Pix: ") + selected2.destination : "");
+    } else if (!label2) {
+      stateTag = "empty";
+      hintText = "";
+    } else if (adHoc) {
+      stateTag = "new";
+      hintText = "Destinat\xE1rio avulso: ser\xE1 usado apenas neste lan\xE7amento.";
+    } else {
+      const { exact, ordered } = searchPeople(state, label2, { includeNine: false });
+      if (exact.length) {
+        stateTag = "exact";
+        hintText = "Selecione o cadastro correto ou use como destinat\xE1rio avulso.";
+      } else if (ordered.length) {
+        stateTag = "matches";
+        hintText = "Selecione um cadastro da lista ou continue digitando para destinat\xE1rio avulso.";
+      } else {
+        stateTag = "new";
+        hintText = "Destinat\xE1rio avulso (n\xE3o encontrado no cadastro).";
+      }
+      if (ordered.length && showResults) {
+        const hasDup = (profile) => ordered.some((other) => other.id !== profile.id && normalize(other.name) === normalize(profile.name));
+        suggestionsHtml = '<div class="p-suggest-heading">Destinat\xE1rios encontrados</div>' + ordered.map((profile) => {
+          const destHint = profile.destination ? (profile.destinationType === "other" ? "Outro meio \xB7 " : "Pix \xB7 ") + profile.destination : "Sem Pix cadastrado";
+          return `<button type="button" class="p-match" data-action="receiver-select" data-person-id="${esc(profile.id)}"><strong>${esc(profile.name)}${hasDup(profile) ? " \xB7 " + esc(profile.id.slice(0, 8)) : ""}</strong><small>${esc(destHint)}</small></button>`;
+        }).join("") + `<button type="button" class="p-new-choice ghost" data-action="use-adhoc-receiver">${exact.length ? "\xC9 outro destinat\xE1rio com esse nome (avulso)" : "Usar como destinat\xE1rio avulso"}</button>`;
+      }
+    }
+    if (hint2) {
+      hint2.textContent = hintText;
+      hint2.dataset.state = stateTag;
+    }
+    if (choices) {
+      choices.innerHTML = suggestionsHtml;
+      choices.hidden = !suggestionsHtml;
+    }
+  }
+  function syncR2CostForm(form3, search = false, receiverSearch = false) {
     syncR2PersonSearch(form3, search);
+    syncR2ReceiverSearch(form3, receiverSearch);
     syncR2PaymentToggles(form3);
   }
   function syncPersonPicker(picker, search = false) {
@@ -11133,11 +11547,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (field3.closest("[data-r2-cost-form]") && field3.matches("[data-dest-input], [data-recipient-input]")) {
       const r2Form = field3.closest("[data-r2-cost-form]");
       if (field3.matches("[data-recipient-input]")) {
-        const sel = r2Form.querySelector("[data-receiver-select]");
-        if (sel && sel.value) {
-          const selected2 = person(state, sel.value);
-          if (!selected2 || selected2.name !== field3.value.trim()) sel.value = "";
+        const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+        const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
+        if (idInput && idInput.value) {
+          const selected2 = person(state, idInput.value);
+          if (!selected2 || selected2.name !== field3.value.trim()) {
+            idInput.value = "";
+            const destInput = r2Form.querySelector("[data-dest-input]");
+            if (destInput && selected2 && destInput.value === (selected2.destination || "")) destInput.value = "";
+          }
         }
+        if (adHocInput) adHocInput.value = "";
+        syncR2CostForm(r2Form, false, true);
+        rememberOperationDraft(r2Form);
+        return;
       }
       syncR2PaymentToggles(r2Form);
     }
@@ -11248,29 +11671,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           if (destInput) destInput.value = "";
           if (destType) destType.value = "pix";
         } else {
-          const sel = r2Form.querySelector("[data-receiver-select]");
+          const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+          const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
           const recInput = r2Form.querySelector("[data-recipient-input]");
-          if (sel) sel.value = "";
+          if (idInput) idInput.value = "";
+          if (adHocInput) adHocInput.value = "";
           if (recInput) recInput.value = "";
           const pid = r2Form.elements.namedItem("personId")?.value || "";
           const prof = pid ? person(state, pid) : null;
           if (destInput) destInput.value = r2Form.dataset.ownPix ?? prof?.destination ?? "";
           if (destType) destType.value = r2Form.dataset.ownPixType || prof?.destinationType || "pix";
         }
-        syncR2PaymentToggles(r2Form);
-        return;
-      }
-      if (field3.matches("[data-receiver-select]")) {
-        const rec = field3.value ? person(state, field3.value) : null;
-        const recInput = r2Form.querySelector("[data-recipient-input]");
-        const destInput = r2Form.querySelector("[data-dest-input]");
-        const destType = r2Form.querySelector("[data-dest-type]");
-        if (rec) {
-          if (recInput) recInput.value = rec.name;
-          if (destInput) destInput.value = rec.destination || "";
-          if (destType) destType.value = rec.destinationType || "pix";
-        }
-        syncR2PaymentToggles(r2Form);
+        syncR2CostForm(r2Form, false, false);
         return;
       }
       if (field3.matches("[data-dest-type]")) {
@@ -11636,7 +12048,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (action2 === "close-client") {
       const dialog = button2.closest("dialog");
       if (dialog) {
-        dialog.close();
+        requestCloseOverlay(dialog);
         return;
       }
       button2.closest("form").hidden = true;
@@ -11707,6 +12119,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${body}</div>`;
   }
   function showOperation(trigger, selection = trigger.dataset) {
+    if (selection.command === "p03-attribute-menu") {
+      openEconomicDialog(trigger, { command: "attribute", id: route().id, item: selection.id });
+      return;
+    }
     const [title, body] = operationDialog(state, currentShow(), ui.role, route().area, selection.command, selection.id, selection.item) ?? [];
     if (!title) return;
     const menu = trigger.closest("[popover]");
@@ -11791,6 +12207,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       pctInput?.addEventListener("input", updateRatePreview);
       updateRatePreview();
     }
+    const splitOut = dialog.querySelector("[data-split-preview]");
+    if (splitOut) {
+      const targetRaw = splitOut.dataset.splitTarget;
+      const updateSplitPreview = () => {
+        const inputs = [...dialog.querySelectorAll('input[name^="value-"]')];
+        let total = 0n;
+        for (const inp of inputs) {
+          const v = cents(inp.value);
+          if (v != null && v > 0) total += BigInt(v);
+        }
+        if (!targetRaw) {
+          splitOut.textContent = "Soma informada: " + money(total);
+          return;
+        }
+        const target = BigInt(targetRaw);
+        const diff = target - total;
+        if (diff === 0n) {
+          splitOut.textContent = "Soma informada: " + money(total) + " \xB7 Distribui\xE7\xE3o completa.";
+        } else if (diff > 0n) {
+          splitOut.textContent = "Soma informada: " + money(total) + " \xB7 Saldo a distribuir: " + money(diff);
+        } else {
+          splitOut.textContent = "Soma informada: " + money(total) + " \xB7 Excede em " + money(-diff) + " o total dispon\xEDvel.";
+        }
+      };
+      dialog.addEventListener("input", updateSplitPreview);
+      updateSplitPreview();
+    }
     dialog.querySelector("h2").focus();
   }
   function replaceOperationPane(trigger) {
@@ -11866,19 +12309,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
   }
   app.addEventListener("keydown", (event2) => {
-    if (event2.key === "Enter" && event2.target.matches("[data-r2-picker] [data-person-query]")) {
+    if (event2.key === "Enter" && event2.target.matches("[data-r2-picker] [data-person-query], [data-receiver-picker] [data-receiver-query]")) {
       event2.preventDefault();
       return;
     }
     const menu = event2.target.closest(".r2-menu");
-    const picker = event2.target.closest("[data-person-picker]");
-    const list = menu || picker?.querySelector("[data-person-matches]:not([hidden])");
+    const picker = event2.target.closest("[data-person-picker], [data-receiver-picker]");
+    const list = menu || picker?.querySelector("[data-person-matches]:not([hidden]), [data-receiver-matches]:not([hidden])");
     if (!list) return;
     if (picker && event2.key === "Tab") {
       requestAnimationFrame(() => {
         if (picker.isConnected && !picker.contains(document.activeElement)) {
           const r2Form = picker.closest("[data-r2-cost-form]");
-          if (r2Form) syncR2CostForm(r2Form, false);
+          if (r2Form) syncR2CostForm(r2Form, false, false);
           else syncPersonPicker(picker);
         }
       });
@@ -11891,9 +12334,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         menu.parentElement.querySelector('[data-action="row-menu"]').focus();
       } else {
         const r2Form = picker.closest("[data-r2-cost-form]");
-        if (r2Form) syncR2CostForm(r2Form, false);
+        if (r2Form) syncR2CostForm(r2Form, false, false);
         else syncPersonPicker(picker);
-        picker.querySelector("[data-person-query]").focus();
+        picker.querySelector("[data-person-query], [data-receiver-query]")?.focus();
       }
       return;
     }
@@ -11935,6 +12378,49 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       setTimeout(() => URL.revokeObjectURL(url), 1e4);
     } else if (action2 === "p03-paid") {
       await markDirect(button2, true);
+    } else if (action2 === "p03-distribute") {
+      const targetId = button2.dataset.id;
+      const role = ui.role;
+      if (!targetId) return;
+      const fd = new FormData();
+      fd.set("target", targetId);
+      try {
+        await saveChange((next) => economicCommand(next, role, "distribute-receipts", fd));
+        ui.flash = "Recebimentos distribu\xEDdos entre as apresenta\xE7\xF5es.";
+        render('[data-tab="' + ui.financeTab + '"]');
+      } catch (error) {
+        ui.flash = error.message;
+        render('[data-tab="' + ui.financeTab + '"]');
+      }
+    } else if (action2 === "receiver-select") {
+      const r2Form = button2.closest("[data-r2-cost-form]");
+      const profile = person(state, button2.dataset.personId);
+      if (r2Form && profile) {
+        const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+        const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
+        const recInput = r2Form.querySelector("[data-recipient-input]");
+        const destInput = r2Form.querySelector("[data-dest-input]");
+        const destType = r2Form.querySelector("[data-dest-type]");
+        if (idInput) idInput.value = profile.id;
+        if (adHocInput) adHocInput.value = "";
+        if (recInput) recInput.value = profile.name;
+        if (destInput) destInput.value = profile.destination || "";
+        if (destType) destType.value = profile.destinationType || "pix";
+        syncR2CostForm(r2Form, false, false);
+        rememberOperationDraft(r2Form);
+        (profile.destination ? recInput : destInput)?.focus();
+      }
+    } else if (action2 === "use-adhoc-receiver") {
+      const r2Form = button2.closest("[data-r2-cost-form]");
+      if (r2Form) {
+        const idInput = r2Form.querySelector('[data-receiver-picker] input[name="receiverId"]');
+        const adHocInput = r2Form.querySelector('[data-receiver-picker] input[name="confirmAdHocReceiver"]');
+        if (idInput) idInput.value = "";
+        if (adHocInput) adHocInput.value = "1";
+        syncR2CostForm(r2Form, false, false);
+        rememberOperationDraft(r2Form);
+        r2Form.querySelector("[data-dest-input]")?.focus();
+      }
     } else if (action2 === "row-menu") {
       toggleRowMenu(button2);
     } else if (action2 === "operation-dialog") {

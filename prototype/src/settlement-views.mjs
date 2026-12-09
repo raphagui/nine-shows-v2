@@ -1,7 +1,7 @@
 import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
 import { canonicalCreditor, financeAccess, peopleCatalog, person } from './production.mjs';
 import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
-import { isOwnFeeFact, position } from './settlement.mjs';
+import { isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
 import { receiptAssignments, receiptKey } from './receipts.mjs';
 import { check, esc, fact, field, heading, icon, input, localToday, option, rowMenu, select } from './views.mjs';
 
@@ -446,23 +446,53 @@ export function economicDialog(state, role, cmd, id, item) {
       '<p class="help">Até quatro casas decimais. Uma versão incompleta pode ser salva.</p>';
   } else if (cmd === 'prices' || cmd === 'attribute') {
     const receipt = d.receipts?.find((r) => receiptKey(r) === item);
-    title = cmd === 'prices' ? 'Atribuição econômica do pacote' : 'Atribuição do depósito';
+    const isPrices = cmd === 'prices';
+    title = isPrices ? 'Definir valores dos Shows' : 'Distribuir recebimento entre apresentações';
+    const isFirst = isPrices ? !d.showPrices?.length : !receipt?.attributions?.length;
+    const suggested = !isPrices && receipt && !receipt.attributions?.length
+      ? suggestReceiptDistribution(state, d, receipt)
+      : null;
+    const knownTotal = isPrices ? d.total : receipt?.amount;
+    const headerSummary = isPrices
+      ? '<div class="p-rate-summary"><small>Total negociado no acordo</small><strong>' +
+        fmt(d.total) +
+        '</strong><small>Informe o valor individual de cada apresentação. Os valores conhecidos são preservados.</small></div>'
+      : '<div class="p-rate-summary"><small>Recebimento a distribuir · ' +
+        formatDate(receipt?.date) +
+        (receipt?.holder ? ' · ' + esc(person(state, receipt.holder)?.name || '') : '') +
+        '</small><strong>' +
+        fmt(receipt?.amount) +
+        '</strong><small>Indique qual parte deste depósito pertence a cada apresentação do acordo (não cria novo recebimento).</small></div>';
+    const showLabel = (s) => {
+      const scopeTag = ['external', 'none'].includes(termsOf(s, state, d).scope) ? 'Gestão externa' : 'Nine';
+      const parts = [s.artist, s.title, s.date ? formatDate(s.date) + (s.time ? ' ' + s.time : '') : 'Sem data', scopeTag];
+      if (!isPrices) {
+        const g = individual(d, s);
+        const others = (d.receipts ?? []).filter((e) => e !== receipt && !e.voided);
+        const priorAssigned = sum(others.map((e) => receiptAllocation(e, d).values[s.id] ?? 0));
+        if (g != null) {
+          const left = BigInt(g) - priorAssigned;
+          parts.push('Valor ' + fmt(g) + ' · Falta ' + fmt(left > 0n ? left : 0n));
+        }
+      }
+      return parts.join(' · ');
+    };
     body =
-      '<p>' +
-      fmt(cmd === 'prices' ? d.total : receipt?.amount) +
-      ' · ' +
-      (cmd === 'prices' ? 'Preço negociado' : 'Recebimento único') +
-      '</p>' +
+      headerSummary +
       d.shows
         .map((s) =>
           amountField(
-            esc(s.title),
+            esc(showLabel(s)),
             'value-' + s.id,
-            cmd === 'prices' ? individual(d, s) : receiptAssignments(receipt,d)[s.id],
+            isPrices
+              ? individual(d, s)
+              : (receipt?.attributions?.length ? receiptAssignments(receipt, d)[s.id] : suggested?.[s.id] ?? receiptAssignments(receipt, d)[s.id]),
           ),
         )
         .join('') +
-      note();
+      '<output class="p-rate-calc" data-split-preview data-split-target="' + (knownTotal ?? '') + '" aria-live="polite"></output>' +
+      (isFirst ? textField('Motivo ou referência (opcional)', 'reason', '') : note());
+    submit = isPrices ? 'Salvar valores' : 'Confirmar distribuição';
   } else if (cmd === 'rate') {
     if (!['fee', 'commission'].includes(item)) return [];
     const recordedId = t[item]?.personId || null;
@@ -526,11 +556,12 @@ export function economicDialog(state, role, cmd, id, item) {
   } else if (cmd === 'terms') {
     title = 'Composição do preço individual';
     const c=t.composition??show.composition??{};
+    const isInitialTerms = !show.economicTerms?.length;
     body=hidden('termsId',t.id)+choice('Composição individual','mode',[
       ['', 'Usar termos comerciais'], ['global', 'Global a discriminar'],['fee', 'Cachê integral'],
       ['client', 'Logística por conta do cliente'],['breakdown', 'Cachê e logística separados']
-    ],t.composition?.mode)+amountField('Cachê original','base',c.fee)+amountField('Verba logística','logistics',c.logistics)+
-      note()+'<output data-terms-preview aria-live="polite"></output>';
+    ],t.composition?.mode ?? show.composition?.mode)+amountField('Cachê original','base',c.fee ?? (show.composition?.mode === 'global' ? p.gross : null))+amountField('Verba logística','logistics',c.logistics)+
+      (isInitialTerms ? textField('Motivo ou referência (opcional)', 'reason', '') : note())+'<output data-terms-preview aria-live="polite"></output>';
   } else if (cmd === 'classify') {
     const chosen = item ? p.costs.find((c) => c.id === item) : p.costs.find((c) => !c.category || c.category === 'unknown') ?? p.costs[0];
     const isFirst = !chosen?.category || chosen.category === 'unknown';
@@ -642,7 +673,10 @@ export function economicDialog(state, role, cmd, id, item) {
     }
     if (cmd === 'undo') {
       title = 'Desfazer anotação';
-      body = note() + check('onlyWrongRecord', false, row.ownFee ? 'Este acerto de Fee não ocorreu.' : 'Este pagamento específico não ocorreu.');
+      body =
+        (row.ownFee ? '<p class="help">Altera apenas o registro de acerto interno, sem movimentação bancária.</p>' : '') +
+        note() +
+        check('onlyWrongRecord', false, row.ownFee ? 'Este acerto de Fee não ocorreu.' : 'Este pagamento específico não ocorreu.');
     } else if (cmd === 'payment') {
       const ownFeeForm = Boolean(row.ownFee || (prior && isOwnFeeFact(prior)));
       if (ownFeeForm) {

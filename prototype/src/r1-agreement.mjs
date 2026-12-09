@@ -6,7 +6,7 @@ import { closeAccount, position, recordRights, recordEconomicPayment } from './s
 // Cada editor altera somente a parte do acordo mostrada ao operador.
 export function reviseSection(state, id, role, section, input) {
   const { deal, show } = openAccount(state, id, role);
-  const t = termsOf(show);
+  const t = termsOf(show, state, deal);
   requireValue((t.id ?? '') === (input.termsId ?? ''), 'Confira a versão atual dos termos.');
   const values = {
     scope: t.scope ?? 'unknown',
@@ -61,7 +61,12 @@ export function reviseSection(state, id, role, section, input) {
       break;
     }
     case 'terms':
-      Object.assign(values, { mode: input.mode, base: input.base, logistics: input.logistics });
+      Object.assign(values, {
+        mode: input.mode,
+        base: input.base,
+        logistics: input.logistics,
+        reason: input.reason?.trim() || (!show.economicTerms?.length ? 'Composição financeira informada na ficha' : ''),
+      });
       break;
     case 'sale':
       Object.assign(values, { sold: input.sold, versionId: input.versionId });

@@ -31,15 +31,17 @@ function assignedCredit(deal, show, entry, allocation) {
 
 export function attributeReceipt(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
+  const entry = deal?.receipts?.find((e) => !e.voided && receiptKey(e) === input.receiptId);
+  const isFirst = !entry?.attributions?.length;
+  const reason = input.reason?.trim() || (isFirst ? 'Distribuição do recebimento entre apresentações do acordo' : '');
   requireValue(
     show?.confirmedWith &&
       show.phase !== 'canceled' &&
       financeAccess(role) &&
       deal.shows.length > 1 &&
-      input.reason?.trim(),
+      reason,
     'Informe o fundamento da atribuição deste recebimento.',
   );
-  const entry = deal.receipts?.find((e) => !e.voided && receiptKey(e) === input.receiptId);
   requireValue(entry, 'Recebimento indisponível.');
   const {scope,issue} = receiptLink(deal,entry);
   requireValue(!issue,issue);
@@ -64,15 +66,69 @@ export function attributeReceipt(state, id, role, input) {
     deal.shows.every((s, i) => individual(deal, s) == null || byShow[i] <= BigInt(individual(deal, s))),
     'Atribuição excede o valor individual conhecido.',
   );
-  const before = deal.shows.map((s) => receiptPosition(deal, s));
-  entry.attributions = [...(entry.attributions ?? []), { id: uid(), values, reason: input.reason.trim(), ...stamp(role) }];
+  const before = deal.shows.map((s) => receiptPosition(deal, s, state));
+  entry.attributions = [...(entry.attributions ?? []), { id: uid(), values, reason, ...stamp(role) }];
   deal.shows.forEach((s, i) => {
     if (!closed(s)) return;
-    const current = receiptPosition(deal, s);
+    const current = receiptPosition(deal, s, state);
     if (!same(current.receipts, before[i].receipts) || !same(current.issues, before[i].issues)) {
-      s.financialReview = { version: last(s.closures).version, ...stamp(role), reason: input.reason.trim() };
+      s.financialReview = { version: last(s.closures).version, ...stamp(role), reason };
     }
   });
+}
+
+export function suggestReceiptDistribution(state, deal, entry) {
+  const { scope, issue } = receiptLink(deal, entry);
+  if (issue) return {};
+  const others = (deal.receipts ?? []).filter((e) => e !== entry && !e.voided);
+  const remainingByShow = new Map();
+  for (const s of deal.shows) {
+    const gross = individual(deal, s);
+    if (gross == null || !scope.includes(s.id) || s.phase === 'canceled') continue;
+    const prior = sum(others.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+    const need = BigInt(gross) - prior;
+    if (need > 0n) remainingByShow.set(s.id, need);
+  }
+  const showScope = (s) => termsOf(s, state, deal).scope;
+  const ordered = [...deal.shows].filter((s) => remainingByShow.has(s.id));
+  // Prioriza apresentações com mesma natureza de caixa do depósito (interno -> Nine, externo -> externa)
+  ordered.sort((a, b) => {
+    const aMatch = (entry.book === 'external') === ['external', 'none'].includes(showScope(a)) ? 0 : 1;
+    const bMatch = (entry.book === 'external') === ['external', 'none'].includes(showScope(b)) ? 0 : 1;
+    return aMatch - bMatch;
+  });
+  let pool = BigInt(entry.amount);
+  const values = {};
+  for (const s of ordered) {
+    if (pool <= 0n) break;
+    // Depósito explicitamente externo não é atribuído a Show interno por sugestão automática
+    if (entry.book === 'external' && showScope(s) === 'internal') continue;
+    const need = remainingByShow.get(s.id);
+    const take = pool < need ? pool : need;
+    if (take > 0n) {
+      values[s.id] = Number(take);
+      pool -= take;
+    }
+  }
+  return values;
+}
+
+export function distributeDealReceipts(state, id, role) {
+  const { deal, show } = findShow(state, id) ?? {};
+  requireValue(show?.confirmedWith && financeAccess(role) && deal.shows.length > 1, 'Distribuição indisponível neste acordo.');
+  const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
+  requireValue(pending.length > 0, 'Todos os recebimentos deste acordo já estão distribuídos.');
+  for (const entry of pending) {
+    const suggested = suggestReceiptDistribution(state, deal, entry);
+    const totalSuggested = sum(Object.values(suggested));
+    if (totalSuggested <= 0n) continue;
+    const values = Object.fromEntries(deal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
+    attributeReceipt(state, id, role, {
+      receiptId: receiptKey(entry),
+      values,
+      reason: 'Distribuição conforme valores individuais e titularidade do acordo',
+    });
+  }
 }
 const legacyOriginIssue = 'Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.';
 
@@ -96,8 +152,9 @@ function exceedsOriginalPrice(deal, show, entries) {
   return received > BigInt(basis.amount);
 }
 
-export function receiptPosition(deal, show) {
-  const account = accountReceipts(deal, show);
+export function receiptPosition(deal, show, state = null) {
+  const account = accountReceipts(deal, show, state);
+  const showTerms = termsOf(show, state, deal);
   const issues = [];
   const receipts = [];
   let unassigned = false;
@@ -121,18 +178,18 @@ export function receiptPosition(deal, show) {
       issues.push('Atribuições do depósito excedem o recebimento efetivo em ' + money(-allocation.difference) + '.');
     }
     if (account.shared && allocation.difference > 0n && applies) unassigned = true;
-    if (amount && e.book==='external' && termsOf(show).scope==='internal')
+    if (amount && e.book==='external' && showTerms.scope==='internal')
       issues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
     // Em um acordo com gestão externa na abrangência da entrada, a quitação interna
     // depende de identificar o livro. O titular sozinho não discrimina esse depósito.
-    if (amount && e.book == null && termsOf(show).scope === 'internal') {
+    if (amount && e.book == null && showTerms.scope === 'internal') {
       const scope = e.signalId ? link.scope :
         [show.id, ...Object.keys(allocation.values).filter(id => allocation.values[id] > 0)];
       const externalContext = deal.shows.some(s => (scope.includes(s.id) || s.id === e.originShow) &&
         ([s.financeScope, ...(s.economicTerms ?? []).map(t => t.scope)].some(v => v === 'external' || v === 'none')));
       if (externalContext) issues.push(legacyOriginIssue);
     }
-    if (amount && (e.book === 'unknown' || !e.holder || e.holder !== termsOf(show).holder || e.holder !== termsOf(show).payer)) {
+    if (amount && (e.book === 'unknown' || !e.holder || e.holder !== showTerms.holder || e.holder !== showTerms.payer)) {
       issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
     }
     if (amount)
@@ -154,7 +211,7 @@ const lineId = (line) => line.kind + ':' + line.personId;
 export function position(state, id) {
   const calc = economic(state, id);
   const { show, deal, terms } = calc;
-  const intake = receiptPosition(deal, show);
+  const intake = receiptPosition(deal, show, state);
   const rights = last(show.rights);
   const ledger = show.economicPayments ?? [];
   const costsExternalPaid = sum(
@@ -339,6 +396,9 @@ export function recordRights(state, id, role, input) {
   requireValue(calc.issues.length === 0, calc.issues.join(' '));
   requireValue(input.reason?.trim(), 'Identifique o acordo que constitui estes direitos.');
   const { show, terms } = calc;
+  if (!show.economicTerms?.length && terms?.inherited) {
+    (show.economicTerms ??= []).push({ ...terms, inherited: false });
+  }
   const items = calc.lines.map((l) => {
     const p = person(state, l.personId);
     return {
@@ -539,7 +599,7 @@ export function closeAccount(state, id, role) {
 export function financialInputs(state, id) {
   const { show, deal } = findShow(state, id);
   const p = economic(state, id);
-  const intake = receiptPosition(deal, show);
+  const intake = receiptPosition(deal, show, state);
   return JSON.stringify([
     show.title,
     show.artist,
@@ -547,7 +607,7 @@ export function financialInputs(state, id) {
     status(show),
     show.composition,
     p.gross,
-    termsOf(show).id,
+    termsOf(show, state, deal).id,
     p.issues,
     deal.clientId,
     deal.terms,

@@ -74,6 +74,8 @@ try {
         await page.getByRole('button', { name: 'Aplicar endereço sugerido' }).waitFor();
         await audit('novo · sugestão de CEP em conflito');
         await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+        await audit('novo · proteção de rascunho');
+        await page.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
         await page.getByRole('button', { name: 'Abrir calendário: data do evento', exact: true }).click();
         await audit('novo · calendário');
         await page.getByRole('button', { name: 'Fechar calendário' }).click();
@@ -108,6 +110,7 @@ try {
     await team.getByRole('button', { name: 'Usar o nome digitado como novo', exact: true }).click();
     await audit('produção · cadastro atômico de profissional');
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await role(page, 'finance');
     for (const route of ['financeiro', 'financeiro/aurora']) {
       await page.goto(base + '/#' + route);

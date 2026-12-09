@@ -4,6 +4,7 @@ import { classify, economic, saveParty, savePrices, saveVersion } from './econom
 import {
   attributeReceipt,
   beginReview,
+  distributeDealReceipts,
   position,
   recordEconomicPayment,
   recordRights,
@@ -48,6 +49,8 @@ export function economicCommand(state, role, cmd, data) {
       return beginReview(state, id, role, input.reason);
     case 'close':
       return closeAgreed(state, id, role);
+    case 'distribute-receipts':
+      return distributeDealReceipts(state, id, role);
     case 'prices':
     case 'attribute': {
       input.values = Object.fromEntries(

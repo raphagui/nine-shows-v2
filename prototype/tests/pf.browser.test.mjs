@@ -59,6 +59,7 @@ test('TPF01–04 + R2.1 B-H07–09 · Produção R2/R2.1, busca/homônimo, diver
     await form.getByRole('button', { name: 'É outra pessoa com esse nome', exact: true }).click();
     assert.match(await form.locator('[data-person-summary]').innerText(), /Novo profissional: o cadastro será criado ao salvar/);
     await form.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await activeDialog(page).getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await activeDialog(page).waitFor({ state: 'hidden' });
     assert.equal(Object.keys((await snapshot(page)).receivers ?? {}).length, 0);
 

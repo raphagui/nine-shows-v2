@@ -387,6 +387,7 @@ test('PF-FIX-03 · PF-C01 conferência de Pix divergente (parcial + centavos), P
     await editOrigDlg.getByRole('button', { name: 'Confirmar origem', exact: true }).click();
     await editOrigDlg.locator('[role="alert"]:visible').first().waitFor();
     await editOrigDlg.locator('[data-action="close-overlay"]').first().click();
+    await editOrigDlg.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await editOrigDlg.waitFor({ state: 'hidden' });
 
     check();

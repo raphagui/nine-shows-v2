@@ -482,6 +482,7 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
     await afterWrite(page, schedule.getByRole('button', { name: 'Salvar horário' }).click());
     assert.match(await schedule.locator('.form-error').innerText(), /indisponível/);
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     assert.match(await page.locator('.schedule-summary').innerText(), /02\/12\/2026/);
 
     await page.getByText('Adiar apresentação', { exact: true }).click();
@@ -500,6 +501,7 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
     await afterWrite(page, schedule.getByRole('button', { name: 'Salvar horário' }).click());
     assert.match(await schedule.locator('.form-error').innerText(), /correção histórica/);
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await page.getByText('Corrigir data de fato ocorrido', { exact: true }).click();
     const historical = page.locator('[data-form="historical-schedule"]');
     await historical.getByLabel('Data do evento', { exact: true }).fill('28/11/2026');
@@ -551,6 +553,7 @@ test('S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem con
     assert.match(await signal.locator('.form-error').innerText(), /data do evento/);
     assert.equal(await signal.getByLabel('Valor do sinal ocorrido').inputValue(), '500,00');
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await page.getByRole('button', { name: 'Informar data do evento' }).click();
     const schedule = page.locator('[data-form="schedule"]');
     await schedule.getByLabel('Data do evento', { exact: true }).fill('11/12/2026');
@@ -1268,6 +1271,7 @@ test('S95 · modal cancela, mantém erros e seleciona o local no ID certo sem du
     assert.equal(await name.evaluate(node => node === document.activeElement), true);
     await name.fill('Local cancelado');
     await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Descartar alterações', exact: true }).tap();
     await dialog.waitFor({ state: 'detached' });
     assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
     assert.equal(await page.evaluate(() => scrollY), scroll);

@@ -9,7 +9,7 @@ import { activeEntries, activePayments, balance, canDeliverProduction, canEditCo
 import { badge, check, empty, esc, fact, field, heading, icon, input, localTime, localToday, normalize, option,
   rowMenu, select, seller } from './views.mjs';
 
-import { accountReceipts, eligibleForSignal, receiptBooks, receiptHolder, receiptKey } from './receipts.mjs';
+import { accountReceipts, eligibleForSignal, receiptBooks, receiptHolder, receiptKey, suggestSignalInstallment } from './receipts.mjs';
 import { receiptLink, signalScope, showSignals, signalLabel } from './signals.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro', comercial: 'Comercial' };
@@ -282,16 +282,18 @@ function costForm(state, kind, entry = {}, external = false, financial = false) 
     ? (entry.destinationOverride || entry.destination ? (entry.destinationType || 'pix') : (payInfo?.recorded?.destinationType || 'pix'))
     : 'pix';
   const linkedReceiverId = team ? (otherChecked ? (entry.receiverId || '') : '') : (entry.receiverId || '');
+  const linkedRec = linkedReceiverId ? person(state, linkedReceiverId) : null;
   const recipientText = team
-    ? (otherChecked ? (entry.receiverId ? (person(state, entry.receiverId)?.name || '') : (entry.recipient || '')) : '')
-    : (entry.receiverId ? (person(state, entry.receiverId)?.name || '') : (entry.recipient || ''));
+    ? (otherChecked ? (linkedRec?.name || entry.recipient || '') : '')
+    : (linkedRec?.name || entry.recipient || '');
   const descId = 'r2-desc-' + uid();
   const amountId = 'r2-amount-' + uid();
   const queryId = 'r2-query-' + uid();
   const hintId = 'r2-hint-' + uid();
   const matchesId = 'r2-matches-' + uid();
-  const receiverSelectId = 'r2-rec-sel-' + uid();
   const recipientId = 'r2-recipient-' + uid();
+  const recHintId = 'r2-rec-hint-' + uid();
+  const recMatchesId = 'r2-rec-matches-' + uid();
   const destTypeId = 'r2-dest-type-' + uid();
   const destId = 'r2-dest-' + uid();
   const pixHelpId = 'r2-pix-help-' + uid();
@@ -314,18 +316,21 @@ function costForm(state, kind, entry = {}, external = false, financial = false) 
       </div>`
     : '';
 
+  const receiverPickerHtml = `<div data-receiver-picker>
+      <label for="${recipientId}">${team ? 'Quem deve receber?' : 'Quem deve receber ou ser ressarcido?'}</label>
+      <input id="${recipientId}" name="receiverIdQuery" type="search" value="${esc(recipientText)}"
+        placeholder="Busque um cadastro ou informe pessoa/empresa" maxlength="100" autocomplete="off"
+        data-recipient-input data-receiver-query aria-describedby="${recHintId}" aria-controls="${recMatchesId}">
+      ${hidden('receiverId', linkedReceiverId)}
+      ${hidden('confirmAdHocReceiver', '')}
+      <p class="p-picked" id="${recHintId}" role="status" data-receiver-summary data-state="${linkedRec ? 'selected' : 'empty'}">${linkedRec ? 'Cadastro selecionado: ' + esc(linkedRec.name) : ''}</p>
+      <div class="p-suggestions" id="${recMatchesId}" data-receiver-matches role="group" aria-label="Destinatários encontrados" hidden></div>
+    </div>`;
+
   const recipientBlock = team
     ? `<label class="p-check"><input type="checkbox" name="otherReceiver" value="1" data-other-receiver ${otherChecked ? 'checked' : ''}>Outra pessoa recebe este pagamento</label>
-      <div data-other-box ${otherChecked ? '' : 'hidden'}>
-        <div><label for="${receiverSelectId}">Usar cadastro existente (opcional)</label>
-          <select id="${receiverSelectId}" name="receiverId" data-receiver-select>${receiverSelectOptions(state, linkedReceiverId)}</select></div>
-        <div style="margin-top:8px"><label for="${recipientId}">Quem deve receber?</label>
-          <input id="${recipientId}" name="receiverIdQuery" value="${esc(recipientText)}" placeholder="Pessoa ou empresa" maxlength="100" autocomplete="off" data-recipient-input></div>
-      </div>`
-    : `<div><label for="${receiverSelectId}">Usar cadastro existente (opcional)</label>
-        <select id="${receiverSelectId}" name="receiverId" data-receiver-select>${receiverSelectOptions(state, linkedReceiverId)}</select></div>
-      <div><label for="${recipientId}">Quem deve receber ou ser ressarcido?</label>
-        <input id="${recipientId}" name="receiverIdQuery" value="${esc(recipientText)}" placeholder="Pessoa ou empresa" maxlength="100" autocomplete="off" data-recipient-input></div>`;
+      <div data-other-box ${otherChecked ? '' : 'hidden'}>${receiverPickerHtml}</div>`
+    : receiverPickerHtml;
 
   const categoryBlock = !team && financial
     ? `<div><label for="${catId}">Finalidade no Show</label>
@@ -694,7 +699,7 @@ function originFields(state, deal, origin = {}, legacy = false) {
 }
 
 function receiptOriginForm(state, deal, prior) {
-  const expectedId = receiptHolder(deal);
+  const expectedId = receiptHolder(deal, state);
   const expected = expectedId ? person(state, expectedId) : null;
   const priorKnownBook = prior.book && prior.book !== 'unknown' ? prior.book : '';
   const priorKnownHolder = prior.holder || '';
@@ -731,6 +736,14 @@ function receiptForm(state,deal,account, installment, prior) {
     : [];
   const alreadyPaid = !prior && ((installment && installment.remaining != null && installment.remaining <= 0n) ||
     (account.remaining != null && account.remaining <= 0n));
+  const expectedId = receiptHolder(deal, state);
+  const isMixed = deal.shows.length > 1 && !expectedId;
+  const initialOrigin = expectedId ? { book: 'internal', holder: expectedId } : {};
+  const originBody = (expectedId
+    ? '<p>Titular previsto nos termos: ' + esc(person(state, expectedId)?.name) + '</p>'
+    : isMixed
+      ? '<p>Acordo com gestão mista: informe se o valor entrou no caixa da Nine ou fora dele.</p>'
+      : '') + originFields(state, deal, initialOrigin, true);
   return form('receipt', prior ? 'Salvar correção' : 'Salvar recebimento', `
     ${hidden('receiptId', prior ? receiptKey(prior) : '')}${hidden('draftInstallmentId', installment?.id)}
     ${alreadyPaid ? '<p class="notice warnnote" data-duplicate-warning>O valor previsto já foi recebido integralmente' +
@@ -742,8 +755,11 @@ function receiptForm(state,deal,account, installment, prior) {
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
       ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${prior ? originFields(state, deal, prior, true) : editor('Identificar origem e titular', (receiptHolder(deal) ?
-      '<p>Titular previsto nos termos: ' + esc(person(state, receiptHolder(deal))?.name) + '</p>' : '') + originFields(state,deal,{},true))}
+    ${prior
+      ? originFields(state, deal, prior, true)
+      : isMixed
+        ? `<details class="inline-edit r1-editor" open><summary>Identificar origem e titular</summary>${originBody}</details>`
+        : editor('Identificar origem e titular', originBody)}
     ${noteField('Observação (opcional)', prior?.note)}
     ${prior ? field('Motivo da correção', input('reason', '', 'maxlength="240"')) : ''}
   `);
@@ -773,22 +789,37 @@ function receiptHistory(state, entry) {
 
 function signalForm(state, deal, account, evidence) {
   const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence,signalScope(deal,evidence),deal));
+  const expectedId = receiptHolder(deal, state);
+  const proofOrigin = evidence.receiptOrigin ?? {};
+  const initialOrigin = {
+    ...proofOrigin,
+    book: proofOrigin.book || (expectedId ? 'internal' : 'unknown'),
+    holder: proofOrigin.holder || (expectedId && (!proofOrigin.book || proofOrigin.book === 'internal') ? expectedId : ''),
+  };
+  const suggestedInst = suggestSignalInstallment(deal, account, evidence);
+  const isMixed = deal.shows.length > 1 && !expectedId;
+  const originBody = (proofOrigin.reference
+    ? '<p>' + esc(proofOrigin.reference) + '</p>'
+    : expectedId
+      ? '<p>Titular previsto no acordo: ' + esc(person(state, expectedId)?.name) + '. Altere apenas se o depósito entrou em outra conta.</p>'
+      : '<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>') +
+    originFields(state, deal, initialOrigin);
   return form('signal-review', 'Confirmar recebimento do sinal', `
     ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
     <p><strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong></p>
     <p class="help">Confira o depósito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela já aparece no acordo, selecione-a.</p>
     ${eligible.length ? field('Recebimento existente', select('existingId', option('', 'Registrar a partir do sinal informado') +
       eligible.map(entry => option(receiptKey(entry), money(entry.amount) + ' · ' + date(entry.date) + (entry.note ? ' · ' + entry.note : ''))).join(''))) : ''}
-    <div data-signal-origin>${editor('Origem e titular do depósito', (evidence.receiptOrigin?.reference ?
-      '<p>' + esc(evidence.receiptOrigin.reference) + '</p>' : '<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>') +
-      originFields(state, deal, evidence.receiptOrigin))}</div>
-    ${field('Parcela (opcional)', select('installmentId', installmentOptions(account,evidence.installmentId)))}
+    <div data-signal-origin>${isMixed
+      ? `<details class="inline-edit r1-editor" open><summary>Origem e titular do depósito</summary>${originBody}</details>`
+      : editor('Origem e titular do depósito', originBody)}</div>
+    ${field('Parcela (opcional)', select('installmentId', installmentOptions(account, suggestedInst)))}
   `);
 }
 
 function receipts(state, deal, show, role, editable) {
-  const account = accountReceipts(deal, show);
-  const heldBy=person(state,receiptHolder(deal));
+  const account = accountReceipts(deal, show, state);
+  const heldBy=person(state,receiptHolder(deal, state));
   const scopedTitles = ids => deal.shows.filter(item => ids.includes(item.id) && canOpenFinance(role, item)).map(item => item.title).join(' · ');
   return `<section class="panel edit-section r2-receipts"><div class="section-head r1-section-head"><div>
     <h2 id="p02-receipts" tabindex="-1">${account.shared ? 'Recebimentos do acordo' : 'Recebimentos'}</h2>
@@ -894,7 +925,7 @@ export function operationDialog(state, found, role, area, command, id = '', item
       form('payment-undo', 'Desfazer apenas a anotação', hidden('entryId', id) + hidden('paymentId', payment.id) + noteField('Motivo') +
         check('onlyWrongRecord', false, 'Este pagamento não ocorreu para esta pessoa neste item. Estou corrigindo somente a anotação.'))];
   }
-  const account = accountReceipts(deal, show);
+  const account = accountReceipts(deal, show, state);
   const installment = account.installments.find(row => row.id === id);
   const receipt = account.entries.find(row => receiptKey(row) === id);
   const signal = account.signals.find(row => row.evidence.id === id);
@@ -985,7 +1016,7 @@ function summaryAmounts(state,record, finance, deal, show) {
   const paidRights=econ?.rows.reduce((n,r)=>n+r.paid,0n) ?? 0n;
   const dueRights=econ?.rows.reduce((n,r)=>n+(r.remaining > 0n ? r.remaining : 0n),0n) ?? 0n;
   const total = totals(record);
-  const received = finance ? accountReceipts(deal, show).received : 0n;
+  const received = finance ? accountReceipts(deal, show, state).received : 0n;
   return `<section class="panel edit-section p02-totals r1-totals" aria-label="Resumo de valores">
     <dl class="facts">
       ${fact('Custo conhecido', money(total.cost), true)}

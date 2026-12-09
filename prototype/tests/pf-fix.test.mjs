@@ -71,13 +71,15 @@ test('PF-C01 · divergência de Pix bloqueia baixa direta, exige escolha explíc
       destinationChoice: 'pending',
     }),
   );
-  // Escolha explícita 'recorded' funciona e é idempotente por requestId
+  // Escolha explícita 'recorded' funciona e é idempotente por requestId (PF-L02: exige destinationVersion atual)
+  const payVersion = entryPaymentDetails(state, pontual).version;
   const payInput = {
     requestId: 'choose-recorded',
     entryId: pontual.id,
     date: '2026-12-03',
     amount: '150,50',
     destinationChoice: 'recorded',
+    destinationVersion: payVersion,
     destination: 'PIX-PONTUAL-01',
     destinationType: 'pix',
   };
@@ -95,6 +97,7 @@ test('PF-C01 · divergência de Pix bloqueia baixa direta, exige escolha explíc
     date: '2026-12-03',
     amount: '149,50',
     destinationChoice: 'other',
+    destinationVersion: payVersion,
     destination: '',
     destinationType: 'other',
   });

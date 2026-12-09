@@ -546,7 +546,7 @@ export function savePayment(state, id, role, input) {
     if (!['recorded', 'current', 'other'].includes(choice)) {
       fail('Selecione ou informe o destino efetivo utilizado no pagamento.', 'destination');
     }
-    if (input.destinationVersion && input.destinationVersion !== payDetails.version) {
+    if (!input.destinationVersion || input.destinationVersion !== payDetails.version) {
       fail('Os dados de recebimento mudaram. Recarregue e confira o destino efetivo antes de registrar.', 'destination');
     }
     if (choice === 'recorded' || choice === 'current') {

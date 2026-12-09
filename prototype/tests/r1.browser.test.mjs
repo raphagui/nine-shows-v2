@@ -250,6 +250,7 @@ test('U3 · corrigir valor, data e destino do pagamento; editar e excluir custos
       await button(dialog(p), 'Excluir lançamento').click();
       await dialog(p).getByRole('alert').waitFor();
       await p.keyboard.press('Escape');
+      await dialog(p).getByRole('button', { name: 'Descartar alterações', exact: true }).click();
       const cost = p.locator('tr[data-entry=materiais]');
       for (const amount of ['150', '105']) {
         await menu(cost, 'Editar lançamento');

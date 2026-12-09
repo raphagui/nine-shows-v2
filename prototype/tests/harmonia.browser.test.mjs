@@ -99,6 +99,7 @@ test('HARM-02 / HARM-03 / HARM-04 · Novo Show limpo, complementação parcial, 
     const partialDlg = page.getByRole('dialog').last();
     await partialDlg.locator('[name="fee"]').fill('6000');
     await partialDlg.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await partialDlg.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await partialDlg.waitFor({ state: 'hidden' });
     assert.doesNotMatch(await page.locator('.deal-panel').innerText(), /6\.000,00/);
 
@@ -134,6 +135,7 @@ test('HARM-02 / HARM-03 / HARM-04 · Novo Show limpo, complementação parcial, 
     await partsDlg.locator('.form-error').waitFor({ state: 'visible' });
     assert.match(await partsDlg.locator('.form-error').innerText(), /ultrapassam/);
     await partsDlg.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await partsDlg.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await partsDlg.waitFor({ state: 'hidden' });
     assert.match(await page.locator('.agreed-payments').innerText(), /Nenhuma parcela combinada/);
 
@@ -219,6 +221,7 @@ test('HARM-05 / PAR-C01 · sinal, contrato e reuso em modal com desambiguação 
     assert.match(await sigDlg.locator('.form-error').innerText(), /valor positivo e a data/);
     assert.equal(await sigDlg.locator('[name="amount"]').inputValue(), '2.500,00');
     await sigDlg.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await sigDlg.getByRole('button', { name: 'Descartar alterações', exact: true }).click();
     await sigDlg.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.evidence-list').count(), 0);
 

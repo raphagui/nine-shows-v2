@@ -135,6 +135,7 @@ test('TPF03 · terceiro recebedor, ajuste pontual vs cadastro, divergência e pr
     amount: '200',
     date: '2026-12-02',
     destinationChoice: 'recorded',
+    destinationVersion: details.version,
     destination: 'PIX-PONTUAL-SHOW',
   });
   saveEntry(state, 'aurora', 'finance', 'financeiro', {

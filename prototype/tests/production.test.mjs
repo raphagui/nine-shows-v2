@@ -5,7 +5,7 @@ import { seed } from '../src/seed.mjs';
 import {
   activeEntries, activePayments, assignProduction, balance, canEditProduction,
   canOpenFinance, canOpenProduction, deliver, financeList, importTeam, person, productionList,
-  legacyShared, directPaymentQuote, markPaid, paid, paymentDivergence, peopleFor, productionRecord, receiver, registerPerson, removeEntry, sampleProof, saveDestination, saveEntry, savePayment, totals, undoPayment,
+  legacyShared, directPaymentQuote, entryPaymentDetails, markPaid, paid, paymentDivergence, peopleFor, productionRecord, receiver, registerPerson, removeEntry, sampleProof, saveDestination, saveEntry, savePayment, totals, undoPayment,
 } from '../src/production.mjs';
 
 import { accountReceipts, importLegacyReceipts, markReceived, reviewSignal, saveReceipt, undoReceipt } from '../src/receipts.mjs';
@@ -271,6 +271,7 @@ test('B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destin
     date: '2026-12-03',
     amount: '80',
     destinationChoice: 'current',
+    destinationVersion: entryPaymentDetails(state, linked).version,
     destination: 'PIX-FICTICIO-ALTERADO',
     destinationType: 'pix',
   });

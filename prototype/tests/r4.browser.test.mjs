@@ -118,6 +118,7 @@ test('R4 HTML offline · escolha de valores, rascunho, histórico e edição por
     const editor=page.locator('dialog.r4-editor');
     const original=await editor.locator('[name=title]').inputValue();
     await editor.locator('[name=title]').fill('Descartado');await page.keyboard.press('Escape');
+    await editor.getByRole('button',{name:'Descartar alterações',exact:true}).tap();
     assert.equal(await page.locator('#edit-identity').evaluate(e=>e===document.activeElement),true);
     await page.locator('#edit-identity').tap();
     assert.equal(await editor.locator('[name=title]').inputValue(),original);

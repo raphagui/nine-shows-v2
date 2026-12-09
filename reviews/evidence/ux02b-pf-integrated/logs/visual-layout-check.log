@@ -1,0 +1,9 @@
+LAYOUT c10-modal-notebook (1366x680): scrollW=1366 overflow=false
+LAYOUT j1-receipts-notebook (1366x680): scrollW=1366 overflow=false
+LAYOUT j1-payments-notebook (1366x680): scrollW=1366 overflow=false
+LAYOUT j1-desktop-1440 (1440x900): scrollW=1440 overflow=false
+LAYOUT j1-tablet-1024 (1024x768): scrollW=1024 overflow=false
+LAYOUT j1-mobile-390 (390x844): scrollW=390 overflow=false
+LAYOUT j1-mobile-320 (320x740): scrollW=320 overflow=false
+LAYOUT j3-mixed-desktop (1440x900): scrollW=1440 overflow=false
+LAYOUT j2-prices-modal-notebook (1366x680): scrollW=1366 overflow=false
