@@ -490,10 +490,10 @@ test('PF-C08 & §§8-9 · Pacote misto Aimi (Nine R$ 5.000) + Alexia (Externa R$
   assert.equal(receiptPosition(deal, aimi, state).received, 500000n);
   assert.equal(receiptPosition(deal, alexia, state).received, 800000n);
 
-  // UI exibe segregação de caixa Nine R$ 5.000,00 vs fora do caixa Nine R$ 8.000,00
+  // UI exibe segregação de Recebido na Nine R$ 5.000,00 vs Recebido pela equipe externa R$ 8.000,00
   const html = financeShow(state, { role: 'bruno', financeTab: 'receipts' }, aimi);
-  assert.match(html, /Caixa Nine:.*5\.000,00/);
-  assert.match(html, /Recebido fora do caixa Nine:.*8\.000,00/);
+  assert.match(html, /Recebido na Nine:.*5\.000,00/);
+  assert.match(html, /Recebido pela equipe externa:.*8\.000,00/);
 
   // Pagar obrigações de Aimi e fechar Aimi SEM exigir fechamento de Alexia
   for (const line of position(state, 'mix-aimi').rows.map((r) => r.line)) {

@@ -1,0 +1,36 @@
+
+> test:pdf
+> node tests/settlement-pdf.mjs
+
+node.exe : node:internal/child_process:1120
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\12376_1796857579691/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (node:internal/child_process:1120:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+<ref *1> Error: spawnSync pdfinfo ENOENT
+    at Object.spawnSync (node:internal/child_process:1120:20)
+    at spawnSync (node:child_process:902:24)
+    at execFileSync (node:child_process:945:15)
+    at file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/settlement-pdf.mjs:37:16 {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'spawnSync pdfinfo',
+  path: 'pdfinfo',
+  spawnargs: [
+    'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\reviews\\evidence\\p03-r1\\demonstrativo-artista.pdf'
+  ],
+  error: [Circular *1],
+  status: null,
+  signal: null,
+  output: null,
+  pid: 0,
+  stdout: undefined,
+  stderr: undefined
+}
+
+Node.js v22.23.5

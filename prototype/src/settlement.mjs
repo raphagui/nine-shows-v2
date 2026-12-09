@@ -79,38 +79,87 @@ export function attributeReceipt(state, id, role, input) {
 
 export function suggestReceiptDistribution(state, deal, entry) {
   const { scope, issue } = receiptLink(deal, entry);
-  if (issue) return {};
-  const others = (deal.receipts ?? []).filter((e) => e !== entry && !e.voided);
+  const existing = { ...receiptAssignments(entry, deal) };
+  if (issue) return existing;
+  const alreadyAssigned = sum(Object.values(existing).map((v) => v ?? 0));
+  const unassigned = BigInt(entry.amount) - alreadyAssigned;
+  if (unassigned <= 0n) return existing;
+
+  const activeReceipts = (deal.receipts ?? []).filter((e) => !e.voided);
   const remainingByShow = new Map();
   for (const s of deal.shows) {
     const gross = individual(deal, s);
     if (gross == null || !scope.includes(s.id) || s.phase === 'canceled') continue;
-    const prior = sum(others.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+    const prior = sum(activeReceipts.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
     const need = BigInt(gross) - prior;
     if (need > 0n) remainingByShow.set(s.id, need);
   }
   const showScope = (s) => termsOf(s, state, deal).scope;
-  const ordered = [...deal.shows].filter((s) => remainingByShow.has(s.id));
-  // Prioriza apresentações com mesma natureza de caixa do depósito (interno -> Nine, externo -> externa)
-  ordered.sort((a, b) => {
-    const aMatch = (entry.book === 'external') === ['external', 'none'].includes(showScope(a)) ? 0 : 1;
-    const bMatch = (entry.book === 'external') === ['external', 'none'].includes(showScope(b)) ? 0 : 1;
-    return aMatch - bMatch;
+  const openShows = deal.shows.filter((s) => remainingByShow.has(s.id));
+  const matching = openShows.filter((s) => {
+    if (entry.book === 'external') return ['external', 'none'].includes(showScope(s));
+    if (entry.book === 'internal') return showScope(s) === 'internal';
+    return true;
   });
-  let pool = BigInt(entry.amount);
-  const values = {};
-  for (const s of ordered) {
-    if (pool <= 0n) break;
-    // Depósito explicitamente externo não é atribuído a Show interno por sugestão automática
-    if (entry.book === 'external' && showScope(s) === 'internal') continue;
+  // PF-I02: completar SOMENTE saldo não atribuído e apenas quando inequívoco
+  // (1 única apresentação compatível OU cobertura total de todas as apresentações compatíveis),
+  // nunca sobrescrevendo atribuições já gravadas nem presumindo prioridade/proporção.
+  const values = { ...existing };
+  if (matching.length === 1) {
+    const s = matching[0];
     const need = remainingByShow.get(s.id);
-    const take = pool < need ? pool : need;
-    if (take > 0n) {
-      values[s.id] = Number(take);
-      pool -= take;
-    }
+    const take = unassigned < need ? unassigned : need;
+    if (take > 0n) values[s.id] = Number(BigInt(values[s.id] ?? 0) + take);
+    return values;
   }
-  return values;
+  const totalMatchingNeed = sum(matching.map((s) => remainingByShow.get(s.id)));
+  if (matching.length > 0 && unassigned >= totalMatchingNeed) {
+    for (const s of matching) {
+      const need = remainingByShow.get(s.id);
+      values[s.id] = Number(BigInt(values[s.id] ?? 0) + need);
+    }
+    return values;
+  }
+  return existing;
+}
+
+export function canAutoDistributeDeal(state, deal) {
+  if (!deal || deal.shows.length <= 1) return false;
+  const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
+  if (!pending.length) return false;
+  // Verifica se cada depósito pendente resolve inequivocamente individualmente OU se o conjunto
+  // por livro (interno/externo) fecha exatamente o saldo restante de todas as apresentações daquele livro.
+  const anyDirect = pending.some((entry) => {
+    const existing = receiptAssignments(entry, deal);
+    const suggested = suggestReceiptDistribution(state, deal, entry);
+    return sum(Object.values(suggested).map((v) => v ?? 0)) > sum(Object.values(existing).map((v) => v ?? 0));
+  });
+  if (anyDirect) return true;
+  const activeReceipts = (deal.receipts ?? []).filter((e) => !e.voided);
+  for (const book of ['internal', 'external']) {
+    const bookPending = pending.filter((e) => e.book === book && !receiptLink(deal, e).issue);
+    if (!bookPending.length) continue;
+    const bookShows = deal.shows.filter((s) => {
+      if (s.phase === 'canceled' || individual(deal, s) == null) return false;
+      const sc = termsOf(s, state, deal).scope;
+      return book === 'external' ? ['external', 'none'].includes(sc) : sc === 'internal';
+    });
+    if (!bookShows.length) continue;
+    const totalNeed = sum(
+      bookShows.map((s) => {
+        const prior = sum(activeReceipts.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+        const left = BigInt(individual(deal, s)) - prior;
+        return left > 0n ? left : 0n;
+      }),
+    );
+    const totalUnassigned = sum(bookPending.map((e) => receiptAllocation(e, deal).difference));
+    const allCoverScope = bookPending.every((e) => {
+      const { scope } = receiptLink(deal, e);
+      return bookShows.every((s) => scope.includes(s.id));
+    });
+    if (totalNeed > 0n && totalUnassigned === totalNeed && allCoverScope) return true;
+  }
+  return false;
 }
 
 export function distributeDealReceipts(state, id, role) {
@@ -118,17 +167,85 @@ export function distributeDealReceipts(state, id, role) {
   requireValue(show?.confirmedWith && financeAccess(role) && deal.shows.length > 1, 'Distribuição indisponível neste acordo.');
   const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
   requireValue(pending.length > 0, 'Todos os recebimentos deste acordo já estão distribuídos.');
-  for (const entry of pending) {
-    const suggested = suggestReceiptDistribution(state, deal, entry);
-    const totalSuggested = sum(Object.values(suggested));
-    if (totalSuggested <= 0n) continue;
-    const values = Object.fromEntries(deal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
-    attributeReceipt(state, id, role, {
+
+  // Executa sobre clone primeiro para garantir atomicidade completa (PF-I02)
+  const working = structuredClone(state);
+  const wDeal = findShow(working, id).deal;
+  let applied = 0;
+
+  // 1) Resolve entradas inequivocamente distribuíveis preservando atribuições anteriores
+  for (const entry of (wDeal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, wDeal).difference > 0n)) {
+    const existing = receiptAssignments(entry, wDeal);
+    const beforeSum = sum(Object.values(existing).map((v) => v ?? 0));
+    const suggested = suggestReceiptDistribution(working, wDeal, entry);
+    const afterSum = sum(Object.values(suggested).map((v) => v ?? 0));
+    if (afterSum <= beforeSum) continue;
+    const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
+    attributeReceipt(working, id, role, {
       receiptId: receiptKey(entry),
       values,
-      reason: 'Distribuição conforme valores individuais e titularidade do acordo',
+      reason: 'Distribuição complementar conforme valores individuais e titularidade do acordo',
     });
+    applied++;
   }
+
+  // 2) Se ainda restam entradas em um livro cujo total não atribuído fecha EXATAMENTE o saldo
+  //    restante de todas as apresentações ativas daquele livro, completa sem alterar atribuições anteriores.
+  for (const book of ['internal', 'external']) {
+    const activeReceipts = (wDeal.receipts ?? []).filter((e) => !e.voided);
+    const bookPending = activeReceipts.filter((e) => e.book === book && receiptAllocation(e, wDeal).difference > 0n && !receiptLink(wDeal, e).issue);
+    if (!bookPending.length) continue;
+    const bookShows = wDeal.shows.filter((s) => {
+      if (s.phase === 'canceled' || individual(wDeal, s) == null) return false;
+      const sc = termsOf(s, working, wDeal).scope;
+      return book === 'external' ? ['external', 'none'].includes(sc) : sc === 'internal';
+    });
+    if (!bookShows.length) continue;
+    const needs = new Map();
+    for (const s of bookShows) {
+      const prior = sum(activeReceipts.map((e) => assignedCredit(wDeal, s, e, receiptAllocation(e, wDeal))));
+      const left = BigInt(individual(wDeal, s)) - prior;
+      if (left > 0n) needs.set(s.id, left);
+    }
+    const totalNeed = sum([...needs.values()]);
+    const totalUnassigned = sum(bookPending.map((e) => receiptAllocation(e, wDeal).difference));
+    const allCoverScope = bookPending.every((e) => {
+      const { scope } = receiptLink(wDeal, e);
+      return [...needs.keys()].every((sid) => scope.includes(sid));
+    });
+    if (totalNeed > 0n && totalUnassigned === totalNeed && allCoverScope) {
+      for (const entry of bookPending) {
+        const existing = { ...receiptAssignments(entry, wDeal) };
+        let pool = receiptAllocation(entry, wDeal).difference;
+        const merged = { ...existing };
+        for (const [sid, need] of needs.entries()) {
+          if (pool <= 0n) break;
+          if (need <= 0n) continue;
+          const take = pool < need ? pool : need;
+          merged[sid] = Number(BigInt(merged[sid] ?? 0) + take);
+          needs.set(sid, need - take);
+          pool -= take;
+        }
+        const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, merged[s.id] ? amountInput(merged[s.id]) : '']));
+        attributeReceipt(working, id, role, {
+          receiptId: receiptKey(entry),
+          values,
+          reason: 'Quitação integral do livro distribuída conforme valores individuais acordados',
+        });
+        applied++;
+      }
+    }
+  }
+
+  requireValue(
+    applied > 0,
+    'Há mais de uma apresentação em aberto para este recebimento parcial. Distribua manualmente indicando quanto pertence a cada Show.',
+  );
+  // Commit atômico no estado original
+  deal.receipts = wDeal.receipts;
+  deal.shows.forEach((s, i) => {
+    s.financialReview = wDeal.shows[i].financialReview;
+  });
 }
 const legacyOriginIssue = 'Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.';
 

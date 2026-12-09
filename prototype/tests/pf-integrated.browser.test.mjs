@@ -379,39 +379,35 @@ test('J3 · Pacote misto novo pela UI (DJ Aimi R$ 5.000 Nine + DJ Alexia R$ 8.00
     await page.locator('button.listrow').filter({ hasText: 'Festival Misto Aimi e Alexia' }).filter({ hasText: 'DJ Aimi' }).click();
     await page.getByRole('heading', { level: 1, name: 'Festival Misto Aimi e Alexia', exact: true }).waitFor();
 
-    // Sinal R$ 4.000 -> Recebido internamente · Nine Shows
+    // Sinal R$ 4.000 -> Na Nine Shows (escolha em linguagem natural I05)
     await page.getByRole('button', { name: 'Conferir sinal', exact: true }).click();
     const sigDlg = activeDialog(page);
-    await sigDlg.locator('select[name="book"]').selectOption('internal');
-    await sigDlg.locator('select[name="holder"]').selectOption('nine-organization');
+    await sigDlg.locator('input[name="destChoice"][value="nine"]').check();
     await sigDlg.getByRole('button', { name: 'Confirmar recebimento do sinal', exact: true }).click();
     await sigDlg.waitFor({ state: 'hidden' });
 
     // Demais depósitos: R$ 1.000 Nine (completa 5.000 da Aimi) + R$ 3.000 e R$ 5.000 Externos (8.000 da Alexia)
-    for (const [val, dt, book, holder] of [
-      ['1000,00', '10/09/2026', 'internal', 'nine-organization'],
-      ['3000,00', '10/09/2026', 'external', ''],
-      ['5000,00', '20/09/2026', 'external', ''],
+    for (const [val, dt, dest] of [
+      ['1000,00', '10/09/2026', 'nine'],
+      ['3000,00', '10/09/2026', 'external'],
+      ['5000,00', '20/09/2026', 'external'],
     ]) {
       await page.getByRole('button', { name: 'Outro depósito', exact: true }).click();
       const rd = activeDialog(page);
       await rd.locator('input[name="amount"]').fill(val);
       await rd.locator('input[name="date"]').fill(dt);
-      await rd.locator('select[name="book"]').selectOption(book);
-      if (holder) await rd.locator('select[name="holder"]').selectOption(holder);
+      await rd.locator(`input[name="destChoice"][value="${dest}"]`).check();
       await rd.getByRole('button', { name: 'Salvar recebimento', exact: true }).click();
       await rd.waitFor({ state: 'hidden' });
     }
 
-    // Validar saldo comercial = R$ 0,00 + Caixa Nine = R$ 5.000,00 + Fora do caixa Nine = R$ 8.000,00
+    // Validar saldo comercial = R$ 0,00 + Recebido na Nine = R$ 5.000,00 + Recebido pela equipe externa = R$ 8.000,00
     await page.locator('.pill.ok', { hasText: 'Recebido integralmente' }).waitFor();
     const segText = (await page.locator('[data-cash-segregation]').innerText()).replace(/\s+/g, ' ');
-    assert.match(segText, /Caixa Nine: R\$ 5\.000,00/);
-    assert.match(segText, /Recebido fora do caixa Nine: R\$ 8\.000,00/);
+    assert.match(segText, /Recebido na Nine: R\$ 5\.000,00/);
+    assert.match(segText, /Recebido pela equipe externa: R\$ 8\.000,00/);
 
-    // Distribuir recebimentos em 1 clique respeitando escopo Nine vs Externo
-    await page.getByRole('button', { name: 'Distribuir recebimentos', exact: true }).first().click();
-    await page.locator('.flash').getByText('Recebimentos distribuídos entre as apresentações.').waitFor();
+    // Atribuição já resolvida automaticamente por natureza inequívoca (1 Nine + 1 Externa) sem modal extra
     assert.equal(await page.getByRole('button', { name: /Conferir onde foi recebido/ }).count(), 0);
 
     // Quitar obrigações da Aimi e fechar Aimi + PDF sem exigir fechamento da Alexia
@@ -470,18 +466,9 @@ test('J3b · Variante trânsito em pacote misto (depósito no caixa Nine com par
     const rd = activeDialog(page);
     await rd.locator('input[name="amount"]').fill('7000,00');
     await rd.locator('input[name="date"]').fill('20/09/2026');
-    await rd.locator('select[name="book"]').selectOption('internal');
-    await rd.locator('select[name="holder"]').selectOption('nine-organization');
+    await rd.locator('input[name="destChoice"][value="nine"]').check();
     await rd.getByRole('button', { name: 'Salvar recebimento', exact: true }).click();
     await rd.waitFor({ state: 'hidden' });
-
-    await page.getByRole('button', { name: 'Distribuir recebimento', exact: true }).first().click();
-    const attrDlg = activeDialog(page);
-    const vals = attrDlg.locator('input[name^="value-"]');
-    await vals.nth(0).fill('5000,00');
-    await vals.nth(1).fill('2000,00');
-    await attrDlg.getByRole('button', { name: 'Confirmar distribuição', exact: true }).click();
-    await attrDlg.waitFor({ state: 'hidden' });
 
     const transitText = (await page.locator('[data-external-transit]').innerText()).replace(/\s+/g, ' ');
     assert.match(transitText, /Valor de terceiros em trânsito no caixa Nine: R\$ 2\.000,00/);

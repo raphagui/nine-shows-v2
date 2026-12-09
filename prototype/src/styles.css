@@ -1338,3 +1338,25 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
 }
 .draft-guard p { margin: 0; font-weight: 600; }
 .draft-guard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.r-dest-choices { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; background: #fafbf8; }
+.r-dest-choices legend { font-weight: 700; font-size: 13px; padding: 0 4px; color: var(--ink); }
+.r-dest-grid { display: grid; gap: 8px; margin-top: 6px; }
+.r1-shell .r-dest-option,
+.r-dest-option { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-weight: 400; }
+.r1-shell .r-dest-option:has(input:checked),
+.r-dest-option:has(input:checked) { border-color: #315c40; background: #f2f7ef; }
+.r1-shell .r-dest-option input[type="radio"],
+.r-dest-option input[type="radio"] { width: 18px; height: 18px; min-width: 18px; min-height: 18px; max-width: 18px; padding: 0; margin: 2px 0 0; flex: 0 0 18px; accent-color: #315c40; }
+.r-dest-option span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.r-dest-option strong { font-size: 13.5px; color: var(--ink); font-weight: 600; line-height: 1.3; }
+.r-dest-option small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.r-split-box { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+.r-batch-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin: 10px 0; border-radius: 10px; background: #fbf0d9; border: 1px solid #e4c98d; color: #5e4014; font-size: 13px; }
+.r-batch-list { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; display: grid; gap: 6px; }
+.r-batch-list legend { font-weight: 600; font-size: 12.5px; padding: 0 4px; }
+.r1-shell .r-batch-list .p-check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.r1-shell .r-batch-list input[type="checkbox"] { width: 18px; height: 18px; min-width: 18px; min-height: 18px; padding: 0; margin: 0; flex: 0 0 18px; accent-color: #315c40; }
+.r-cash-segregation { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.r1-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.r1-settings button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 36px; }
+.r1-settings button:hover { background: #f3f5f0; }

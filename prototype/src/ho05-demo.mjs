@@ -5,7 +5,155 @@ import { saveTerms, saveVersion } from './economics.mjs';
 export const HO05_STORAGE = {
   stateKey: 'nine-shows-demo-ho05-state-v1',
   roleKey: 'nine-shows-demo-ho05-role-v1',
+  backupKey: 'nine-shows-demo-ho05-state-v1-backup-pre-i04',
 };
+
+export const HO05_SCHEMA_VERSION = 2;
+
+const HO05_PROFILE_DEFAULTS = {
+  'DJ Aimi': {
+    defaultHolder: 'nine-organization',
+    defaultPayer: 'nine-organization',
+    defaultFee: '10',
+    defaultCommission: '10',
+  },
+  Jhow: {
+    defaultHolder: 'nine-organization',
+    defaultPayer: 'nine-organization',
+    defaultFee: '10',
+    defaultCommission: '10',
+  },
+  'DJ Keevin': {
+    defaultHolder: 'nine-organization',
+    defaultPayer: 'nine-organization',
+    defaultFee: '10',
+    defaultCommission: '10',
+  },
+};
+
+export function upgradeHo05State(state) {
+  if (!state || typeof state !== 'object' || !Array.isArray(state.deals)) {
+    return { state, upgraded: false };
+  }
+  const needsReceiver = !state.receivers?.['nine-organization'];
+  const missingDefaults = Object.entries(HO05_PROFILE_DEFAULTS).some(([artist, defs]) => {
+    const latest = state.artistProfiles?.[artist]?.at(-1);
+    if (!latest || latest.finance !== 'internal') return false;
+    return Object.keys(defs).some(
+      (key) => !Object.hasOwn(latest, key) || latest[key] === undefined,
+    );
+  });
+  const needsSnapshot = state.deals.some((deal) =>
+    deal.shows.some((show) => show.confirmedWith && !show.economicTerms?.length && !show.confirmedEconomicSnapshot),
+  );
+  if (!needsReceiver && !missingDefaults && !needsSnapshot && state.ho05SchemaVersion === HO05_SCHEMA_VERSION) {
+    return { state, upgraded: false };
+  }
+  const next = structuredClone(state);
+  next.receivers ??= {};
+  if (!next.receivers['nine-organization']) {
+    next.receivers['nine-organization'] = {
+      id: 'nine-organization',
+      name: 'Nine Shows',
+      destination: '',
+      destinationType: 'pix',
+    };
+  }
+  // PF-I04/I03: antes de completar defaults nos perfis, congelar shows já confirmados
+  // com sua evidência contemporânea (sem retroagir taxas novas arbitrariamente).
+  const hasReceiver = (id) =>
+    Boolean(id && (id === 'nine-organization' || next.receivers?.[id] || HO05_ROLES[id]));
+  for (const deal of next.deals) {
+    for (const show of deal.shows) {
+      if (!show.confirmedWith || show.economicTerms?.length || show.confirmedEconomicSnapshot) continue;
+      const scope = show.financeScope || 'unknown';
+      const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
+      const sold = (ev?.type === 'signal' ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
+      if (scope !== 'internal') {
+        show.confirmedEconomicSnapshot = {
+          scope,
+          sold,
+          versionId: null,
+          explicitVersion: false,
+          agreed: false,
+          payer: null,
+          holder: null,
+          fee: { units: null, personId: null, specific: false },
+          commission: { units: null, personId: null, specific: false },
+          capturedAt: ev?.at || '2026-01-01T00:00:00Z',
+        };
+        continue;
+      }
+      const existingProfile = next.artistProfiles?.[show.artist]?.at(-1) ?? {};
+      const rules = [...(next.artistRules?.[show.artist] ?? [])]
+        .filter((v) => sold && v.effective <= sold)
+        .sort((a, b) => a.effective.localeCompare(b.effective));
+      const version = rules.at(-1) ?? null;
+      const evHolder = ev?.receiptOrigin?.book === 'internal' && ev?.receiptOrigin?.holder && hasReceiver(ev.receiptOrigin.holder)
+        ? ev.receiptOrigin.holder
+        : null;
+      const holder =
+        existingProfile.defaultHolder && hasReceiver(existingProfile.defaultHolder)
+          ? existingProfile.defaultHolder
+          : evHolder;
+      const payer =
+        existingProfile.defaultPayer && hasReceiver(existingProfile.defaultPayer)
+          ? existingProfile.defaultPayer
+          : evHolder;
+      const parsePct = (raw) => {
+        if (raw == null || String(raw).trim() === '') return null;
+        const n = Number(String(raw).replace(',', '.'));
+        return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10000) : null;
+      };
+      const feeUnits = parsePct(existingProfile.defaultFee);
+      const commUnits = parsePct(existingProfile.defaultCommission);
+      const owner = deal.owner;
+      const mappedComm =
+        owner && Object.hasOwn(next.roleBeneficiaries ?? {}, owner)
+          ? next.roleBeneficiaries[owner]
+          : owner ? HO05_ROLES[owner]?.beneficiaryId : null;
+      const feePerson = feeUnits != null ? 'nine-organization' : null;
+      const commPerson = commUnits != null && mappedComm && hasReceiver(mappedComm) ? mappedComm : null;
+      const agreed = Boolean(
+        sold &&
+          version &&
+          payer &&
+          holder &&
+          feeUnits != null &&
+          commUnits != null &&
+          (feeUnits === 0 || feePerson) &&
+          (commUnits === 0 || commPerson),
+      );
+      show.confirmedEconomicSnapshot = {
+        scope,
+        sold,
+        versionId: version?.id ?? null,
+        explicitVersion: false,
+        agreed,
+        payer,
+        holder,
+        fee: { units: feeUnits, personId: feePerson, specific: false },
+        commission: { units: commUnits, personId: commPerson, specific: false },
+        profileVersion: existingProfile.version ?? null,
+        legacyGap: !agreed,
+        capturedAt: ev?.at || '2026-01-01T00:00:00Z',
+      };
+    }
+  }
+  // Agora completar somente defaults ausentes nos perfis HO05 internos (nunca sobrescreve 0/null/valor explícito)
+  for (const [artist, defs] of Object.entries(HO05_PROFILE_DEFAULTS)) {
+    const list = next.artistProfiles?.[artist];
+    const latest = list?.at(-1);
+    if (!latest || latest.finance !== 'internal') continue;
+    for (const [key, value] of Object.entries(defs)) {
+      if (!Object.hasOwn(latest, key) || latest[key] === undefined) {
+        latest[key] = value;
+      }
+    }
+  }
+  next.ho05SchemaVersion = HO05_SCHEMA_VERSION;
+  return { state: next, upgraded: true };
+}
 
 export const HO05_META = {
   banner: 'Demonstração interna — dados de ensaio',
@@ -658,5 +806,6 @@ export function ho05Seed() {
     costDestinationType: 'pix',
   });
 
+  state.ho05SchemaVersion = HO05_SCHEMA_VERSION;
   return state;
 }

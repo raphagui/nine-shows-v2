@@ -1,4 +1,4 @@
-import { ARTISTS, canRead, cents, findShow, uid } from './domain.mjs';
+import { ARTISTS, canRead, cents, findShow, percentUnits, uid } from './domain.mjs';
 import { assignProduction, financeAccess, peopleCatalog, supervisors } from './production.mjs';
 import { requireValue, saveParty, saveVersion, stamp } from './economics.mjs';
 
@@ -31,13 +31,33 @@ export function saveProfile(state, artist, role, section, input) {
     case 'rider':
       fields = { rider: input.rider.trim(), riderFile: input.file || prior.riderFile };
       break;
-    case 'responsibility':
+    case 'responsibility': {
       requireValue(
         allowedScope(input.production) && allowedScope(input.finance),
         'Responsabilidades inválidas.',
       );
       fields = { production: input.production, finance: input.finance };
+      const parseDefaultPct = (raw, label) => {
+        const s = String(raw ?? '').trim();
+        if (!s) return null;
+        const u = percentUnits(s);
+        requireValue(u != null && u >= 0 && u <= 1000000, label + ' inválido (informe de 0 a 100%).');
+        return s;
+      };
+      if (Object.hasOwn(input, 'defaultFee')) {
+        fields.defaultFee = parseDefaultPct(input.defaultFee, 'Fee padrão');
+      }
+      if (Object.hasOwn(input, 'defaultCommission')) {
+        fields.defaultCommission = parseDefaultPct(input.defaultCommission, 'Comissão padrão');
+      }
+      if (Object.hasOwn(input, 'defaultHolder')) {
+        fields.defaultHolder = input.defaultHolder || null;
+      }
+      if (Object.hasOwn(input, 'defaultPayer')) {
+        fields.defaultPayer = input.defaultPayer || null;
+      }
       break;
+    }
     default:
       throw new Error('Seção indisponível.');
   }

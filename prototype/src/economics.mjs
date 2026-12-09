@@ -108,6 +108,27 @@ export function inheritedTerms(state, deal, show) {
   if (!show) return { scope: 'unknown' };
   const recorded = last(show.economicTerms);
   if (recorded) return recorded;
+  if (show.confirmedEconomicSnapshot) {
+    const snap = show.confirmedEconomicSnapshot;
+    return {
+      id: 'inherited:' + show.id,
+      inherited: true,
+      artist: show.artist,
+      scope: snap.scope ?? show.financeScope ?? 'unknown',
+      sold: snap.sold ?? null,
+      versionId: snap.versionId ?? null,
+      explicitVersion: Boolean(snap.explicitVersion),
+      agreed: Boolean(snap.agreed),
+      payer: snap.payer ?? null,
+      holder: snap.holder ?? null,
+      fee: snap.fee ?? { units: null, personId: null, specific: false },
+      commission: snap.commission ?? { units: null, personId: null, specific: false },
+      legacyGap: Boolean(snap.legacyGap),
+      reason: snap.legacyGap
+        ? 'Condição histórica parcial preservada'
+        : 'Condições vigentes capturadas na confirmação',
+    };
+  }
   const profile = state?.artistProfiles?.[show.artist]?.at(-1) ?? {};
   const scope = show.financeScope || 'unknown';
   if (!state || !deal || !show.confirmedWith) return { scope };

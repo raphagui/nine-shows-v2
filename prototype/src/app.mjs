@@ -6,7 +6,7 @@ import {
 } from './domain.mjs';
 import { RUNTIME } from './runtime-config.mjs';
 import { financeIndex, financeShow } from './r1-finance.mjs';
-import { artistIndex, openProfileDialog, showSettings } from './r1-artists.mjs';
+import { artistIndex, minimumNoticeHtml, openProfileDialog, showSettings } from './r1-artists.mjs';
 import { payAgreed } from './r1-agreement.mjs';
 import { openDatePicker, openOverlay, requestCloseOverlay } from './overlays.mjs';
 import { useAddressCatalog } from './address-catalog.mjs';
@@ -22,7 +22,7 @@ import {
   markPaid, peopleFor, person, productionAccess, registerPerson, removeEntry, sampleProof, saveEntry, savePayment, searchPeople, undoPayment,
 } from './production.mjs';
 
-import { importLegacyReceipts, markReceived, reviseReceiptLink, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
+import { confirmReceiptOriginsBatch, importLegacyReceipts, markReceived, reviseReceiptLink, reviewSignal, saveReceipt, undoReceipt } from './receipts.mjs';
 
 import { economicDialog, shareFields } from './settlement-views.mjs';
 import { economicCommand, previewTerms } from './settlement-commands.mjs';
@@ -71,12 +71,29 @@ function snapshot() {
   return { key: null, raw: null };
 }
 
-function readState({ raw }) {
+function readState({ key, raw }) {
   if (raw == null) return seed();
   try {
     const data = JSON.parse(raw);
     if (Array.isArray(data?.deals) && Array.isArray(data.clients) && Array.isArray(data.venues) &&
-      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return reviewImportedClosures(importLegacyReceipts(data));
+      data.deals.every(deal => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) {
+      const hydrated = reviewImportedClosures(importLegacyReceipts(data));
+      if (typeof RUNTIME.upgradeState === 'function') {
+        const { state: next, upgraded } = RUNTIME.upgradeState(hydrated);
+        if (upgraded) {
+          try {
+            if (RUNTIME.backupKey && stored(RUNTIME.backupKey) == null) {
+              localStorage.setItem(RUNTIME.backupKey, raw);
+            }
+            const serialized = JSON.stringify(next);
+            localStorage.setItem(STATE_KEY, serialized);
+            savedState = { key: STATE_KEY, raw: serialized };
+          } catch { /* Preserva estado original no storage em caso de falha de gravação. */ }
+          return next;
+        }
+      }
+      return hydrated;
+    }
   } catch { /* Preserva a chave original para recuperação. */ }
   return null;
 }
@@ -240,7 +257,7 @@ function render(focus = '') {
     content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
   } else if (area === 'show') {
     content = found && canRead(ui.role, found.deal)
-      ? detailView(state, found.deal, found.show, visible, ui.role)
+      ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, ui.role))
       : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
   } else if (area === 'novo' && canSell(ui.role)) {
     if (!ui.draft) {
@@ -2025,6 +2042,24 @@ app.addEventListener('input', event => {
     const otherRadio = field.form.querySelector('input[name="destPick"][value="other"]');
     if (otherRadio) otherRadio.checked = true;
   }
+  if (['splitNine', 'splitExternal', 'amount'].includes(field.name) && field.form?.querySelector('[data-receipt-split-preview]')) {
+    const f = field.form;
+    const out = f.querySelector('[data-receipt-split-preview]');
+    const rawTotal = f.elements.amount ? cents(f.elements.amount.value) : Number(f.querySelector('[data-signal-amount]')?.dataset.signalAmount ?? 0);
+    const pNine = cents(f.elements.splitNine?.value || '') ?? 0;
+    const pExt = cents(f.elements.splitExternal?.value || '') ?? 0;
+    const sumParts = BigInt(pNine) + BigInt(pExt);
+    if (rawTotal > 0) {
+      const diff = BigInt(rawTotal) - sumParts;
+      out.textContent = diff === 0n
+        ? 'Divisão completa: ' + money(pNine) + ' na Nine + ' + money(pExt) + ' na equipe externa.'
+        : diff > 0n
+          ? 'Soma das partes: ' + money(sumParts) + ' · Falta informar ' + money(diff)
+          : 'Soma das partes excede em ' + money(-diff) + ' o valor recebido.';
+    } else {
+      out.textContent = '';
+    }
+  }
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
@@ -2035,6 +2070,24 @@ app.addEventListener('focusout', event => {
   if (!field.matches('[data-mask="time"]')) return;
   finalizeTime(field);
   if (field.closest('#new-form')) syncDraft();
+  if (['splitNine', 'splitExternal', 'amount'].includes(field.name) && field.form?.querySelector('[data-receipt-split-preview]')) {
+    const f = field.form;
+    const out = f.querySelector('[data-receipt-split-preview]');
+    const rawTotal = f.elements.amount ? cents(f.elements.amount.value) : Number(f.querySelector('[data-signal-amount]')?.dataset.signalAmount ?? 0);
+    const pNine = cents(f.elements.splitNine?.value || '') ?? 0;
+    const pExt = cents(f.elements.splitExternal?.value || '') ?? 0;
+    const sumParts = BigInt(pNine) + BigInt(pExt);
+    if (rawTotal > 0) {
+      const diff = BigInt(rawTotal) - sumParts;
+      out.textContent = diff === 0n
+        ? 'Divisão completa: ' + money(pNine) + ' na Nine + ' + money(pExt) + ' na equipe externa.'
+        : diff > 0n
+          ? 'Soma das partes: ' + money(sumParts) + ' · Falta informar ' + money(diff)
+          : 'Soma das partes excede em ' + money(-diff) + ' o valor recebido.';
+    } else {
+      out.textContent = '';
+    }
+  }
   if (field.matches('[data-schedule]')) refreshRadar(field);
 });
 
@@ -2113,9 +2166,9 @@ app.addEventListener('change', event => {
       if (otherRadio) otherRadio.checked = true;
     }
   }
-  if (['book', 'holder', 'originShow'].includes(field.name) && field.form?.querySelector('[data-origin-guard]')) {
-    const form = field.form;
-    const guard = form.querySelector('[data-origin-guard]');
+  const syncOriginGuardLabel = (form) => {
+    const guard = form?.querySelector('[data-origin-guard]');
+    if (!guard) return;
     const priorBook = guard.dataset.priorBook || '';
     const priorHolder = guard.dataset.priorHolder || '';
     const priorShow = guard.dataset.priorShow || '';
@@ -2130,6 +2183,55 @@ app.addEventListener('change', event => {
     const reasonInput = form.elements.reason;
     if (label) label.textContent = mutatesKnown ? 'Motivo da alteração' : 'Observação (opcional)';
     if (reasonInput) reasonInput.placeholder = mutatesKnown ? 'Informe o motivo da alteração' : 'Opcional · fica no histórico';
+  };
+  if (field.matches('[data-dest-choice]')) {
+    const form = field.form;
+    const primary = field.dataset.primaryHolder || 'nine-organization';
+    const splitBox = form.querySelector('[data-split-box]');
+    const details = form.querySelector('[data-other-account-details]');
+    if (field.value === 'nine') {
+      if (form.elements.book) form.elements.book.value = 'internal';
+      if (form.elements.holder) form.elements.holder.value = primary;
+      if (splitBox) splitBox.hidden = true;
+      if (details) details.open = false;
+    } else if (field.value === 'external') {
+      if (form.elements.book) form.elements.book.value = 'external';
+      if (form.elements.holder) form.elements.holder.value = '';
+      if (splitBox) splitBox.hidden = true;
+      if (details) details.open = false;
+    } else if (field.value === 'unknown') {
+      if (form.elements.book) form.elements.book.value = 'unknown';
+      if (form.elements.holder) form.elements.holder.value = '';
+      if (splitBox) splitBox.hidden = true;
+      if (details) details.open = false;
+    } else if (field.value === 'split') {
+      if (splitBox) splitBox.hidden = false;
+      if (details) details.open = false;
+      form.elements.splitNine?.focus();
+    } else if (field.value === 'other') {
+      if (splitBox) splitBox.hidden = true;
+      if (details) details.open = true;
+    }
+    syncOriginGuardLabel(form);
+    return;
+  }
+  if (['book', 'holder', 'originShow'].includes(field.name)) {
+    const form = field.form;
+    if (form?.querySelector('[data-dest-group]')) {
+      const b = form.elements.book?.value || '';
+      const h = form.elements.holder?.value || '';
+      const radios = [...form.querySelectorAll('[data-dest-choice]')];
+      const primary = radios[0]?.dataset.primaryHolder || 'nine-organization';
+      const targetVal =
+        b === 'internal' && h === primary ? 'nine'
+          : b === 'external' ? 'external'
+            : b === 'unknown' ? 'unknown'
+              : b ? 'other' : '';
+      for (const r of radios) r.checked = r.value === targetVal;
+      const splitBox = form.querySelector('[data-split-box]');
+      if (splitBox) splitBox.hidden = true;
+    }
+    syncOriginGuardLabel(form);
   }
   if (field.name === 'existingId' && field.form?.dataset.operation === 'signal-review') {
     field.form.querySelector('[data-signal-origin]').hidden = Boolean(field.value);
@@ -3038,9 +3140,19 @@ async function submitOperation(form) {
     update('Registro financeiro salvo.',area === 'financeiro' ? '#p03-heading' : 'h1');
     return;
   }
+  const destGroup = form.querySelector('[data-dest-group][data-require-choice="1"]');
+  const linkingExistingSignal = operation === 'signal-review' && Boolean(data.get('existingId'));
+  if (destGroup && !linkingExistingSignal) {
+    const chosenRadio = data.get('destChoice');
+    const chosenBook = data.get('book');
+    if (!chosenRadio && (!chosenBook || chosenBook === 'unknown')) {
+      throw new Error('Escolha onde o dinheiro entrou antes de confirmar.');
+    }
+  }
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
-    entries: data.getAll('entry'), copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
-    originOnly: data.get('originOnly') === '1',
+    entries: data.getAll('entry'), receiptIds: data.getAll('batchIds'),
+    copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
+    originOnly: data.get('originOnly') === '1', autoAttribute: data.get('autoAttribute') === '1',
     onlyWrongRecord: data.has('onlyWrongRecord'), clearProof: data.has('clearProof'), nineCost: data.has('nineCost'),
     ...(form.hasAttribute('data-r2-cost-form') ? {
       createPerson: data.get('createPerson') === '1',
@@ -3059,6 +3171,7 @@ async function submitOperation(form) {
     payment: [next => savePayment(next, id, role, values), 'Pagamento registrado.', 'payments'],
     'payment-undo': [next => undoPayment(next, id, role, values), 'Anotação desfeita. Confira o saldo do item.', 'payments'],
     receipt: [next => saveReceipt(next, id, role, values), 'Recebimento registrado.', 'receipts'],
+    'receipt-origin-batch': [next => confirmReceiptOriginsBatch(next, id, role, values), 'Destino confirmado para os recebimentos selecionados.', 'receipts'],
     'receipt-undo': [next => undoReceipt(next, id, role, values), 'Anotação desfeita. Confira o recebimento.', 'receipts'],
     'receipt-link': [next => reviseReceiptLink(next,id,role,values), 'Vínculo atualizado.', 'receipts'],
     'signal-review': [next => reviewSignal(next, id, role, values), 'Conferência do sinal registrada.', 'receipts'],

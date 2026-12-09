@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: PF-I04 E2E · atualização sem reset a partir da versão real PF-ordinary (0d30cef) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+ok 1 - PF-I04 E2E · atualização sem reset a partir da versão real PF-ordinary (0d30cef) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+  ---
+  duration_ms: 5109.235
+  type: 'test'
+  ...
+# Subtest: PF-I04 E2E · atualização sem reset a partir da versão real PF-integrated (a9e96c5) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+ok 2 - PF-I04 E2E · atualização sem reset a partir da versão real PF-integrated (a9e96c5) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+  ---
+  duration_ms: 3199.1912
+  type: 'test'
+  ...
+# Subtest: Jornada A · Show unitário Jhow criado por ADMIN (Bruno Cardoso) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+ok 3 - Jornada A · Show unitário Jhow criado por ADMIN (Bruno Cardoso) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+  ---
+  duration_ms: 4773.8797
+  type: 'test'
+  ...
+# Subtest: Jornada A · Show unitário Jhow criado por Vendedor (Samyr) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+ok 4 - Jornada A · Show unitário Jhow criado por Vendedor (Samyr) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+  ---
+  duration_ms: 4994.899
+  type: 'test'
+  ...
+# Subtest: Jornada B1 + I07 · Pacote misto Aimi 5.000 / Alexia 7.000 (direto + dividido 2.000/1.000 + externa 6.000 -> fecha Aimi sem Alexia; I07 mínimo e Artistas)
+ok 5 - Jornada B1 + I07 · Pacote misto Aimi 5.000 / Alexia 7.000 (direto + dividido 2.000/1.000 + externa 6.000 -> fecha Aimi sem Alexia; I07 mínimo e Artistas)
+  ---
+  duration_ms: 3419.0952
+  type: 'test'
+  ...
+# Subtest: Jornada B2 · Pacote misto com entrada integral R$ 12.000 na Nine segrega R$ 7.000 de terceiros em trânsito sem inflar receita da Aimi
+ok 6 - Jornada B2 · Pacote misto com entrada integral R$ 12.000 na Nine segrega R$ 7.000 de terceiros em trânsito sem inflar receita da Aimi
+  ---
+  duration_ms: 2315.0846
+  type: 'test'
+  ...
+# Subtest: Jornada B3 · Destino desconhecido ("Ainda não sei") não conta no caixa Nine e resolve em conferência agrupada única
+ok 7 - Jornada B3 · Destino desconhecido ("Ainda não sei") não conta no caixa Nine e resolve em conferência agrupada única
+  ---
+  duration_ms: 2380.4518
+  type: 'test'
+  ...
+# Subtest: Jornada C · I01 sinal R$ 700 em plano 500/1.000 gera baixa ordinária de R$ 800 e I03 mudança 10%->20% não altera Show já confirmado
+ok 8 - Jornada C · I01 sinal R$ 700 em plano 500/1.000 gera baixa ordinária de R$ 800 e I03 mudança 10%->20% não altera Show já confirmado
+  ---
+  duration_ms: 2625.2806
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29888.3526

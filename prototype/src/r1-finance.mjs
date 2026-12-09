@@ -17,7 +17,7 @@ import {
 import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
-import { isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
+import { canAutoDistributeDeal, isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -531,14 +531,30 @@ function receipts(state, p, editable) {
   const activeList = a.entries.filter((e) => !e.voided);
   const hasInternalShows = p.deal.shows.some((s) => termsOf(s, state, p.deal).scope === 'internal');
   const hasExternalShows = p.deal.shows.some((s) => ['external', 'none'].includes(termsOf(s, state, p.deal).scope));
+  const hasNineOrg = Boolean(
+    state.ho05SchemaVersion ||
+      p.deal.shows.some((s) => termsOf(s, state, p.deal).holder === 'nine-organization'),
+  );
   const isMixedDeal = a.shared && hasInternalShows && hasExternalShows;
-  const internalCash = sum(activeList.filter((e) => e.book === 'internal').map((e) => e.amount));
+  const nineCash = sum(
+    activeList
+      .filter((e) => e.book === 'internal' && e.holder === 'nine-organization')
+      .map((e) => e.amount),
+  );
+  const otherInternalCash = sum(
+    activeList
+      .filter((e) => e.book === 'internal' && e.holder && e.holder !== 'nine-organization')
+      .map((e) => e.amount),
+  );
   const externalCash = sum(activeList.filter((e) => e.book === 'external').map((e) => e.amount));
-  const unknownCash = sum(activeList.filter((e) => !e.book || e.book === 'unknown').map((e) => e.amount));
+  const unconfirmedEntries = activeList.filter(
+    (e) => !e.book || e.book === 'unknown' || (e.book === 'internal' && !e.holder),
+  );
+  const unknownCash = sum(unconfirmedEntries.map((e) => e.amount));
   const externalTransit = isMixedDeal
     ? sum(
         activeList
-          .filter((e) => e.book === 'internal')
+          .filter((e) => e.book === 'internal' && e.holder === 'nine-organization')
           .map((e) => {
             const alloc = receiptAllocation(e, p.deal);
             const explicitExt = Object.entries(alloc.values).reduce((n, [sid, v]) => {
@@ -554,11 +570,7 @@ function receipts(state, p, editable) {
   const unattributed = a.shared
     ? activeList.filter((e) => receiptAllocation(e, p.deal).difference !== 0n || !e.attributions?.length)
     : [];
-  const canAutoDistribute =
-    a.shared &&
-    editable &&
-    unattributed.length > 0 &&
-    unattributed.some((e) => Object.values(suggestReceiptDistribution(state, p.deal, e)).some((v) => v > 0));
+  const canAutoDistribute = a.shared && editable && canAutoDistributeDeal(state, p.deal);
   const identifyFor = (installmentId) =>
     expected
       ? '<div class="r-intake-inline"><label class="r-intake-check"><input type="checkbox" data-intake-holder="' +
@@ -591,7 +603,9 @@ function receipts(state, p, editable) {
         (s.evidence.installmentId
           ? ' · ' + percentText(a.installments.find((i) => i.id === s.evidence.installmentId)?.percent) + '%'
           : ''),
-      'Informado pelo Comercial · ' + formatDate(s.evidence.paidAt),
+      'Informado pelo Comercial · ' +
+        formatDate(s.evidence.paidAt) +
+        (expected && !isMixedDeal && !s.confirmed ? ' · Destino previsto: ' + expected.name : ''),
       '<span data-signal-status="' +
         esc(s.evidence.id) +
         '">' +
@@ -655,11 +669,11 @@ function receipts(state, p, editable) {
             paidFull ? 'Recebido' : excess ? 'Excedente · ' + fmt(-i.remaining) : i.allocated > 0n ? 'Recebido em parte' : 'A receber',
             paidFull ? 'ok' : 'warn',
           ),
-          excess ? -i.remaining : (i.remaining ?? i.amount),
+          excess ? -i.remaining : (i.payable ?? i.remaining ?? i.amount),
           editable && open && !dealFullyReceived
-            ? i.quote
+            ? i.quote && !(isMixedDeal && hasNineOrg)
               ? direct('mark-received', i.id, i.quote, 'Marcar recebido') + identifyFor(i.id)
-              : op('receipt-new', 'Registrar depósito', i.id)
+              : op('receipt-new', isMixedDeal ? 'Confirmar recebimento' : 'Registrar depósito', i.id, '', isMixedDeal ? 'primary small' : 'small')
             : '',
           '',
           paidFull ? 'Saldo' : excess ? 'Excedente' : '',
@@ -667,20 +681,19 @@ function receipts(state, p, editable) {
       })
       .join('') +
     '<div class="pad"><div class="r2-receipt-summary">' +
-    (a.shared || a.received > 0n ? '<small>Contratado' + (a.shared ? ' no acordo' : '') + ' ' + fmt(a.total) + ' · Recebido ' + fmt(a.received) + '</small>' : '') +
+    (a.shared || a.received > 0n ? '<small>Contratado' + (a.shared ? ' no acordo' : '') + ' ' + fmt(a.total) + ' · Recebido do contratante ' + fmt(a.received) + '</small>' : '') +
     '<div class="row"><span>' +
     (overpaid ? 'Excedente recebido' : 'Saldo a receber') +
     (a.shared ? ' no acordo' : '') +
     '</span><b class="total' + (overpaid ? ' r52-excess-val' : '') + '">' +
     fmt(overpaid ? -a.remaining : a.remaining) +
     '</b></div>' +
-    (isMixedDeal && a.received > 0n
-      ? '<div class="r-cash-segregation" data-cash-segregation><small>Caixa Nine: <strong>' +
-        fmt(internalCash) +
-        '</strong> · Recebido fora do caixa Nine: <strong>' +
-        fmt(externalCash) +
-        '</strong>' +
-        (unknownCash > 0n ? ' · Origem a conferir: <strong>' + fmt(unknownCash) + '</strong>' : '') +
+    ((isMixedDeal || externalCash > 0n || unknownCash > 0n) && a.received > 0n
+      ? '<div class="r-cash-segregation" data-cash-segregation><small>' +
+        'Recebido na Nine: <strong>' + fmt(nineCash) + '</strong>' +
+        (otherInternalCash > 0n ? ' · Outra conta interna: <strong>' + fmt(otherInternalCash) + '</strong>' : '') +
+        (isMixedDeal || externalCash > 0n ? ' · Recebido pela equipe externa: <strong>' + fmt(externalCash) + '</strong>' : '') +
+        (unknownCash > 0n ? ' · A confirmar: <strong>' + fmt(unknownCash) + '</strong>' : '') +
         '</small></div>'
       : '') +
     '</div>' +
@@ -688,6 +701,15 @@ function receipts(state, p, editable) {
       ? '<p class="note warnnote" data-external-transit>Valor de terceiros em trânsito no caixa Nine: <strong>' +
         fmt(externalTransit) +
         '</strong>. Preservado fora da receita própria e do saldo deste Show.</p>'
+      : '') +
+    (unconfirmedEntries.length >= 2 && editable
+      ? '<div class="r-batch-bar" data-batch-origin-bar><span><strong>' +
+        unconfirmedEntries.length +
+        ' recebimentos</strong> aguardando destino (' +
+        fmt(unknownCash) +
+        ')</span>' +
+        op('receipt-origin-batch', 'Confirmar onde foram recebidos', '', '', 'primary small') +
+        '</div>'
       : '') +
     (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lançamentos abaixo para corrigir ou desfazer anotação incorreta.</p>' : '') +
     '<div class="bar"><span style="background:' + (overpaid ? '#c58b2b' : '#90b477') + ';width:' +
@@ -829,25 +851,102 @@ export function financeShow(state, ui, show) {
     '</div>';
   const canClose = editable && readyToClose(state, id, ui.role, p);
   const showBal = difference(p.gross, p.received);
+  const activeReceipts = acc.entries.filter((e) => !e.voided);
+  const unconfirmedReceipts = activeReceipts.filter(
+    (e) => !e.book || e.book === 'unknown' || (e.book === 'internal' && !e.holder),
+  );
+  const unconfirmedTotal = sum(unconfirmedReceipts.map((e) => e.amount));
+  const pendingSignals = acc.signals.filter((item) => !item.confirmed && !item.incoherent);
+  const unpaidCostCount = p.costs.filter(
+    (c) => c.category !== 'external' && (balance(c.entry) == null || balance(c.entry) > 0n),
+  ).length;
+  const unpaidRowCount = p.rows.filter((r) => r.remaining == null || r.remaining > 0n).length;
+  const pendingPayCount = unpaidCostCount + unpaidRowCount;
+  const groupedIssues = [];
+  if (!isExternal && !frozen && !canClose) {
+    if (pendingSignals.length) {
+      const sigSum = sum(pendingSignals.map((s) => s.evidence.amount));
+      groupedIssues.push('Confirme o sinal informado de ' + fmt(sigSum) + '.');
+    }
+    const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
+    if (unconfirmedReceipts.length === 1) {
+      groupedIssues.push('Confirme onde o dinheiro entrou (' + fmt(unconfirmedReceipts[0].amount) + ').');
+    } else if (unconfirmedReceipts.length >= 2) {
+      groupedIssues.push(
+        'Confirme onde o dinheiro entrou: ' +
+          fmt(unconfirmedTotal) +
+          ' (' +
+          unconfirmedReceipts.length +
+          ' lançamentos).',
+      );
+    } else if (needsOrigin) {
+      groupedIssues.push('Confirme o titular efetivo do recebimento e a origem dos pagamentos.');
+    }
+    if (p.deal.shows.length > 1 && p.gross == null) {
+      groupedIssues.push('Defina os valores individuais dos Shows do pacote.');
+    }
+    if (p.gross != null && p.base == null) {
+      groupedIssues.push('Defina o cachê e a logística deste Show.');
+    }
+    if (unclassified.length) {
+      groupedIssues.push(
+        'Defina o tipo de custo para liberar carreira e fechamento: ' +
+          unclassified.map((c) => c.name).join(', ') +
+          '.',
+      );
+    }
+    if (p.pendingAssignment || p.disputed) {
+      groupedIssues.push('Distribua os recebimentos do pacote entre as apresentações.');
+    }
+    if (showBal != null && showBal > 0n && !pendingSignals.length && !p.pendingAssignment && !p.disputed) {
+      groupedIssues.push('Falta receber ' + fmt(showBal) + ' deste Show.');
+    }
+    if (showBal != null && showBal < 0n) {
+      groupedIssues.push('Recebimentos confirmados acima do contratado (' + fmt(-showBal) + '). Revise os lançamentos.');
+    }
+    if (pendingPayCount > 0) {
+      groupedIssues.push(
+        'Ainda ' +
+          (pendingPayCount === 1 ? 'existe 1 pagamento pendente' : 'existem ' + pendingPayCount + ' pagamentos pendentes') +
+          (account.due != null && account.due > 0n ? ' (' + fmt(account.due) + ')' : '') +
+          '.',
+      );
+    }
+    if (!p.terms.payer || !p.terms.holder || p.terms.fee?.units == null || p.terms.commission?.units == null) {
+      groupedIssues.push('Complete as condições pendentes deste Show (titular ou taxas).');
+    }
+    for (const t of issues) {
+      if (
+        /sinal|titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento|preço individual|valor individual|composição|cachê|finalidade dos custos|tipo de custo|atribui|recebimento individual|custo pendente|pagamento pendente|repasse pendente|condições acordadas|prévia, direito|taxa|credor|pagador/i.test(
+          t,
+        )
+      ) {
+        continue;
+      }
+      if (!groupedIssues.includes(t)) groupedIssues.push(t);
+    }
+  }
   const closingActions = [];
   if (!isExternal && !frozen && !canClose && editable) {
     if (ui.financeTab !== 'receipts') {
-      for (const s of acc.signals.filter((item) => !item.confirmed && !item.incoherent)) {
+      for (const s of pendingSignals) {
         closingActions.push(op('signal-confirm', 'Conferir sinal · ' + fmt(s.evidence.amount), s.evidence.id, '', 'small'));
       }
     }
-    const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno/i.test(t));
-    if (needsOrigin) {
-      const affected = acc.entries.filter(
-        (e) =>
-          !e.voided &&
-          (!e.holder ||
-            !e.book ||
-            e.book === 'unknown' ||
-            (p.terms.scope === 'internal' &&
-              p.terms.holder &&
-              (e.holder !== p.terms.holder || (p.terms.payer && e.holder !== p.terms.payer)))),
+    const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
+    if (unconfirmedReceipts.length >= 2) {
+      closingActions.push(
+        op('receipt-origin-batch', 'Confirmar onde foram recebidos · ' + fmt(unconfirmedTotal), '', '', 'primary small'),
       );
+    } else if (needsOrigin || unconfirmedReceipts.length === 1) {
+      const affected = unconfirmedReceipts.length === 1
+        ? unconfirmedReceipts
+        : activeReceipts.filter(
+            (e) =>
+              p.terms.scope === 'internal' &&
+              p.terms.holder &&
+              (e.holder !== p.terms.holder || (p.terms.payer && e.holder !== p.terms.payer)),
+          );
       for (const e of affected) {
         closingActions.push(op('receipt-origin', 'Conferir onde foi recebido · ' + fmt(e.amount), receiptKey(e), '', 'small'));
       }
@@ -860,7 +959,7 @@ export function financeShow(state, ui, show) {
     }
     if (acc.shared && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
       const pendingDist = acc.entries.filter((item) => !item.voided && (receiptAllocation(item, p.deal).difference !== 0n || !item.attributions?.length));
-      if (pendingDist.some((item) => Object.values(suggestReceiptDistribution(state, p.deal, item)).some((v) => v > 0))) {
+      if (canAutoDistributeDeal(state, p.deal)) {
         closingActions.push(action('p03-distribute', 'Distribuir recebimentos', 'data-id="' + esc(id) + '"', 'primary small'));
       } else if (ui.financeTab !== 'receipts') {
         for (const e of pendingDist) {
@@ -871,20 +970,27 @@ export function financeShow(state, ui, show) {
     for (const e of acc.entries.filter((item) => !item.voided && receiptLink(p.deal, item).issue)) {
       closingActions.push(op('receipt-link', 'Revisar vínculo · ' + fmt(e.amount), receiptKey(e), '', 'small'));
     }
-    if (issues.some((t) => /recebimento|sinal|excedem|vínculo/i.test(t)) && ui.financeTab !== 'receipts') {
+    if ((showBal != null && showBal !== 0n || issues.some((t) => /recebimento|sinal|excedem|vínculo/i.test(t))) && ui.financeTab !== 'receipts') {
       closingActions.push(action('finance-tab', 'Ver recebimentos', 'data-tab="receipts"', 'small'));
     }
-    if ((account.due == null || account.due > 0n || issues.some((t) => /pagamento|custo|destinatário|equipe|prestação|despesa/i.test(t))) && ui.financeTab !== 'payments') {
+    if ((pendingPayCount > 0 || account.due == null || account.due > 0n) && ui.financeTab !== 'payments') {
       closingActions.push(action('finance-tab', 'Ver pagamentos', 'data-tab="payments"', 'small'));
     }
     if (p.deal.shows.length > 1 && p.gross == null) {
       closingActions.push(modal('prices', 'Definir valores dos Shows', id, '', 'p03-dialog', 'primary small'));
     }
-    if ((((p.rights && p.rows.some((r) => r.difference || (!r.quote && r.remaining > 0n))) || (!p.rights && !p.terms.agreed)) && !p.agreementIssues.length)) {
+    if ((((p.rights && p.rows.some((r) => r.difference || (!r.quote && r.remaining > 0n))) || (!p.rights && !p.terms.agreed && p.terms.payer && p.terms.holder)) && !p.agreementIssues.length)) {
       closingActions.push(modal('rights', 'Abrir conciliação de repasses', id, '', 'p03-dialog', 'small'));
     }
-    if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) || issues.some((t) => /composição|cachê/i.test(t))) {
-      closingActions.push(modal('terms', p.base == null ? 'Informar cachê e logística' : 'Revisar composição', id, '', 'p03-dialog', 'small'));
+    if (p.gross != null && p.base == null) {
+      closingActions.push(modal('terms', 'Informar cachê e logística', id, '', 'p03-dialog', 'small'));
+    } else if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) && p.terms.payer && p.terms.holder) {
+      closingActions.push(modal('terms', 'Revisar composição', id, '', 'p03-dialog', 'small'));
+    }
+    if (!p.terms.payer || !p.terms.holder) {
+      if (!closingActions.some((a) => a.includes('data-command="holders"'))) {
+        closingActions.push(modal('holders', 'Definir titular do acordo', id, '', 'p03-dialog', 'small'));
+      }
     }
     if (issues.some((t) => /venda|carreira|participações|beneficiário/i.test(t))) {
       closingActions.push(modal('sale', 'Revisar venda e carreira', id, '', 'p03-dialog', 'small'));
@@ -943,8 +1049,8 @@ export function financeShow(state, ui, show) {
           ? '<p class="muted">Demonstrativo disponível para consulta.</p>'
           : canClose
             ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emissão do demonstrativo.</p>'
-            : (issues.length
-                ? '<ul class="r52-closing-issues">' + issues.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>'
+            : (groupedIssues.length
+                ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>'
                 : '<p class="muted">Confira os pagamentos e recebimentos.</p>') +
               (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join('') + '</div>' : '')) +
         '</div><div class="r52-closing-cta">' +

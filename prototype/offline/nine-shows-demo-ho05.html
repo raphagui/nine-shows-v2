@@ -1346,6 +1346,28 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
 }
 .draft-guard p { margin: 0; font-weight: 600; }
 .draft-guard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.r-dest-choices { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; background: #fafbf8; }
+.r-dest-choices legend { font-weight: 700; font-size: 13px; padding: 0 4px; color: var(--ink); }
+.r-dest-grid { display: grid; gap: 8px; margin-top: 6px; }
+.r1-shell .r-dest-option,
+.r-dest-option { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-weight: 400; }
+.r1-shell .r-dest-option:has(input:checked),
+.r-dest-option:has(input:checked) { border-color: #315c40; background: #f2f7ef; }
+.r1-shell .r-dest-option input[type="radio"],
+.r-dest-option input[type="radio"] { width: 18px; height: 18px; min-width: 18px; min-height: 18px; max-width: 18px; padding: 0; margin: 2px 0 0; flex: 0 0 18px; accent-color: #315c40; }
+.r-dest-option span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.r-dest-option strong { font-size: 13.5px; color: var(--ink); font-weight: 600; line-height: 1.3; }
+.r-dest-option small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.r-split-box { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+.r-batch-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin: 10px 0; border-radius: 10px; background: #fbf0d9; border: 1px solid #e4c98d; color: #5e4014; font-size: 13px; }
+.r-batch-list { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; display: grid; gap: 6px; }
+.r-batch-list legend { font-weight: 600; font-size: 12.5px; padding: 0 4px; }
+.r1-shell .r-batch-list .p-check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.r1-shell .r-batch-list input[type="checkbox"] { width: 18px; height: 18px; min-width: 18px; min-height: 18px; padding: 0; margin: 0; flex: 0 0 18px; accent-color: #315c40; }
+.r-cash-segregation { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.r1-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.r1-settings button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 36px; }
+.r1-settings button:hover { background: #f3f5f0; }
 
 /* Transposição do estudo UX-01-A, blob a12cbc1. Escopo restrito às duas áreas aprovadas. */
 @scope (.r1-page, .r1-modal) {
@@ -2956,6 +2978,52 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     show.phase = action2;
     record(show, role, LABELS[action2], [scheduleText(prior), cleanNote].filter(Boolean).join(" \xB7 "));
   }
+  function captureConfirmedEconomicSnapshot(state2, deal, show, entry) {
+    const scope = show.financeScope || "unknown";
+    const sold = (entry?.type === "signal" ? entry.paidAt : entry?.at?.slice(0, 10)) || null;
+    if (scope !== "internal") {
+      return {
+        scope,
+        sold,
+        versionId: null,
+        explicitVersion: false,
+        agreed: false,
+        payer: null,
+        holder: null,
+        fee: { units: null, personId: null, specific: false },
+        commission: { units: null, personId: null, specific: false },
+        capturedAt: entry?.at || now()
+      };
+    }
+    const profile = state2?.artistProfiles?.[show.artist]?.at(-1) ?? {};
+    const rules = [...state2?.artistRules?.[show.artist] ?? []].filter((v) => sold && v.effective <= sold).sort((a, b) => a.effective.localeCompare(b.effective));
+    const version = rules.at(-1) ?? null;
+    const hasReceiver = (id) => Boolean(id && (id === "nine-organization" || state2?.receivers?.[id] || ROLES[id]));
+    const holder = profile.defaultHolder && hasReceiver(profile.defaultHolder) ? profile.defaultHolder : null;
+    const payer = profile.defaultPayer && hasReceiver(profile.defaultPayer) ? profile.defaultPayer : null;
+    const feeUnits = profile.defaultFee != null && String(profile.defaultFee).trim() !== "" ? percentUnits(profile.defaultFee) : null;
+    const feePerson = feeUnits != null ? "nine-organization" : null;
+    const commUnits = profile.defaultCommission != null && String(profile.defaultCommission).trim() !== "" ? percentUnits(profile.defaultCommission) : null;
+    const owner = deal?.owner;
+    const mappedComm = owner && Object.hasOwn(state2?.roleBeneficiaries ?? {}, owner) ? state2.roleBeneficiaries[owner] : owner ? ROLES[owner]?.beneficiaryId : null;
+    const commPerson = commUnits != null && mappedComm && hasReceiver(mappedComm) ? mappedComm : null;
+    const agreed = Boolean(
+      sold && version && payer && holder && feeUnits != null && commUnits != null && (feeUnits === 0 || feePerson) && (commUnits === 0 || commPerson)
+    );
+    return {
+      scope,
+      sold,
+      versionId: version?.id ?? null,
+      explicitVersion: false,
+      agreed,
+      payer,
+      holder,
+      fee: { units: feeUnits, personId: feePerson, specific: false },
+      commission: { units: commUnits, personId: commPerson, specific: false },
+      profileVersion: profile.version ?? null,
+      capturedAt: entry?.at || now()
+    };
+  }
   function addEvidence(state2, deal, role, input2) {
     assertCommercial(deal, role);
     const client = requireClient(state2, deal.owner, deal.clientId);
@@ -2992,7 +3060,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     deal.evidence.push(entry);
     for (const show of shows) {
       const isNew = !show.confirmedWith;
-      if (isNew) show.confirmedWith = entry.id;
+      if (isNew) {
+        show.confirmedWith = entry.id;
+        if (!show.economicTerms?.length && !show.confirmedEconomicSnapshot) {
+          show.confirmedEconomicSnapshot = captureConfirmedEconomicSnapshot(state2, deal, show, entry);
+        }
+      }
       if (historical) show.phase = "historical";
       const label2 = historical ? "Fechamento hist\xF3rico registrado" : isNew ? "Confirma\xE7\xE3o comercial registrada" : "Evid\xEAncia vinculada \xE0 ficha";
       record(
@@ -3031,7 +3104,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     priorRoleKey: "nine-shows-p03-role-v1",
     isDemo: false,
     defaultOfflineRole: "finance",
-    defaultDevRole: "ana"
+    defaultDevRole: "ana",
+    upgradeState: null,
+    backupKey: null
   };
   function configureRuntime(options2) {
     Object.assign(RUNTIME, options2);
@@ -3697,6 +3772,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!show) return { scope: "unknown" };
     const recorded = last(show.economicTerms);
     if (recorded) return recorded;
+    if (show.confirmedEconomicSnapshot) {
+      const snap = show.confirmedEconomicSnapshot;
+      return {
+        id: "inherited:" + show.id,
+        inherited: true,
+        artist: show.artist,
+        scope: snap.scope ?? show.financeScope ?? "unknown",
+        sold: snap.sold ?? null,
+        versionId: snap.versionId ?? null,
+        explicitVersion: Boolean(snap.explicitVersion),
+        agreed: Boolean(snap.agreed),
+        payer: snap.payer ?? null,
+        holder: snap.holder ?? null,
+        fee: snap.fee ?? { units: null, personId: null, specific: false },
+        commission: snap.commission ?? { units: null, personId: null, specific: false },
+        legacyGap: Boolean(snap.legacyGap),
+        reason: snap.legacyGap ? "Condi\xE7\xE3o hist\xF3rica parcial preservada" : "Condi\xE7\xF5es vigentes capturadas na confirma\xE7\xE3o"
+      };
+    }
     const profile = state2?.artistProfiles?.[show.artist]?.at(-1) ?? {};
     const scope = show.financeScope || "unknown";
     if (!state2 || !deal || !show.confirmedWith) return { scope };
@@ -3938,8 +4032,129 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   // src/ho05-demo.mjs
   var HO05_STORAGE = {
     stateKey: "nine-shows-demo-ho05-state-v1",
-    roleKey: "nine-shows-demo-ho05-role-v1"
+    roleKey: "nine-shows-demo-ho05-role-v1",
+    backupKey: "nine-shows-demo-ho05-state-v1-backup-pre-i04"
   };
+  var HO05_SCHEMA_VERSION = 2;
+  var HO05_PROFILE_DEFAULTS = {
+    "DJ Aimi": {
+      defaultHolder: "nine-organization",
+      defaultPayer: "nine-organization",
+      defaultFee: "10",
+      defaultCommission: "10"
+    },
+    Jhow: {
+      defaultHolder: "nine-organization",
+      defaultPayer: "nine-organization",
+      defaultFee: "10",
+      defaultCommission: "10"
+    },
+    "DJ Keevin": {
+      defaultHolder: "nine-organization",
+      defaultPayer: "nine-organization",
+      defaultFee: "10",
+      defaultCommission: "10"
+    }
+  };
+  function upgradeHo05State(state2) {
+    if (!state2 || typeof state2 !== "object" || !Array.isArray(state2.deals)) {
+      return { state: state2, upgraded: false };
+    }
+    const needsReceiver = !state2.receivers?.["nine-organization"];
+    const missingDefaults = Object.entries(HO05_PROFILE_DEFAULTS).some(([artist, defs]) => {
+      const latest = state2.artistProfiles?.[artist]?.at(-1);
+      if (!latest || latest.finance !== "internal") return false;
+      return Object.keys(defs).some(
+        (key) => !Object.hasOwn(latest, key) || latest[key] === void 0
+      );
+    });
+    const needsSnapshot = state2.deals.some(
+      (deal) => deal.shows.some((show) => show.confirmedWith && !show.economicTerms?.length && !show.confirmedEconomicSnapshot)
+    );
+    if (!needsReceiver && !missingDefaults && !needsSnapshot && state2.ho05SchemaVersion === HO05_SCHEMA_VERSION) {
+      return { state: state2, upgraded: false };
+    }
+    const next = structuredClone(state2);
+    next.receivers ??= {};
+    if (!next.receivers["nine-organization"]) {
+      next.receivers["nine-organization"] = {
+        id: "nine-organization",
+        name: "Nine Shows",
+        destination: "",
+        destinationType: "pix"
+      };
+    }
+    const hasReceiver = (id) => Boolean(id && (id === "nine-organization" || next.receivers?.[id] || HO05_ROLES[id]));
+    for (const deal of next.deals) {
+      for (const show of deal.shows) {
+        if (!show.confirmedWith || show.economicTerms?.length || show.confirmedEconomicSnapshot) continue;
+        const scope = show.financeScope || "unknown";
+        const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
+        const sold = (ev?.type === "signal" ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
+        if (scope !== "internal") {
+          show.confirmedEconomicSnapshot = {
+            scope,
+            sold,
+            versionId: null,
+            explicitVersion: false,
+            agreed: false,
+            payer: null,
+            holder: null,
+            fee: { units: null, personId: null, specific: false },
+            commission: { units: null, personId: null, specific: false },
+            capturedAt: ev?.at || "2026-01-01T00:00:00Z"
+          };
+          continue;
+        }
+        const existingProfile = next.artistProfiles?.[show.artist]?.at(-1) ?? {};
+        const rules = [...next.artistRules?.[show.artist] ?? []].filter((v) => sold && v.effective <= sold).sort((a, b) => a.effective.localeCompare(b.effective));
+        const version = rules.at(-1) ?? null;
+        const evHolder = ev?.receiptOrigin?.book === "internal" && ev?.receiptOrigin?.holder && hasReceiver(ev.receiptOrigin.holder) ? ev.receiptOrigin.holder : null;
+        const holder = existingProfile.defaultHolder && hasReceiver(existingProfile.defaultHolder) ? existingProfile.defaultHolder : evHolder;
+        const payer = existingProfile.defaultPayer && hasReceiver(existingProfile.defaultPayer) ? existingProfile.defaultPayer : evHolder;
+        const parsePct = (raw) => {
+          if (raw == null || String(raw).trim() === "") return null;
+          const n = Number(String(raw).replace(",", "."));
+          return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 1e4) : null;
+        };
+        const feeUnits = parsePct(existingProfile.defaultFee);
+        const commUnits = parsePct(existingProfile.defaultCommission);
+        const owner = deal.owner;
+        const mappedComm = owner && Object.hasOwn(next.roleBeneficiaries ?? {}, owner) ? next.roleBeneficiaries[owner] : owner ? HO05_ROLES[owner]?.beneficiaryId : null;
+        const feePerson = feeUnits != null ? "nine-organization" : null;
+        const commPerson = commUnits != null && mappedComm && hasReceiver(mappedComm) ? mappedComm : null;
+        const agreed = Boolean(
+          sold && version && payer && holder && feeUnits != null && commUnits != null && (feeUnits === 0 || feePerson) && (commUnits === 0 || commPerson)
+        );
+        show.confirmedEconomicSnapshot = {
+          scope,
+          sold,
+          versionId: version?.id ?? null,
+          explicitVersion: false,
+          agreed,
+          payer,
+          holder,
+          fee: { units: feeUnits, personId: feePerson, specific: false },
+          commission: { units: commUnits, personId: commPerson, specific: false },
+          profileVersion: existingProfile.version ?? null,
+          legacyGap: !agreed,
+          capturedAt: ev?.at || "2026-01-01T00:00:00Z"
+        };
+      }
+    }
+    for (const [artist, defs] of Object.entries(HO05_PROFILE_DEFAULTS)) {
+      const list = next.artistProfiles?.[artist];
+      const latest = list?.at(-1);
+      if (!latest || latest.finance !== "internal") continue;
+      for (const [key, value] of Object.entries(defs)) {
+        if (!Object.hasOwn(latest, key) || latest[key] === void 0) {
+          latest[key] = value;
+        }
+      }
+    }
+    next.ho05SchemaVersion = HO05_SCHEMA_VERSION;
+    return { state: next, upgraded: true };
+  }
   var HO05_META = {
     banner: "Demonstra\xE7\xE3o interna \u2014 dados de ensaio",
     bannerDetail: "Par\xE2metros nominais autorizados HO05 \xB7 clientes, locais, valores de evento e chaves Pix fict\xEDcios \xB7 armazenamento isolado",
@@ -4563,6 +4778,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       costDestination: "TRANSLADO-ENSAIO",
       costDestinationType: "pix"
     });
+    state2.ho05SchemaVersion = HO05_SCHEMA_VERSION;
     return state2;
   }
 
@@ -4577,7 +4793,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     priorRoleKey: null,
     isDemo: true,
     defaultOfflineRole: "admin",
-    defaultDevRole: "admin"
+    defaultDevRole: "admin",
+    upgradeState: upgradeHo05State,
+    backupKey: HO05_STORAGE.backupKey
   });
 
   // src/receipts.mjs
@@ -4609,6 +4827,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const holders = deal.shows.map((s) => {
       const terms = s.economicTerms?.at(-1);
       if (terms) return terms.scope === "internal" ? terms.holder : null;
+      if (s.confirmedEconomicSnapshot) {
+        return s.confirmedEconomicSnapshot.scope === "internal" ? s.confirmedEconomicSnapshot.holder : null;
+      }
       if (state2 && s.confirmedWith) {
         const profile = state2.artistProfiles?.[s.artist]?.at(-1);
         const scope = s.financeScope || "unknown";
@@ -4631,27 +4852,61 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const shared = deal.shows.length > 1;
     const planSum = sum3(plan);
     const accountRemaining = total == null ? null : BigInt(total) - received;
+    const explicitByInst = plan.map((item2) => sum3(entries.filter((entry) => entry.installmentId === item2.id)));
+    const openNeedTotal = plan.reduce((acc, item2, idx) => {
+      if (item2.amount == null) return acc;
+      const need = BigInt(item2.amount) - explicitByInst[idx];
+      return need > 0n ? acc + need : acc;
+    }, 0n);
+    let overflowAvailable = 0n;
+    const overflowByInst = plan.map((item2, idx) => {
+      if (item2.amount == null) return 0n;
+      const over = explicitByInst[idx] - BigInt(item2.amount);
+      if (over > 0n) {
+        overflowAvailable += over;
+        return over;
+      }
+      return 0n;
+    });
     const unlinkedTotal = sum3(links);
     const unplanned = total != null && planSum < BigInt(total) ? BigInt(total) - planSum : 0n;
-    let creditPool = unlinkedTotal > unplanned ? unlinkedTotal - unplanned : 0n;
+    const unlinkedCredit = unlinkedTotal > unplanned ? unlinkedTotal - unplanned : 0n;
+    const overflowToAbsorb = overflowAvailable < openNeedTotal ? overflowAvailable : openNeedTotal;
+    let overflowPool = overflowToAbsorb;
+    let unlinkedPool = unlinkedCredit;
+    let remainingAbsorbed = overflowToAbsorb;
+    const absorbedFromInst = overflowByInst.map((over) => {
+      const take = over < remainingAbsorbed ? over : remainingAbsorbed;
+      remainingAbsorbed -= take;
+      return take;
+    });
     const holder = receiptHolder(deal, state2);
     const rawInstallments = plan.map((item2, index) => {
-      const explicit = sum3(entries.filter((entry) => entry.installmentId === item2.id));
+      const explicit = explicitByInst[index];
+      const effectiveExplicit = explicit - absorbedFromInst[index];
       let credited = 0n;
-      if (item2.amount != null && creditPool > 0n) {
-        const need = BigInt(item2.amount) - explicit;
-        if (need > 0n) {
-          credited = creditPool < need ? creditPool : need;
-          creditPool -= credited;
+      if (item2.amount != null) {
+        let need = BigInt(item2.amount) - effectiveExplicit;
+        if (need > 0n && overflowPool > 0n) {
+          const fromOverflow = overflowPool < need ? overflowPool : need;
+          credited += fromOverflow;
+          overflowPool -= fromOverflow;
+          need -= fromOverflow;
+        }
+        if (need > 0n && unlinkedPool > 0n) {
+          const fromUnlinked = unlinkedPool < need ? unlinkedPool : need;
+          credited += fromUnlinked;
+          unlinkedPool -= fromUnlinked;
         }
       }
-      const allocated = explicit + credited;
+      const allocated = effectiveExplicit + credited;
       const remaining = item2.amount == null ? null : BigInt(item2.amount) - allocated;
-      return { ...item2, index, explicit, credited, allocated, remaining };
+      const payable = remaining == null ? null : remaining <= 0n ? 0n : accountRemaining != null && remaining > accountRemaining ? accountRemaining > 0n ? accountRemaining : 0n : remaining;
+      return { ...item2, index, explicit, credited, allocated, remaining, payable };
     });
     const installments = rawInstallments.map((item2) => {
-      const allowed = item2.remaining > 0n && !pending && creditPool === 0n && (accountRemaining == null || accountRemaining > 0n);
-      const quote = allowed ? JSON.stringify([item2.id, item2.amount, String(item2.remaining), item2.date, item2.percent, total, holder]) : "";
+      const allowed = item2.payable != null && item2.payable > 0n && !pending && unlinkedPool === 0n && (accountRemaining == null || accountRemaining > 0n);
+      const quote = allowed ? JSON.stringify([item2.id, item2.amount, String(item2.payable), item2.date, item2.percent, total, holder]) : "";
       return { ...item2, quote };
     });
     return {
@@ -4716,7 +4971,76 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return patch;
   }
+  function showIndividualPrice(deal, show) {
+    const recorded = deal.showPrices?.at(-1)?.values?.[show.id];
+    if (recorded != null) return recorded;
+    return commercialValue(show);
+  }
+  function showEffectiveScope(show) {
+    return show.economicTerms?.at(-1)?.scope ?? show.confirmedEconomicSnapshot?.scope ?? show.financeScope ?? "unknown";
+  }
+  function autoAttributeEntry(deal, entry, role) {
+    if (!deal || deal.shows.length <= 1 || !entry || entry.voided || entry.attributions?.length) return;
+    const link2 = receiptLink(deal, entry);
+    if (link2.issue) return;
+    const scope = link2.scope;
+    const activeOthers = active2(deal).filter((e) => e !== entry);
+    const priorAssignedTo = (showId) => activeOthers.reduce((acc, e) => {
+      const vals = receiptAssignments(e, deal);
+      const totalVal = Object.values(vals).reduce((n, v) => n + BigInt(v ?? 0), 0n);
+      if (totalVal > BigInt(e.amount)) return acc;
+      return acc + BigInt(vals[showId] ?? 0);
+    }, 0n);
+    const internalShows = deal.shows.filter((s) => s.phase !== "canceled" && scope.includes(s.id) && showEffectiveScope(s) === "internal");
+    const externalShows = deal.shows.filter((s) => s.phase !== "canceled" && scope.includes(s.id) && ["external", "none"].includes(showEffectiveScope(s)));
+    if (entry.book === "internal" && entry.holder === "nine-organization" && internalShows.length === 1) {
+      const sInt = internalShows[0];
+      const grossInt = showIndividualPrice(deal, sInt);
+      if (grossInt == null) return;
+      const rawNeedInt = BigInt(grossInt) - priorAssignedTo(sInt.id);
+      const needInt = rawNeedInt > 0n ? rawNeedInt : 0n;
+      const amt = BigInt(entry.amount);
+      if (amt <= needInt && amt > 0n) {
+        entry.attributions = [{ id: uid(), values: { [sInt.id]: Number(amt) }, reason: "Recebimento confirmado na Nine Shows", ...stamp3(role) }];
+        return;
+      }
+      if (externalShows.length === 1) {
+        const sExt = externalShows[0];
+        const grossExt = showIndividualPrice(deal, sExt);
+        if (grossExt == null) return;
+        const rawNeedExt = BigInt(grossExt) - priorAssignedTo(sExt.id);
+        const needExt = rawNeedExt > 0n ? rawNeedExt : 0n;
+        const remainder = amt - needInt;
+        if (remainder > 0n && remainder <= needExt) {
+          const values = {};
+          if (needInt > 0n) values[sInt.id] = Number(needInt);
+          values[sExt.id] = Number(remainder);
+          entry.attributions = [{
+            id: uid(),
+            values,
+            reason: needInt > 0n ? "Recebimento na Nine com parcela de terceiros em tr\xE2nsito" : "Recebimento na Nine referente a terceiros em tr\xE2nsito",
+            ...stamp3(role)
+          }];
+        }
+      }
+      return;
+    }
+    if (entry.book === "external" && externalShows.length === 1) {
+      const sExt = externalShows[0];
+      const grossExt = showIndividualPrice(deal, sExt);
+      if (grossExt == null) return;
+      const rawNeedExt = BigInt(grossExt) - priorAssignedTo(sExt.id);
+      const needExt = rawNeedExt > 0n ? rawNeedExt : 0n;
+      const amt = BigInt(entry.amount);
+      if (amt > 0n && amt <= needExt) {
+        entry.attributions = [{ id: uid(), values: { [sExt.id]: Number(amt) }, reason: "Recebimento confirmado na equipe externa", ...stamp3(role) }];
+      }
+    }
+  }
   function saveReceipt(state2, showId, role, input2) {
+    if (!input2.receiptId && input2.destChoice === "split") {
+      return saveSplitReceipt(state2, showId, role, input2);
+    }
     const { deal } = accountFor(state2, showId, role);
     const prior = input2.receiptId ? active2(deal).find((entry2) => receiptKey(entry2) === input2.receiptId) : void 0;
     if (input2.receiptId && !prior) fail2("Registro de recebimento indispon\xEDvel.");
@@ -4735,8 +5059,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       prior && (!knownBook && origin.book && origin.book !== "unknown" || !knownHolder && origin.holder || !knownOriginShow && origin.originShow)
     );
     const simpleComplement = Boolean(originOnly && fillsMissingOrigin && !mutatesKnownOrigin);
-    if (prior && !simpleComplement && !text2(input2.reason)) fail2("Informe o motivo da corre\xE7\xE3o.", "reason");
     if (prior && !Object.keys(origin).length && fields.amount === prior.amount && fields.date === prior.date && fields.note === text2(prior.note) && fields.installmentId === (prior.installmentId ?? null)) return;
+    if (prior && !simpleComplement && !text2(input2.reason)) fail2("Informe o motivo da corre\xE7\xE3o.", "reason");
     const reason = text2(input2.reason) || (simpleComplement ? "Origem e titular conferidos" : "");
     const entry = {
       ...prior,
@@ -4746,16 +5070,99 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ...stamp3(role),
       ...prior ? { previous: prior, reason } : {}
     };
+    if (input2.autoAttribute) autoAttributeEntry(deal, entry, role);
     deal.receipts = prior ? all(deal).map((item2) => item2 === prior ? entry : item2) : [...all(deal), entry];
+  }
+  function saveSplitReceipt(state2, showId, role, input2) {
+    const { deal } = accountFor(state2, showId, role);
+    const req = text2(input2.requestId) || uid();
+    const idNine = req + ":nine";
+    const idExt = req + ":ext";
+    if (all(deal).some((e) => e.id === idNine || e.id === idExt)) return;
+    const fields = receiptFields(deal, input2, null);
+    const partNine = cents(input2.splitNine);
+    const partExt = cents(input2.splitExternal);
+    if (!(partNine > 0) || !(partExt > 0)) {
+      fail2("Informe valores positivos para a parte na Nine Shows e para a parte na equipe externa.", "splitNine");
+    }
+    if (BigInt(partNine) + BigInt(partExt) !== BigInt(fields.amount)) {
+      fail2("A soma das partes (" + amountInput(BigInt(partNine) + BigInt(partExt)) + ") deve ser igual ao valor recebido (" + amountInput(fields.amount) + ").", "splitNine");
+    }
+    const splitGroupId = uid();
+    const ev = stamp3(role);
+    const eNine = {
+      id: idNine,
+      amount: partNine,
+      date: fields.date,
+      note: fields.note,
+      installmentId: fields.installmentId,
+      book: "internal",
+      holder: "nine-organization",
+      splitGroupId,
+      ...ev
+    };
+    const eExt = {
+      id: idExt,
+      amount: partExt,
+      date: fields.date,
+      note: fields.note,
+      installmentId: fields.installmentId,
+      book: "external",
+      holder: null,
+      splitGroupId,
+      ...ev
+    };
+    deal.receipts = [...all(deal), eNine, eExt];
+    if (input2.autoAttribute !== false) {
+      autoAttributeEntry(deal, eNine, role);
+      autoAttributeEntry(deal, eExt, role);
+    }
+  }
+  function confirmReceiptOriginsBatch(state2, showId, role, input2) {
+    const { deal } = accountFor(state2, showId, role);
+    const ids = Array.isArray(input2.receiptIds) ? input2.receiptIds.filter(Boolean) : [];
+    if (!ids.length) fail2("Selecione ao menos um recebimento para confirmar o destino.");
+    const book = text2(input2.book);
+    const holder = text2(input2.holder) || null;
+    if (!["internal", "external"].includes(book)) fail2("Escolha onde os valores foram recebidos.");
+    if (book === "internal" && (!holder || !person(state2, holder))) {
+      fail2("Informe a conta/titular que recebeu internamente.", "holder");
+    }
+    const targets = ids.map((key) => active2(deal).find((e) => receiptKey(e) === key));
+    if (targets.some((t) => !t)) fail2("Um ou mais recebimentos selecionados n\xE3o est\xE3o dispon\xEDveis.");
+    const alreadyKnown = targets.find((t) => t.book === "external" || t.book === "internal" && Boolean(t.holder));
+    if (alreadyKnown) fail2("A confer\xEAncia agrupada aplica-se somente a recebimentos com destino ainda n\xE3o confirmado.");
+    const working = structuredClone(state2);
+    const wDeal = findShow(working, showId).deal;
+    const ev = stamp3(role);
+    for (const key of ids) {
+      const prior = active2(wDeal).find((e) => receiptKey(e) === key);
+      const updated = {
+        ...prior,
+        book,
+        holder: book === "internal" ? holder : null,
+        previous: prior,
+        reason: "Destino confirmado em confer\xEAncia agrupada",
+        ...ev
+      };
+      if (input2.autoAttribute !== false) autoAttributeEntry(wDeal, updated, role);
+      wDeal.receipts = all(wDeal).map((item2) => item2 === prior ? updated : item2);
+    }
+    deal.receipts = wDeal.receipts;
   }
   function markReceived(state2, showId, role, input2) {
     const { deal, show } = accountFor(state2, showId, role);
     if (input2.requestId && all(deal).some((entry) => entry.id === input2.requestId)) return;
-    const installment = accountReceipts(deal, show, state2).installments.find((item2) => item2.id === input2.installmentId);
+    const account = accountReceipts(deal, show, state2);
+    const installment = account.installments.find((item2) => item2.id === input2.installmentId);
     if (!installment?.quote || installment.quote !== input2.quote) {
       fail2("Confira o saldo da parcela e os sinais ou v\xEDnculos pendentes antes de registrar.");
     }
-    saveReceipt(state2, showId, role, { ...input2, amount: amountInput(installment.remaining) });
+    const amountToRecord = installment.payable ?? installment.remaining;
+    if (amountToRecord <= 0n || account.remaining != null && amountToRecord > account.remaining) {
+      fail2('O valor excede o saldo a receber do acordo. Use "Outro dep\xF3sito" para registrar excedente real.');
+    }
+    saveReceipt(state2, showId, role, { ...input2, amount: amountInput(amountToRecord) });
   }
   function undoReceipt(state2, showId, role, input2) {
     const { deal } = accountFor(state2, showId, role);
@@ -4804,6 +5211,52 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           reason: "V\xEDnculo confirmado na confer\xEAncia do sinal"
         };
         deal.receipts = all(deal).map((item2) => item2 === existing ? linked : item2);
+      } else if (input2.destChoice === "split") {
+        const partNine = cents(input2.splitNine);
+        const partExt = cents(input2.splitExternal);
+        if (!(partNine > 0) || !(partExt > 0)) {
+          fail2("Informe valores positivos para a parte na Nine Shows e para a parte na equipe externa.", "splitNine");
+        }
+        if (BigInt(partNine) + BigInt(partExt) !== BigInt(evidence.amount)) {
+          fail2("A soma das partes deve ser igual ao valor do sinal (" + amountInput(evidence.amount) + ").", "splitNine");
+        }
+        const instId = text2(input2.installmentId) || null;
+        if (instId && !installmentIds(deal).some((item2) => item2.id === instId)) fail2("Parcela indispon\xEDvel.");
+        const splitGroupId = uid();
+        const ev = stamp3(role);
+        const eNine = {
+          id: uid(),
+          amount: partNine,
+          date: evidence.paidAt,
+          note: "",
+          installmentId: instId,
+          book: "internal",
+          holder: "nine-organization",
+          originShow: null,
+          sourceOfOrigin: "signal-review",
+          signalId: evidence.id,
+          splitGroupId,
+          ...ev
+        };
+        const eExt = {
+          id: uid(),
+          amount: partExt,
+          date: evidence.paidAt,
+          note: "",
+          installmentId: instId,
+          book: "external",
+          holder: null,
+          originShow: null,
+          sourceOfOrigin: "signal-review",
+          signalId: evidence.id,
+          splitGroupId,
+          ...ev
+        };
+        deal.receipts = [...all(deal), eNine, eExt];
+        if (input2.autoAttribute !== false) {
+          autoAttributeEntry(deal, eNine, role);
+          autoAttributeEntry(deal, eExt, role);
+        }
       } else {
         const fields = receiptFields(deal, {
           amount: amountInput(evidence.amount),
@@ -4814,14 +5267,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const facts = { book: input2.book || proof.book, holder: input2.holder || proof.holder, originShow: input2.originShow || proof.originShow };
         const origin = { book: "unknown", holder: null, originShow: null, ...originPatch(state2, deal, facts) };
         if (originConflicts(evidence, origin).length) fail2("A origem diverge da refer\xEAncia documentada do sinal. Confira o dep\xF3sito.");
-        deal.receipts = [...all(deal), {
+        const created = {
           id: uid(),
           ...fields,
           ...origin,
           sourceOfOrigin: "signal-review",
           ...stamp3(role),
           signalId: evidence.id
-        }];
+        };
+        deal.receipts = [...all(deal), created];
+        if (input2.autoAttribute) autoAttributeEntry(deal, created, role);
       }
     } else if (current2.status === input2.status) {
       return;
@@ -4917,53 +5372,156 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function suggestReceiptDistribution(state2, deal, entry) {
     const { scope, issue } = receiptLink(deal, entry);
-    if (issue) return {};
-    const others = (deal.receipts ?? []).filter((e) => e !== entry && !e.voided);
+    const existing = { ...receiptAssignments(entry, deal) };
+    if (issue) return existing;
+    const alreadyAssigned = sum2(Object.values(existing).map((v) => v ?? 0));
+    const unassigned = BigInt(entry.amount) - alreadyAssigned;
+    if (unassigned <= 0n) return existing;
+    const activeReceipts = (deal.receipts ?? []).filter((e) => !e.voided);
     const remainingByShow = /* @__PURE__ */ new Map();
     for (const s of deal.shows) {
       const gross = individual(deal, s);
       if (gross == null || !scope.includes(s.id) || s.phase === "canceled") continue;
-      const prior = sum2(others.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+      const prior = sum2(activeReceipts.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
       const need = BigInt(gross) - prior;
       if (need > 0n) remainingByShow.set(s.id, need);
     }
     const showScope = (s) => termsOf(s, state2, deal).scope;
-    const ordered = [...deal.shows].filter((s) => remainingByShow.has(s.id));
-    ordered.sort((a, b) => {
-      const aMatch = entry.book === "external" === ["external", "none"].includes(showScope(a)) ? 0 : 1;
-      const bMatch = entry.book === "external" === ["external", "none"].includes(showScope(b)) ? 0 : 1;
-      return aMatch - bMatch;
+    const openShows = deal.shows.filter((s) => remainingByShow.has(s.id));
+    const matching = openShows.filter((s) => {
+      if (entry.book === "external") return ["external", "none"].includes(showScope(s));
+      if (entry.book === "internal") return showScope(s) === "internal";
+      return true;
     });
-    let pool = BigInt(entry.amount);
-    const values = {};
-    for (const s of ordered) {
-      if (pool <= 0n) break;
-      if (entry.book === "external" && showScope(s) === "internal") continue;
+    const values = { ...existing };
+    if (matching.length === 1) {
+      const s = matching[0];
       const need = remainingByShow.get(s.id);
-      const take = pool < need ? pool : need;
-      if (take > 0n) {
-        values[s.id] = Number(take);
-        pool -= take;
-      }
+      const take = unassigned < need ? unassigned : need;
+      if (take > 0n) values[s.id] = Number(BigInt(values[s.id] ?? 0) + take);
+      return values;
     }
-    return values;
+    const totalMatchingNeed = sum2(matching.map((s) => remainingByShow.get(s.id)));
+    if (matching.length > 0 && unassigned >= totalMatchingNeed) {
+      for (const s of matching) {
+        const need = remainingByShow.get(s.id);
+        values[s.id] = Number(BigInt(values[s.id] ?? 0) + need);
+      }
+      return values;
+    }
+    return existing;
+  }
+  function canAutoDistributeDeal(state2, deal) {
+    if (!deal || deal.shows.length <= 1) return false;
+    const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
+    if (!pending.length) return false;
+    const anyDirect = pending.some((entry) => {
+      const existing = receiptAssignments(entry, deal);
+      const suggested = suggestReceiptDistribution(state2, deal, entry);
+      return sum2(Object.values(suggested).map((v) => v ?? 0)) > sum2(Object.values(existing).map((v) => v ?? 0));
+    });
+    if (anyDirect) return true;
+    const activeReceipts = (deal.receipts ?? []).filter((e) => !e.voided);
+    for (const book of ["internal", "external"]) {
+      const bookPending = pending.filter((e) => e.book === book && !receiptLink(deal, e).issue);
+      if (!bookPending.length) continue;
+      const bookShows = deal.shows.filter((s) => {
+        if (s.phase === "canceled" || individual(deal, s) == null) return false;
+        const sc = termsOf(s, state2, deal).scope;
+        return book === "external" ? ["external", "none"].includes(sc) : sc === "internal";
+      });
+      if (!bookShows.length) continue;
+      const totalNeed = sum2(
+        bookShows.map((s) => {
+          const prior = sum2(activeReceipts.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+          const left = BigInt(individual(deal, s)) - prior;
+          return left > 0n ? left : 0n;
+        })
+      );
+      const totalUnassigned = sum2(bookPending.map((e) => receiptAllocation(e, deal).difference));
+      const allCoverScope = bookPending.every((e) => {
+        const { scope } = receiptLink(deal, e);
+        return bookShows.every((s) => scope.includes(s.id));
+      });
+      if (totalNeed > 0n && totalUnassigned === totalNeed && allCoverScope) return true;
+    }
+    return false;
   }
   function distributeDealReceipts(state2, id, role) {
     const { deal, show } = findShow(state2, id) ?? {};
     requireValue(show?.confirmedWith && financeAccess(role) && deal.shows.length > 1, "Distribui\xE7\xE3o indispon\xEDvel neste acordo.");
     const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
     requireValue(pending.length > 0, "Todos os recebimentos deste acordo j\xE1 est\xE3o distribu\xEDdos.");
-    for (const entry of pending) {
-      const suggested = suggestReceiptDistribution(state2, deal, entry);
-      const totalSuggested = sum2(Object.values(suggested));
-      if (totalSuggested <= 0n) continue;
-      const values = Object.fromEntries(deal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : ""]));
-      attributeReceipt(state2, id, role, {
+    const working = structuredClone(state2);
+    const wDeal = findShow(working, id).deal;
+    let applied = 0;
+    for (const entry of (wDeal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, wDeal).difference > 0n)) {
+      const existing = receiptAssignments(entry, wDeal);
+      const beforeSum = sum2(Object.values(existing).map((v) => v ?? 0));
+      const suggested = suggestReceiptDistribution(working, wDeal, entry);
+      const afterSum = sum2(Object.values(suggested).map((v) => v ?? 0));
+      if (afterSum <= beforeSum) continue;
+      const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : ""]));
+      attributeReceipt(working, id, role, {
         receiptId: receiptKey(entry),
         values,
-        reason: "Distribui\xE7\xE3o conforme valores individuais e titularidade do acordo"
+        reason: "Distribui\xE7\xE3o complementar conforme valores individuais e titularidade do acordo"
       });
+      applied++;
     }
+    for (const book of ["internal", "external"]) {
+      const activeReceipts = (wDeal.receipts ?? []).filter((e) => !e.voided);
+      const bookPending = activeReceipts.filter((e) => e.book === book && receiptAllocation(e, wDeal).difference > 0n && !receiptLink(wDeal, e).issue);
+      if (!bookPending.length) continue;
+      const bookShows = wDeal.shows.filter((s) => {
+        if (s.phase === "canceled" || individual(wDeal, s) == null) return false;
+        const sc = termsOf(s, working, wDeal).scope;
+        return book === "external" ? ["external", "none"].includes(sc) : sc === "internal";
+      });
+      if (!bookShows.length) continue;
+      const needs = /* @__PURE__ */ new Map();
+      for (const s of bookShows) {
+        const prior = sum2(activeReceipts.map((e) => assignedCredit(wDeal, s, e, receiptAllocation(e, wDeal))));
+        const left = BigInt(individual(wDeal, s)) - prior;
+        if (left > 0n) needs.set(s.id, left);
+      }
+      const totalNeed = sum2([...needs.values()]);
+      const totalUnassigned = sum2(bookPending.map((e) => receiptAllocation(e, wDeal).difference));
+      const allCoverScope = bookPending.every((e) => {
+        const { scope } = receiptLink(wDeal, e);
+        return [...needs.keys()].every((sid) => scope.includes(sid));
+      });
+      if (totalNeed > 0n && totalUnassigned === totalNeed && allCoverScope) {
+        for (const entry of bookPending) {
+          const existing = { ...receiptAssignments(entry, wDeal) };
+          let pool = receiptAllocation(entry, wDeal).difference;
+          const merged = { ...existing };
+          for (const [sid, need] of needs.entries()) {
+            if (pool <= 0n) break;
+            if (need <= 0n) continue;
+            const take = pool < need ? pool : need;
+            merged[sid] = Number(BigInt(merged[sid] ?? 0) + take);
+            needs.set(sid, need - take);
+            pool -= take;
+          }
+          const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, merged[s.id] ? amountInput(merged[s.id]) : ""]));
+          attributeReceipt(working, id, role, {
+            receiptId: receiptKey(entry),
+            values,
+            reason: "Quita\xE7\xE3o integral do livro distribu\xEDda conforme valores individuais acordados"
+          });
+          applied++;
+        }
+      }
+    }
+    requireValue(
+      applied > 0,
+      "H\xE1 mais de uma apresenta\xE7\xE3o em aberto para este recebimento parcial. Distribua manualmente indicando quanto pertence a cada Show."
+    );
+    deal.receipts = wDeal.receipts;
+    deal.shows.forEach((s, i) => {
+      s.financialReview = wDeal.shows[i].financialReview;
+    });
   }
   var legacyOriginIssue = "Origem do recebimento n\xE3o registrada. Confira o extrato antes do fechamento interno.";
   function exceedsOriginalPrice(deal, show, entries) {
@@ -6741,7 +7299,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${nonRiderEntries.length ? `<dl class="facts h-cond-facts">${nonRiderEntries.map(([key, label2]) => fact(label2, isDate(values[key]) ? formatDate(values[key]) : esc(values[key]))).join("")}</dl>` : `<small class="muted">${groups.length ? groups.map(([g]) => g).join(" \xB7 ") : "Nenhuma outra condi\xE7\xE3o especial informada."}</small>`}
   </div>`;
   }
-  function agreementPanel(state2, deal, show) {
+  function agreementPanel(state2, deal, show, minimumNotice = "") {
     const client = state2.clients.find((item2) => item2.id === deal.clientId);
     const packet = deal.shows.length > 1;
     const value = displayPrice(deal, show);
@@ -6771,6 +7329,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="total">${packet ? money(deal.total) : value}</div>
       ${deal.priceBasis ? "<small>Pre\xE7o anterior " + money(deal.priceBasis.amount) + " \xB7 " + (deal.total == null ? "subtotal conhecido " + money(agreementValue(deal).known) + " \xB7 adicional a definir" : "amplia\xE7\xE3o considerada") + "</small>" : ""}
     </div>
+    ${minimumNotice}
     <dl class="facts">
       ${fact("Cliente atual", esc(client?.name || "Sem v\xEDnculo"))}
       ${packet ? fact("Valor comercial desta apresenta\xE7\xE3o", value) : ""}
@@ -7082,7 +7641,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </form></details>`).join("")}</section>` : "";
   }
   var editSection = (form3, label2) => `<button type="button" class="button secondary small r4-edit" id="edit-${form3}" data-action="r4-edit" data-section="${form3}" aria-label="Editar ${label2}">Editar</button>`;
-  function detailView(state2, deal, show, visible, role) {
+  function detailView(state2, deal, show, visible, role, minimumNotice = "") {
     const currentClient = clientsFor(state2, deal.owner).find((item2) => item2.id === deal.clientId);
     const venue = state2.venues.find((item2) => item2.id === show.venueId);
     const title = esc(show.title);
@@ -7175,7 +7734,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
       <aside class="detail-side">
         ${evidenceView(deal, show, currentClient)}
-        ${agreementPanel(state2, deal, show)}
+        ${agreementPanel(state2, deal, show, minimumNotice)}
         ${timeline(deal, show)}
       </aside>
     </div>`;
@@ -8087,52 +8646,199 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   var forecastLabel = (item2) => "Parcela " + (item2.index + 1);
   var installmentOptions = (account, current2 = "") => option("", "Sem v\xEDnculo com parcela", current2 || "") + (current2 && !account.installments.some((item2) => item2.id === current2) ? option(current2, "Parcela anterior \xB7 conferir v\xEDnculo", current2) : "") + account.installments.map((item2) => option(item2.id, forecastLabel(item2) + " \xB7 " + amount(item2.amount), current2)).join("");
+  function operationalHolders(state2, deal, currentId = "") {
+    const crewIds = new Set(
+      Object.entries(ROLES).filter(([, r]) => r.producer || r.seller).map(([key, r]) => r.beneficiaryId || key)
+    );
+    const keepIds = new Set(["nine-organization", currentId].filter(Boolean));
+    for (const s of deal?.shows ?? []) {
+      for (const t of [...s.economicTerms ?? [], s.confirmedEconomicSnapshot].filter(Boolean)) {
+        if (t.holder) keepIds.add(t.holder);
+        if (t.payer) keepIds.add(t.payer);
+      }
+    }
+    for (const e of deal?.receipts ?? []) {
+      if (e.holder) keepIds.add(e.holder);
+    }
+    return peopleCatalog(state2).filter((p) => {
+      if (keepIds.has(p.id)) return true;
+      if (crewIds.has(p.id)) return false;
+      if (p.id.startsWith("ho05-forn-")) return false;
+      if (ROLES[p.id]?.producer || ROLES[p.id]?.seller) return false;
+      return true;
+    });
+  }
+  function dealExternalLabel(state2, deal) {
+    const ext = (deal?.shows ?? []).filter((s) => ["external", "none"].includes(termsOf(s, state2, deal).scope)).map((s) => s.artist);
+    const unique = [...new Set(ext)];
+    return unique.length ? unique.join(" / ") : "terceiros";
+  }
+  function isDealMixed(state2, deal) {
+    if (!deal || deal.shows.length <= 1) return false;
+    const hasInt = deal.shows.some((s) => termsOf(s, state2, deal).scope === "internal");
+    const hasExt = deal.shows.some((s) => ["external", "none"].includes(termsOf(s, state2, deal).scope));
+    return hasInt && hasExt;
+  }
   function originFields(state2, deal, origin = {}, legacy = false) {
-    return field("Origem do recebimento", select("book", (legacy && origin.book == null ? option("", "Origem n\xE3o registrada", "") : "") + Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, origin.book ?? (legacy ? "" : "unknown"))).join(""))) + field("Titular efetivo", select("holder", option("", "A conferir", origin.holder ?? "") + peopleCatalog(state2).map((p) => option(p.id, p.name, origin.holder)).join(""))) + field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", origin.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === origin.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, origin.originShow)).join("")));
+    const holders = operationalHolders(state2, deal, origin.holder ?? "");
+    return field("Origem do recebimento", select("book", (legacy && origin.book == null ? option("", "Origem n\xE3o registrada", "") : "") + Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, origin.book ?? (legacy ? "" : "unknown"))).join(""))) + field("Conta / titular que recebeu", select("holder", option("", "A conferir", origin.holder ?? "") + holders.map((p) => option(p.id, p.name, origin.holder)).join(""))) + (deal.shows.length > 1 ? field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", origin.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === origin.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, origin.originShow)).join(""))) : "");
+  }
+  function destinationChoicesBlock(state2, deal, {
+    currentBook = "",
+    currentHolder = "",
+    expectedId = "",
+    isMixed = false,
+    allowSplit = false,
+    requireChoice = false,
+    openDetails = false,
+    originShow = "",
+    referenceNote = ""
+  } = {}) {
+    const expected = expectedId ? person(state2, expectedId) : null;
+    const isNineContext = Boolean(
+      state2.ho05SchemaVersion || deal.shows.some((s) => termsOf(s, state2, deal).holder === "nine-organization")
+    );
+    if (!isNineContext && !expected) {
+      return `<details class="inline-edit r1-editor"${openDetails ? " open" : ""}>
+      <summary>Origem e titular do dep\xF3sito</summary>
+      ${originFields(state2, deal, { book: currentBook || "unknown", holder: currentHolder || "", originShow }, true)}
+    </details>`;
+    }
+    const extLabel = dealExternalLabel(state2, deal);
+    const primaryId = expected?.id || "nine-organization";
+    const primaryName = expected?.name || "Nine Shows";
+    let selected2 = "";
+    if (currentBook === "internal" && currentHolder === primaryId) selected2 = "nine";
+    else if (currentBook === "external") selected2 = "external";
+    else if (currentBook === "internal" && currentHolder && currentHolder !== primaryId) selected2 = "other";
+    else if (currentBook === "unknown" && !requireChoice) selected2 = "unknown";
+    else if (!requireChoice && expected) selected2 = "nine";
+    const radio = (val, title, sub = "") => `<label class="r-dest-option"><input type="radio" name="destChoice" value="${val}" data-dest-choice ${selected2 === val ? "checked" : ""} data-primary-holder="${esc(primaryId)}"><span><strong>${esc(title)}</strong>${sub ? "<small>" + esc(sub) + "</small>" : ""}</span></label>`;
+    const options2 = isMixed ? [
+      radio("nine", "Na Nine Shows", "Entrou no caixa da Nine"),
+      radio("external", "Na equipe externa (" + extLabel + ")", "Recebido fora do caixa da Nine"),
+      allowSplit ? radio("split", "Dividido entre as equipes", "Parte entrou na Nine e parte na equipe externa") : "",
+      radio("unknown", "Ainda n\xE3o sei", "Registra pagamento do contratante sem confirmar caixa")
+    ].filter(Boolean).join("") : [
+      radio("nine", "Na " + primaryName, expected ? "Conta prevista neste acordo" : "Entrou no caixa da Nine"),
+      radio("other", "Recebido em outra conta", "Escolher outro titular operacional ou recebimento externo"),
+      radio("unknown", "Ainda n\xE3o sei", "Confirmar destino posteriormente")
+    ].join("");
+    const splitBox = isMixed && allowSplit ? `<div class="r-split-box" data-split-box ${selected2 === "split" ? "" : "hidden"}>
+        <p class="help">Informe quanto entrou em cada destino. O total comercial \xE9 contado uma \xFAnica vez.</p>
+        <div class="field-grid">
+          ${price("Parte recebida na Nine Shows (R$)", "splitNine", null)}
+          ${price("Parte recebida na equipe externa (" + extLabel + ") (R$)", "splitExternal", null)}
+        </div>
+        <output class="p-rate-calc" data-receipt-split-preview aria-live="polite"></output>
+      </div>` : "";
+    const initBook = selected2 === "nine" ? "internal" : selected2 === "external" ? "external" : currentBook || "unknown";
+    const initHolder = selected2 === "nine" ? primaryId : selected2 === "external" ? "" : currentHolder || "";
+    const showDetailsOpen = openDetails || selected2 === "other";
+    return `<fieldset class="r-dest-choices" data-dest-group data-require-choice="${requireChoice ? "1" : "0"}">
+      <legend>Onde o dinheiro entrou?</legend>
+      ${referenceNote ? '<p class="help">' + esc(referenceNote) + "</p>" : ""}
+      <div class="r-dest-grid">${options2}</div>
+      ${splitBox}
+      <details class="inline-edit r1-editor" data-other-account-details${showDetailsOpen ? " open" : ""}>
+        <summary>${isMixed ? "Outra conta ou detalhes" : "Recebido em outra conta \xB7 escolher manualmente"}</summary>
+        ${originFields(state2, deal, { book: initBook, holder: initHolder, originShow }, true)}
+      </details>
+    </fieldset>`;
   }
   function receiptOriginForm(state2, deal, prior) {
     const expectedId = receiptHolder(deal, state2);
     const expected = expectedId ? person(state2, expectedId) : null;
+    const mixed = isDealMixed(state2, deal);
     const priorKnownBook = prior.book && prior.book !== "unknown" ? prior.book : "";
     const priorKnownHolder = prior.holder || "";
     const priorKnownShow = prior.originShow || "";
-    const isSimpleComplement = !priorKnownBook || !priorKnownHolder || deal.shows.length > 1 && !priorKnownShow;
-    const suggestedBook = priorKnownBook || (expected ? "internal" : "unknown");
-    const suggestedHolder = priorKnownHolder || expected?.id || "";
+    const isSimpleComplement = !priorKnownBook || priorKnownBook === "internal" && !priorKnownHolder;
+    const suggestedBook = priorKnownBook || (expected && !mixed ? "internal" : "unknown");
+    const suggestedHolder = priorKnownHolder || (expected && !mixed ? expected.id : "");
+    const openManual = Boolean(!mixed && (!expected || expected.id !== "nine-organization" || priorKnownHolder && priorKnownHolder !== "nine-organization"));
     const currentSummary = [
       receiptBooks[prior.book] ?? "Origem n\xE3o registrada",
       prior.holder ? "Titular: " + (person(state2, prior.holder)?.name || prior.holder) : "Titular n\xE3o informado"
     ].join(" \xB7 ");
     return form2("receipt", "Confirmar origem", `
-    ${hidden2("receiptId", receiptKey(prior))}${hidden2("originOnly", "1")}
+    ${hidden2("receiptId", receiptKey(prior))}${hidden2("originOnly", "1")}${hidden2("autoAttribute", "1")}
     <div class="p-rate-summary" data-origin-guard data-prior-book="${esc(priorKnownBook)}" data-prior-holder="${esc(priorKnownHolder)}" data-prior-show="${esc(priorKnownShow)}">
       <small>Dep\xF3sito preservado (valor e data n\xE3o ser\xE3o alterados)</small>
       <strong>${money(prior.amount)} \xB7 ${date(prior.date)}</strong>
       <small>Atual: ${esc(currentSummary)}${expected ? " \xB7 Previsto no acordo: " + esc(expected.name) : ""}</small>
     </div>
-    ${field("Origem do recebimento", select("book", Object.entries(receiptBooks).map(([key, label2]) => option(key, label2, suggestedBook)).join("")))}
-    ${field("Titular efetivo", select("holder", option("", "A conferir", suggestedHolder) + peopleCatalog(state2).map((p) => option(p.id, p.name, suggestedHolder)).join("")))}
-    ${deal.shows.length > 1 ? field("Apresenta\xE7\xE3o de origem, se comprovada", select("originShow", option("", "A conferir", prior.originShow ?? "") + deal.shows.filter((s) => canOpenFinance("admin", s) || s.id === prior.originShow).map((s) => option(s.id, s.title + " \xB7 " + s.artist, prior.originShow)).join(""))) : ""}
+    ${destinationChoicesBlock(state2, deal, {
+      currentBook: suggestedBook,
+      currentHolder: suggestedHolder,
+      expectedId: expected?.id || "",
+      isMixed: mixed,
+      allowSplit: false,
+      requireChoice: false,
+      openDetails: openManual,
+      originShow: prior.originShow ?? ""
+    })}
     <div class="field" data-origin-reason-wrap><label for="r-origin-reason">${isSimpleComplement ? "Observa\xE7\xE3o (opcional)" : "Motivo da altera\xE7\xE3o"}</label><input id="r-origin-reason" name="reason" value="" maxlength="240" placeholder="${isSimpleComplement ? "Opcional \xB7 fica no hist\xF3rico" : "Informe o motivo da altera\xE7\xE3o"}"></div>
+  `);
+  }
+  function receiptOriginBatchForm(state2, deal, account) {
+    const mixed = isDealMixed(state2, deal);
+    const expectedId = receiptHolder(deal, state2);
+    const expected = expectedId ? person(state2, expectedId) : null;
+    const pending = account.entries.filter(
+      (e) => !e.voided && (!e.book || e.book === "unknown" || e.book === "internal" && !e.holder)
+    );
+    const instLabel = (id) => {
+      const found = account.installments.find((i) => i.id === id);
+      return found ? "Parcela " + (found.index + 1) : "Dep\xF3sito";
+    };
+    const totalPending = pending.reduce((acc, e) => acc + BigInt(e.amount ?? 0), 0n);
+    return form2("receipt-origin-batch", "Confirmar destino dos selecionados", `
+    ${hidden2("autoAttribute", "1")}
+    <div class="p-rate-summary">
+      <small>Confer\xEAncia agrupada \xB7 apenas recebimentos sem destino confirmado</small>
+      <strong>${pending.length} ${pending.length === 1 ? "lan\xE7amento" : "lan\xE7amentos"} \xB7 ${money(totalPending)}</strong>
+      <small>Recebimentos que j\xE1 possuem destino confirmado permanecem intactos.</small>
+    </div>
+    <fieldset class="r-batch-list">
+      <legend>Selecione os recebimentos com o mesmo destino</legend>
+      ${pending.map((e) => `<label class="p-check"><input type="checkbox" name="batchIds" value="${esc(receiptKey(e))}" checked><span><strong>${money(e.amount)}</strong> \xB7 ${date(e.date)} \xB7 ${esc(instLabel(e.installmentId))}</span></label>`).join("")}
+    </fieldset>
+    ${destinationChoicesBlock(state2, deal, {
+      currentBook: !mixed && expected ? "internal" : "",
+      currentHolder: !mixed && expected ? expected.id : "",
+      expectedId: expected?.id || "",
+      isMixed: mixed,
+      allowSplit: false,
+      requireChoice: mixed,
+      openDetails: false
+    })}
   `);
   }
   function receiptForm(state2, deal, account, installment, prior) {
     const existing = !prior ? account.entries.filter((e) => !e.voided).map((e) => ({ amount: Number(e.amount), date: e.date })) : [];
     const alreadyPaid = !prior && (installment && installment.remaining != null && installment.remaining <= 0n || account.remaining != null && account.remaining <= 0n);
     const expectedId = receiptHolder(deal, state2);
-    const isMixed = deal.shows.length > 1 && !expectedId;
-    const initialOrigin = expectedId ? { book: "internal", holder: expectedId } : {};
-    const originBody = (expectedId ? "<p>Titular previsto nos termos: " + esc(person(state2, expectedId)?.name) + "</p>" : isMixed ? "<p>Acordo com gest\xE3o mista: informe se o valor entrou no caixa da Nine ou fora dele.</p>" : "") + originFields(state2, deal, initialOrigin, true);
+    const mixed = isDealMixed(state2, deal);
+    const defaultAmount = prior?.amount ?? (installment?.payable > 0n ? installment.payable : installment?.remaining > 0n ? installment.remaining : null);
     return form2("receipt", prior ? "Salvar corre\xE7\xE3o" : "Salvar recebimento", `
-    ${hidden2("receiptId", prior ? receiptKey(prior) : "")}${hidden2("draftInstallmentId", installment?.id)}
+    ${hidden2("receiptId", prior ? receiptKey(prior) : "")}${hidden2("draftInstallmentId", installment?.id)}${hidden2("autoAttribute", "1")}
     ${alreadyPaid ? '<p class="notice warnnote" data-duplicate-warning>O valor previsto j\xE1 foi recebido integralmente' + (account.remaining != null && account.remaining < 0n ? " (h\xE1 excedente registrado de " + money(-account.remaining) + ")" : "") + ". Confirme apenas se houve um novo dep\xF3sito real; para ajustar um lan\xE7amento existente, use o menu de a\xE7\xF5es do recebimento.</p>" : ""}
     ${!prior ? `<p class="notice warnnote" data-same-receipt-warning data-existing-receipts='${esc(JSON.stringify(existing))}' hidden></p>` : ""}
     <div class="field-grid">
-      ${price("Valor recebido", "amount", prior?.amount ?? (installment?.remaining > 0n ? installment.remaining : null))}
+      ${price("Valor recebido", "amount", defaultAmount)}
       ${dateControl("Data do recebimento", "date", date(prior?.date || localToday()))}
       ${field("Parcela", select("installmentId", installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
-    ${prior ? originFields(state2, deal, prior, true) : isMixed ? `<details class="inline-edit r1-editor" open><summary>Identificar origem e titular</summary>${originBody}</details>` : editor("Identificar origem e titular", originBody)}
+    ${prior ? originFields(state2, deal, prior, true) : destinationChoicesBlock(state2, deal, {
+      currentBook: !mixed && expectedId ? "internal" : "",
+      currentHolder: !mixed && expectedId ? expectedId : "",
+      expectedId: expectedId || "",
+      isMixed: mixed,
+      allowSplit: mixed,
+      requireChoice: mixed,
+      openDetails: false
+    })}
     ${noteField("Observa\xE7\xE3o (opcional)", prior?.note)}
     ${prior ? field("Motivo da corre\xE7\xE3o", input("reason", "", 'maxlength="240"')) : ""}
   `);
@@ -8159,20 +8865,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const eligible = account.entries.filter((entry) => eligibleForSignal(entry, evidence, signalScope(deal, evidence), deal));
     const expectedId = receiptHolder(deal, state2);
     const proofOrigin = evidence.receiptOrigin ?? {};
-    const initialOrigin = {
-      ...proofOrigin,
-      book: proofOrigin.book || (expectedId ? "internal" : "unknown"),
-      holder: proofOrigin.holder || (expectedId && (!proofOrigin.book || proofOrigin.book === "internal") ? expectedId : "")
-    };
+    const mixed = isDealMixed(state2, deal);
+    const initBook = proofOrigin.book || (!mixed && expectedId ? "internal" : "");
+    const initHolder = proofOrigin.holder || (!mixed && expectedId && (!proofOrigin.book || proofOrigin.book === "internal") ? expectedId : "");
     const suggestedInst = suggestSignalInstallment(deal, account, evidence);
-    const isMixed = deal.shows.length > 1 && !expectedId;
-    const originBody = (proofOrigin.reference ? "<p>" + esc(proofOrigin.reference) + "</p>" : expectedId ? "<p>Titular previsto no acordo: " + esc(person(state2, expectedId)?.name) + ". Altere apenas se o dep\xF3sito entrou em outra conta.</p>" : "<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>") + originFields(state2, deal, initialOrigin);
     return form2("signal-review", "Confirmar recebimento do sinal", `
-    ${hidden2("signalId", evidence.id)}${hidden2("status", "confirmed")}
+    ${hidden2("signalId", evidence.id)}${hidden2("status", "confirmed")}${hidden2("autoAttribute", "1")}
     <p><strong>${money(evidence.amount)} \xB7 ${date(evidence.paidAt)}</strong></p>
     <p class="help">Confira o dep\xF3sito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela j\xE1 aparece no acordo, selecione-a.</p>
     ${eligible.length ? field("Recebimento existente", select("existingId", option("", "Registrar a partir do sinal informado") + eligible.map((entry) => option(receiptKey(entry), money(entry.amount) + " \xB7 " + date(entry.date) + (entry.note ? " \xB7 " + entry.note : ""))).join(""))) : ""}
-    <div data-signal-origin>${isMixed ? `<details class="inline-edit r1-editor" open><summary>Origem e titular do dep\xF3sito</summary>${originBody}</details>` : editor("Origem e titular do dep\xF3sito", originBody)}</div>
+    <div data-signal-origin data-signal-amount="${evidence.amount}">
+      ${destinationChoicesBlock(state2, deal, {
+      currentBook: initBook,
+      currentHolder: initHolder,
+      expectedId: expectedId || "",
+      isMixed: mixed,
+      allowSplit: mixed,
+      requireChoice: mixed && !proofOrigin.book,
+      openDetails: false,
+      originShow: proofOrigin.originShow ?? "",
+      referenceNote: proofOrigin.reference || ""
+    })}
+    </div>
     ${field("Parcela (opcional)", select("installmentId", installmentOptions(account, suggestedInst)))}
   `);
   }
@@ -8299,6 +9013,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         receipt.signalId
       )).join(""))) + field("Motivo da corre\xE7\xE3o", input("reason", "", 'required maxlength="240"')))
     ];
+    if (command2 === "receipt-origin-batch") return ["Confirmar onde foram recebidos", receiptOriginBatchForm(state2, deal, account)];
     if (receipt && !receipt.voided && command2 === "receipt-origin") return ["Conferir onde foi recebido", receiptOriginForm(state2, deal, receipt)];
     if (receipt && !receipt.voided && command2 === "receipt-edit") return ["Corrigir recebimento", receiptForm(state2, deal, account, null, receipt)];
     if (receipt && !receipt.voided && command2 === "receipt-undo") return [
@@ -8926,12 +9641,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const activeList = a.entries.filter((e) => !e.voided);
     const hasInternalShows = p.deal.shows.some((s) => termsOf(s, state2, p.deal).scope === "internal");
     const hasExternalShows = p.deal.shows.some((s) => ["external", "none"].includes(termsOf(s, state2, p.deal).scope));
+    const hasNineOrg = Boolean(
+      state2.ho05SchemaVersion || p.deal.shows.some((s) => termsOf(s, state2, p.deal).holder === "nine-organization")
+    );
     const isMixedDeal = a.shared && hasInternalShows && hasExternalShows;
-    const internalCash = sum2(activeList.filter((e) => e.book === "internal").map((e) => e.amount));
+    const nineCash = sum2(
+      activeList.filter((e) => e.book === "internal" && e.holder === "nine-organization").map((e) => e.amount)
+    );
+    const otherInternalCash = sum2(
+      activeList.filter((e) => e.book === "internal" && e.holder && e.holder !== "nine-organization").map((e) => e.amount)
+    );
     const externalCash = sum2(activeList.filter((e) => e.book === "external").map((e) => e.amount));
-    const unknownCash = sum2(activeList.filter((e) => !e.book || e.book === "unknown").map((e) => e.amount));
+    const unconfirmedEntries = activeList.filter(
+      (e) => !e.book || e.book === "unknown" || e.book === "internal" && !e.holder
+    );
+    const unknownCash = sum2(unconfirmedEntries.map((e) => e.amount));
     const externalTransit = isMixedDeal ? sum2(
-      activeList.filter((e) => e.book === "internal").map((e) => {
+      activeList.filter((e) => e.book === "internal" && e.holder === "nine-organization").map((e) => {
         const alloc = receiptAllocation(e, p.deal);
         const explicitExt = Object.entries(alloc.values).reduce((n, [sid, v]) => {
           const sh = p.deal.shows.find((s) => s.id === sid);
@@ -8943,12 +9669,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       })
     ) : 0n;
     const unattributed = a.shared ? activeList.filter((e) => receiptAllocation(e, p.deal).difference !== 0n || !e.attributions?.length) : [];
-    const canAutoDistribute = a.shared && editable && unattributed.length > 0 && unattributed.some((e) => Object.values(suggestReceiptDistribution(state2, p.deal, e)).some((v) => v > 0));
+    const canAutoDistribute = a.shared && editable && canAutoDistributeDeal(state2, p.deal);
     const identifyFor = (installmentId) => expected ? '<div class="r-intake-inline"><label class="r-intake-check"><input type="checkbox" data-intake-holder="' + esc(expected.id) + '" checked><span>Recebido internamente por <strong>' + esc(expected.name) + "</strong></span></label>" + op("receipt-new", "Outro titular ou valor", installmentId, "", "small ghost") + "</div>" : "";
     const section = (title, detail, badge2, amount2, buttons, attrs = "", amountLabel = "") => '<div class="receipt r2-installment" ' + attrs + "><div><h3>" + esc(title) + "</h3><small>" + esc(detail) + "</small><p>" + badge2 + '</p></div><div class="right">' + (amountLabel ? '<small class="r52-bal-label">' + esc(amountLabel) + "</small>" : "") + "<strong" + (amountLabel === "Excedente" ? ' class="r52-excess-val"' : "") + ">" + fmt2(amount2) + "</strong>" + (buttons ? "<br>" + buttons : "") + "</div></div>";
     const signalRow = (s) => section(
       "Sinal" + (s.evidence.installmentId ? " \xB7 " + percentText(a.installments.find((i) => i.id === s.evidence.installmentId)?.percent) + "%" : ""),
-      "Informado pelo Comercial \xB7 " + formatDate(s.evidence.paidAt),
+      "Informado pelo Comercial \xB7 " + formatDate(s.evidence.paidAt) + (expected && !isMixedDeal && !s.confirmed ? " \xB7 Destino previsto: " + expected.name : ""),
       '<span data-signal-status="' + esc(s.evidence.id) + '">' + pill(signalLabel(s), s.confirmed ? "ok" : "warn") + "</span>" + (s.issue ? "<br>" + esc(s.issue) : ""),
       s.evidence.amount,
       editable && !s.confirmed && !s.incoherent ? op("signal-confirm", "Conferir sinal", s.evidence.id, "", "primary small") + rowMenu("Sinal informado", s.evidence.id, [
@@ -8988,12 +9714,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           paidFull ? "Recebido" : excess ? "Excedente \xB7 " + fmt2(-i.remaining) : i.allocated > 0n ? "Recebido em parte" : "A receber",
           paidFull ? "ok" : "warn"
         ),
-        excess ? -i.remaining : i.remaining ?? i.amount,
-        editable && open && !dealFullyReceived ? i.quote ? direct("mark-received", i.id, i.quote, "Marcar recebido") + identifyFor(i.id) : op("receipt-new", "Registrar dep\xF3sito", i.id) : "",
+        excess ? -i.remaining : i.payable ?? i.remaining ?? i.amount,
+        editable && open && !dealFullyReceived ? i.quote && !(isMixedDeal && hasNineOrg) ? direct("mark-received", i.id, i.quote, "Marcar recebido") + identifyFor(i.id) : op("receipt-new", isMixedDeal ? "Confirmar recebimento" : "Registrar dep\xF3sito", i.id, "", isMixedDeal ? "primary small" : "small") : "",
         "",
         paidFull ? "Saldo" : excess ? "Excedente" : ""
       );
-    }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div>" + (isMixedDeal && a.received > 0n ? '<div class="r-cash-segregation" data-cash-segregation><small>Caixa Nine: <strong>' + fmt2(internalCash) + "</strong> \xB7 Recebido fora do caixa Nine: <strong>" + fmt2(externalCash) + "</strong>" + (unknownCash > 0n ? " \xB7 Origem a conferir: <strong>" + fmt2(unknownCash) + "</strong>" : "") + "</small></div>" : "") + "</div>" + (externalTransit > 0n ? '<p class="note warnnote" data-external-transit>Valor de terceiros em tr\xE2nsito no caixa Nine: <strong>' + fmt2(externalTransit) + "</strong>. Preservado fora da receita pr\xF3pria e do saldo deste Show.</p>" : "") + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small><div class="actions">' + (canAutoDistribute ? action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(p.show.id) + '"', "primary small") : "") + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div></div>" + a.entries.map(
+    }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido do contratante " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div>" + ((isMixedDeal || externalCash > 0n || unknownCash > 0n) && a.received > 0n ? '<div class="r-cash-segregation" data-cash-segregation><small>Recebido na Nine: <strong>' + fmt2(nineCash) + "</strong>" + (otherInternalCash > 0n ? " \xB7 Outra conta interna: <strong>" + fmt2(otherInternalCash) + "</strong>" : "") + (isMixedDeal || externalCash > 0n ? " \xB7 Recebido pela equipe externa: <strong>" + fmt2(externalCash) + "</strong>" : "") + (unknownCash > 0n ? " \xB7 A confirmar: <strong>" + fmt2(unknownCash) + "</strong>" : "") + "</small></div>" : "") + "</div>" + (externalTransit > 0n ? '<p class="note warnnote" data-external-transit>Valor de terceiros em tr\xE2nsito no caixa Nine: <strong>' + fmt2(externalTransit) + "</strong>. Preservado fora da receita pr\xF3pria e do saldo deste Show.</p>" : "") + (unconfirmedEntries.length >= 2 && editable ? '<div class="r-batch-bar" data-batch-origin-bar><span><strong>' + unconfirmedEntries.length + " recebimentos</strong> aguardando destino (" + fmt2(unknownCash) + ")</span>" + op("receipt-origin-batch", "Confirmar onde foram recebidos", "", "", "primary small") + "</div>" : "") + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small><div class="actions">' + (canAutoDistribute ? action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(p.show.id) + '"', "primary small") : "") + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div></div>" + a.entries.map(
       (e) => {
         const holderName = e.holder ? person(state2, e.holder)?.name : "";
         const alloc = a.shared && !e.voided ? receiptAllocation(e, p.deal) : null;
@@ -9034,17 +9760,85 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ).join("") + "</div>";
     const canClose = editable && readyToClose(state2, id, ui2.role, p);
     const showBal = difference(p.gross, p.received);
+    const activeReceipts = acc.entries.filter((e) => !e.voided);
+    const unconfirmedReceipts = activeReceipts.filter(
+      (e) => !e.book || e.book === "unknown" || e.book === "internal" && !e.holder
+    );
+    const unconfirmedTotal = sum2(unconfirmedReceipts.map((e) => e.amount));
+    const pendingSignals = acc.signals.filter((item2) => !item2.confirmed && !item2.incoherent);
+    const unpaidCostCount = p.costs.filter(
+      (c) => c.category !== "external" && (balance(c.entry) == null || balance(c.entry) > 0n)
+    ).length;
+    const unpaidRowCount = p.rows.filter((r) => r.remaining == null || r.remaining > 0n).length;
+    const pendingPayCount = unpaidCostCount + unpaidRowCount;
+    const groupedIssues = [];
+    if (!isExternal && !frozen && !canClose) {
+      if (pendingSignals.length) {
+        const sigSum = sum2(pendingSignals.map((s) => s.evidence.amount));
+        groupedIssues.push("Confirme o sinal informado de " + fmt2(sigSum) + ".");
+      }
+      const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
+      if (unconfirmedReceipts.length === 1) {
+        groupedIssues.push("Confirme onde o dinheiro entrou (" + fmt2(unconfirmedReceipts[0].amount) + ").");
+      } else if (unconfirmedReceipts.length >= 2) {
+        groupedIssues.push(
+          "Confirme onde o dinheiro entrou: " + fmt2(unconfirmedTotal) + " (" + unconfirmedReceipts.length + " lan\xE7amentos)."
+        );
+      } else if (needsOrigin) {
+        groupedIssues.push("Confirme o titular efetivo do recebimento e a origem dos pagamentos.");
+      }
+      if (p.deal.shows.length > 1 && p.gross == null) {
+        groupedIssues.push("Defina os valores individuais dos Shows do pacote.");
+      }
+      if (p.gross != null && p.base == null) {
+        groupedIssues.push("Defina o cach\xEA e a log\xEDstica deste Show.");
+      }
+      if (unclassified.length) {
+        groupedIssues.push(
+          "Defina o tipo de custo para liberar carreira e fechamento: " + unclassified.map((c) => c.name).join(", ") + "."
+        );
+      }
+      if (p.pendingAssignment || p.disputed) {
+        groupedIssues.push("Distribua os recebimentos do pacote entre as apresenta\xE7\xF5es.");
+      }
+      if (showBal != null && showBal > 0n && !pendingSignals.length && !p.pendingAssignment && !p.disputed) {
+        groupedIssues.push("Falta receber " + fmt2(showBal) + " deste Show.");
+      }
+      if (showBal != null && showBal < 0n) {
+        groupedIssues.push("Recebimentos confirmados acima do contratado (" + fmt2(-showBal) + "). Revise os lan\xE7amentos.");
+      }
+      if (pendingPayCount > 0) {
+        groupedIssues.push(
+          "Ainda " + (pendingPayCount === 1 ? "existe 1 pagamento pendente" : "existem " + pendingPayCount + " pagamentos pendentes") + (account.due != null && account.due > 0n ? " (" + fmt2(account.due) + ")" : "") + "."
+        );
+      }
+      if (!p.terms.payer || !p.terms.holder || p.terms.fee?.units == null || p.terms.commission?.units == null) {
+        groupedIssues.push("Complete as condi\xE7\xF5es pendentes deste Show (titular ou taxas).");
+      }
+      for (const t of issues) {
+        if (/sinal|titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento|preço individual|valor individual|composição|cachê|finalidade dos custos|tipo de custo|atribui|recebimento individual|custo pendente|pagamento pendente|repasse pendente|condições acordadas|prévia, direito|taxa|credor|pagador/i.test(
+          t
+        )) {
+          continue;
+        }
+        if (!groupedIssues.includes(t)) groupedIssues.push(t);
+      }
+    }
     const closingActions = [];
     if (!isExternal && !frozen && !canClose && editable) {
       if (ui2.financeTab !== "receipts") {
-        for (const s of acc.signals.filter((item2) => !item2.confirmed && !item2.incoherent)) {
+        for (const s of pendingSignals) {
           closingActions.push(op("signal-confirm", "Conferir sinal \xB7 " + fmt2(s.evidence.amount), s.evidence.id, "", "small"));
         }
       }
-      const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno/i.test(t));
-      if (needsOrigin) {
-        const affected = acc.entries.filter(
-          (e) => !e.voided && (!e.holder || !e.book || e.book === "unknown" || p.terms.scope === "internal" && p.terms.holder && (e.holder !== p.terms.holder || p.terms.payer && e.holder !== p.terms.payer))
+      const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
+      if (unconfirmedReceipts.length >= 2) {
+        closingActions.push(
+          op("receipt-origin-batch", "Confirmar onde foram recebidos \xB7 " + fmt2(unconfirmedTotal), "", "", "primary small")
+        );
+      } else if (needsOrigin || unconfirmedReceipts.length === 1) {
+        const affected = unconfirmedReceipts.length === 1 ? unconfirmedReceipts : activeReceipts.filter(
+          (e) => p.terms.scope === "internal" && p.terms.holder && (e.holder !== p.terms.holder || p.terms.payer && e.holder !== p.terms.payer)
         );
         for (const e of affected) {
           closingActions.push(op("receipt-origin", "Conferir onde foi recebido \xB7 " + fmt2(e.amount), receiptKey(e), "", "small"));
@@ -9058,7 +9852,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       if (acc.shared && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
         const pendingDist = acc.entries.filter((item2) => !item2.voided && (receiptAllocation(item2, p.deal).difference !== 0n || !item2.attributions?.length));
-        if (pendingDist.some((item2) => Object.values(suggestReceiptDistribution(state2, p.deal, item2)).some((v) => v > 0))) {
+        if (canAutoDistributeDeal(state2, p.deal)) {
           closingActions.push(action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(id) + '"', "primary small"));
         } else if (ui2.financeTab !== "receipts") {
           for (const e of pendingDist) {
@@ -9069,20 +9863,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       for (const e of acc.entries.filter((item2) => !item2.voided && receiptLink(p.deal, item2).issue)) {
         closingActions.push(op("receipt-link", "Revisar v\xEDnculo \xB7 " + fmt2(e.amount), receiptKey(e), "", "small"));
       }
-      if (issues.some((t) => /recebimento|sinal|excedem|vínculo/i.test(t)) && ui2.financeTab !== "receipts") {
+      if ((showBal != null && showBal !== 0n || issues.some((t) => /recebimento|sinal|excedem|vínculo/i.test(t))) && ui2.financeTab !== "receipts") {
         closingActions.push(action("finance-tab", "Ver recebimentos", 'data-tab="receipts"', "small"));
       }
-      if ((account.due == null || account.due > 0n || issues.some((t) => /pagamento|custo|destinatário|equipe|prestação|despesa/i.test(t))) && ui2.financeTab !== "payments") {
+      if ((pendingPayCount > 0 || account.due == null || account.due > 0n) && ui2.financeTab !== "payments") {
         closingActions.push(action("finance-tab", "Ver pagamentos", 'data-tab="payments"', "small"));
       }
       if (p.deal.shows.length > 1 && p.gross == null) {
         closingActions.push(modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small"));
       }
-      if ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length) {
+      if ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed && p.terms.payer && p.terms.holder) && !p.agreementIssues.length) {
         closingActions.push(modal2("rights", "Abrir concilia\xE7\xE3o de repasses", id, "", "p03-dialog", "small"));
       }
-      if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) || issues.some((t) => /composição|cachê/i.test(t))) {
-        closingActions.push(modal2("terms", p.base == null ? "Informar cach\xEA e log\xEDstica" : "Revisar composi\xE7\xE3o", id, "", "p03-dialog", "small"));
+      if (p.gross != null && p.base == null) {
+        closingActions.push(modal2("terms", "Informar cach\xEA e log\xEDstica", id, "", "p03-dialog", "small"));
+      } else if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) && p.terms.payer && p.terms.holder) {
+        closingActions.push(modal2("terms", "Revisar composi\xE7\xE3o", id, "", "p03-dialog", "small"));
+      }
+      if (!p.terms.payer || !p.terms.holder) {
+        if (!closingActions.some((a) => a.includes('data-command="holders"'))) {
+          closingActions.push(modal2("holders", "Definir titular do acordo", id, "", "p03-dialog", "small"));
+        }
       }
       if (issues.some((t) => /venda|carreira|participações|beneficiário/i.test(t))) {
         closingActions.push(modal2("sale", "Revisar venda e carreira", id, "", "p03-dialog", "small"));
@@ -9106,7 +9907,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         account.due,
         p.agreementIssues.length ? "Condi\xE7\xF5es a conferir" : "Condi\xE7\xF5es acordadas"
       ]
-    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (issues.length ? '<ul class="r52-closing-issues">' + issues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + '</div><div class="r52-closing-cta">' + (frozen ? action(
+    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable) : receipts2(state2, p, editable))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (groupedIssues.length ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + '</div><div class="r52-closing-cta">' + (frozen ? action(
       "p03-pdf",
       "Ver demonstrativo PDF",
       'data-id="' + esc(id) + '" data-item="' + show.closures.at(-1).version + '"',
@@ -9143,13 +9944,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       case "rider":
         fields = { rider: input2.rider.trim(), riderFile: input2.file || prior.riderFile };
         break;
-      case "responsibility":
+      case "responsibility": {
         requireValue(
           allowedScope(input2.production) && allowedScope(input2.finance),
           "Responsabilidades inv\xE1lidas."
         );
         fields = { production: input2.production, finance: input2.finance };
+        const parseDefaultPct = (raw, label2) => {
+          const s = String(raw ?? "").trim();
+          if (!s) return null;
+          const u = percentUnits(s);
+          requireValue(u != null && u >= 0 && u <= 1e6, label2 + " inv\xE1lido (informe de 0 a 100%).");
+          return s;
+        };
+        if (Object.hasOwn(input2, "defaultFee")) {
+          fields.defaultFee = parseDefaultPct(input2.defaultFee, "Fee padr\xE3o");
+        }
+        if (Object.hasOwn(input2, "defaultCommission")) {
+          fields.defaultCommission = parseDefaultPct(input2.defaultCommission, "Comiss\xE3o padr\xE3o");
+        }
+        if (Object.hasOwn(input2, "defaultHolder")) {
+          fields.defaultHolder = input2.defaultHolder || null;
+        }
+        if (Object.hasOwn(input2, "defaultPayer")) {
+          fields.defaultPayer = input2.defaultPayer || null;
+        }
         break;
+      }
       default:
         throw new Error("Se\xE7\xE3o indispon\xEDvel.");
     }
@@ -9502,33 +10323,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         "<b>" + esc(who.name) + "</b><br><small>" + esc(who.destination || "Pix n\xE3o informado") + "</small>",
         '<b class="total">' + percentText(s.units) + "%</b>"
       );
-    }).join("") : '<p class="empty">Nenhuma divis\xE3o configurada.</p>') + "</div>" : "") + '<div class="panel pad" style="margin-top:16px"><h2>Shows e demonstrativos</h2>' + shows.map(
-      (s) => item(
+    }).join("") : '<p class="empty">Nenhuma divis\xE3o configurada.</p>') + "</div>" : "") + '<div class="panel pad" style="margin-top:16px"><h2>Shows e demonstrativos</h2>' + shows.map((s) => {
+      const showDeal = findShow(state2, s.id).deal;
+      const isPackage = showDeal.shows.length > 1;
+      const needsPrice = isPackage && showDeal.shows.some((sh) => sh.phase !== "canceled" && individual(showDeal, sh) == null);
+      const canPrice = role === "manager" || finance;
+      return item(
         "<b>" + esc(s.title) + "</b><br><small>" + esc(formatDate(s.date)) + " \xB7 " + (closed(s) ? "Fechado" : "Em andamento") + "</small>",
-        (finance ? link("#financeiro/" + s.id, "Ficha financeira \u203A") : "") + (findShow(state2, s.id).deal.shows.length > 1 && (role === "manager" || finance) ? action(
+        '<div class="actions">' + (finance ? link("#financeiro/" + s.id, "Ficha financeira \u203A") : "") + (needsPrice && canPrice ? action(
           "p03-dialog",
           "Atribuir pre\xE7o",
           'data-command="prices" data-id="' + esc(s.id) + '" data-item=""'
-        ) : "") + (own && findShow(state2, s.id).deal.showPrices?.at(-1)?.values?.[s.id] != null ? "<small>Pre\xE7o atribu\xEDdo " + money(findShow(state2, s.id).deal.showPrices.at(-1).values[s.id]) + "</small>" : "") + (finance || own ? (s.closures || []).map(
+        ) : "") + (own && showDeal.showPrices?.at(-1)?.values?.[s.id] != null ? "<small>Pre\xE7o atribu\xEDdo " + money(showDeal.showPrices.at(-1).values[s.id]) + "</small>" : "") + (finance || own ? (s.closures || []).map(
           (c) => action(
             "p03-pdf",
             "PDF v" + c.version,
             'data-id="' + esc(s.id) + '" data-item="' + c.version + '"'
           )
-        ).join("") : "")
-      )
-    ).join("") + "</div>" + (!own ? '<details class="note"><summary>Hist\xF3rico de configura\xE7\xF5es</summary>' + [...state2.artistProfiles?.[artist] || [], ...finance ? versions(state2, artist) : []].map(
+        ).join("") : "") + (isPackage && !needsPrice && canPrice ? rowMenu(s.title, s.id, [["Revisar valores do pacote", "prices"]], "p03-dialog", "") : "") + "</div>"
+      );
+    }).join("") + "</div>" + (!own ? '<details class="note"><summary>Hist\xF3rico de configura\xE7\xF5es</summary>' + [...state2.artistProfiles?.[artist] || [], ...finance ? versions(state2, artist) : []].map(
       (e) => "<p>" + esc(
         (e.effective ? "Carreira vigente em " + formatDate(e.effective) : "Perfil v" + e.version) + " \xB7 " + (ROLES[e.by]?.name || e.by) + " \xB7 " + e.at
       ) + "</p>"
     ).join("") + "</details>" : "");
   }
-  function showSettings(state2, show, role, area) {
+  function minimumNoticeHtml(state2, show, role) {
     if (!show) return "";
     const { minimum: min, base, below: warning } = minimumComparison(state2, show);
+    if (!warning) return "";
+    return '<p class="notice r4-minimum-notice">Cach\xEA de ' + money(base) + " abaixo do m\xEDnimo de refer\xEAncia " + money(min) + ". A negocia\xE7\xE3o pode prosseguir. " + (show.minimumSeen?.base === base && show.minimumSeen.minimum === min ? "Ci\xEAncia ADMIN registrada." : isAdmin(role) ? command("ack", "Registrar ci\xEAncia", show.id, "button small secondary") : "Para ci\xEAncia de ADMIN.") + "</p>";
+  }
+  function showSettings(state2, show, role, area) {
+    if (!show) return "";
     const rider = show.riderOriginal, changes = show.riderChanges || [];
     const commercial = area === "show";
-    return '<div class="r1-settings">' + (supervisors(role) ? command("show-scope", "Responsabilidades do Show", show.id) : "") + (commercial && warning ? '<p class="notice">Cach\xEA de ' + money(base) + " abaixo do m\xEDnimo de refer\xEAncia " + money(min) + ". A negocia\xE7\xE3o pode prosseguir. " + (show.minimumSeen?.base === base && show.minimumSeen.minimum === min ? "Ci\xEAncia ADMIN registrada." : isAdmin(role) ? command("ack", "Registrar ci\xEAncia", show.id) : "Para ci\xEAncia de ADMIN.") + "</p>" : "") + (commercial ? "<details><summary>Rider deste Show</summary><p>" + esc(rider?.name || "Sem refer\xEAncia vinculada") + " " + fileLink(rider?.file) + "</p>" + changes.map((c) => "<p>" + esc(c.note) + " " + fileLink(c.file) + "</p>").join("") + command("show-rider", "Adaptar rider", show.id) + "</details>" : "") + "</div>";
+    const hasScope = supervisors(role);
+    if (!hasScope && !commercial) return "";
+    return '<div class="r1-settings">' + (hasScope ? command("show-scope", "Responsabilidades do Show", show.id, "button small secondary") : "") + (commercial ? "<details><summary>Rider deste Show</summary><p>" + esc(rider?.name || "Sem refer\xEAncia vinculada") + " " + fileLink(rider?.file) + "</p>" + changes.map((c) => "<p>" + esc(c.note) + " " + fileLink(c.file) + "</p>").join("") + command("show-rider", "Adaptar rider", show.id, "button small secondary") + "</details>" : "") + "</div>";
   }
   var sections = {
     identity: "Editar identifica\xE7\xE3o",
@@ -9555,7 +10387,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         body = field2("Nome ou refer\xEAncia do rider", "rider", p.rider) + profileFile();
         break;
       case "responsibility":
-        body = select2("Produ\xE7\xE3o", "production", scopes, p.production) + select2("Financeiro", "finance", scopes, p.finance);
+        body = select2("Produ\xE7\xE3o", "production", scopes, p.production) + select2("Financeiro", "finance", scopes, p.finance) + (financeAccess(role) ? '<div class="two">' + field2("Fee padr\xE3o para novos Shows (%)", "defaultFee", p.defaultFee ?? "", 'inputmode="decimal" placeholder="Ex.: 10"') + field2("Comiss\xE3o padr\xE3o para novos Shows (%)", "defaultCommission", p.defaultCommission ?? "", 'inputmode="decimal" placeholder="Ex.: 10"') + '</div><p class="note">Taxas padr\xE3o valem somente para novos Shows confirmados a partir de agora. Shows j\xE1 confirmados mant\xEAm suas condi\xE7\xF5es originais.</p>' : "");
         break;
       case "show-scope":
         body = select2(
@@ -10199,11 +11031,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return { key: null, raw: null };
   }
-  function readState({ raw }) {
+  function readState({ key, raw }) {
     if (raw == null) return seed();
     try {
       const data = JSON.parse(raw);
-      if (Array.isArray(data?.deals) && Array.isArray(data.clients) && Array.isArray(data.venues) && data.deals.every((deal) => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) return reviewImportedClosures(importLegacyReceipts(data));
+      if (Array.isArray(data?.deals) && Array.isArray(data.clients) && Array.isArray(data.venues) && data.deals.every((deal) => Array.isArray(deal?.shows) && Array.isArray(deal.evidence) && Array.isArray(deal.history))) {
+        const hydrated = reviewImportedClosures(importLegacyReceipts(data));
+        if (typeof RUNTIME.upgradeState === "function") {
+          const { state: next, upgraded } = RUNTIME.upgradeState(hydrated);
+          if (upgraded) {
+            try {
+              if (RUNTIME.backupKey && stored(RUNTIME.backupKey) == null) {
+                localStorage.setItem(RUNTIME.backupKey, raw);
+              }
+              const serialized = JSON.stringify(next);
+              localStorage.setItem(STATE_KEY, serialized);
+              savedState = { key: STATE_KEY, raw: serialized };
+            } catch {
+            }
+            return next;
+          }
+        }
+        return hydrated;
+      }
     } catch {
     }
     return null;
@@ -10368,7 +11218,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else if (area === "resumo") {
       content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
     } else if (area === "show") {
-      content = found && canRead(ui.role, found.deal) ? detailView(state, found.deal, found.show, visible, ui.role) : deniedView("A ficha comercial est\xE1 dispon\xEDvel para o vendedor respons\xE1vel e ADMIN.", "agenda");
+      content = found && canRead(ui.role, found.deal) ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, ui.role)) : deniedView("A ficha comercial est\xE1 dispon\xEDvel para o vendedor respons\xE1vel e ADMIN.", "agenda");
     } else if (area === "novo" && canSell(ui.role)) {
       if (!ui.draft) {
         try {
@@ -12066,6 +12916,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const otherRadio = field3.form.querySelector('input[name="destPick"][value="other"]');
       if (otherRadio) otherRadio.checked = true;
     }
+    if (["splitNine", "splitExternal", "amount"].includes(field3.name) && field3.form?.querySelector("[data-receipt-split-preview]")) {
+      const f = field3.form;
+      const out = f.querySelector("[data-receipt-split-preview]");
+      const rawTotal = f.elements.amount ? cents(f.elements.amount.value) : Number(f.querySelector("[data-signal-amount]")?.dataset.signalAmount ?? 0);
+      const pNine = cents(f.elements.splitNine?.value || "") ?? 0;
+      const pExt = cents(f.elements.splitExternal?.value || "") ?? 0;
+      const sumParts = BigInt(pNine) + BigInt(pExt);
+      if (rawTotal > 0) {
+        const diff = BigInt(rawTotal) - sumParts;
+        out.textContent = diff === 0n ? "Divis\xE3o completa: " + money(pNine) + " na Nine + " + money(pExt) + " na equipe externa." : diff > 0n ? "Soma das partes: " + money(sumParts) + " \xB7 Falta informar " + money(diff) : "Soma das partes excede em " + money(-diff) + " o valor recebido.";
+      } else {
+        out.textContent = "";
+      }
+    }
     if (field3.matches("[data-schedule]")) refreshRadar(field3);
   });
   app.addEventListener("focusout", (event2) => {
@@ -12075,6 +12939,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!field3.matches('[data-mask="time"]')) return;
     finalizeTime(field3);
     if (field3.closest("#new-form")) syncDraft();
+    if (["splitNine", "splitExternal", "amount"].includes(field3.name) && field3.form?.querySelector("[data-receipt-split-preview]")) {
+      const f = field3.form;
+      const out = f.querySelector("[data-receipt-split-preview]");
+      const rawTotal = f.elements.amount ? cents(f.elements.amount.value) : Number(f.querySelector("[data-signal-amount]")?.dataset.signalAmount ?? 0);
+      const pNine = cents(f.elements.splitNine?.value || "") ?? 0;
+      const pExt = cents(f.elements.splitExternal?.value || "") ?? 0;
+      const sumParts = BigInt(pNine) + BigInt(pExt);
+      if (rawTotal > 0) {
+        const diff = BigInt(rawTotal) - sumParts;
+        out.textContent = diff === 0n ? "Divis\xE3o completa: " + money(pNine) + " na Nine + " + money(pExt) + " na equipe externa." : diff > 0n ? "Soma das partes: " + money(sumParts) + " \xB7 Falta informar " + money(diff) : "Soma das partes excede em " + money(-diff) + " o valor recebido.";
+      } else {
+        out.textContent = "";
+      }
+    }
     if (field3.matches("[data-schedule]")) refreshRadar(field3);
   });
   document.addEventListener("click", (event2) => {
@@ -12151,9 +13029,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (otherRadio) otherRadio.checked = true;
       }
     }
-    if (["book", "holder", "originShow"].includes(field3.name) && field3.form?.querySelector("[data-origin-guard]")) {
-      const form3 = field3.form;
-      const guard = form3.querySelector("[data-origin-guard]");
+    const syncOriginGuardLabel = (form3) => {
+      const guard = form3?.querySelector("[data-origin-guard]");
+      if (!guard) return;
       const priorBook = guard.dataset.priorBook || "";
       const priorHolder = guard.dataset.priorHolder || "";
       const priorShow = guard.dataset.priorShow || "";
@@ -12165,6 +13043,51 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const reasonInput = form3.elements.reason;
       if (label2) label2.textContent = mutatesKnown ? "Motivo da altera\xE7\xE3o" : "Observa\xE7\xE3o (opcional)";
       if (reasonInput) reasonInput.placeholder = mutatesKnown ? "Informe o motivo da altera\xE7\xE3o" : "Opcional \xB7 fica no hist\xF3rico";
+    };
+    if (field3.matches("[data-dest-choice]")) {
+      const form3 = field3.form;
+      const primary = field3.dataset.primaryHolder || "nine-organization";
+      const splitBox = form3.querySelector("[data-split-box]");
+      const details = form3.querySelector("[data-other-account-details]");
+      if (field3.value === "nine") {
+        if (form3.elements.book) form3.elements.book.value = "internal";
+        if (form3.elements.holder) form3.elements.holder.value = primary;
+        if (splitBox) splitBox.hidden = true;
+        if (details) details.open = false;
+      } else if (field3.value === "external") {
+        if (form3.elements.book) form3.elements.book.value = "external";
+        if (form3.elements.holder) form3.elements.holder.value = "";
+        if (splitBox) splitBox.hidden = true;
+        if (details) details.open = false;
+      } else if (field3.value === "unknown") {
+        if (form3.elements.book) form3.elements.book.value = "unknown";
+        if (form3.elements.holder) form3.elements.holder.value = "";
+        if (splitBox) splitBox.hidden = true;
+        if (details) details.open = false;
+      } else if (field3.value === "split") {
+        if (splitBox) splitBox.hidden = false;
+        if (details) details.open = false;
+        form3.elements.splitNine?.focus();
+      } else if (field3.value === "other") {
+        if (splitBox) splitBox.hidden = true;
+        if (details) details.open = true;
+      }
+      syncOriginGuardLabel(form3);
+      return;
+    }
+    if (["book", "holder", "originShow"].includes(field3.name)) {
+      const form3 = field3.form;
+      if (form3?.querySelector("[data-dest-group]")) {
+        const b = form3.elements.book?.value || "";
+        const h = form3.elements.holder?.value || "";
+        const radios = [...form3.querySelectorAll("[data-dest-choice]")];
+        const primary = radios[0]?.dataset.primaryHolder || "nine-organization";
+        const targetVal = b === "internal" && h === primary ? "nine" : b === "external" ? "external" : b === "unknown" ? "unknown" : b ? "other" : "";
+        for (const r of radios) r.checked = r.value === targetVal;
+        const splitBox = form3.querySelector("[data-split-box]");
+        if (splitBox) splitBox.hidden = true;
+      }
+      syncOriginGuardLabel(form3);
     }
     if (field3.name === "existingId" && field3.form?.dataset.operation === "signal-review") {
       field3.form.querySelector("[data-signal-origin]").hidden = Boolean(field3.value);
@@ -13094,14 +14017,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       update("Registro financeiro salvo.", area === "financeiro" ? "#p03-heading" : "h1");
       return;
     }
+    const destGroup = form3.querySelector('[data-dest-group][data-require-choice="1"]');
+    const linkingExistingSignal = operation === "signal-review" && Boolean(data.get("existingId"));
+    if (destGroup && !linkingExistingSignal) {
+      const chosenRadio = data.get("destChoice");
+      const chosenBook = data.get("book");
+      if (!chosenRadio && (!chosenBook || chosenBook === "unknown")) {
+        throw new Error("Escolha onde o dinheiro entrou antes de confirmar.");
+      }
+    }
     const values = {
       ...Object.fromEntries(data),
       date: parseLocalDate(data.get("date") ?? ""),
       entries: data.getAll("entry"),
+      receiptIds: data.getAll("batchIds"),
       copyAmounts: data.has("copyAmounts"),
       already: data.get("already") === "1",
       partial: data.get("partial") === "1",
       originOnly: data.get("originOnly") === "1",
+      autoAttribute: data.get("autoAttribute") === "1",
       onlyWrongRecord: data.has("onlyWrongRecord"),
       clearProof: data.has("clearProof"),
       nineCost: data.has("nineCost"),
@@ -13123,6 +14057,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       payment: [(next) => savePayment(next, id, role, values), "Pagamento registrado.", "payments"],
       "payment-undo": [(next) => undoPayment(next, id, role, values), "Anota\xE7\xE3o desfeita. Confira o saldo do item.", "payments"],
       receipt: [(next) => saveReceipt(next, id, role, values), "Recebimento registrado.", "receipts"],
+      "receipt-origin-batch": [(next) => confirmReceiptOriginsBatch(next, id, role, values), "Destino confirmado para os recebimentos selecionados.", "receipts"],
       "receipt-undo": [(next) => undoReceipt(next, id, role, values), "Anota\xE7\xE3o desfeita. Confira o recebimento.", "receipts"],
       "receipt-link": [(next) => reviseReceiptLink(next, id, role, values), "V\xEDnculo atualizado.", "receipts"],
       "signal-review": [(next) => reviewSignal(next, id, role, values), "Confer\xEAncia do sinal registrada.", "receipts"]

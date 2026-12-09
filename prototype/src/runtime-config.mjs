@@ -19,6 +19,8 @@ export const RUNTIME = {
   isDemo: false,
   defaultOfflineRole: 'finance',
   defaultDevRole: 'ana',
+  upgradeState: null,
+  backupKey: null,
 };
 
 export function configureRuntime(options) {

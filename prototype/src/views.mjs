@@ -1436,7 +1436,7 @@ function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName
   </div>`;
 }
 
-function agreementPanel(state, deal, show) {
+function agreementPanel(state, deal, show, minimumNotice = '') {
   const client = state.clients.find(item => item.id === deal.clientId);
   const packet = deal.shows.length > 1;
   const value = displayPrice(deal, show);
@@ -1470,6 +1470,7 @@ function agreementPanel(state, deal, show) {
       <div class="total">${packet ? money(deal.total) : value}</div>
       ${deal.priceBasis ? '<small>Preço anterior ' + money(deal.priceBasis.amount) + ' · ' + (deal.total == null ? 'subtotal conhecido ' + money(agreementValue(deal).known) + ' · adicional a definir' : 'ampliação considerada') + '</small>' : ''}
     </div>
+    ${minimumNotice}
     <dl class="facts">
       ${fact('Cliente atual', esc(client?.name || 'Sem vínculo'))}
       ${packet ? fact('Valor comercial desta apresentação', value) : ''}
@@ -1812,7 +1813,7 @@ function phasePanel(show) {
 
 const editSection = (form, label) => `<button type="button" class="button secondary small r4-edit" id="edit-${form}" data-action="r4-edit" data-section="${form}" aria-label="Editar ${label}">Editar</button>`;
 
-export function detailView(state, deal, show, visible, role) {
+export function detailView(state, deal, show, visible, role, minimumNotice = '') {
   const currentClient = clientsFor(state, deal.owner).find(item => item.id === deal.clientId);
   const venue = state.venues.find(item => item.id === show.venueId);
   const title = esc(show.title);
@@ -1906,7 +1907,7 @@ export function detailView(state, deal, show, visible, role) {
       </div>
       <aside class="detail-side">
         ${evidenceView(deal, show, currentClient)}
-        ${agreementPanel(state, deal, show)}
+        ${agreementPanel(state, deal, show, minimumNotice)}
         ${timeline(deal, show)}
       </aside>
     </div>`;

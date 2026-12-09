@@ -1038,6 +1038,72 @@ export function changePhase(state, deal, show, role, action, note = '', proposal
   record(show, role, LABELS[action], [scheduleText(prior), cleanNote].filter(Boolean).join(' · '));
 }
 
+function captureConfirmedEconomicSnapshot(state, deal, show, entry) {
+  const scope = show.financeScope || 'unknown';
+  const sold = (entry?.type === 'signal' ? entry.paidAt : entry?.at?.slice(0, 10)) || null;
+  if (scope !== 'internal') {
+    return {
+      scope,
+      sold,
+      versionId: null,
+      explicitVersion: false,
+      agreed: false,
+      payer: null,
+      holder: null,
+      fee: { units: null, personId: null, specific: false },
+      commission: { units: null, personId: null, specific: false },
+      capturedAt: entry?.at || now(),
+    };
+  }
+  const profile = state?.artistProfiles?.[show.artist]?.at(-1) ?? {};
+  const rules = [...(state?.artistRules?.[show.artist] ?? [])]
+    .filter(v => sold && v.effective <= sold)
+    .sort((a, b) => a.effective.localeCompare(b.effective));
+  const version = rules.at(-1) ?? null;
+  const hasReceiver = id =>
+    Boolean(id && (id === 'nine-organization' || state?.receivers?.[id] || ROLES[id]));
+  const holder = profile.defaultHolder && hasReceiver(profile.defaultHolder) ? profile.defaultHolder : null;
+  const payer = profile.defaultPayer && hasReceiver(profile.defaultPayer) ? profile.defaultPayer : null;
+  const feeUnits =
+    profile.defaultFee != null && String(profile.defaultFee).trim() !== ''
+      ? percentUnits(profile.defaultFee)
+      : null;
+  const feePerson = feeUnits != null ? 'nine-organization' : null;
+  const commUnits =
+    profile.defaultCommission != null && String(profile.defaultCommission).trim() !== ''
+      ? percentUnits(profile.defaultCommission)
+      : null;
+  const owner = deal?.owner;
+  const mappedComm =
+    owner && Object.hasOwn(state?.roleBeneficiaries ?? {}, owner)
+      ? state.roleBeneficiaries[owner]
+      : owner ? ROLES[owner]?.beneficiaryId : null;
+  const commPerson = commUnits != null && mappedComm && hasReceiver(mappedComm) ? mappedComm : null;
+  const agreed = Boolean(
+    sold &&
+      version &&
+      payer &&
+      holder &&
+      feeUnits != null &&
+      commUnits != null &&
+      (feeUnits === 0 || feePerson) &&
+      (commUnits === 0 || commPerson),
+  );
+  return {
+    scope,
+    sold,
+    versionId: version?.id ?? null,
+    explicitVersion: false,
+    agreed,
+    payer,
+    holder,
+    fee: { units: feeUnits, personId: feePerson, specific: false },
+    commission: { units: commUnits, personId: commPerson, specific: false },
+    profileVersion: profile.version ?? null,
+    capturedAt: entry?.at || now(),
+  };
+}
+
 export function addEvidence(state, deal, role, input) {
   assertCommercial(deal, role);
   const client = requireClient(state, deal.owner, deal.clientId);
@@ -1075,7 +1141,12 @@ export function addEvidence(state, deal, role, input) {
   deal.evidence.push(entry);
   for (const show of shows) {
     const isNew = !show.confirmedWith;
-    if (isNew) show.confirmedWith = entry.id;
+    if (isNew) {
+      show.confirmedWith = entry.id;
+      if (!show.economicTerms?.length && !show.confirmedEconomicSnapshot) {
+        show.confirmedEconomicSnapshot = captureConfirmedEconomicSnapshot(state, deal, show, entry);
+      }
+    }
     if (historical) show.phase = 'historical';
     const label = historical ? 'Fechamento histórico registrado' :
       isNew ? 'Confirmação comercial registrada' : 'Evidência vinculada à ficha';

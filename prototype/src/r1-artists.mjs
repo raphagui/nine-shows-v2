@@ -9,7 +9,7 @@ import {
   percentText,
   percentUnits,
 } from './domain.mjs';
-import { closed, versions, versionAt } from './economics.mjs';
+import { closed, individual, versions, versionAt } from './economics.mjs';
 import { financeAccess, person, supervisors, productionModes } from './production.mjs';
 import { action, link, pill } from './r1-finance.mjs';
 import {
@@ -22,7 +22,7 @@ import {
   saveShares,
   scopes,
 } from './artist-profile.mjs';
-import { esc, localToday } from './views.mjs';
+import { esc, localToday, rowMenu } from './views.mjs';
 import { openOverlay } from './overlays.mjs';
 const command = (section, label, target, cls = 'small') =>
   action('r1-profile', label, 'data-section="' + section + '" data-target="' + esc(target) + '"', cls);
@@ -179,8 +179,14 @@ export function artistIndex(state, role, id) {
       : '') +
     '<div class="panel pad" style="margin-top:16px"><h2>Shows e demonstrativos</h2>' +
     shows
-      .map((s) =>
-        item(
+      .map((s) => {
+        const showDeal = findShow(state, s.id).deal;
+        const isPackage = showDeal.shows.length > 1;
+        const needsPrice =
+          isPackage &&
+          showDeal.shows.some((sh) => sh.phase !== 'canceled' && individual(showDeal, sh) == null);
+        const canPrice = role === 'manager' || finance;
+        return item(
           '<b>' +
             esc(s.title) +
             '</b><br><small>' +
@@ -188,17 +194,18 @@ export function artistIndex(state, role, id) {
             ' · ' +
             (closed(s) ? 'Fechado' : 'Em andamento') +
             '</small>',
-          (finance ? link('#financeiro/' + s.id, 'Ficha financeira ›') : '') +
-            (findShow(state, s.id).deal.shows.length > 1 && (role === 'manager' || finance)
+          '<div class="actions">' +
+            (finance ? link('#financeiro/' + s.id, 'Ficha financeira ›') : '') +
+            (needsPrice && canPrice
               ? action(
                   'p03-dialog',
                   'Atribuir preço',
                   'data-command="prices" data-id="' + esc(s.id) + '" data-item=""',
                 )
               : '') +
-            (own && findShow(state, s.id).deal.showPrices?.at(-1)?.values?.[s.id] != null
+            (own && showDeal.showPrices?.at(-1)?.values?.[s.id] != null
               ? '<small>Preço atribuído ' +
-                money(findShow(state, s.id).deal.showPrices.at(-1).values[s.id]) +
+                money(showDeal.showPrices.at(-1).values[s.id]) +
                 '</small>'
               : '') +
             (finance || own
@@ -211,9 +218,13 @@ export function artistIndex(state, role, id) {
                     ),
                   )
                   .join('')
-              : ''),
-        ),
-      )
+              : '') +
+            (isPackage && !needsPrice && canPrice
+              ? rowMenu(s.title, s.id, [['Revisar valores do pacote', 'prices']], 'p03-dialog', '')
+              : '') +
+            '</div>',
+        );
+      })
       .join('') +
     '</div>' +
     (!own
@@ -237,28 +248,35 @@ export function artistIndex(state, role, id) {
   );
 }
 
-export function showSettings(state, show, role, area) {
+export function minimumNoticeHtml(state, show, role) {
   if (!show) return '';
   const { minimum: min, base, below: warning } = minimumComparison(state, show);
+  if (!warning) return '';
+  return (
+    '<p class="notice r4-minimum-notice">Cachê de ' +
+    money(base) +
+    ' abaixo do mínimo de referência ' +
+    money(min) +
+    '. A negociação pode prosseguir. ' +
+    (show.minimumSeen?.base === base && show.minimumSeen.minimum === min
+      ? 'Ciência ADMIN registrada.'
+      : isAdmin(role)
+        ? command('ack', 'Registrar ciência', show.id, 'button small secondary')
+        : 'Para ciência de ADMIN.') +
+    '</p>'
+  );
+}
+
+export function showSettings(state, show, role, area) {
+  if (!show) return '';
   const rider = show.riderOriginal,
     changes = show.riderChanges || [];
   const commercial = area === 'show';
+  const hasScope = supervisors(role);
+  if (!hasScope && !commercial) return '';
   return (
     '<div class="r1-settings">' +
-    (supervisors(role) ? command('show-scope', 'Responsabilidades do Show', show.id) : '') +
-    (commercial && warning
-      ? '<p class="notice">Cachê de ' +
-        money(base) +
-        ' abaixo do mínimo de referência ' +
-        money(min) +
-        '. A negociação pode prosseguir. ' +
-        (show.minimumSeen?.base === base && show.minimumSeen.minimum === min
-          ? 'Ciência ADMIN registrada.'
-          : isAdmin(role)
-            ? command('ack', 'Registrar ciência', show.id)
-            : 'Para ciência de ADMIN.') +
-        '</p>'
-      : '') +
+    (hasScope ? command('show-scope', 'Responsabilidades do Show', show.id, 'button small secondary') : '') +
     (commercial
       ? '<details><summary>Rider deste Show</summary><p>' +
         esc(rider?.name || 'Sem referência vinculada') +
@@ -266,7 +284,7 @@ export function showSettings(state, show, role, area) {
         fileLink(rider?.file) +
         '</p>' +
         changes.map((c) => '<p>' + esc(c.note) + ' ' + fileLink(c.file) + '</p>').join('') +
-        command('show-rider', 'Adaptar rider', show.id) +
+        command('show-rider', 'Adaptar rider', show.id, 'button small secondary') +
         '</details>'
       : '') +
     '</div>'
@@ -310,7 +328,13 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
     case 'responsibility':
       body =
         select('Produção', 'production', scopes, p.production) +
-        select('Financeiro', 'finance', scopes, p.finance);
+        select('Financeiro', 'finance', scopes, p.finance) +
+        (financeAccess(role)
+          ? '<div class="two">' +
+            field('Fee padrão para novos Shows (%)', 'defaultFee', p.defaultFee ?? '', 'inputmode="decimal" placeholder="Ex.: 10"') +
+            field('Comissão padrão para novos Shows (%)', 'defaultCommission', p.defaultCommission ?? '', 'inputmode="decimal" placeholder="Ex.: 10"') +
+            '</div><p class="note">Taxas padrão valem somente para novos Shows confirmados a partir de agora. Shows já confirmados mantêm suas condições originais.</p>'
+          : '');
       break;
     case 'show-scope':
       body =

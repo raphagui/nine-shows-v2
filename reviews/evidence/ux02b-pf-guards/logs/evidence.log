@@ -1,0 +1,45 @@
+
+> evidence
+> node tests/settlement-evidence.mjs
+
+1440 artistas-sem-configuracao {"violations":[],"incomplete":[]}
+1440 artistas {"violations":[],"incomplete":[]}
+1440 modal-party {"violations":[],"incomplete":[]}
+1440 modal-destination {"violations":[],"incomplete":[]}
+1440 modal-version {"violations":[],"incomplete":[]}
+1440 apuracao {"violations":[],"incomplete":[]}
+1440 modal-terms {"violations":[],"incomplete":[]}
+1440 modal-classify {"violations":[],"incomplete":[]}
+1440 modal-rights {"violations":[],"incomplete":[]}
+1440 modal-fact {"violations":[],"incomplete":[]}
+1440 pendencias {"violations":[],"incomplete":[]}
+1440 pagamentos {"violations":[],"incomplete":["aria-valid-attr-value"]}
+1440 menu-financeiro {"violations":[],"incomplete":["aria-valid-attr-value"]}
+1440 modal-payment {"violations":[],"incomplete":[]}
+1440 modal-facts {"violations":[],"incomplete":[]}
+1440 recebimentos {"violations":[],"incomplete":[]}
+1440 pacote {"violations":[],"incomplete":["aria-valid-attr-value"]}
+1440 modal-prices {"violations":[],"incomplete":[]}
+node.exe : node:internal/modules/run_main:123
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\12376_1796857579691/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (node:internal/modules/run_main:123:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 6000ms exceeded.
+Call log:
+[2m  - waiting for locator('tr.line').filter({ has: locator('[data-command="attribute"]') 
+}).first().getByRole('button', { name: /Mais ações/ })[22m
+
+    at cmd (C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\tests\settlement-evidence.mjs:144:65)
+    at async checkModal 
+(C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\prototype\tests\settlement-evidence.mjs:152:9)
+    at async file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/settlement-evidence.mjs:197:7 {
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5

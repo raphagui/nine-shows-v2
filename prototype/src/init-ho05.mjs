@@ -1,6 +1,6 @@
 import { configureEnvironment } from './domain.mjs';
 import { configureRuntime } from './runtime-config.mjs';
-import { HO05_ARTISTS, HO05_META, HO05_ROLES, HO05_STORAGE, ho05Seed } from './ho05-demo.mjs';
+import { HO05_ARTISTS, HO05_META, HO05_ROLES, HO05_STORAGE, ho05Seed, upgradeHo05State } from './ho05-demo.mjs';
 
 configureEnvironment({ artists: HO05_ARTISTS, roles: HO05_ROLES });
 configureRuntime({
@@ -13,4 +13,6 @@ configureRuntime({
   isDemo: true,
   defaultOfflineRole: 'admin',
   defaultDevRole: 'admin',
+  upgradeState: upgradeHo05State,
+  backupKey: HO05_STORAGE.backupKey,
 });

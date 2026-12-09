@@ -11,6 +11,7 @@ import { badge, check, empty, esc, fact, field, heading, icon, input, localTime,
 
 import { accountReceipts, eligibleForSignal, receiptBooks, receiptHolder, receiptKey, suggestSignalInstallment } from './receipts.mjs';
 import { receiptLink, signalScope, showSignals, signalLabel } from './signals.mjs';
+import { termsOf } from './economics.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro', comercial: 'Comercial' };
 export const r2ModalCommands = new Set([
@@ -689,44 +690,201 @@ const installmentOptions = (account, current = '') => option('', 'Sem vínculo c
   (current && !account.installments.some(item => item.id === current) ? option(current, 'Parcela anterior · conferir vínculo', current) : '') +
   account.installments.map(item => option(item.id, forecastLabel(item) + ' · ' + amount(item.amount), current)).join('');
 
+function operationalHolders(state, deal, currentId = '') {
+  const crewIds = new Set(
+    Object.entries(ROLES)
+      .filter(([, r]) => r.producer || r.seller)
+      .map(([key, r]) => r.beneficiaryId || key),
+  );
+  const keepIds = new Set(['nine-organization', currentId].filter(Boolean));
+  for (const s of deal?.shows ?? []) {
+    for (const t of [...(s.economicTerms ?? []), s.confirmedEconomicSnapshot].filter(Boolean)) {
+      if (t.holder) keepIds.add(t.holder);
+      if (t.payer) keepIds.add(t.payer);
+    }
+  }
+  for (const e of deal?.receipts ?? []) {
+    if (e.holder) keepIds.add(e.holder);
+  }
+  return peopleCatalog(state).filter(p => {
+    if (keepIds.has(p.id)) return true;
+    if (crewIds.has(p.id)) return false;
+    if (p.id.startsWith('ho05-forn-')) return false;
+    if (ROLES[p.id]?.producer || ROLES[p.id]?.seller) return false;
+    return true;
+  });
+}
+
+function dealExternalLabel(state, deal) {
+  const ext = (deal?.shows ?? [])
+    .filter(s => ['external', 'none'].includes(termsOf(s, state, deal).scope))
+    .map(s => s.artist);
+  const unique = [...new Set(ext)];
+  return unique.length ? unique.join(' / ') : 'terceiros';
+}
+
+function isDealMixed(state, deal) {
+  if (!deal || deal.shows.length <= 1) return false;
+  const hasInt = deal.shows.some(s => termsOf(s, state, deal).scope === 'internal');
+  const hasExt = deal.shows.some(s => ['external', 'none'].includes(termsOf(s, state, deal).scope));
+  return hasInt && hasExt;
+}
+
 function originFields(state, deal, origin = {}, legacy = false) {
+  const holders = operationalHolders(state, deal, origin.holder ?? '');
   return field('Origem do recebimento', select('book', (legacy && origin.book == null ? option('', 'Origem não registrada', '') : '') + Object.entries(receiptBooks)
     .map(([key, label]) => option(key, label, origin.book ?? (legacy ? '' : 'unknown'))).join(''))) +
-    field('Titular efetivo', select('holder', option('', 'A conferir', origin.holder ?? '') +
-      peopleCatalog(state).map(p => option(p.id, p.name, origin.holder)).join(''))) +
-    field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', origin.originShow ?? '') +
-      deal.shows.filter(s => canOpenFinance('admin', s) || s.id === origin.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, origin.originShow)).join('')));
+    field('Conta / titular que recebeu', select('holder', option('', 'A conferir', origin.holder ?? '') +
+      holders.map(p => option(p.id, p.name, origin.holder)).join(''))) +
+    (deal.shows.length > 1
+      ? field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', origin.originShow ?? '') +
+          deal.shows.filter(s => canOpenFinance('admin', s) || s.id === origin.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, origin.originShow)).join('')))
+      : '');
+}
+
+function destinationChoicesBlock(state, deal, {
+  currentBook = '',
+  currentHolder = '',
+  expectedId = '',
+  isMixed = false,
+  allowSplit = false,
+  requireChoice = false,
+  openDetails = false,
+  originShow = '',
+  referenceNote = '',
+} = {}) {
+  const expected = expectedId ? person(state, expectedId) : null;
+  const isNineContext = Boolean(
+    state.ho05SchemaVersion ||
+      deal.shows.some(s => termsOf(s, state, deal).holder === 'nine-organization'),
+  );
+  if (!isNineContext && !expected) {
+    return `<details class="inline-edit r1-editor"${openDetails ? ' open' : ''}>
+      <summary>Origem e titular do depósito</summary>
+      ${originFields(state, deal, { book: currentBook || 'unknown', holder: currentHolder || '', originShow }, true)}
+    </details>`;
+  }
+  const extLabel = dealExternalLabel(state, deal);
+  const primaryId = expected?.id || 'nine-organization';
+  const primaryName = expected?.name || 'Nine Shows';
+  let selected = '';
+  if (currentBook === 'internal' && currentHolder === primaryId) selected = 'nine';
+  else if (currentBook === 'external') selected = 'external';
+  else if (currentBook === 'internal' && currentHolder && currentHolder !== primaryId) selected = 'other';
+  else if (currentBook === 'unknown' && !requireChoice) selected = 'unknown';
+  else if (!requireChoice && expected) selected = 'nine';
+
+  const radio = (val, title, sub = '') =>
+    `<label class="r-dest-option"><input type="radio" name="destChoice" value="${val}" data-dest-choice ${selected === val ? 'checked' : ''} data-primary-holder="${esc(primaryId)}"><span><strong>${esc(title)}</strong>${sub ? '<small>' + esc(sub) + '</small>' : ''}</span></label>`;
+
+  const options = isMixed
+    ? [
+        radio('nine', 'Na Nine Shows', 'Entrou no caixa da Nine'),
+        radio('external', 'Na equipe externa (' + extLabel + ')', 'Recebido fora do caixa da Nine'),
+        allowSplit ? radio('split', 'Dividido entre as equipes', 'Parte entrou na Nine e parte na equipe externa') : '',
+        radio('unknown', 'Ainda não sei', 'Registra pagamento do contratante sem confirmar caixa'),
+      ].filter(Boolean).join('')
+    : [
+        radio('nine', 'Na ' + primaryName, expected ? 'Conta prevista neste acordo' : 'Entrou no caixa da Nine'),
+        radio('other', 'Recebido em outra conta', 'Escolher outro titular operacional ou recebimento externo'),
+        radio('unknown', 'Ainda não sei', 'Confirmar destino posteriormente'),
+      ].join('');
+
+  const splitBox = isMixed && allowSplit
+    ? `<div class="r-split-box" data-split-box ${selected === 'split' ? '' : 'hidden'}>
+        <p class="help">Informe quanto entrou em cada destino. O total comercial é contado uma única vez.</p>
+        <div class="field-grid">
+          ${price('Parte recebida na Nine Shows (R$)', 'splitNine', null)}
+          ${price('Parte recebida na equipe externa (' + extLabel + ') (R$)', 'splitExternal', null)}
+        </div>
+        <output class="p-rate-calc" data-receipt-split-preview aria-live="polite"></output>
+      </div>`
+    : '';
+
+  const initBook = selected === 'nine' ? 'internal' : selected === 'external' ? 'external' : (currentBook || 'unknown');
+  const initHolder = selected === 'nine' ? primaryId : selected === 'external' ? '' : (currentHolder || '');
+  const showDetailsOpen = openDetails || selected === 'other';
+
+  return `<fieldset class="r-dest-choices" data-dest-group data-require-choice="${requireChoice ? '1' : '0'}">
+      <legend>Onde o dinheiro entrou?</legend>
+      ${referenceNote ? '<p class="help">' + esc(referenceNote) + '</p>' : ''}
+      <div class="r-dest-grid">${options}</div>
+      ${splitBox}
+      <details class="inline-edit r1-editor" data-other-account-details${showDetailsOpen ? ' open' : ''}>
+        <summary>${isMixed ? 'Outra conta ou detalhes' : 'Recebido em outra conta · escolher manualmente'}</summary>
+        ${originFields(state, deal, { book: initBook, holder: initHolder, originShow }, true)}
+      </details>
+    </fieldset>`;
 }
 
 function receiptOriginForm(state, deal, prior) {
   const expectedId = receiptHolder(deal, state);
   const expected = expectedId ? person(state, expectedId) : null;
+  const mixed = isDealMixed(state, deal);
   const priorKnownBook = prior.book && prior.book !== 'unknown' ? prior.book : '';
   const priorKnownHolder = prior.holder || '';
   const priorKnownShow = prior.originShow || '';
-  const isSimpleComplement = !priorKnownBook || !priorKnownHolder || (deal.shows.length > 1 && !priorKnownShow);
-  const suggestedBook = priorKnownBook || (expected ? 'internal' : 'unknown');
-  const suggestedHolder = priorKnownHolder || expected?.id || '';
+  const isSimpleComplement = !priorKnownBook || (priorKnownBook === 'internal' && !priorKnownHolder);
+  const suggestedBook = priorKnownBook || (expected && !mixed ? 'internal' : 'unknown');
+  const suggestedHolder = priorKnownHolder || (expected && !mixed ? expected.id : '');
+  const openManual = Boolean(!mixed && (!expected || expected.id !== 'nine-organization' || (priorKnownHolder && priorKnownHolder !== 'nine-organization')));
   const currentSummary = [
     receiptBooks[prior.book] ?? 'Origem não registrada',
     prior.holder ? 'Titular: ' + (person(state, prior.holder)?.name || prior.holder) : 'Titular não informado',
   ].join(' · ');
   return form('receipt', 'Confirmar origem', `
-    ${hidden('receiptId', receiptKey(prior))}${hidden('originOnly', '1')}
+    ${hidden('receiptId', receiptKey(prior))}${hidden('originOnly', '1')}${hidden('autoAttribute', '1')}
     <div class="p-rate-summary" data-origin-guard data-prior-book="${esc(priorKnownBook)}" data-prior-holder="${esc(priorKnownHolder)}" data-prior-show="${esc(priorKnownShow)}">
       <small>Depósito preservado (valor e data não serão alterados)</small>
       <strong>${money(prior.amount)} · ${date(prior.date)}</strong>
       <small>Atual: ${esc(currentSummary)}${expected ? ' · Previsto no acordo: ' + esc(expected.name) : ''}</small>
     </div>
-    ${field('Origem do recebimento', select('book', Object.entries(receiptBooks)
-      .map(([key, label]) => option(key, label, suggestedBook)).join('')))}
-    ${field('Titular efetivo', select('holder', option('', 'A conferir', suggestedHolder) +
-      peopleCatalog(state).map(p => option(p.id, p.name, suggestedHolder)).join('')))}
-    ${deal.shows.length > 1
-      ? field('Apresentação de origem, se comprovada', select('originShow', option('', 'A conferir', prior.originShow ?? '') +
-          deal.shows.filter(s => canOpenFinance('admin', s) || s.id === prior.originShow).map(s => option(s.id, s.title + ' · ' + s.artist, prior.originShow)).join('')))
-      : ''}
+    ${destinationChoicesBlock(state, deal, {
+      currentBook: suggestedBook,
+      currentHolder: suggestedHolder,
+      expectedId: expected?.id || '',
+      isMixed: mixed,
+      allowSplit: false,
+      requireChoice: false,
+      openDetails: openManual,
+      originShow: prior.originShow ?? '',
+    })}
     <div class="field" data-origin-reason-wrap><label for="r-origin-reason">${isSimpleComplement ? 'Observação (opcional)' : 'Motivo da alteração'}</label><input id="r-origin-reason" name="reason" value="" maxlength="240" placeholder="${isSimpleComplement ? 'Opcional · fica no histórico' : 'Informe o motivo da alteração'}"></div>
+  `);
+}
+
+function receiptOriginBatchForm(state, deal, account) {
+  const mixed = isDealMixed(state, deal);
+  const expectedId = receiptHolder(deal, state);
+  const expected = expectedId ? person(state, expectedId) : null;
+  const pending = account.entries.filter(
+    e => !e.voided && (!e.book || e.book === 'unknown' || (e.book === 'internal' && !e.holder)),
+  );
+  const instLabel = id => {
+    const found = account.installments.find(i => i.id === id);
+    return found ? 'Parcela ' + (found.index + 1) : 'Depósito';
+  };
+  const totalPending = pending.reduce((acc, e) => acc + BigInt(e.amount ?? 0), 0n);
+  return form('receipt-origin-batch', 'Confirmar destino dos selecionados', `
+    ${hidden('autoAttribute', '1')}
+    <div class="p-rate-summary">
+      <small>Conferência agrupada · apenas recebimentos sem destino confirmado</small>
+      <strong>${pending.length} ${pending.length === 1 ? 'lançamento' : 'lançamentos'} · ${money(totalPending)}</strong>
+      <small>Recebimentos que já possuem destino confirmado permanecem intactos.</small>
+    </div>
+    <fieldset class="r-batch-list">
+      <legend>Selecione os recebimentos com o mesmo destino</legend>
+      ${pending.map(e => `<label class="p-check"><input type="checkbox" name="batchIds" value="${esc(receiptKey(e))}" checked><span><strong>${money(e.amount)}</strong> · ${date(e.date)} · ${esc(instLabel(e.installmentId))}</span></label>`).join('')}
+    </fieldset>
+    ${destinationChoicesBlock(state, deal, {
+      currentBook: !mixed && expected ? 'internal' : '',
+      currentHolder: !mixed && expected ? expected.id : '',
+      expectedId: expected?.id || '',
+      isMixed: mixed,
+      allowSplit: false,
+      requireChoice: mixed,
+      openDetails: false,
+    })}
   `);
 }
 
@@ -737,29 +895,30 @@ function receiptForm(state,deal,account, installment, prior) {
   const alreadyPaid = !prior && ((installment && installment.remaining != null && installment.remaining <= 0n) ||
     (account.remaining != null && account.remaining <= 0n));
   const expectedId = receiptHolder(deal, state);
-  const isMixed = deal.shows.length > 1 && !expectedId;
-  const initialOrigin = expectedId ? { book: 'internal', holder: expectedId } : {};
-  const originBody = (expectedId
-    ? '<p>Titular previsto nos termos: ' + esc(person(state, expectedId)?.name) + '</p>'
-    : isMixed
-      ? '<p>Acordo com gestão mista: informe se o valor entrou no caixa da Nine ou fora dele.</p>'
-      : '') + originFields(state, deal, initialOrigin, true);
+  const mixed = isDealMixed(state, deal);
+  const defaultAmount = prior?.amount ?? (installment?.payable > 0n ? installment.payable : installment?.remaining > 0n ? installment.remaining : null);
   return form('receipt', prior ? 'Salvar correção' : 'Salvar recebimento', `
-    ${hidden('receiptId', prior ? receiptKey(prior) : '')}${hidden('draftInstallmentId', installment?.id)}
+    ${hidden('receiptId', prior ? receiptKey(prior) : '')}${hidden('draftInstallmentId', installment?.id)}${hidden('autoAttribute', '1')}
     ${alreadyPaid ? '<p class="notice warnnote" data-duplicate-warning>O valor previsto já foi recebido integralmente' +
       (account.remaining != null && account.remaining < 0n ? ' (há excedente registrado de ' + money(-account.remaining) + ')' : '') +
       '. Confirme apenas se houve um novo depósito real; para ajustar um lançamento existente, use o menu de ações do recebimento.</p>' : ''}
     ${!prior ? `<p class="notice warnnote" data-same-receipt-warning data-existing-receipts='${esc(JSON.stringify(existing))}' hidden></p>` : ''}
     <div class="field-grid">
-      ${price('Valor recebido', 'amount', prior?.amount ?? (installment?.remaining > 0n ? installment.remaining : null))}
+      ${price('Valor recebido', 'amount', defaultAmount)}
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
       ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
     </div>
     ${prior
       ? originFields(state, deal, prior, true)
-      : isMixed
-        ? `<details class="inline-edit r1-editor" open><summary>Identificar origem e titular</summary>${originBody}</details>`
-        : editor('Identificar origem e titular', originBody)}
+      : destinationChoicesBlock(state, deal, {
+          currentBook: !mixed && expectedId ? 'internal' : '',
+          currentHolder: !mixed && expectedId ? expectedId : '',
+          expectedId: expectedId || '',
+          isMixed: mixed,
+          allowSplit: mixed,
+          requireChoice: mixed,
+          openDetails: false,
+        })}
     ${noteField('Observação (opcional)', prior?.note)}
     ${prior ? field('Motivo da correção', input('reason', '', 'maxlength="240"')) : ''}
   `);
@@ -791,28 +950,29 @@ function signalForm(state, deal, account, evidence) {
   const eligible = account.entries.filter(entry => eligibleForSignal(entry, evidence,signalScope(deal,evidence),deal));
   const expectedId = receiptHolder(deal, state);
   const proofOrigin = evidence.receiptOrigin ?? {};
-  const initialOrigin = {
-    ...proofOrigin,
-    book: proofOrigin.book || (expectedId ? 'internal' : 'unknown'),
-    holder: proofOrigin.holder || (expectedId && (!proofOrigin.book || proofOrigin.book === 'internal') ? expectedId : ''),
-  };
+  const mixed = isDealMixed(state, deal);
+  const initBook = proofOrigin.book || (!mixed && expectedId ? 'internal' : '');
+  const initHolder = proofOrigin.holder || (!mixed && expectedId && (!proofOrigin.book || proofOrigin.book === 'internal') ? expectedId : '');
   const suggestedInst = suggestSignalInstallment(deal, account, evidence);
-  const isMixed = deal.shows.length > 1 && !expectedId;
-  const originBody = (proofOrigin.reference
-    ? '<p>' + esc(proofOrigin.reference) + '</p>'
-    : expectedId
-      ? '<p>Titular previsto no acordo: ' + esc(person(state, expectedId)?.name) + '. Altere apenas se o depósito entrou em outra conta.</p>'
-      : '<p>Informe os dados comprovados. Dados desconhecidos podem ser completados depois.</p>') +
-    originFields(state, deal, initialOrigin);
   return form('signal-review', 'Confirmar recebimento do sinal', `
-    ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}
+    ${hidden('signalId', evidence.id)}${hidden('status', 'confirmed')}${hidden('autoAttribute', '1')}
     <p><strong>${money(evidence.amount)} · ${date(evidence.paidAt)}</strong></p>
     <p class="help">Confira o depósito. Se o valor ou a data forem diferentes dos informados, registre a entrada real e vincule-a aqui. Se ela já aparece no acordo, selecione-a.</p>
     ${eligible.length ? field('Recebimento existente', select('existingId', option('', 'Registrar a partir do sinal informado') +
       eligible.map(entry => option(receiptKey(entry), money(entry.amount) + ' · ' + date(entry.date) + (entry.note ? ' · ' + entry.note : ''))).join(''))) : ''}
-    <div data-signal-origin>${isMixed
-      ? `<details class="inline-edit r1-editor" open><summary>Origem e titular do depósito</summary>${originBody}</details>`
-      : editor('Origem e titular do depósito', originBody)}</div>
+    <div data-signal-origin data-signal-amount="${evidence.amount}">
+      ${destinationChoicesBlock(state, deal, {
+        currentBook: initBook,
+        currentHolder: initHolder,
+        expectedId: expectedId || '',
+        isMixed: mixed,
+        allowSplit: mixed,
+        requireChoice: mixed && !proofOrigin.book,
+        openDetails: false,
+        originShow: proofOrigin.originShow ?? '',
+        referenceNote: proofOrigin.reference || '',
+      })}
+    </div>
     ${field('Parcela (opcional)', select('installmentId', installmentOptions(account, suggestedInst)))}
   `);
 }
@@ -939,6 +1099,7 @@ export function operationDialog(state, found, role, area, command, id = '', item
         account.signals.filter(s=>signalScope(deal,s.evidence).length).map(s=>option(s.evidence.id,
           money(s.evidence.amount)+' · '+date(s.evidence.paidAt)+' · '+signalScope(deal,s.evidence).map(id => deal.shows.find(show => show.id === id).title).join(', '),receipt.signalId)).join(''))) +
       field('Motivo da correção',input('reason','','required maxlength="240"')))];
+  if (command === 'receipt-origin-batch') return ['Confirmar onde foram recebidos', receiptOriginBatchForm(state, deal, account)];
   if (receipt && !receipt.voided && command === 'receipt-origin') return ['Conferir onde foi recebido', receiptOriginForm(state, deal, receipt)];
   if (receipt && !receipt.voided && command === 'receipt-edit') return ['Corrigir recebimento', receiptForm(state,deal,account, null, receipt)];
   if (receipt && !receipt.voided && command === 'receipt-undo') return ['Desfazer registro de recebimento',
