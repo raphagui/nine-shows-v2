@@ -79,7 +79,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
 | [UX-03B navegável R1](design/NINE_UX_STUDY_03_B.html) | Estudo login, início por função, equipes, vínculos/acessos e notificações; evidências/limites no registro UX-03, avaliação humana pendente |
 | [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–11 |
-| [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas e limites; sem autorização de integração |
+| [Missão UX-03B T01–06](../reviews/PROTOTYPE_UX_03B_INTEGRATION_MISSION.md) | Integração experimental autorizada: identidade/equipes, N repasses, taxa inicialmente isenta, visual, riders, testes e limites |
+| [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas, aceite visual e autorização experimental T01–06 |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
 | [Missão P03-R1](../reviews/PROTOTYPE_P03_R1_MISSION.md) | Autorizada: UX-01-A obrigatório, U1–U5, C1–C3, integração externa mínima e testes |
