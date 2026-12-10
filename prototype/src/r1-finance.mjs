@@ -17,7 +17,7 @@ import {
 import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
-import { canAutoDistributeDeal, isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
+import { canAutoDistributeDeal, dealTeamPosition, isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -98,7 +98,9 @@ export function financeIndex(state, ui) {
       (!ui.financeMode || (external(p) ? 'external' : 'internal') === ui.financeMode),
   );
   const internal = visible.filter((p) => !external(p));
-  const gross = internal.every((p) => p.gross != null) ? sum(internal.map((p) => p.gross)) : null;
+  const knownGrossShows = internal.filter((p) => p.gross != null);
+  const missingGrossCount = internal.length - knownGrossShows.length;
+  const gross = !internal.length ? 0n : knownGrossShows.length ? sum(knownGrossShows.map((p) => p.gross)) : null;
   const uncertain = internal.some(p => p.disputed || p.pendingAssignment);
   const subtotal = sum(internal.map(p => p.validReceived));
   const received = uncertain ? null : subtotal;
@@ -107,25 +109,66 @@ export function financeIndex(state, ui) {
   const wholeDeals = [...new Set(visible.map(p => p.deal))].filter(deal =>
     deal.shows.length > 1 && deal.shows.every(s => selectedIds.has(s.id)));
   const accounts = wholeDeals.map(deal => accountReceipts(deal, deal.shows[0]));
-  const contractual = accounts.length ? '<p class="muted">Acordos completos na seleção · Recebido ' +
+  const pkgWord = accounts.length === 1 ? '1 pacote' : accounts.length + ' pacotes';
+  const contractual = accounts.length ? '<p class="muted">Acordos completos na seleção (' + pkgWord + ') · Recebido ' +
     fmt(sum(accounts.map(a => a.received))) + ' · Saldo contratual ' +
     fmt(accounts.every(a => a.remaining != null) ? sum(accounts.map(a => a.remaining)) : null) + '</p>' : '';
   const externalPending = visible.filter(p => external(p) && (p.disputed || p.pendingAssignment));
   const externalNote = externalPending.length ? '<p class="muted">Gestão externa · recebimento individual a conferir · Subtotal atribuído válido nas apresentações pendentes ' +
     fmt(sum(externalPending.map(p => p.validReceived))) + '</p>' : '';
   const dues = visible.map((p) => balances(p).due);
-  const indexDiff = difference(gross, received);
+  const knownDues = dues.filter((x) => x != null);
+  const missingDueCount = dues.length - knownDues.length;
+  const knownBalShows = internal.filter((p) => p.gross != null && p.received != null);
+  const missingBalCount = internal.length - knownBalShows.length;
+  const indexDiff =
+    missingGrossCount === 0 && !uncertain
+      ? difference(gross, received)
+      : knownBalShows.length
+        ? sum(knownBalShows.map((p) => BigInt(p.gross) - BigInt(p.received)))
+        : null;
+  const pendingTransfersSummary = wholeDeals
+    .map((deal) => dealTeamPosition(state, deal))
+    .filter((tp) => tp.isMixed && (tp.pendingInbound > 0n || tp.pendingOutbound > 0n));
+  const transferNote = pendingTransfersSummary.length
+    ? '<p class="muted">Repasses entre equipes pendentes nos pacotes: ' +
+      [
+        sum(pendingTransfersSummary.map((tp) => tp.pendingInbound)) > 0n
+          ? 'a receber ' + fmt(sum(pendingTransfersSummary.map((tp) => tp.pendingInbound)))
+          : '',
+        sum(pendingTransfersSummary.map((tp) => tp.pendingOutbound)) > 0n
+          ? 'a repassar a terceiros ' + fmt(sum(pendingTransfersSummary.map((tp) => tp.pendingOutbound)))
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') +
+      '</p>'
+    : '';
   return (
     '<div class="head"><div><div class="eyebrow">Operação financeira</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos e fechamento por Show.</p></div></div>' +
     summary([
-      ['Valor contratado', gross, visible.some(external) ? 'Gestão interna na seleção' : 'Shows na seleção'],
+      [
+        'Valor contratado',
+        gross,
+        missingGrossCount > 0
+          ? 'Subtotal de ' + knownGrossShows.length + ' Shows · ' + missingGrossCount + ' sem valor individual'
+          : visible.some(external)
+            ? 'Gestão interna na seleção'
+            : 'Shows na seleção',
+      ],
       ['Recebido', received, uncertain ? 'Subtotal atribuído válido ' + fmt(subtotal) : visible.some(external) ? 'Atribuído à gestão interna' : 'Depósitos atribuídos', uncertain],
       indexDiff != null && indexDiff < 0n
-        ? ['Excedente recebido', -indexDiff, 'Acima do contratado na seleção', uncertain]
-        : ['Falta receber', indexDiff, 'Saldo individual', uncertain],
-      ['Falta pagar', dues.every((x) => x != null) ? sum(dues) : null, 'Obrigações da Nine'],
+        ? ['Excedente recebido', -indexDiff, missingBalCount > 0 ? 'Subtotal conhecido · ' + missingBalCount + ' a definir/conferir' : 'Acima do contratado na seleção', uncertain && missingBalCount === internal.length]
+        : ['Falta receber', indexDiff, missingBalCount > 0 ? 'Subtotal conhecido · ' + missingBalCount + ' a definir/conferir' : 'Saldo individual', uncertain && missingBalCount === internal.length],
+      [
+        'Falta pagar',
+        !dues.length ? 0n : knownDues.length ? sum(knownDues) : null,
+        missingDueCount > 0
+          ? 'Subtotal conhecido · ' + missingDueCount + ' com apuração pendente'
+          : 'Obrigações da Nine',
+      ],
     ]) +
-    contractual + externalNote + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' +
+    contractual + transferNote + externalNote + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' +
     esc(ui.operationQuery) +
     '"><select data-filter name="financeMode" aria-label="Situação">' +
     [
@@ -162,6 +205,9 @@ export function financeIndex(state, ui) {
             external(p) ? scopeLabel(p) : closed(p.show) ? 'Fechado' : 'Em andamento',
             external(p) ? '' : closed(p.show) ? 'ok' : 'warn',
           ) +
+          (p.teamTransfer?.isMixed && (p.teamTransfer.showPendingInbound > 0n || (!external(p) && p.teamTransfer.pendingOutbound > 0n))
+            ? ' ' + pill('Repasse pendente', 'warn')
+            : '') +
           '</div><span>›</span></button>',
       )
       .join('') || '<p class="empty">Nenhum Show nesta seleção.</p>') +
@@ -265,9 +311,11 @@ function payments(state, p, editable) {
     else if (r.ownFeeOverdrawn) note = 'Recebimento disponível no titular menor que o Fee já acertado';
     else if (ownFee && left != null && left > 0n && (r.ownFeeAvailable ?? 0n) < left) {
       note =
-        (r.ownFeeAvailable ?? 0n) > 0n
-          ? 'Disponível no caixa do titular: ' + fmt(r.ownFeeAvailable)
-          : 'Aguarda recebimento disponível em ' + (r.payee?.name || 'titular');
+        p.teamTransfer?.showPendingInbound > 0n
+          ? 'Aguarda repasse da equipe externa (' + fmt(p.teamTransfer.showPendingInbound) + ')'
+          : (r.ownFeeAvailable ?? 0n) > 0n
+            ? 'Disponível no caixa do titular: ' + fmt(r.ownFeeAvailable)
+            : 'Aguarda recebimento disponível em ' + (r.payee?.name || 'titular');
     } else if (ownFee && left === 0n && r.ownSettled > 0n) {
       note = preRightPaid
         ? 'Acerto interno registrado · aguarda definição de custos para fechar'
@@ -290,12 +338,30 @@ function payments(state, p, editable) {
             ['Histórico e correções', 'facts'],
           ]
         : [
+            editable && !r.payee?.destination && ['Cadastrar Pix', 'quick-pix'],
+            editable && r.payee?.destination && ['Atualizar Pix no cadastro', 'quick-pix'],
             editable &&
               (left == null || left > 0n
-                ? ['Registrar pagamento parcial ou com outros dados', 'payment']
+                ? [
+                    !r.payee?.destination
+                      ? 'Registrar pagamento por outro meio'
+                      : 'Registrar pagamento parcial ou com outros dados',
+                    'payment',
+                  ]
                 : ['Registrar pagamento adicional ocorrido', 'payment']),
             ['Histórico e correções', 'facts'],
           ];
+    const directPayBtn = editable && !selfPayBlocked ? direct('p03-paid', r.line, agreedQuote(p, r)) : '';
+    const missingPixBtn =
+      editable &&
+      !selfPayBlocked &&
+      !ownFee &&
+      !directPayBtn &&
+      r.payee &&
+      !r.payee.destination &&
+      (left == null || left > 0n)
+        ? modal('quick-pix', 'Cadastrar Pix', id, r.line, 'p03-dialog', 'small')
+        : '';
     return {
       group: key === 'share' ? 2 : 0,
       id: r.line,
@@ -318,7 +384,7 @@ function payments(state, p, editable) {
       preRightPaid,
       estimated: !r.right && !p.terms.agreed,
       payee: r.payee,
-      pay: editable && !selfPayBlocked ? direct('p03-paid', r.line, agreedQuote(p, r)) : '',
+      pay: directPayBtn || missingPixBtn,
       menu: menuItems.filter(Boolean).length
         ? rowMenu(r.payee?.name, id, menuItems, 'p03-dialog', r.line)
         : '',
@@ -365,12 +431,25 @@ function payments(state, p, editable) {
     const needsClass = Boolean(c.needsClassification);
     const classifyBtn =
       editable && needsClass ? modal('classify', 'Definir tipo', id, c.id, 'p03-dialog', 'small') : '';
+    const isNinePayee = payee?.id === 'nine-organization' || payee?.name?.toLocaleLowerCase('pt-BR') === 'nine shows';
+    const costMissingPix = Boolean(
+      editable &&
+        balance(e) > 0n &&
+        !quote &&
+        !payInfo.divergent &&
+        !isNinePayee &&
+        !payInfo.recorded.destination &&
+        !payInfo.current.destination &&
+        (payee?.name || e.recipient),
+    );
     const payAction = editable
       ? quote
         ? direct('mark-paid', c.id, JSON.stringify(quote))
-        : payInfo.divergent && balance(e) > 0n && payee?.id !== 'nine-organization' && payee?.name?.toLocaleLowerCase('pt-BR') !== 'nine shows'
+        : payInfo.divergent && balance(e) > 0n && !isNinePayee
           ? op('payment-new', 'Conferir e pagar', c.id, '', 'pay small')
-          : ''
+          : costMissingPix
+            ? modal('quick-pix', 'Cadastrar Pix', id, 'cost:' + c.id, 'p03-dialog', 'small')
+            : ''
       : '';
     rows.push({
       group: 1,
@@ -551,22 +630,12 @@ function receipts(state, p, editable) {
     (e) => !e.book || e.book === 'unknown' || (e.book === 'internal' && !e.holder),
   );
   const unknownCash = sum(unconfirmedEntries.map((e) => e.amount));
-  const externalTransit = isMixedDeal
-    ? sum(
-        activeList
-          .filter((e) => e.book === 'internal' && e.holder === 'nine-organization')
-          .map((e) => {
-            const alloc = receiptAllocation(e, p.deal);
-            const explicitExt = Object.entries(alloc.values).reduce((n, [sid, v]) => {
-              const sh = p.deal.shows.find((s) => s.id === sid);
-              return sh && termsOf(sh, state, p.deal).scope !== 'internal' ? n + BigInt(v ?? 0) : n;
-            }, 0n);
-            if (explicitExt > 0n) return explicitExt;
-            const orig = e.originShow && p.deal.shows.find((s) => s.id === e.originShow);
-            return orig && termsOf(orig, state, p.deal).scope !== 'internal' ? BigInt(e.amount) : 0n;
-          }),
-      )
-    : 0n;
+  const teamPos = p.teamTransfer ?? dealTeamPosition(state, p.deal);
+  const externalTransit = teamPos.isMixed ? teamPos.pendingOutbound : 0n;
+  const showTeamTransferBlock = Boolean(
+    teamPos.isMixed &&
+      (teamPos.externalHeldTotal > 0n || teamPos.nineTransitTotal > 0n || teamPos.transfers.length > 0),
+  );
   const unattributed = a.shared
     ? activeList.filter((e) => receiptAllocation(e, p.deal).difference !== 0n || !e.attributions?.length)
     : [];
@@ -701,6 +770,75 @@ function receipts(state, p, editable) {
       ? '<p class="note warnnote" data-external-transit>Valor de terceiros em trânsito no caixa Nine: <strong>' +
         fmt(externalTransit) +
         '</strong>. Preservado fora da receita própria e do saldo deste Show.</p>'
+      : '') +
+    (showTeamTransferBlock
+      ? '<div class="r-transfer-card" data-team-transfers>' +
+        '<div class="r-transfer-head"><div><strong>Repasses entre equipes</strong><br><small>' +
+        (a.remaining === 0n ? 'Contratante quitado · ' : '') +
+        (teamPos.externalHeldTotal > 0n
+          ? 'Parte Nine recebida pela equipe externa (' +
+            esc(teamPos.externalTeamLabel) +
+            '): ' +
+            fmt(teamPos.externalHeldTotal) +
+            (teamPos.pendingInbound > 0n
+              ? ' · <strong>A receber da equipe externa: ' + fmt(teamPos.pendingInbound) + '</strong>'
+              : ' · <strong>Repasse recebido integralmente</strong>')
+          : '') +
+        (teamPos.externalHeldTotal > 0n && teamPos.nineTransitTotal > 0n ? ' · ' : '') +
+        (teamPos.nineTransitTotal > 0n
+          ? 'Parte externa recebida na Nine (' +
+            esc(teamPos.externalTeamLabel) +
+            '): ' +
+            fmt(teamPos.nineTransitTotal) +
+            (teamPos.pendingOutbound > 0n
+              ? ' · <strong>A repassar: ' + fmt(teamPos.pendingOutbound) + '</strong>'
+              : ' · <strong>Repasse realizado integralmente</strong>')
+          : '') +
+        '</small></div><div class="actions">' +
+        (editable && teamPos.pendingInbound > 0n
+          ? modal('team-transfer', 'Confirmar repasse recebido', p.show.id, 'external_to_internal', 'p03-dialog', 'primary small')
+          : '') +
+        (teamPos.pendingOutbound > 0n
+          ? modal('team-transfer', 'Registrar repasse realizado', p.show.id, 'internal_to_external', 'p03-dialog', 'primary small')
+          : '') +
+        '</div></div>' +
+        (teamPos.transfers.length
+          ? '<div class="r-transfer-list">' +
+            teamPos.transfers
+              .map(
+                (t) =>
+                  '<div class="r-transfer-row" data-transfer="' +
+                  esc(t.id) +
+                  '"><span>' +
+                  (t.direction === 'external_to_internal'
+                    ? 'Repasse recebido da equipe externa'
+                    : 'Repasse realizado à equipe externa') +
+                  (t.counterparty ? ' (' + esc(t.counterparty) + ')' : '') +
+                  ' · <strong>' +
+                  fmt(t.amount) +
+                  '</strong> · ' +
+                  esc(formatDate(t.date)) +
+                  (t.note ? ' · ' + esc(t.note) : '') +
+                  (t.voided ? ' · anotação desfeita' : '') +
+                  '</span>' +
+                  (!t.voided
+                    ? rowMenu(
+                        'Repasse ' + fmt(t.amount),
+                        p.show.id,
+                        [
+                          ['Corrigir repasse', 'team-transfer-edit'],
+                          ['Desfazer anotação', 'team-transfer-undo'],
+                        ],
+                        'p03-dialog',
+                        t.id,
+                      )
+                    : '') +
+                  '</div>',
+              )
+              .join('') +
+            '</div>'
+          : '') +
+        '</div>'
       : '') +
     (unconfirmedEntries.length >= 2 && editable
       ? '<div class="r-batch-bar" data-batch-origin-bar><span><strong>' +
@@ -862,13 +1000,29 @@ export function financeShow(state, ui, show) {
   ).length;
   const unpaidRowCount = p.rows.filter((r) => r.remaining == null || r.remaining > 0n).length;
   const pendingPayCount = unpaidCostCount + unpaidRowCount;
+  const teamPos = p.teamTransfer ?? dealTeamPosition(state, p.deal);
   const groupedIssues = [];
   if (!isExternal && !frozen && !canClose) {
     if (pendingSignals.length) {
       const sigSum = sum(pendingSignals.map((s) => s.evidence.amount));
       groupedIssues.push('Confirme o sinal informado de ' + fmt(sigSum) + '.');
     }
-    const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
+    if (teamPos?.isMixed && teamPos.showPendingInbound > 0n) {
+      groupedIssues.push(
+        'Confirme o repasse recebido da equipe externa (' +
+          fmt(teamPos.showPendingInbound) +
+          ').',
+      );
+    }
+    const hasOnlyTransferOriginIssue = Boolean(
+      teamPos?.isMixed &&
+        teamPos.showPendingInbound > 0n &&
+        !unconfirmedReceipts.length &&
+        !issues.some((t) => /origem dos pagamentos|origem do recebimento/i.test(t)),
+    );
+    const needsOrigin =
+      !hasOnlyTransferOriginIssue &&
+      issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
     if (unconfirmedReceipts.length === 1) {
       groupedIssues.push('Confirme onde o dinheiro entrou (' + fmt(unconfirmedReceipts[0].amount) + ').');
     } else if (unconfirmedReceipts.length >= 2) {
@@ -933,7 +1087,27 @@ export function financeShow(state, ui, show) {
         closingActions.push(op('signal-confirm', 'Conferir sinal · ' + fmt(s.evidence.amount), s.evidence.id, '', 'small'));
       }
     }
-    const needsOrigin = issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
+    if (teamPos?.isMixed && teamPos.showPendingInbound > 0n) {
+      closingActions.push(
+        modal(
+          'team-transfer',
+          'Confirmar repasse recebido · ' + fmt(teamPos.showPendingInbound),
+          id,
+          'external_to_internal',
+          'p03-dialog',
+          'primary small',
+        ),
+      );
+    }
+    const hasOnlyTransferOriginIssue = Boolean(
+      teamPos?.isMixed &&
+        teamPos.showPendingInbound > 0n &&
+        !unconfirmedReceipts.length &&
+        !issues.some((t) => /origem dos pagamentos|origem do recebimento/i.test(t)),
+    );
+    const needsOrigin =
+      !hasOnlyTransferOriginIssue &&
+      issues.some((t) => /titular efetivo|origem dos pagamentos|caixa interno|origem do recebimento/i.test(t));
     if (unconfirmedReceipts.length >= 2) {
       closingActions.push(
         op('receipt-origin-batch', 'Confirmar onde foram recebidos · ' + fmt(unconfirmedTotal), '', '', 'primary small'),
@@ -983,6 +1157,9 @@ export function financeShow(state, ui, show) {
       closingActions.push(modal('rights', 'Abrir conciliação de repasses', id, '', 'p03-dialog', 'small'));
     }
     if (p.gross != null && p.base == null) {
+      closingActions.push(
+        action('p03-all-fee', 'Tudo é cachê (' + fmt(p.gross) + ')', 'data-id="' + esc(id) + '"', 'primary small'),
+      );
       closingActions.push(modal('terms', 'Informar cachê e logística', id, '', 'p03-dialog', 'small'));
     } else if (p.agreementIssues.some((t) => !/Classifique a finalidade/.test(t)) && p.terms.payer && p.terms.holder) {
       closingActions.push(modal('terms', 'Revisar composição', id, '', 'p03-dialog', 'small'));
@@ -1010,11 +1187,15 @@ export function financeShow(state, ui, show) {
             p.received,
             p.disputed || p.pendingAssignment
               ? 'Saldo a conferir · Subtotal atribuído válido ' + fmt(p.validReceived)
-              : showBal != null && showBal < 0n
-                ? 'Excedente ' + fmt(-showBal)
-                : showBal === 0n
-                  ? 'Recebido integralmente'
-                  : 'Falta receber ' + fmt(showBal),
+              : teamPos?.isMixed && teamPos.showPendingInbound > 0n && showBal === 0n
+                ? 'Contratante quitado · falta repasse de ' + fmt(teamPos.showPendingInbound)
+                : teamPos?.isMixed && teamPos.showInboundConfirmed > 0n && showBal === 0n
+                  ? 'Recebido integralmente (via repasse)'
+                  : showBal != null && showBal < 0n
+                    ? 'Excedente ' + fmt(-showBal)
+                    : showBal === 0n
+                      ? 'Recebido integralmente'
+                      : 'Falta receber ' + fmt(showBal),
             p.disputed || p.pendingAssignment,
           ],
           [
@@ -1034,6 +1215,14 @@ export function financeShow(state, ui, show) {
           ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma única vez o valor de cada Show para liberar recebimentos e apuração individual.</small></div>' +
             modal('prices', 'Definir valores dos Shows', id, '', 'p03-dialog', 'primary small') +
             '</div></div>'
+          : '') +
+        (editable && p.gross != null && p.base == null
+          ? '<div class="panel pad r-comp-prompt" data-composition-prompt style="margin-bottom:14px"><div class="row"><div><b>' +
+            fmt(p.gross) +
+            ' é tudo cachê?</b><br><small>Confirme para calcular Fee, comissão e carreira, ou informe cachê e logística separadamente.</small></div><div class="actions">' +
+            action('p03-all-fee', 'Sim, tudo é cachê', 'data-id="' + esc(id) + '"', 'primary small') +
+            modal('terms', 'Informar cachê e logística', id, '', 'p03-dialog', 'small') +
+            '</div></div></div>'
           : '')) +
     (isExternal && !p.rows.length && !p.costs.length
       ? '<details class="note"><summary>Entrada comprovada ou obrigação específica</summary>' +
@@ -1053,6 +1242,15 @@ export function financeShow(state, ui, show) {
                 ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>'
                 : '<p class="muted">Confira os pagamentos e recebimentos.</p>') +
               (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join('') + '</div>' : '')) +
+        (teamPos?.isMixed && teamPos.pendingOutbound > 0n
+          ? '<p class="note warnnote" data-deal-outbound-notice style="margin-top:10px">Pendência do acordo: ainda há <strong>' +
+            fmt(teamPos.pendingOutbound) +
+            '</strong> de terceiros no caixa Nine a repassar para ' +
+            esc(teamPos.externalTeamLabel) +
+            '. ' +
+            modal('team-transfer', 'Registrar repasse realizado', id, 'internal_to_external', 'p03-dialog', 'small') +
+            '</p>'
+          : '') +
         '</div><div class="r52-closing-cta">' +
         (frozen
           ? action(

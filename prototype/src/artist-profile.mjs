@@ -1,6 +1,6 @@
 import { ARTISTS, canRead, cents, findShow, percentUnits, uid } from './domain.mjs';
 import { assignProduction, financeAccess, peopleCatalog, supervisors } from './production.mjs';
-import { requireValue, saveParty, saveVersion, stamp } from './economics.mjs';
+import { closed, requireValue, saveParty, saveVersion, stamp } from './economics.mjs';
 
 export const profileOf = (s, artist) => s.artistProfiles?.[artist]?.at(-1) ?? {};
 export function minimumComparison(state, show) {
@@ -100,9 +100,15 @@ export function changeScopes(state, id, role, input) {
   );
   assignProduction(state, id, role, input.assignment);
   const prior = show.economicTerms?.at(-1);
-  if (input.finance === (prior?.scope ?? show.financeScope ?? 'unknown')) return;
+  const snap = show.confirmedEconomicSnapshot;
+  const effectiveScope = prior?.scope ?? snap?.scope ?? show.financeScope ?? 'unknown';
+  if (input.finance === effectiveScope) return;
+  requireValue(
+    !closed(show),
+    'Abra uma revisão financeira antes de alterar a responsabilidade de um Show fechado.',
+  );
   show.financeScope = input.finance;
-  if (prior)
+  if (prior) {
     show.economicTerms.push({
       ...prior,
       id: uid(),
@@ -111,6 +117,30 @@ export function changeScopes(state, id, role, input) {
       reason: 'Responsabilidade financeira alterada',
       ...stamp(role),
     });
+  } else if (snap) {
+    // PF-I10: alinhar mudança autorizada de responsabilidade sem deixar snapshot congelado obsoleto
+    // nem transferir fatos financeiros automaticamente.
+    const internalTarget = input.finance === 'internal';
+    (show.economicTerms ??= []).push({
+      id: uid(),
+      artist: show.artist,
+      scope: input.finance,
+      sold: snap.sold ?? null,
+      versionId: internalTarget ? snap.versionId ?? null : null,
+      explicitVersion: false,
+      agreed: false,
+      payer: internalTarget ? snap.payer ?? null : null,
+      holder: internalTarget ? snap.holder ?? null : null,
+      fee: internalTarget
+        ? snap.fee ?? { units: null, personId: null, specific: false }
+        : { units: null, personId: null, specific: false },
+      commission: internalTarget
+        ? snap.commission ?? { units: null, personId: null, specific: false }
+        : { units: null, personId: null, specific: false },
+      reason: 'Responsabilidade financeira alterada',
+      ...stamp(role),
+    });
+  }
   show.history.push({
     ...stamp(role),
     label: 'Responsabilidade financeira alterada',

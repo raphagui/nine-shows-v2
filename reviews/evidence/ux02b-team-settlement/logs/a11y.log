@@ -1,0 +1,120 @@
+
+> test:a11y
+> node tests/a11y.mjs
+
+1440×900 agenda {"violations":[],"incomplete":[]}
+1440×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1440×900 contraste complementar radar 6.31:1
+1440×900 contraste complementar dados 5.54:1
+1440×900 comercial {"violations":[],"incomplete":[]}
+1440×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1440×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1440×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1440×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1440×900 novo · proteção de rascunho {"violations":[],"incomplete":[]}
+1440×900 novo · calendário {"violations":[],"incomplete":[]}
+1440×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1440×900 show/virada {"violations":[],"incomplete":[]}
+1440×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1440×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1440×900 resumo/aurora {"violations":[],"incomplete":[]}
+1440×900 producao {"violations":[],"incomplete":[]}
+1440×900 producao/aurora {"violations":[],"incomplete":[]}
+1440×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1440×900 produção · sugestões por nome {"violations":[],"incomplete":[]}
+1440×900 produção · cadastro atômico de profissional {"violations":[],"incomplete":[]}
+1440×900 financeiro {"violations":[],"incomplete":[]}
+1440×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1440×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1440×900 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-eb275051-9530-4e76-9700-13766104f020-button"]]]]}
+1440×900 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-eb275051-9530-4e76-9700-13766104f020-button"]]]]}
+1440×900 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[[".check > span"]]]]}
+1440×900 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+1440×900 comercial · sinal conferido {"violations":[],"incomplete":[]}
+390×844 agenda {"violations":[],"incomplete":[]}
+390×844 agenda · resumo contextual {"violations":[],"incomplete":[]}
+390×844 contraste complementar radar 6.31:1
+390×844 contraste complementar dados 5.54:1
+390×844 comercial {"violations":[],"incomplete":[]}
+390×844 novo/2026-12-02 {"violations":[],"incomplete":[]}
+390×844 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+390×844 novo · cadastro contextual {"violations":[],"incomplete":[]}
+390×844 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+390×844 novo · proteção de rascunho {"violations":[],"incomplete":[]}
+390×844 novo · calendário {"violations":[],"incomplete":[]}
+390×844 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+390×844 show/virada {"violations":[],"incomplete":[]}
+390×844 show · troca de cliente {"violations":[],"incomplete":[["color-contrast",[[".notice"]]]]}
+390×844 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+390×844 resumo/aurora {"violations":[],"incomplete":[]}
+390×844 producao {"violations":[],"incomplete":[]}
+390×844 producao/aurora {"violations":[],"incomplete":[]}
+390×844 produção · edição e erro {"violations":[],"incomplete":[["color-contrast",[[".p-proof-input > .muted:nth-child(2)"],["#r2-proof-help-5c98d797-39b7-4d6f-8d5d-2b6293e811a1"]]]]}
+390×844 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["#r2-hint-cc1bf195-598e-4143-8185-2acfeca46f9d"],[".two > div:nth-child(2) > label"]]]]}
+390×844 produção · cadastro atômico de profissional {"violations":[],"incomplete":[["color-contrast",[[".two > div:nth-child(2) > label"]]]]}
+390×844 financeiro {"violations":[],"incomplete":[]}
+390×844 financeiro/aurora {"violations":[],"incomplete":[]}
+390×844 financeiro · registro contextual {"violations":[],"incomplete":[]}
+390×844 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-f9e83d93-5395-4565-90bc-5ec96733d0ce-button"]]]]}
+390×844 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-f9e83d93-5395-4565-90bc-5ec96733d0ce-button"]]]]}
+390×844 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[[".check > span"]]]]}
+390×844 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[["color-contrast",[[".p-proof-input > .muted:nth-child(2)"],["#r2-proof-help-ff555301-1cf6-4005-a6c8-84739a681634"]]]]}
+390×844 comercial · sinal conferido {"violations":[],"incomplete":[]}
+320×740 agenda {"violations":[],"incomplete":[]}
+320×740 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+320×740 contraste complementar radar 6.31:1
+320×740 contraste complementar dados 5.54:1
+320×740 comercial {"violations":[],"incomplete":[]}
+320×740 novo/2026-12-02 {"violations":[],"incomplete":[]}
+320×740 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+320×740 novo · cadastro contextual {"violations":[],"incomplete":[]}
+320×740 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+320×740 novo · proteção de rascunho {"violations":[],"incomplete":[]}
+320×740 novo · calendário {"violations":[],"incomplete":[]}
+320×740 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+320×740 show/virada {"violations":[],"incomplete":[]}
+320×740 show · troca de cliente {"violations":[],"incomplete":[["color-contrast",[[".private-contact > .selection-note > .r5-summary-note"],[".notice"]]]]}
+320×740 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+320×740 resumo/aurora {"violations":[],"incomplete":[]}
+320×740 producao {"violations":[],"incomplete":[]}
+320×740 producao/aurora {"violations":[],"incomplete":[]}
+320×740 produção · edição e erro {"violations":[],"incomplete":[]}
+320×740 produção · sugestões por nome {"violations":[],"incomplete":[["color-contrast",[["button[type=\"submit\"]"]]]]}
+320×740 produção · cadastro atômico de profissional {"violations":[],"incomplete":[["color-contrast",[["#r2-hint-fd57a1c2-c828-483d-828d-24219ccede3c"],[".two > div:nth-child(2) > label"],["#r2-pix-help-0fbb0ec0-29f4-4899-ac52-1331cc32916a"],["button[type=\"submit\"]"]]]]}
+320×740 financeiro {"violations":[],"incomplete":[]}
+320×740 financeiro/aurora {"violations":[],"incomplete":[]}
+320×740 financeiro · registro contextual {"violations":[],"incomplete":[]}
+320×740 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-31bf1d86-1521-4fdc-9e86-d026a3eba5f4-button"]]]]}
+320×740 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-31bf1d86-1521-4fdc-9e86-d026a3eba5f4-button"]]]]}
+320×740 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[["#operation-title"],[".check > span"]]]]}
+320×740 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+320×740 comercial · sinal conferido {"violations":[],"incomplete":[]}
+1024×900 agenda {"violations":[],"incomplete":[]}
+1024×900 agenda · resumo contextual {"violations":[],"incomplete":[["color-contrast",[["div[data-radar=\"\"] > .radar-list > .same.radar-item > div > p"]]]]}
+1024×900 contraste complementar radar 6.31:1
+1024×900 contraste complementar dados 5.54:1
+1024×900 comercial {"violations":[],"incomplete":[]}
+1024×900 novo/2026-12-02 {"violations":[],"incomplete":[]}
+1024×900 novo · cliente obrigatório {"violations":[],"incomplete":[]}
+1024×900 novo · cadastro contextual {"violations":[],"incomplete":[]}
+1024×900 novo · sugestão de CEP em conflito {"violations":[],"incomplete":[]}
+1024×900 novo · proteção de rascunho {"violations":[],"incomplete":[]}
+1024×900 novo · calendário {"violations":[],"incomplete":[]}
+1024×900 novo · excesso de um centavo {"violations":[],"incomplete":[]}
+1024×900 show/virada {"violations":[],"incomplete":[]}
+1024×900 show · troca de cliente {"violations":[],"incomplete":[]}
+1024×900 show · reagendamento aberto após adiar {"violations":[],"incomplete":[]}
+1024×900 resumo/aurora {"violations":[],"incomplete":[]}
+1024×900 producao {"violations":[],"incomplete":[]}
+1024×900 producao/aurora {"violations":[],"incomplete":[]}
+1024×900 produção · edição e erro {"violations":[],"incomplete":[]}
+1024×900 produção · sugestões por nome {"violations":[],"incomplete":[]}
+1024×900 produção · cadastro atômico de profissional {"violations":[],"incomplete":[]}
+1024×900 financeiro {"violations":[],"incomplete":[]}
+1024×900 financeiro/aurora {"violations":[],"incomplete":[]}
+1024×900 financeiro · registro contextual {"violations":[],"incomplete":[]}
+1024×900 financeiro · lista com Pix e baixa direta {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-90b02a67-8f9a-4d6e-a278-d2e0ddd67371-button"]]]]}
+1024×900 financeiro · menu contextual {"violations":[],"incomplete":[["aria-valid-attr-value",[["#menu-90b02a67-8f9a-4d6e-a278-d2e0ddd67371-button"]]]]}
+1024×900 financeiro · correção de pagamento {"violations":[],"incomplete":[["color-contrast",[[".check > span"]]]]}
+1024×900 produção · custo pontual da Nine por ADMIN {"violations":[],"incomplete":[]}
+1024×900 comercial · sinal conferido {"violations":[],"incomplete":[]}

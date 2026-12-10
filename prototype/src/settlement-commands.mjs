@@ -1,13 +1,17 @@
-import { agreedQuote, closeAgreed, recognizePaymentAgreement, reviseSection } from './r1-agreement.mjs';
-import { ARTISTS, findShow, money, parseLocalDate } from './domain.mjs';
-import { classify, economic, saveParty, savePrices, saveVersion } from './economics.mjs';
+import { agreedQuote, closeAgreed, payAgreed, recognizePaymentAgreement, reviseSection } from './r1-agreement.mjs';
+import { ARTISTS, amountInput, findShow, money, parseLocalDate } from './domain.mjs';
+import { classify, economic, individual, requireValue, saveParty, savePrices, saveVersion, termsOf } from './economics.mjs';
+import { balance, directPaymentQuote, person, productionRecord, receiver, savePayment } from './production.mjs';
 import {
   attributeReceipt,
   beginReview,
+  canAutoDistributeDeal,
   distributeDealReceipts,
   position,
   recordEconomicPayment,
   recordRights,
+  saveTeamTransfer,
+  undoTeamTransfer,
 } from './settlement.mjs';
 import { installExamples } from './settlement-demo.mjs';
 
@@ -53,12 +57,126 @@ export function economicCommand(state, role, cmd, data) {
       return distributeDealReceipts(state, id, role);
     case 'prices':
     case 'attribute': {
+      const deal = findShow(state, id).deal;
       input.values = Object.fromEntries(
-        findShow(state, id).deal.shows.map((s) => [s.id, data.get('value-' + s.id)]),
+        deal.shows.map((s) => [s.id, data.get('value-' + s.id)]),
       );
-      return cmd === 'prices'
-        ? savePrices(state, id, role, input)
-        : attributeReceipt(state, id, role, { ...input, receiptId: input.item });
+      if (cmd === 'prices') {
+        savePrices(state, id, role, input);
+        // PF-I11: quando o acordo já está pago e os valores individuais são salvos pela UI,
+        // distribuir automaticamente se inequívoco (evita atribuir depósito por depósito).
+        if (canAutoDistributeDeal(state, deal)) {
+          try {
+            distributeDealReceipts(state, id, role);
+          } catch {}
+        }
+        return;
+      }
+      return attributeReceipt(state, id, role, { ...input, receiptId: input.item });
+    }
+    case 'composition-all-fee': {
+      const { deal, show } = findShow(state, id);
+      const gross = individual(deal, show);
+      requireValue(gross != null && gross > 0, 'Defina primeiro o valor individual desta apresentação.');
+      return reviseSection(state, id, role, 'terms', {
+        termsId: termsOf(show, state, deal).id ?? '',
+        mode: 'fee',
+        base: amountInput(gross),
+        reason: 'Composição confirmada: valor integral como cachê',
+      });
+    }
+    case 'team-transfer':
+    case 'team-transfer-edit': {
+      return saveTeamTransfer(state, id, role, {
+        ...input,
+        transferId: cmd === 'team-transfer-edit' ? input.item : '',
+        date: input.paidDate || input.date,
+      });
+    }
+    case 'team-transfer-undo': {
+      return undoTeamTransfer(state, id, role, {
+        transferId: input.item,
+        onlyWrongRecord: data.has('onlyWrongRecord'),
+        reason: input.reason,
+      });
+    }
+    case 'quick-pix': {
+      const dest = String(input.destination ?? '').trim();
+      const destType = input.destinationType === 'other' ? 'other' : 'pix';
+      requireValue(dest, 'Informe a chave Pix ou o destino de recebimento.');
+      const intent = data.get('intent') || 'save-only';
+      const paidDate = input.paidDate || '';
+      if (input.item.startsWith('cost:')) {
+        const entryId = input.item.slice(5);
+        const { show } = findShow(state, id);
+        const rec = productionRecord(state, show.id);
+        const entry = rec.entries.find((e) => e.id === entryId && !e.removed);
+        requireValue(entry, 'Lançamento indisponível.');
+        const currentRec = receiver(state, entry);
+        let linkedId = currentRec?.id || null;
+        if (linkedId) {
+          saveParty(state, role, { personId: linkedId, destination: dest, destinationType: destType });
+        } else {
+          const name = String(entry.recipient || '').trim();
+          requireValue(name, 'Informe o destinatário do lançamento.');
+          linkedId = saveParty(state, role, { name, destination: dest, destinationType: destType });
+          entry.receiverId = linkedId;
+        }
+        entry.destination = dest;
+        entry.destinationType = destType;
+        entry.destinationOverride = false;
+        if (entry.receiverAtEntry) {
+          entry.receiverAtEntry = { ...entry.receiverAtEntry, destination: dest, destinationType: destType };
+        }
+        if (intent === 'save-and-pay') {
+          const due = balance(entry);
+          requireValue(due > 0n, 'Este lançamento não possui saldo aberto.');
+          const refreshed = person(state, linkedId);
+          return savePayment(state, id, role, {
+            entryId: entry.id,
+            requestId: input.requestId,
+            amount: amountInput(due),
+            date: paidDate,
+            recipient: refreshed?.name || entry.recipient,
+            destination: dest,
+            destinationType: destType,
+          });
+        }
+        return;
+      }
+      const line = input.item;
+      const beforePos = position(state, id);
+      const targetRow = beforePos.rows.find((r) => r.line === line);
+      requireValue(targetRow && targetRow.payee && !targetRow.ownFee, 'Beneficiário indisponível.');
+      saveParty(state, role, {
+        personId: targetRow.personId,
+        destination: dest,
+        destinationType: destType,
+      });
+      if (intent === 'save-and-pay') {
+        const afterPos = position(state, id);
+        const freshRow = afterPos.rows.find((r) => r.line === line);
+        requireValue(freshRow, 'Beneficiário indisponível.');
+        if (freshRow.right && freshRow.quote) {
+          return recordEconomicPayment(state, id, role, {
+            line,
+            requestId: input.requestId,
+            date: paidDate,
+            quote: freshRow.quote,
+            direct: true,
+          });
+        }
+        const quote = agreedQuote(afterPos, freshRow);
+        requireValue(quote, 'Chave salva, mas o pagamento ainda possui pendência anterior para baixa direta.');
+        return payAgreed(state, id, role, {
+          line,
+          requestId: input.requestId,
+          date: paidDate,
+          quote,
+          direct: true,
+        });
+      }
+      return;
     }
     case 'fact':
     case 'payment':

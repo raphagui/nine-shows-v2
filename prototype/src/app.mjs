@@ -2193,24 +2193,39 @@ app.addEventListener('change', event => {
       if (form.elements.book) form.elements.book.value = 'internal';
       if (form.elements.holder) form.elements.holder.value = primary;
       if (splitBox) splitBox.hidden = true;
-      if (details) details.open = false;
+      if (details) {
+        details.open = false;
+        if (details.dataset.hideUnlessOther === '1') details.hidden = true;
+      }
     } else if (field.value === 'external') {
       if (form.elements.book) form.elements.book.value = 'external';
       if (form.elements.holder) form.elements.holder.value = '';
       if (splitBox) splitBox.hidden = true;
-      if (details) details.open = false;
+      if (details) {
+        details.open = false;
+        if (details.dataset.hideUnlessOther === '1') details.hidden = true;
+      }
     } else if (field.value === 'unknown') {
       if (form.elements.book) form.elements.book.value = 'unknown';
       if (form.elements.holder) form.elements.holder.value = '';
       if (splitBox) splitBox.hidden = true;
-      if (details) details.open = false;
+      if (details) {
+        details.open = false;
+        if (details.dataset.hideUnlessOther === '1') details.hidden = true;
+      }
     } else if (field.value === 'split') {
       if (splitBox) splitBox.hidden = false;
-      if (details) details.open = false;
+      if (details) {
+        details.open = false;
+        if (details.dataset.hideUnlessOther === '1') details.hidden = true;
+      }
       form.elements.splitNine?.focus();
     } else if (field.value === 'other') {
       if (splitBox) splitBox.hidden = true;
-      if (details) details.open = true;
+      if (details) {
+        details.hidden = false;
+        details.open = true;
+      }
     }
     syncOriginGuardLabel(form);
     return;
@@ -2885,6 +2900,20 @@ app.addEventListener('click', async event => {
       ui.flash = error.message;
       render('[data-tab="' + ui.financeTab + '"]');
     }
+  } else if (action === 'p03-all-fee') {
+    const targetId = button.dataset.id;
+    const role = ui.role;
+    if (!targetId) return;
+    const fd = new FormData();
+    fd.set('target', targetId);
+    try {
+      await saveChange(next => economicCommand(next, role, 'composition-all-fee', fd));
+      ui.flash = 'Composição confirmada: valor integral como cachê.';
+      render('[data-tab="' + ui.financeTab + '"]');
+    } catch (error) {
+      ui.flash = error.message;
+      render('[data-tab="' + ui.financeTab + '"]');
+    }
   } else if (action === 'receiver-select') {
     const r2Form = button.closest('[data-r2-cost-form]');
     const profile = person(state, button.dataset.personId);
@@ -3125,14 +3154,14 @@ async function operationProof(file) {
   });
 }
 
-async function submitOperation(form) {
+async function submitOperation(form, submitter = null) {
   const { area, id } = route();
   ui.flash = '';
   app.querySelector('.flash')?.remove();
   const operation = form.dataset.operation;
   const role = ui.role;
   const draftKey = operationDraftKey(form);
-  const data = new FormData(form);
+  const data = submitter ? new FormData(form, submitter) : new FormData(form);
   if (operation.startsWith('p03-')) {
     await saveChange(next => economicCommand(next,role,operation.slice(4),data),
       {valid: () => form.isConnected && ui.role === role && route().area === area && route().id === id});
@@ -3320,7 +3349,7 @@ app.addEventListener('submit', async event => {
   try {
     if (!checkNumericInputs(form)) return;
     if (form.dataset.operation) {
-      await submitOperation(form);
+      await submitOperation(form, event.submitter);
       return;
     }
     for (const field of form.querySelectorAll('[data-mask="time"]')) {

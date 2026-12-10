@@ -1360,3 +1360,11 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
 .r1-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .r1-settings button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 36px; }
 .r1-settings button:hover { background: #f3f5f0; }
+.r-transfer-card { margin: 12px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #d5e0ca; background: #f6f9f2; display: grid; gap: 10px; }
+.r-transfer-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.r-transfer-head strong { color: var(--ink); font-size: 14px; }
+.r-transfer-head small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.r-transfer-list { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid #dde6d4; }
+.r-transfer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink); }
+.r-comp-prompt { border-color: #d5e0ca; background: #fafcf7; }
+.r-pix-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }

@@ -136,17 +136,19 @@ try {
           await page.screenshot({ path: join(output, name + '-' + width + '.png'), animations: 'disabled' });
       }
       async function cmd(name) {
-        if (!(await page.locator('[data-command="' + name + '"]:visible').count())) {
+        const sel =
+          name === 'attribute'
+            ? '[data-command="attribute"], [data-command="p03-attribute-menu"]'
+            : '[data-command="' + name + '"]';
+        const visible = page.locator(sel).locator('visible=true');
+        if (!(await visible.count())) {
           const row = page
-            .locator('tr.line')
-            .filter({ has: page.locator('[data-command="' + name + '"]') })
+            .locator('tr.line, [data-receipt]')
+            .filter({ has: page.locator(sel) })
             .first();
           await row.getByRole('button', { name: /Mais ações/ }).click();
         }
-        await page
-          .locator('[data-command="' + name + '"]:visible')
-          .first()
-          .click();
+        await page.locator(sel).locator('visible=true').first().click();
       }
       async function checkModal(name, step) {
         await cmd(name);

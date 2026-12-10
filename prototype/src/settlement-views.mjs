@@ -1,7 +1,8 @@
 import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
-import { canonicalCreditor, financeAccess, peopleCatalog, person } from './production.mjs';
+import { balance, canonicalCreditor, financeAccess, peopleCatalog, person, productionRecord, receiver } from './production.mjs';
 import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
-import { isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
+import { dealTeamPosition, isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
+import { agreedQuote } from './r1-agreement.mjs';
 import { receiptAssignments, receiptKey } from './receipts.mjs';
 import { check, esc, fact, field, heading, icon, input, localToday, option, rowMenu, select } from './views.mjs';
 
@@ -632,6 +633,158 @@ export function economicDialog(state, role, cmd, id, item) {
           ' registrará a quitação integral e disponibilizará o PDF próprio ao artista.</p>'
         : note('Erro ou fato novo');
     submit = cmd === 'close' ? 'Confirmar fechamento' : 'Abrir revisão';
+  } else if (cmd === 'team-transfer' || cmd === 'team-transfer-edit') {
+    const teamPos = dealTeamPosition(state, d);
+    if (!teamPos.isMixed) return [];
+    const prior = cmd === 'team-transfer-edit'
+      ? (d.teamTransfers ?? []).find((t) => !t.voided && t.id === item)
+      : null;
+    if (cmd === 'team-transfer-edit' && !prior) return [];
+    const dir = prior?.direction ?? (item === 'internal_to_external' ? 'internal_to_external' : 'external_to_internal');
+    const isInbound = dir === 'external_to_internal';
+    const heldShows = teamPos.internalShows.filter((s) => (teamPos.externalHeldByShow.get(s.id) ?? 0n) > 0n);
+    const defaultShowId =
+      prior?.showId ||
+      (isInbound && (teamPos.pendingInboundByShow.get(show.id) ?? 0n) > 0n ? show.id : heldShows[0]?.id || show.id);
+    const pendingAmt = isInbound
+      ? (teamPos.pendingInboundByShow.get(defaultShowId) ?? teamPos.pendingInbound)
+      : teamPos.pendingOutbound;
+    const suggested = prior?.amount ?? (pendingAmt > 0n ? pendingAmt : null);
+    title = prior
+      ? 'Corrigir repasse entre equipes'
+      : isInbound
+        ? 'Confirmar repasse recebido'
+        : 'Registrar repasse realizado';
+    submit = prior ? 'Salvar correção' : isInbound ? 'Confirmar repasse' : 'Registrar repasse';
+    const summaryText = isInbound
+      ? 'A equipe externa (' + teamPos.externalTeamLabel + ') recebeu valores do contratante referentes à parte Nine. Registre o repasse efetivamente recebido.'
+      : 'A Nine Shows recebeu valores do contratante referentes à equipe externa (' + teamPos.externalTeamLabel + '). Registre o repasse realizado.';
+    body =
+      hidden('direction', dir) +
+      hidden('holder', prior?.holder || t.holder || 'nine-organization') +
+      '<div class="p-rate-summary"><small>' +
+      esc(isInbound ? 'Parte Nine retida na equipe externa' : 'Valor de terceiros no caixa Nine') +
+      '</small><strong>Saldo pendente: ' +
+      fmt(pendingAmt + BigInt(prior?.amount ?? 0)) +
+      '</strong><small>' +
+      esc(summaryText) +
+      '</small></div>' +
+      (isInbound && heldShows.length > 1
+        ? choice(
+            'Apresentação Nine referente',
+            'showId',
+            heldShows.map((s) => [s.id, s.artist + ' · ' + s.title]),
+            defaultShowId,
+          )
+        : hidden('showId', defaultShowId)) +
+      amountField(isInbound ? 'Valor recebido no repasse (R$)' : 'Valor repassado (R$)', 'amount', suggested) +
+      dateField('Data real do repasse', 'paidDate', prior?.date ?? localToday()) +
+      textField('Equipe externa / contraparte', 'counterparty', prior?.counterparty ?? teamPos.externalTeamLabel) +
+      textField('Observação (opcional)', 'note', prior?.note ?? '', 'placeholder="Ex.: Comprovante de transferência entre equipes"') +
+      (prior ? note() : '<p class="help">Registro declaratório do fato ocorrido. Não duplica o pagamento do contratante nem gera custo da carreira.</p>');
+  } else if (cmd === 'team-transfer-undo') {
+    const prior = (d.teamTransfers ?? []).find((t) => !t.voided && t.id === item);
+    if (!prior) return [];
+    title = 'Desfazer anotação de repasse';
+    submit = 'Desfazer anotação';
+    body =
+      '<div class="p-rate-summary"><small>' +
+      esc(prior.direction === 'external_to_internal' ? 'Repasse recebido da equipe externa' : 'Repasse realizado à equipe externa') +
+      '</small><strong>' +
+      fmt(prior.amount) +
+      ' · ' +
+      formatDate(prior.date) +
+      '</strong></div>' +
+      note() +
+      check('onlyWrongRecord', false, 'Este repasse anotado não ocorreu.');
+  } else if (cmd === 'quick-pix') {
+    let payeeName = '';
+    let currentDest = '';
+    let currentType = 'pix';
+    let payableAmount = null;
+    let canPayNow = false;
+    let roleDesc = '';
+    if (item.startsWith('cost:')) {
+      const entryId = item.slice(5);
+      const rec = productionRecord(state, show.id);
+      const entry = rec.entries.find((e) => e.id === entryId && !e.removed);
+      if (!entry) return [];
+      const targetRec = receiver(state, entry);
+      payeeName = targetRec?.name || entry.recipient || 'Destinatário';
+      currentDest = targetRec?.destination || entry.destination || '';
+      currentType = targetRec?.destinationType || entry.destinationType || 'pix';
+      const due = balance(entry);
+      payableAmount = due > 0n ? due : null;
+      canPayNow = Boolean(payableAmount && payableAmount > 0n);
+      roleDesc = entry.description || 'Custo do Show';
+    } else {
+      const row = p.rows.find((r) => r.line === item);
+      if (!row || !row.payee || row.ownFee) return [];
+      payeeName = row.payee.name;
+      currentDest = row.payee.destination || '';
+      currentType = row.payee.destinationType || 'pix';
+      const left = row.remaining ?? (row.forecast ? BigInt(row.forecast.amount) - row.paid : null);
+      payableAmount = left != null && left > 0n ? left : null;
+      const sim = structuredClone(state);
+      sim.productionPeople ??= {};
+      sim.productionPeople[row.personId] = {
+        ...(sim.productionPeople[row.personId] ?? {}),
+        destination: 'SIM',
+        destinationType: 'pix',
+      };
+      const simPos = position(sim, id);
+      const simRow = simPos.rows.find((r) => r.line === item);
+      canPayNow = Boolean(payableAmount && simRow && ((simRow.right && simRow.quote) || agreedQuote(simPos, simRow)));
+      roleDesc = row.kind === 'commission' ? 'Comissão de venda' : row.kind === 'fee' ? 'Fee sobre cachê' : 'Participação na carreira';
+    }
+    const isUpdate = Boolean(currentDest);
+    title = (isUpdate ? 'Atualizar Pix · ' : 'Cadastrar Pix · ') + payeeName;
+    const bodyHtml =
+      '<div class="p-rate-summary"><small>' +
+      esc(roleDesc) +
+      '</small><strong>' +
+      esc(payeeName) +
+      '</strong><small>' +
+      (payableAmount ? 'Saldo aberto neste Show: ' + fmt(payableAmount) : 'Cadastro reutilizado automaticamente nos próximos Shows.') +
+      '</small></div>' +
+      choice(
+        'Meio de recebimento',
+        'destinationType',
+        [
+          ['pix', 'Pix'],
+          ['other', 'Outro meio'],
+        ],
+        currentType,
+      ) +
+      textField('Chave Pix ou dados de recebimento', 'destination', currentDest, 'autocomplete="off" placeholder="Ex.: e-mail, CPF/CNPJ, telefone ou chave aleatória"') +
+      (canPayNow
+        ? dateField('Data do pagamento (se confirmar baixa agora)', 'paidDate', localToday())
+        : '') +
+      '<p class="help">A chave é salva no cadastro de <strong>' +
+      esc(payeeName) +
+      '</strong> para os próximos Shows. Salvar a chave <strong>não</strong> confirma pagamento automaticamente. Para pagamento realizado sem Pix, use o menu ⋯ da linha.</p>';
+    const footHtml =
+      '<div class="actions r-pix-actions">' +
+      '<button type="submit" name="intent" value="save-only" class="button ' +
+      (canPayNow ? 'secondary' : 'primary') +
+      '">Salvar Pix</button>' +
+      (canPayNow
+        ? '<button type="submit" name="intent" value="save-and-pay" class="button primary">Salvar Pix e marcar pago (' +
+          fmt(payableAmount) +
+          ')</button>'
+        : '') +
+      '</div>';
+    return [
+      title,
+      '<form class="context-form p02-form" data-operation="p03-quick-pix">' +
+        hidden('target', id) +
+        hidden('item', item) +
+        hidden('requestId', uid()) +
+        bodyHtml +
+        '<p class="form-error notice" role="alert" hidden></p>' +
+        footHtml +
+        '</form>',
+    ];
   } else {
     const [line, paymentId] = item.split('|'),
       row = p.rows.find((r) => r.line === line);

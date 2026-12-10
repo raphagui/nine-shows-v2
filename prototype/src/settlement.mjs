@@ -82,7 +82,7 @@ export function suggestReceiptDistribution(state, deal, entry) {
   const existing = { ...receiptAssignments(entry, deal) };
   if (issue) return existing;
   const alreadyAssigned = sum(Object.values(existing).map((v) => v ?? 0));
-  const unassigned = BigInt(entry.amount) - alreadyAssigned;
+  let unassigned = BigInt(entry.amount) - alreadyAssigned;
   if (unassigned <= 0n) return existing;
 
   const activeReceipts = (deal.receipts ?? []).filter((e) => !e.voided);
@@ -101,34 +101,61 @@ export function suggestReceiptDistribution(state, deal, entry) {
     if (entry.book === 'internal') return showScope(s) === 'internal';
     return true;
   });
-  // PF-I02: completar SOMENTE saldo não atribuído e apenas quando inequívoco
-  // (1 única apresentação compatível OU cobertura total de todas as apresentações compatíveis),
-  // nunca sobrescrevendo atribuições já gravadas nem presumindo prioridade/proporção.
+  // PF-I02 + PF-I11: completar SOMENTE saldo não atribuído e apenas quando inequívoco,
+  // primeiro nas apresentações da mesma gestão e, se esgotadas e houver saldo restante inequívoco
+  // na outra equipe do acordo misto, atribuir sem presumir prioridade/proporção nem sobrescrever atribuições anteriores.
   const values = { ...existing };
+  let matchingExhausted = matching.length === 0;
   if (matching.length === 1) {
     const s = matching[0];
     const need = remainingByShow.get(s.id);
     const take = unassigned < need ? unassigned : need;
-    if (take > 0n) values[s.id] = Number(BigInt(values[s.id] ?? 0) + take);
-    return values;
-  }
-  const totalMatchingNeed = sum(matching.map((s) => remainingByShow.get(s.id)));
-  if (matching.length > 0 && unassigned >= totalMatchingNeed) {
-    for (const s of matching) {
-      const need = remainingByShow.get(s.id);
-      values[s.id] = Number(BigInt(values[s.id] ?? 0) + need);
+    if (take > 0n) {
+      values[s.id] = Number(BigInt(values[s.id] ?? 0) + take);
+      remainingByShow.set(s.id, need - take);
+      unassigned -= take;
     }
-    return values;
+    matchingExhausted = remainingByShow.get(s.id) === 0n;
+  } else if (matching.length > 0) {
+    const totalMatchingNeed = sum(matching.map((s) => remainingByShow.get(s.id)));
+    if (unassigned >= totalMatchingNeed) {
+      for (const s of matching) {
+        const need = remainingByShow.get(s.id);
+        values[s.id] = Number(BigInt(values[s.id] ?? 0) + need);
+        remainingByShow.set(s.id, 0n);
+        unassigned -= need;
+      }
+      matchingExhausted = true;
+    }
   }
-  return existing;
+  if (unassigned > 0n && matchingExhausted && (entry.book === 'internal' || entry.book === 'external')) {
+    const opposite = openShows.filter((s) => !matching.includes(s) && (remainingByShow.get(s.id) ?? 0n) > 0n);
+    if (opposite.length === 1) {
+      const s = opposite[0];
+      const need = remainingByShow.get(s.id);
+      const take = unassigned < need ? unassigned : need;
+      if (take > 0n) {
+        values[s.id] = Number(BigInt(values[s.id] ?? 0) + take);
+        unassigned -= take;
+      }
+    } else if (opposite.length > 0) {
+      const totalOppNeed = sum(opposite.map((s) => remainingByShow.get(s.id)));
+      if (unassigned >= totalOppNeed) {
+        for (const s of opposite) {
+          const need = remainingByShow.get(s.id);
+          values[s.id] = Number(BigInt(values[s.id] ?? 0) + need);
+          unassigned -= need;
+        }
+      }
+    }
+  }
+  return values;
 }
 
 export function canAutoDistributeDeal(state, deal) {
   if (!deal || deal.shows.length <= 1) return false;
   const pending = (deal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, deal).difference > 0n);
   if (!pending.length) return false;
-  // Verifica se cada depósito pendente resolve inequivocamente individualmente OU se o conjunto
-  // por livro (interno/externo) fecha exatamente o saldo restante de todas as apresentações daquele livro.
   const anyDirect = pending.some((entry) => {
     const existing = receiptAssignments(entry, deal);
     const suggested = suggestReceiptDistribution(state, deal, entry);
@@ -159,6 +186,29 @@ export function canAutoDistributeDeal(state, deal) {
     });
     if (totalNeed > 0n && totalUnassigned === totalNeed && allCoverScope) return true;
   }
+  // PF-I11: cobertura integral inequívoca do acordo (ex.: pacote global quitado antes ou depois dos preços individuais)
+  const validPending = pending.filter(
+    (e) =>
+      !receiptLink(deal, e).issue &&
+      (e.book === 'external' || (e.book === 'internal' && Boolean(e.holder))),
+  );
+  const allActive = deal.shows.filter((s) => s.phase !== 'canceled');
+  if (validPending.length === pending.length && allActive.every((s) => individual(deal, s) != null)) {
+    const allNeeds = allActive
+      .map((s) => {
+        const prior = sum(activeReceipts.map((e) => assignedCredit(deal, s, e, receiptAllocation(e, deal))));
+        const left = BigInt(individual(deal, s)) - prior;
+        return [s.id, left > 0n ? left : 0n];
+      })
+      .filter(([, n]) => n > 0n);
+    const totalAllNeed = sum(allNeeds.map(([, n]) => n));
+    const totalAllUnassigned = sum(validPending.map((e) => receiptAllocation(e, deal).difference));
+    const allCover = validPending.every((e) => {
+      const { scope } = receiptLink(deal, e);
+      return allNeeds.every(([sid]) => scope.includes(sid));
+    });
+    if (totalAllNeed > 0n && totalAllUnassigned === totalAllNeed && allCover) return true;
+  }
   return false;
 }
 
@@ -173,20 +223,25 @@ export function distributeDealReceipts(state, id, role) {
   const wDeal = findShow(working, id).deal;
   let applied = 0;
 
-  // 1) Resolve entradas inequivocamente distribuíveis preservando atribuições anteriores
-  for (const entry of (wDeal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, wDeal).difference > 0n)) {
-    const existing = receiptAssignments(entry, wDeal);
-    const beforeSum = sum(Object.values(existing).map((v) => v ?? 0));
-    const suggested = suggestReceiptDistribution(working, wDeal, entry);
-    const afterSum = sum(Object.values(suggested).map((v) => v ?? 0));
-    if (afterSum <= beforeSum) continue;
-    const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
-    attributeReceipt(working, id, role, {
-      receiptId: receiptKey(entry),
-      values,
-      reason: 'Distribuição complementar conforme valores individuais e titularidade do acordo',
-    });
-    applied++;
+  // 1) Resolve entradas inequivocamente distribuíveis em rodadas (cada rodada pode liberar o saldo da seguinte)
+  for (let pass = 0; pass < 4; pass++) {
+    let passApplied = 0;
+    for (const entry of (wDeal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, wDeal).difference > 0n)) {
+      const existing = receiptAssignments(entry, wDeal);
+      const beforeSum = sum(Object.values(existing).map((v) => v ?? 0));
+      const suggested = suggestReceiptDistribution(working, wDeal, entry);
+      const afterSum = sum(Object.values(suggested).map((v) => v ?? 0));
+      if (afterSum <= beforeSum) continue;
+      const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
+      attributeReceipt(working, id, role, {
+        receiptId: receiptKey(entry),
+        values,
+        reason: 'Distribuição complementar conforme valores individuais e titularidade do acordo',
+      });
+      passApplied++;
+      applied++;
+    }
+    if (!passApplied) break;
   }
 
   // 2) Se ainda restam entradas em um livro cujo total não atribuído fecha EXATAMENTE o saldo
@@ -237,6 +292,61 @@ export function distributeDealReceipts(state, id, role) {
     }
   }
 
+  // 3) Cobertura integral inequívoca do acordo (ex.: pacote misto quitado integralmente com preços definidos)
+  {
+    const activeReceipts = (wDeal.receipts ?? []).filter((e) => !e.voided);
+    const remPending = activeReceipts.filter(
+      (e) =>
+        receiptAllocation(e, wDeal).difference > 0n &&
+        !receiptLink(wDeal, e).issue &&
+        (e.book === 'external' || (e.book === 'internal' && Boolean(e.holder))),
+    );
+    const allActive = wDeal.shows.filter((s) => s.phase !== 'canceled');
+    if (remPending.length && allActive.every((s) => individual(wDeal, s) != null)) {
+      const needs = new Map();
+      for (const s of allActive) {
+        const prior = sum(activeReceipts.map((e) => assignedCredit(wDeal, s, e, receiptAllocation(e, wDeal))));
+        const left = BigInt(individual(wDeal, s)) - prior;
+        if (left > 0n) needs.set(s.id, left);
+      }
+      const totalNeed = sum([...needs.values()]);
+      const totalUnassigned = sum(remPending.map((e) => receiptAllocation(e, wDeal).difference));
+      const allCover = remPending.every((e) => {
+        const { scope } = receiptLink(wDeal, e);
+        return [...needs.keys()].every((sid) => scope.includes(sid));
+      });
+      if (totalNeed > 0n && totalUnassigned === totalNeed && allCover) {
+        for (const entry of remPending) {
+          const existing = { ...receiptAssignments(entry, wDeal) };
+          let pool = receiptAllocation(entry, wDeal).difference;
+          const merged = { ...existing };
+          const orderedIds = [...needs.keys()].sort((aId, bId) => {
+            const sa = wDeal.shows.find((s) => s.id === aId);
+            const sb = wDeal.shows.find((s) => s.id === bId);
+            const ma = entry.book === 'external' ? ['external', 'none'].includes(termsOf(sa, working, wDeal).scope) : termsOf(sa, working, wDeal).scope === 'internal';
+            const mb = entry.book === 'external' ? ['external', 'none'].includes(termsOf(sb, working, wDeal).scope) : termsOf(sb, working, wDeal).scope === 'internal';
+            return Number(mb) - Number(ma);
+          });
+          for (const sid of orderedIds) {
+            const need = needs.get(sid);
+            if (pool <= 0n || need <= 0n) continue;
+            const take = pool < need ? pool : need;
+            merged[sid] = Number(BigInt(merged[sid] ?? 0) + take);
+            needs.set(sid, need - take);
+            pool -= take;
+          }
+          const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, merged[s.id] ? amountInput(merged[s.id]) : '']));
+          attributeReceipt(working, id, role, {
+            receiptId: receiptKey(entry),
+            values,
+            reason: 'Quitação integral do acordo distribuída conforme valores individuais acordados',
+          });
+          applied++;
+        }
+      }
+    }
+  }
+
   requireValue(
     applied > 0,
     'Há mais de uma apresentação em aberto para este recebimento parcial. Distribua manualmente indicando quanto pertence a cada Show.',
@@ -245,6 +355,232 @@ export function distributeDealReceipts(state, id, role) {
   deal.receipts = wDeal.receipts;
   deal.shows.forEach((s, i) => {
     s.financialReview = wDeal.shows[i].financialReview;
+  });
+}
+
+// PF-I11 · Posição de custódia e repasses entre equipes dentro do mesmo acordo (sem duplicar recebimento comercial)
+export function dealTeamPosition(state, deal) {
+  const empty = {
+    isMixed: false,
+    internalShows: [],
+    externalShows: [],
+    externalTeamLabel: '',
+    externalHeldByShow: new Map(),
+    nineTransitByShow: new Map(),
+    inboundByShow: new Map(),
+    pendingInboundByShow: new Map(),
+    externalHeldTotal: 0n,
+    nineTransitTotal: 0n,
+    transfersIn: 0n,
+    transfersOut: 0n,
+    pendingInbound: 0n,
+    pendingOutbound: 0n,
+    excessInbound: 0n,
+    excessOutbound: 0n,
+    transfers: [],
+  };
+  if (!state || !deal || deal.shows.length <= 1) return empty;
+  const activeShows = deal.shows.filter((s) => s.phase !== 'canceled');
+  const internalShows = activeShows.filter((s) => termsOf(s, state, deal).scope === 'internal');
+  const externalShows = activeShows.filter((s) => ['external', 'none'].includes(termsOf(s, state, deal).scope));
+  if (!internalShows.length || !externalShows.length) return empty;
+
+  const externalHeldByShow = new Map(internalShows.map((s) => [s.id, 0n]));
+  const nineTransitByShow = new Map(externalShows.map((s) => [s.id, 0n]));
+  const activeReceipts = (deal.receipts ?? []).filter((e) => !e.voided);
+
+  for (const e of activeReceipts) {
+    const link = receiptLink(deal, e);
+    if (link.issue) continue;
+    const alloc = receiptAllocation(e, deal);
+    if (alloc.difference < 0n) continue;
+    if (e.book === 'external') {
+      for (const s of internalShows) {
+        const credit = BigInt(assignedCredit(deal, s, e, alloc));
+        if (credit > 0n) externalHeldByShow.set(s.id, (externalHeldByShow.get(s.id) ?? 0n) + credit);
+      }
+    } else if (e.book === 'internal' && e.holder === 'nine-organization') {
+      for (const s of externalShows) {
+        const credit = BigInt(assignedCredit(deal, s, e, alloc));
+        if (credit > 0n) nineTransitByShow.set(s.id, (nineTransitByShow.get(s.id) ?? 0n) + credit);
+      }
+    }
+  }
+
+  const transfers = deal.teamTransfers ?? [];
+  const activeTransfers = transfers.filter((t) => !t.voided);
+  const inboundByShow = new Map(internalShows.map((s) => [s.id, 0n]));
+  const externalHeldShows = internalShows.filter((s) => (externalHeldByShow.get(s.id) ?? 0n) > 0n);
+
+  for (const t of activeTransfers) {
+    if (t.direction !== 'external_to_internal') continue;
+    const targetId =
+      t.showId && inboundByShow.has(t.showId)
+        ? t.showId
+        : externalHeldShows.length === 1
+          ? externalHeldShows[0].id
+          : internalShows.length === 1
+            ? internalShows[0].id
+            : null;
+    if (targetId) inboundByShow.set(targetId, (inboundByShow.get(targetId) ?? 0n) + BigInt(t.amount));
+  }
+
+  const pendingInboundByShow = new Map();
+  let pendingInbound = 0n;
+  let excessInbound = 0n;
+  for (const s of internalShows) {
+    const held = externalHeldByShow.get(s.id) ?? 0n;
+    const rec = inboundByShow.get(s.id) ?? 0n;
+    const pend = held > rec ? held - rec : 0n;
+    pendingInboundByShow.set(s.id, pend);
+    pendingInbound += pend;
+    if (rec > held) excessInbound += rec - held;
+  }
+
+  const externalHeldTotal = sum([...externalHeldByShow.values()]);
+  const nineTransitTotal = sum([...nineTransitByShow.values()]);
+  const transfersIn = sum(activeTransfers.filter((t) => t.direction === 'external_to_internal').map((t) => t.amount));
+  const transfersOut = sum(activeTransfers.filter((t) => t.direction === 'internal_to_external').map((t) => t.amount));
+  const pendingOutbound = nineTransitTotal > transfersOut ? nineTransitTotal - transfersOut : 0n;
+  const excessOutbound = transfersOut > nineTransitTotal ? transfersOut - nineTransitTotal : 0n;
+
+  return {
+    isMixed: true,
+    internalShows,
+    externalShows,
+    externalTeamLabel: externalShows.map((s) => s.artist).join(' · '),
+    externalHeldByShow,
+    nineTransitByShow,
+    inboundByShow,
+    pendingInboundByShow,
+    externalHeldTotal,
+    nineTransitTotal,
+    transfersIn,
+    transfersOut,
+    pendingInbound,
+    pendingOutbound,
+    excessInbound,
+    excessOutbound,
+    transfers,
+  };
+}
+
+export function saveTeamTransfer(state, id, role, input) {
+  const { deal, show } = findShow(state, id) ?? {};
+  requireValue(show?.confirmedWith && financeAccess(role), 'Repasse fora do seu escopo financeiro.');
+  const pos = dealTeamPosition(state, deal);
+  requireValue(pos.isMixed, 'Repasses entre equipes aplicam-se somente a acordos mistos.');
+  const list = deal.teamTransfers ?? [];
+  const prior = input.transferId ? list.find((t) => !t.voided && t.id === input.transferId) : null;
+  if (input.transferId) requireValue(prior, 'Repasse indisponível para edição.');
+  if (!prior && input.requestId && list.some((t) => t.requestId === input.requestId)) return;
+
+  const direction = prior?.direction ?? input.direction;
+  requireValue(
+    ['external_to_internal', 'internal_to_external'].includes(direction),
+    'Informe a direção do repasse entre equipes.',
+  );
+  const amount = cents(input.amount);
+  requireValue(amount != null && amount > 0, 'Informe um valor de repasse maior que zero.');
+  requireValue(isDate(input.date), 'Informe a data real do repasse.');
+  const holder = input.holder?.trim() || prior?.holder || termsOf(show, state, deal).holder || 'nine-organization';
+  requireValue(person(state, holder), 'Informe o titular interno do repasse.');
+  const note = String(input.note ?? '').trim();
+  const counterparty = String(input.counterparty ?? prior?.counterparty ?? pos.externalTeamLabel).trim();
+
+  let targetShowId = input.showId?.trim() || prior?.showId || null;
+  if (direction === 'external_to_internal') {
+    const heldShows = pos.internalShows.filter((s) => (pos.externalHeldByShow.get(s.id) ?? 0n) > 0n);
+    if (!targetShowId) {
+      if (heldShows.length === 1) targetShowId = heldShows[0].id;
+      else if (pos.internalShows.length === 1) targetShowId = pos.internalShows[0].id;
+    }
+    requireValue(
+      targetShowId && pos.internalShows.some((s) => s.id === targetShowId),
+      'Selecione a apresentação Nine referente ao repasse recebido.',
+    );
+    const held = pos.externalHeldByShow.get(targetShowId) ?? 0n;
+    const alreadyIn = (pos.inboundByShow.get(targetShowId) ?? 0n) - BigInt(prior?.amount ?? 0);
+    const maxAllowed = held > alreadyIn ? held - alreadyIn : 0n;
+    requireValue(
+      BigInt(amount) <= maxAllowed,
+      maxAllowed > 0n
+        ? 'O valor informado excede o saldo pendente de repasse (' + money(maxAllowed) + ').'
+        : 'Não há saldo pendente de repasse a receber da equipe externa para esta apresentação.',
+    );
+  } else {
+    const alreadyOut = pos.transfersOut - BigInt(prior?.amount ?? 0);
+    const maxAllowed = pos.nineTransitTotal > alreadyOut ? pos.nineTransitTotal - alreadyOut : 0n;
+    requireValue(
+      BigInt(amount) <= maxAllowed,
+      maxAllowed > 0n
+        ? 'O valor informado excede o saldo pendente a repassar à equipe externa (' + money(maxAllowed) + ').'
+        : 'Não há saldo de terceiros pendente para repassar à equipe externa.',
+    );
+  }
+
+  // No-op em edição não exige motivo
+  if (
+    prior &&
+    amount === prior.amount &&
+    input.date === prior.date &&
+    holder === prior.holder &&
+    counterparty === (prior.counterparty || '') &&
+    note === (prior.note || '') &&
+    targetShowId === (prior.showId ?? null)
+  ) {
+    return;
+  }
+  const reason = String(input.reason ?? '').trim();
+  if (prior) requireValue(reason, 'Informe o motivo da correção do repasse.');
+
+  const before = deal.shows.map((s) => receiptPosition(deal, s, state));
+  const entry = {
+    id: prior?.id ?? uid(),
+    requestId: prior?.requestId ?? (input.requestId || uid()),
+    direction,
+    amount,
+    date: input.date,
+    holder,
+    counterparty,
+    showId: direction === 'external_to_internal' ? targetShowId : null,
+    note,
+    ...stamp(role),
+    ...(prior ? { previous: prior, reason } : {}),
+  };
+  deal.teamTransfers = prior ? list.map((t) => (t === prior ? entry : t)) : [...list, entry];
+  deal.shows.forEach((s, i) => {
+    if (!closed(s)) return;
+    const current = receiptPosition(deal, s, state);
+    if (!same(current.receipts, before[i].receipts) || !same(current.issues, before[i].issues)) {
+      s.financialReview = {
+        version: last(s.closures).version,
+        ...stamp(role),
+        reason: reason || 'Repasse entre equipes alterado após fechamento',
+      };
+    }
+  });
+}
+
+export function undoTeamTransfer(state, id, role, input) {
+  const { deal, show } = findShow(state, id) ?? {};
+  requireValue(show?.confirmedWith && financeAccess(role), 'Repasse fora do seu escopo financeiro.');
+  const list = deal.teamTransfers ?? [];
+  const entry = list.find((t) => !t.voided && t.id === input.transferId);
+  const reason = String(input.reason ?? '').trim();
+  requireValue(
+    entry && input.onlyWrongRecord && reason,
+    'Confirme que o repasse anotado não ocorreu e informe o motivo.',
+  );
+  const before = deal.shows.map((s) => receiptPosition(deal, s, state));
+  const ev = stamp(role);
+  deal.teamTransfers = list.map((t) => (t === entry ? { ...t, voided: { ...ev, note: reason } } : t));
+  deal.shows.forEach((s, i) => {
+    if (!closed(s)) return;
+    const current = receiptPosition(deal, s, state);
+    if (!same(current.receipts, before[i].receipts) || !same(current.issues, before[i].issues)) {
+      s.financialReview = { version: last(s.closures).version, ...ev, reason };
+    }
   });
 }
 const legacyOriginIssue = 'Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.';
@@ -272,6 +608,11 @@ function exceedsOriginalPrice(deal, show, entries) {
 export function receiptPosition(deal, show, state = null) {
   const account = accountReceipts(deal, show, state);
   const showTerms = termsOf(show, state, deal);
+  const teamPos = state ? dealTeamPosition(state, deal) : null;
+  const isMixedInternal = Boolean(teamPos?.isMixed && showTerms.scope === 'internal');
+  const showExternalHeld = isMixedInternal ? (teamPos.externalHeldByShow.get(show.id) ?? 0n) : 0n;
+  const showInboundConfirmed = isMixedInternal ? (teamPos.inboundByShow.get(show.id) ?? 0n) : 0n;
+  const showPendingInbound = showExternalHeld > showInboundConfirmed ? showExternalHeld - showInboundConfirmed : 0n;
   const issues = [];
   const receipts = [];
   let unassigned = false;
@@ -295,7 +636,8 @@ export function receiptPosition(deal, show, state = null) {
       issues.push('Atribuições do depósito excedem o recebimento efetivo em ' + money(-allocation.difference) + '.');
     }
     if (account.shared && allocation.difference > 0n && applies) unassigned = true;
-    if (amount && e.book==='external' && showTerms.scope==='internal')
+    const isLegitimateExternalCustody = Boolean(amount && e.book === 'external' && isMixedInternal);
+    if (amount && e.book === 'external' && showTerms.scope === 'internal' && !isMixedInternal)
       issues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
     // Em um acordo com gestão externa na abrangência da entrada, a quitação interna
     // depende de identificar o livro. O titular sozinho não discrimina esse depósito.
@@ -306,11 +648,25 @@ export function receiptPosition(deal, show, state = null) {
         ([s.financeScope, ...(s.economicTerms ?? []).map(t => t.scope)].some(v => v === 'external' || v === 'none')));
       if (externalContext) issues.push(legacyOriginIssue);
     }
-    if (amount && (e.book === 'unknown' || !e.holder || e.holder !== showTerms.holder || e.holder !== showTerms.payer)) {
+    if (amount && !isLegitimateExternalCustody && (e.book === 'unknown' || !e.holder || e.holder !== showTerms.holder || e.holder !== showTerms.payer)) {
       issues.push('Confira o titular efetivo do recebimento e a origem dos pagamentos.');
     }
     if (amount)
       receipts.push({ id: receiptKey(e), holder: e.holder ?? null, ...(e.book?{book:e.book}:{}), amount, date: e.date, by: e.by, at: e.at });
+  }
+  if (isMixedInternal && showPendingInbound > 0n) {
+    issues.push(
+      'Repasse pendente da equipe externa (' +
+        money(showPendingInbound) +
+        '): valor fora do caixa interno aguarda repasse ao titular efetivo.',
+    );
+  }
+  if (isMixedInternal && showInboundConfirmed > showExternalHeld) {
+    issues.push(
+      'Repasse recebido da equipe externa excede a parte retida em ' +
+        money(showInboundConfirmed - showExternalHeld) +
+        '.',
+    );
   }
   if (account.signals.some((s) => signalScope(deal,s.evidence).includes(show.id) && s.status === 'pending' && (!s.incoherent || disputed)))
     issues.push('Confira o sinal informado neste escopo.');
@@ -321,7 +677,22 @@ export function receiptPosition(deal, show, state = null) {
   const pendingAssignment = unassigned && (gross == null || validReceived < BigInt(gross));
   if (pendingAssignment)
     issues.push('Depósito do pacote com atribuição a conferir.');
-  return { receipts, received: disputed ? null : validReceived, validReceived, pendingAssignment, disputed, issues };
+  return {
+    receipts,
+    received: disputed ? null : validReceived,
+    validReceived,
+    pendingAssignment,
+    disputed,
+    teamTransfer: teamPos
+      ? {
+          ...teamPos,
+          showExternalHeld,
+          showInboundConfirmed,
+          showPendingInbound,
+        }
+      : null,
+    issues,
+  };
 }
 export const isOwnFeeFact = (payment) => payment?.settlementType === 'own_fee_settlement';
 const lineId = (line) => line.kind + ':' + line.personId;
@@ -339,17 +710,36 @@ export function position(state, id) {
   const activeLedger = ledger.filter((p) => !p.voided);
   const ledgerExternalPaid = sum(activeLedger.filter((p) => !isOwnFeeFact(p)).map((p) => p.amount));
   const ledgerOwnSettled = sum(activeLedger.filter((p) => isOwnFeeFact(p)).map((p) => p.amount));
+  const directHolderReceived = sum(
+    intake.receipts
+      .filter((r) => r.book === 'internal' && r.holder === terms.payer)
+      .map((r) => r.amount),
+  );
+  const inboundToPayer =
+    intake.teamTransfer?.isMixed && terms.payer
+      ? sum(
+          (deal.teamTransfers ?? [])
+            .filter(
+              (t) =>
+                !t.voided &&
+                t.direction === 'external_to_internal' &&
+                t.holder === terms.payer &&
+                (!t.showId || t.showId === show.id),
+            )
+            .map((t) => t.amount),
+        )
+      : 0n;
+  const effectiveInbound =
+    intake.teamTransfer?.showExternalHeld != null && inboundToPayer > intake.teamTransfer.showExternalHeld
+      ? intake.teamTransfer.showExternalHeld
+      : inboundToPayer;
   const internalHolderReceived =
     terms.scope === 'internal' &&
     terms.holder &&
     terms.holder === terms.payer &&
     !intake.disputed &&
     !intake.pendingAssignment
-      ? sum(
-          intake.receipts
-            .filter((r) => r.book === 'internal' && r.holder === terms.payer)
-            .map((r) => r.amount),
-        )
+      ? directHolderReceived + effectiveInbound
       : 0n;
   const availableCashBeforeOwnFee = internalHolderReceived - costsExternalPaid - ledgerExternalPaid;
   const availableForNextOwnFee = availableCashBeforeOwnFee - ledgerOwnSettled;
@@ -401,6 +791,7 @@ export function position(state, id) {
     const destinationChanged =
       !ownFee &&
       !!right &&
+      Boolean(right.destination) &&
       !same([right.destination, right.destinationType], [payee?.destination || '', payee?.destinationType || 'pix']);
     const quote = ownFee
       ? right &&

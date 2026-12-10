@@ -144,22 +144,19 @@ async function createMixedAimiAlexia(page, title) {
 // PF-I04 E2E · Upgrade real sem reset a partir de PF-ordinary (0d30cef) e PF-integrated (a9e96c5)
 // =========================================================================
 for (const [label, commit] of [
-  ['PF-ordinary (0d30cef)', '0d30cef1329a1a46f578a6719f9588d04f'],
+  ['PF-ordinary (0d30cef)', '0d30cef1329a1a46f552c6f3bfefa11452d4926f'],
   ['PF-integrated (a9e96c5)', 'a9e96c573a0d85a814a0375fce24fd966082eecf'],
 ]) {
   test(`PF-I04 E2E · atualização sem reset a partir da versão real ${label} preserva dados, grava backup 1x, é idempotente e fecha novo Show`, async () => {
     const newHtml = await readFile(HO05_URL, 'utf8');
-    let oldHtml = '';
-    try {
-      // Resolver commit curto ou completo no repositório local
-      const shortHash = commit.slice(0, 7);
-      oldHtml = execFileSync('git', ['show', `${shortHash}:prototype/offline/nine-shows-demo-ho05.html`], {
-        encoding: 'utf8',
-        maxBuffer: 25 * 1024 * 1024,
-      });
-    } catch {
-      return;
-    }
+    // PF-I09: nunca passar silenciosamente se git show falhar; validar commit exato e bytes reais lidos.
+    const oldHtml = execFileSync('git', ['show', `${commit}:prototype/offline/nine-shows-demo-ho05.html`], {
+      encoding: 'utf8',
+      maxBuffer: 25 * 1024 * 1024,
+    });
+    assert.ok(oldHtml.length > 100000, `HTML histórico ${commit} deve conter artefato real (>100KB), obtido ${oldHtml.length}`);
+    assert.notEqual(oldHtml, newHtml, `HTML histórico ${commit} deve diferir do novo artefato`);
+    console.log(`[PF-I09] Upgrade real carregado de ${commit} (${oldHtml.length} bytes) -> novo (${newHtml.length} bytes)`);
 
     const origin = `http://ho05-upgrade-${commit.slice(0, 7)}.invalid/`;
     let currentHtml = oldHtml;

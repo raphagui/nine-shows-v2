@@ -804,14 +804,15 @@ function destinationChoicesBlock(state, deal, {
   const initBook = selected === 'nine' ? 'internal' : selected === 'external' ? 'external' : (currentBook || 'unknown');
   const initHolder = selected === 'nine' ? primaryId : selected === 'external' ? '' : (currentHolder || '');
   const showDetailsOpen = openDetails || selected === 'other';
+  const hideDetailsUntilOther = !isMixed && !openDetails;
 
   return `<fieldset class="r-dest-choices" data-dest-group data-require-choice="${requireChoice ? '1' : '0'}">
       <legend>Onde o dinheiro entrou?</legend>
       ${referenceNote ? '<p class="help">' + esc(referenceNote) + '</p>' : ''}
       <div class="r-dest-grid">${options}</div>
       ${splitBox}
-      <details class="inline-edit r1-editor" data-other-account-details${showDetailsOpen ? ' open' : ''}>
-        <summary>${isMixed ? 'Outra conta ou detalhes' : 'Recebido em outra conta · escolher manualmente'}</summary>
+      <details class="inline-edit r1-editor" data-other-account-details${hideDetailsUntilOther ? ' data-hide-unless-other="1"' : ''}${hideDetailsUntilOther && !showDetailsOpen ? ' hidden' : ''}${showDetailsOpen ? ' open' : ''}>
+        <summary>${isMixed ? 'Outra conta ou detalhes' : 'Escolher conta manualmente'}</summary>
         ${originFields(state, deal, { book: initBook, holder: initHolder, originShow }, true)}
       </details>
     </fieldset>`;
@@ -906,7 +907,9 @@ function receiptForm(state,deal,account, installment, prior) {
     <div class="field-grid">
       ${price('Valor recebido', 'amount', defaultAmount)}
       ${dateControl('Data do recebimento', 'date', date(prior?.date || localToday()))}
-      ${field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))}
+      ${account.installments.length
+        ? field('Parcela', select('installmentId', installmentOptions(account, prior?.installmentId ?? installment?.id)))
+        : hidden('installmentId', prior?.installmentId ?? installment?.id ?? '')}
     </div>
     ${prior
       ? originFields(state, deal, prior, true)
@@ -973,7 +976,9 @@ function signalForm(state, deal, account, evidence) {
         referenceNote: proofOrigin.reference || '',
       })}
     </div>
-    ${field('Parcela (opcional)', select('installmentId', installmentOptions(account, suggestedInst)))}
+    ${account.installments.length
+      ? field('Parcela (opcional)', select('installmentId', installmentOptions(account, suggestedInst)))
+      : hidden('installmentId', suggestedInst || '')}
   `);
 }
 

@@ -269,6 +269,30 @@ function autoAttributeEntry(deal, entry, role) {
     const amt = BigInt(entry.amount);
     if (amt > 0n && amt <= needExt) {
       entry.attributions = [{ id: uid(), values: { [sExt.id]: Number(amt) }, reason: 'Recebimento confirmado na equipe externa', ...stamp(role) }];
+      return;
+    }
+    // PF-I11: se o depósito externo ultrapassa a parte externa e há 1 única apresentação Nine no escopo,
+    // atribui o excedente inequivocamente (sem presumir repasse ocorrido — o repasse será confirmado à parte).
+    if (internalShows.length === 1) {
+      const sInt = internalShows[0];
+      const grossInt = showIndividualPrice(deal, sInt);
+      if (grossInt == null) return;
+      const rawNeedInt = BigInt(grossInt) - priorAssignedTo(sInt.id);
+      const needInt = rawNeedInt > 0n ? rawNeedInt : 0n;
+      const remainder = amt - needExt;
+      if (remainder > 0n && remainder <= needInt) {
+        const values = {};
+        if (needExt > 0n) values[sExt.id] = Number(needExt);
+        values[sInt.id] = Number(remainder);
+        entry.attributions = [{
+          id: uid(),
+          values,
+          reason: needExt > 0n
+            ? 'Recebimento na equipe externa com parte pertencente à operação Nine'
+            : 'Recebimento na equipe externa referente à operação Nine',
+          ...stamp(role),
+        }];
+      }
     }
   }
 }

@@ -8,7 +8,7 @@ export const HO05_STORAGE = {
   backupKey: 'nine-shows-demo-ho05-state-v1-backup-pre-i04',
 };
 
-export const HO05_SCHEMA_VERSION = 2;
+export const HO05_SCHEMA_VERSION = 3;
 
 const HO05_PROFILE_DEFAULTS = {
   'DJ Aimi': {
@@ -84,29 +84,40 @@ export function upgradeHo05State(state) {
         };
         continue;
       }
-      const existingProfile = next.artistProfiles?.[show.artist]?.at(-1) ?? {};
+      // PF-I08: usar somente versão do perfil vigente na data/hora da confirmação
+      // (nunca .at(-1) posterior) e nunca inferir pagador a partir de quem recebeu.
+      const evAt = ev?.at || (sold ? sold + 'T23:59:59Z' : null);
+      const profileVersions = next.artistProfiles?.[show.artist] ?? [];
+      const contempProfile =
+        profileVersions
+          .filter((v) => v?.at && ((evAt && v.at <= evAt) || (sold && v.at.slice(0, 10) <= sold)))
+          .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+          .at(-1) ?? {};
       const rules = [...(next.artistRules?.[show.artist] ?? [])]
         .filter((v) => sold && v.effective <= sold)
         .sort((a, b) => a.effective.localeCompare(b.effective));
       const version = rules.at(-1) ?? null;
-      const evHolder = ev?.receiptOrigin?.book === 'internal' && ev?.receiptOrigin?.holder && hasReceiver(ev.receiptOrigin.holder)
-        ? ev.receiptOrigin.holder
-        : null;
+      const evHolder =
+        ev?.receiptOrigin?.book === 'internal' &&
+        ev?.receiptOrigin?.holder &&
+        hasReceiver(ev.receiptOrigin.holder)
+          ? ev.receiptOrigin.holder
+          : null;
       const holder =
-        existingProfile.defaultHolder && hasReceiver(existingProfile.defaultHolder)
-          ? existingProfile.defaultHolder
+        contempProfile.defaultHolder && hasReceiver(contempProfile.defaultHolder)
+          ? contempProfile.defaultHolder
           : evHolder;
       const payer =
-        existingProfile.defaultPayer && hasReceiver(existingProfile.defaultPayer)
-          ? existingProfile.defaultPayer
-          : evHolder;
+        contempProfile.defaultPayer && hasReceiver(contempProfile.defaultPayer)
+          ? contempProfile.defaultPayer
+          : null;
       const parsePct = (raw) => {
         if (raw == null || String(raw).trim() === '') return null;
         const n = Number(String(raw).replace(',', '.'));
         return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10000) : null;
       };
-      const feeUnits = parsePct(existingProfile.defaultFee);
-      const commUnits = parsePct(existingProfile.defaultCommission);
+      const feeUnits = parsePct(contempProfile.defaultFee);
+      const commUnits = parsePct(contempProfile.defaultCommission);
       const owner = deal.owner;
       const mappedComm =
         owner && Object.hasOwn(next.roleBeneficiaries ?? {}, owner)
@@ -134,7 +145,7 @@ export function upgradeHo05State(state) {
         holder,
         fee: { units: feeUnits, personId: feePerson, specific: false },
         commission: { units: commUnits, personId: commPerson, specific: false },
-        profileVersion: existingProfile.version ?? null,
+        profileVersion: contempProfile.version ?? null,
         legacyGap: !agreed,
         capturedAt: ev?.at || '2026-01-01T00:00:00Z',
       };
