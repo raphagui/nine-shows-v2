@@ -10,11 +10,20 @@ import {
   person,
   productionRecord,
 } from './production.mjs';
+import {
+  NINE_TEAM_ID,
+  actorHandle,
+  canOpenArtistProfile,
+  isClosedForTeam,
+  resolveActor,
+  showFinanceTeamId,
+  teamById,
+} from './teams.mjs';
 
 export const requireValue = (condition, message) => {
   if (!condition) throw new Error(message);
 };
-export const stamp = (role) => ({ by: role, at: new Date().toISOString() });
+export const stamp = (role) => ({ by: actorHandle(role) || role, at: new Date().toISOString() });
 export const last = (list) => list?.at(-1);
 export const sum = (amounts) => amounts.reduce((result, amount) => result + BigInt(amount), 0n);
 export const label = { fee: 'Fee Nine Shows', commission: 'Comissão de venda', share: 'Participação na carreira' };
@@ -51,7 +60,12 @@ export function versionAt(state, artist, date) {
     version.effective <= date && (!selected || version.effective >= selected.effective) ? version : selected, null);
 }
 export function saveVersion(state, artist, role, input) {
-  requireValue(financeAccess(role) && ARTISTS.includes(artist), 'Configuração fora do seu escopo.');
+  requireValue(
+    financeAccess(role, state) &&
+      ARTISTS.includes(artist) &&
+      (!state?.people || canOpenArtistProfile(state, role, artist)),
+    'Configuração fora do seu escopo.',
+  );
   const prior = versions(state, artist);
   requireValue(
     isDate(input.effective),
@@ -80,7 +94,7 @@ export function saveVersion(state, artist, role, input) {
   return rule;
 }
 export function saveParty(state, role, input) {
-  requireValue(financeAccess(role), 'Cadastro fora do seu escopo.');
+  requireValue(financeAccess(role, state), 'Cadastro fora do seu escopo.');
   const prior = input.personId && person(state, input.personId);
   requireValue(!input.personId || prior, 'Pessoa indisponível.');
   const name = prior?.name || input.name?.trim();
@@ -97,15 +111,53 @@ export function saveParty(state, role, input) {
   else (state.productionPeople ??= {})[id] = { ...changed, previous: structuredClone(prior) };
   return id;
 }
+export function actorTeamId(state, role) {
+  if (!state?.people) return NINE_TEAM_ID;
+  const ctx = resolveActor(state, role);
+  return ctx.ctx || NINE_TEAM_ID;
+}
 export function openAccount(state, id, role) {
   const found = findShow(state, id);
-  requireValue(canEditFinance(role, found?.show), 'Show fora do escopo de edição financeira.');
-  requireValue(!closed(found.show), 'Abra uma revisão deste fechamento antes de editar.');
-  return found;
+  const teamId = actorTeamId(state, role);
+  requireValue(canEditFinance(role, found?.show, state), 'Show fora do escopo de edição financeira.');
+  requireValue(!closed(found.show, teamId), 'Abra uma revisão deste fechamento antes de editar.');
+  return { ...found, teamId };
 }
-export const closed = (show) => Boolean(last(show?.closures) && !show.financialReview);
-export function inheritedTerms(state, deal, show) {
+export const closed = (show, teamId = NINE_TEAM_ID) => isClosedForTeam(show, teamId);
+export function inheritedTerms(state, deal, show, viewTeamId = NINE_TEAM_ID) {
   if (!show) return { scope: 'unknown' };
+  // Contexto financeiro de equipe externa operando seus próprios Shows (T01/T02)
+  if (viewTeamId && viewTeamId !== NINE_TEAM_ID) {
+    const finTeam = showFinanceTeamId(state, show);
+    const localRecorded = last(show.teamEconomicTerms?.[viewTeamId]);
+    if (localRecorded) return localRecorded;
+    if (finTeam !== viewTeamId) {
+      return { scope: 'external', financeTeamId: finTeam };
+    }
+    const ev = deal?.evidence?.find((e) => e.id === show.confirmedWith);
+    const sold = (ev?.type === 'signal' ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
+    const version = sold ? versionAt(state, show.artist, sold) : versions(state, show.artist).at(-1) ?? null;
+    const team = teamById(state, viewTeamId);
+    const teamHolder = team?.holderId && person(state, team.holderId) ? team.holderId : null;
+    const agreed = Boolean(sold && version && teamHolder);
+    return {
+      id: 'team-inherited:' + viewTeamId + ':' + show.id,
+      inherited: true,
+      localTeam: true,
+      artist: show.artist,
+      scope: 'internal',
+      financeTeamId: viewTeamId,
+      sold,
+      versionId: version?.id ?? null,
+      explicitVersion: false,
+      agreed,
+      payer: teamHolder,
+      holder: teamHolder,
+      fee: { units: 0, personId: null, specific: false },
+      commission: { units: 0, personId: null, specific: false },
+      reason: 'Condições herdadas no ambiente da equipe ' + (team?.name || viewTeamId),
+    };
+  }
   const recorded = last(show.economicTerms);
   if (recorded) return recorded;
   if (show.confirmedEconomicSnapshot) {
@@ -115,6 +167,7 @@ export function inheritedTerms(state, deal, show) {
       inherited: true,
       artist: show.artist,
       scope: snap.scope ?? show.financeScope ?? 'unknown',
+      financeTeamId: snap.financeTeamId ?? show.financeTeamId ?? null,
       sold: snap.sold ?? null,
       versionId: snap.versionId ?? null,
       explicitVersion: Boolean(snap.explicitVersion),
@@ -131,7 +184,7 @@ export function inheritedTerms(state, deal, show) {
   }
   const profile = state?.artistProfiles?.[show.artist]?.at(-1) ?? {};
   const scope = show.financeScope || 'unknown';
-  if (!state || !deal || !show.confirmedWith) return { scope };
+  if (!state || !deal || !show.confirmedWith) return { scope, financeTeamId: show.financeTeamId ?? null };
   const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
   const sold = (ev?.type === 'signal' ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
   if (scope !== 'internal') {
@@ -140,6 +193,7 @@ export function inheritedTerms(state, deal, show) {
       inherited: true,
       artist: show.artist,
       scope,
+      financeTeamId: show.financeTeamId ?? showFinanceTeamId(state, show),
       sold,
       versionId: null,
       explicitVersion: false,
@@ -173,6 +227,7 @@ export function inheritedTerms(state, deal, show) {
     inherited: true,
     artist: show.artist,
     scope,
+    financeTeamId: NINE_TEAM_ID,
     sold,
     versionId: version?.id ?? null,
     explicitVersion: false,
@@ -184,16 +239,25 @@ export function inheritedTerms(state, deal, show) {
     reason: 'Condições herdadas do cadastro vigente do artista e acordo comercial',
   };
 }
-export const termsOf = (show, state, deal) =>
-  state && deal ? inheritedTerms(state, deal, show) : (last(show.economicTerms) ?? { scope: show.financeScope });
+export const termsOf = (show, state, deal, viewTeamId = NINE_TEAM_ID) =>
+  state && deal
+    ? inheritedTerms(state, deal, show, viewTeamId)
+    : viewTeamId && viewTeamId !== NINE_TEAM_ID
+      ? (last(show?.teamEconomicTerms?.[viewTeamId]) ?? { scope: 'unknown', financeTeamId: show?.financeTeamId ?? null })
+      : (last(show?.economicTerms) ?? { scope: show?.financeScope });
 export function saveTerms(state, id, role, input) {
-  const { show } = openAccount(state, id, role);
-  const previous = termsOf(show);
-  requireValue(!previous.scope || previous.scope === 'unknown' || previous.scope === input.scope || isAdmin(role),
-    'Alterar a responsabilidade de um Show exige ADMIN ou Gestor.');
+  const { deal, show, teamId } = openAccount(state, id, role);
+  const isLocalExternal = teamId !== NINE_TEAM_ID;
+  const previous = termsOf(show, state, deal, teamId);
+  const existingList = isLocalExternal ? (show.teamEconomicTerms?.[teamId] ?? []) : (show.economicTerms ?? []);
+  if (!isLocalExternal) {
+    requireValue(!previous.scope || previous.scope === 'unknown' || previous.scope === input.scope || isAdmin(role, state),
+      'Alterar a responsabilidade de um Show exige ADMIN ou Gestor.');
+  }
   requireValue(input.agreed !== true || input.reason?.trim(), 'Identifique a condição expressamente acordada.');
+  const targetScope = isLocalExternal ? 'internal' : input.scope;
   requireValue(
-    ['internal', 'external', 'none', 'unknown'].includes(input.scope),
+    ['internal', 'external', 'none', 'unknown'].includes(targetScope),
     'Identifique a responsabilidade financeira.',
   );
   requireValue(!input.sold || isDate(input.sold), 'Data real da venda inválida.');
@@ -203,11 +267,12 @@ export function saveTerms(state, id, role, input) {
       ? versions(state, show.artist).find((v) => v.id === previous.versionId)
       : versionAt(state, show.artist, input.sold);
   requireValue(!input.versionId || (version && input.sold), 'Confira a versão e a data real da venda.');
-  requireValue((!show.economicTerms?.length && !input.versionId) || input.reason?.trim(), 'Registre o acordo ou o motivo desta revisão.');
+  requireValue((!existingList.length && !input.versionId) || input.reason?.trim(), 'Registre o acordo ou o motivo desta revisão.');
   const terms = {
     id: uid(),
     artist: show.artist,
-    scope: input.scope,
+    scope: targetScope,
+    ...(isLocalExternal ? { localTeam: true, financeTeamId: teamId } : input.financeTeamId ? { financeTeamId: input.financeTeamId } : {}),
     sold: input.sold || null,
     versionId: version?.id ?? null,
     explicitVersion: Boolean(input.versionId),
@@ -228,7 +293,7 @@ export function saveTerms(state, id, role, input) {
       (units == null || units <= 1000000) && (!personId || person(state, personId)),
       'Confira taxa e credor.',
     );
-    terms[key] = { units, personId, specific: input.scope === 'external' && input[key+'Due'] === true };
+    terms[key] = { units, personId, specific: !isLocalExternal && targetScope === 'external' && input[key+'Due'] === true };
   }
   if (input.mode) {
     requireValue(['fee', 'client', 'breakdown', 'global'].includes(input.mode), 'Composição indisponível.');
@@ -239,8 +304,15 @@ export function saveTerms(state, id, role, input) {
     };
     terms.commercialAtRecord = JSON.stringify(show.composition);
   }
-  (show.economicTerms ??= []).push(terms);
-  show.financeScope = terms.scope;
+  if (isLocalExternal) {
+    show.teamEconomicTerms ??= {};
+    (show.teamEconomicTerms[teamId] ??= []).push(terms);
+  } else {
+    (show.economicTerms ??= []).push(terms);
+    show.financeScope = terms.scope;
+    if (terms.scope === 'internal') show.financeTeamId = NINE_TEAM_ID;
+    else if (input.financeTeamId) show.financeTeamId = input.financeTeamId;
+  }
 }
 export const costClasses = {
   own: 'Custo próprio',
@@ -248,8 +320,8 @@ export const costClasses = {
   external: 'Pago diretamente pelo contratante',
 };
 export function classify(state, id, role, input) {
-  openAccount(state, id, role);
-  const entry = activeEntries(productionRecord(state, id)).find((e) => e.id === input.entryId);
+  const { teamId } = openAccount(state, id, role);
+  const entry = activeEntries(productionRecord(state, id), teamId !== NINE_TEAM_ID ? teamId : null).find((e) => e.id === input.entryId);
   requireValue(entry && Object.hasOwn(costClasses, input.category), 'Confira o lançamento e a finalidade.');
   requireValue(
     input.category !== 'external' ||
@@ -277,11 +349,15 @@ export function savePrices(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
   const isFirstPrices = !deal?.showPrices?.length;
   const priceReason = input.reason?.trim() || (isFirstPrices ? 'Valores individuais definidos pelo Financeiro' : '');
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const allowedPriceRole = state?.people
+    ? ctx.active && (ctx.isNineAdmin || (!ctx.isExternalCtx && (ctx.isFinance || ctx.isManager)))
+    : (actorHandle(role) === 'manager' || financeAccess(role));
   requireValue(
     show &&
       show.confirmedWith &&
       show.phase !== 'canceled' &&
-      (role === 'manager' || financeAccess(role)) &&
+      allowedPriceRole &&
       deal.shows.length > 1 &&
       priceReason,
     'Informe o acordo que sustenta a atribuição por Show.',
@@ -304,9 +380,10 @@ export function savePrices(state, id, role, input) {
     }
   });
 }
-export function economic(state, id) {
+export function economic(state, id, options = {}) {
+  const viewTeamId = options?.viewTeamId || NINE_TEAM_ID;
   const { deal, show } = findShow(state, id);
-  const terms = termsOf(show, state, deal);
+  const terms = termsOf(show, state, deal, viewTeamId);
   const version = versions(state, show.artist).find((v) => v.id === terms.versionId);
   const issues = [];
   const gross = individual(deal, show);
@@ -323,7 +400,7 @@ export function economic(state, id) {
         comp.logistics != null &&
         sum([base, comp.logistics]) === BigInt(gross)));
   const hasLogisticsBudget = Boolean(known && comp.mode === 'breakdown' && (comp.logistics ?? 0) > 0);
-  const costs = activeEntries(productionRecord(state, id)).map((entry) => {
+  const costs = activeEntries(productionRecord(state, id), viewTeamId).map((entry) => {
     const explicitCategory = categoryOf(entry);
     const unclassified = explicitCategory == null || explicitCategory === 'unknown';
     const category = unclassified ? (hasLogisticsBudget ? explicitCategory : 'own') : explicitCategory;
@@ -383,6 +460,7 @@ export function economic(state, id) {
   return {
     deal,
     show,
+    viewTeamId,
     terms,
     version,
     gross,

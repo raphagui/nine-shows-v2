@@ -1,6 +1,14 @@
-import { ARTISTS, canRead, cents, findShow, percentUnits, uid } from './domain.mjs';
+import { ARTISTS, canRead, cents, findShow, isDate, percentUnits, uid } from './domain.mjs';
 import { assignProduction, financeAccess, peopleCatalog, supervisors } from './production.mjs';
 import { closed, requireValue, saveParty, saveVersion, stamp } from './economics.mjs';
+import {
+  NINE_TEAM_ID,
+  artistTeamId,
+  canOpenArtistProfile,
+  canOpenShowProduction,
+  resolveActor,
+  teamById,
+} from './teams.mjs';
 
 export const profileOf = (s, artist) => s.artistProfiles?.[artist]?.at(-1) ?? {};
 export function minimumComparison(state, show) {
@@ -14,10 +22,15 @@ export const scopes = { unknown: 'A definir', internal: 'Nine', external: 'Exter
 const allowedScope = (v) => Object.hasOwn(scopes, v);
 
 export function saveProfile(state, artist, role, section, input) {
-  requireValue(
-    ARTISTS.includes(artist) && (section === 'responsibility' ? supervisors(role) : financeAccess(role)),
-    'Perfil fora do seu escopo.',
-  );
+  const ctx = resolveActor(state, role);
+  const authorized =
+    ARTISTS.includes(artist) &&
+    (section === 'external-fee'
+      ? ctx.isNineAdmin
+      : section === 'responsibility'
+        ? supervisors(role, state)
+        : canOpenArtistProfile(state, role, artist) && (ctx.isNineAdmin || financeAccess(role, state) || ctx.isManager));
+  requireValue(authorized, 'Perfil fora do seu escopo.');
   const prior = profileOf(state, artist);
   let fields;
   switch (section) {
@@ -29,14 +42,67 @@ export function saveProfile(state, artist, role, section, input) {
       fields = { minimum: cents(input.minimum) };
       break;
     case 'rider':
-      fields = { rider: input.rider.trim(), riderFile: input.file || prior.riderFile };
+      fields = {
+        rider: String(input.rider ?? '').trim(),
+        riderFile: input.removeFile ? null : (input.file || prior.riderFile || null),
+      };
       break;
+    case 'camarim-rider':
+      fields = {
+        camarimRider: String(input.camarimRider ?? input.rider ?? '').trim(),
+        camarimRiderFile: input.removeFile ? null : (input.file || prior.camarimRiderFile || null),
+      };
+      break;
+    case 'external-fee': {
+      const mode = String(input.mode ?? 'exempt');
+      requireValue(['exempt', 'fixed', 'percent'].includes(mode), 'Modalidade de taxa externa inválida.');
+      const effective = String(input.effective ?? '').trim() || new Date().toISOString().slice(0, 10);
+      requireValue(isDate(effective), 'Informe uma vigência válida (AAAA-MM-DD).');
+      if (mode === 'exempt') {
+        fields = {
+          externalFeeMode: 'exempt',
+          externalFeeAmount: null,
+          externalFeePercent: null,
+          externalFeeEffective: effective,
+        };
+      } else if (mode === 'fixed') {
+        const amount = cents(input.amount);
+        requireValue(amount != null && amount > 0, 'Informe um valor fixo positivo para a taxa.');
+        fields = {
+          externalFeeMode: 'fixed',
+          externalFeeAmount: amount,
+          externalFeePercent: null,
+          externalFeeEffective: effective,
+        };
+      } else {
+        const u = percentUnits(input.percent);
+        requireValue(u != null && u > 0 && u <= 1000000, 'Informe um percentual válido acima de 0% até 100%.');
+        fields = {
+          externalFeeMode: 'percent',
+          externalFeeAmount: null,
+          externalFeePercent: String(input.percent).trim(),
+          externalFeeEffective: effective,
+        };
+      }
+      break;
+    }
     case 'responsibility': {
       requireValue(
         allowedScope(input.production) && allowedScope(input.finance),
         'Responsabilidades inválidas.',
       );
       fields = { production: input.production, finance: input.finance };
+      if (Object.hasOwn(input, 'teamId')) {
+        if (input.teamId) {
+          requireValue(teamById(state, input.teamId), 'Equipe responsável inválida.');
+          fields.teamId = input.teamId;
+        } else {
+          fields.teamId = null;
+        }
+      }
+      if (Object.hasOwn(input, 'defaultProducer')) {
+        fields.defaultProducer = input.defaultProducer || null;
+      }
       const parseDefaultPct = (raw, label) => {
         const s = String(raw ?? '').trim();
         if (!s) return null;
@@ -71,7 +137,7 @@ export function saveProfile(state, artist, role, section, input) {
 }
 
 export function saveShares(state, artist, role, rows, effective) {
-  requireValue(financeAccess(role), 'Carreira fora do seu escopo.');
+  requireValue(canOpenArtistProfile(state, role, artist) && financeAccess(role, state), 'Carreira fora do seu escopo.');
   let artistPayee = 'none';
   const shares = rows.map((row) => {
     const known = peopleCatalog(state).find(
@@ -95,36 +161,54 @@ export function saveShares(state, artist, role, rows, effective) {
 export function changeScopes(state, id, role, input) {
   const show = findShow(state, id)?.show;
   requireValue(
-    show && supervisors(role) && allowedScope(input.finance),
+    show && supervisors(role, state) && allowedScope(input.finance),
     'Responsabilidade fora do seu escopo.',
   );
   assignProduction(state, id, role, input.assignment);
+  if (input.productionTeamId && teamById(state, input.productionTeamId)) {
+    show.productionTeamId = input.productionTeamId;
+  } else if (input.assignment === 'external') {
+    show.productionTeamId = show.productionTeamId || artistTeamId(state, show.artist);
+  } else if (input.assignment && input.assignment !== 'unassigned' && input.assignment !== 'none') {
+    show.productionTeamId = NINE_TEAM_ID;
+  }
   const prior = show.economicTerms?.at(-1);
   const snap = show.confirmedEconomicSnapshot;
   const effectiveScope = prior?.scope ?? snap?.scope ?? show.financeScope ?? 'unknown';
-  if (input.finance === effectiveScope) return;
+  const targetFinanceTeamId =
+    input.finance === 'internal'
+      ? NINE_TEAM_ID
+      : input.finance === 'external'
+        ? (input.financeTeamId && teamById(state, input.financeTeamId)
+            ? input.financeTeamId
+            : (show.financeTeamId && show.financeTeamId !== NINE_TEAM_ID ? show.financeTeamId : artistTeamId(state, show.artist)))
+        : null;
+  if (input.finance === effectiveScope && (!input.financeTeamId || targetFinanceTeamId === show.financeTeamId)) return;
   requireValue(
-    !closed(show),
+    !closed(show, NINE_TEAM_ID),
     'Abra uma revisão financeira antes de alterar a responsabilidade de um Show fechado.',
   );
   show.financeScope = input.finance;
+  show.financeTeamId = targetFinanceTeamId;
   if (prior) {
     show.economicTerms.push({
       ...prior,
       id: uid(),
       scope: input.finance,
+      financeTeamId: targetFinanceTeamId,
       agreed: false,
       reason: 'Responsabilidade financeira alterada',
       ...stamp(role),
     });
   } else if (snap) {
-    // PF-I10: alinhar mudança autorizada de responsabilidade sem deixar snapshot congelado obsoleto
-    // nem transferir fatos financeiros automaticamente.
+    // PF-I10 / PF-R01: alinhar mudança autorizada de responsabilidade sem deixar snapshot congelado obsoleto
+    // nem apagar ou transferir fatos financeiros históricos automaticamente.
     const internalTarget = input.finance === 'internal';
     (show.economicTerms ??= []).push({
       id: uid(),
       artist: show.artist,
       scope: input.finance,
+      financeTeamId: targetFinanceTeamId,
       sold: snap.sold ?? null,
       versionId: internalTarget ? snap.versionId ?? null : null,
       explicitVersion: false,
@@ -141,21 +225,26 @@ export function changeScopes(state, id, role, input) {
       ...stamp(role),
     });
   }
+  const teamLabel = targetFinanceTeamId && targetFinanceTeamId !== NINE_TEAM_ID ? teamById(state, targetFinanceTeamId)?.name : null;
   show.history.push({
     ...stamp(role),
     label: 'Responsabilidade financeira alterada',
-    detail: scopes[input.finance],
+    detail: teamLabel ? `${scopes[input.finance]} (${teamLabel})` : scopes[input.finance],
   });
 }
 
-export function adaptRider(state, id, role, note, file) {
+export function adaptRider(state, id, role, note, file, kind = 'technical') {
   const { show, deal } = findShow(state, id) ?? {};
-  requireValue(
-    show && canRead(role, deal) && ['admin', deal.owner].includes(role),
-    'Rider fora do seu escopo.',
-  );
+  const ctx = resolveActor(state, role);
+  const allowed =
+    show &&
+    (ctx.isNineAdmin ||
+      (canRead(role, deal, state) && (deal.owner === ctx.id || deal.owner === ctx.personId)) ||
+      (ctx.isExternalCtx && ctx.isManager && canOpenShowProduction(state, role, show)));
+  requireValue(allowed, 'Rider fora do seu escopo.');
   requireValue(note.trim() || file, 'Informe a adaptação para o Show.');
-  (show.riderChanges ??= []).push({ note: note.trim(), file, ...stamp(role) });
+  const target = kind === 'camarim' ? (show.camarimRiderChanges ??= []) : (show.riderChanges ??= []);
+  target.push({ kind: kind === 'camarim' ? 'camarim' : 'technical', note: note.trim(), file, ...stamp(role) });
 }
 
 export async function readProfileFile(file, photo = false) {

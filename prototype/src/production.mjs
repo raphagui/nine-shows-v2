@@ -1,4 +1,17 @@
 import { ROLES, allShows, amountInput, cents, effectiveDate, findShow, isAdmin, isDate, status, uid } from './domain.mjs';
+import {
+  NINE_TEAM_ID,
+  actorHandle,
+  canAccessFinanceArea,
+  canAccessProductionArea,
+  canEditShowFinance,
+  canEditShowProduction,
+  canOpenShowFinance,
+  canOpenShowProduction,
+  resolveActor,
+  showProductionTeamId,
+  teamName,
+} from './teams.mjs';
 
 const demoPeople = [
   { id: 'lia', name: 'Lia Nascimento', contact: 'lia@example.test', destination: 'LIA-TESTE' },
@@ -14,62 +27,131 @@ const demoPeople = [
 ];
 
 export const productionModes = { unassigned: 'A definir', external: 'Produção externa', none: 'Não aplicável' };
-export const supervisors = role => isAdmin(role) || role === 'manager';
-export const financeAccess = role => isAdmin(role) || Boolean(ROLES[role]?.finance);
-export const productionAccess = role => supervisors(role) || Boolean(ROLES[role]?.producer || ROLES[role]?.artist);
-export const productionName = assignment => productionModes[assignment ?? 'unassigned'] ?? ROLES[assignment]?.name;
+export const supervisors = (role, state = null) => {
+  if (state?.people) {
+    const ctx = resolveActor(state, role);
+    return ctx.active && (ctx.isNineAdmin || (ctx.isManager && !ctx.isExternalCtx));
+  }
+  const key = actorHandle(role);
+  return isAdmin(key) || key === 'manager';
+};
+export const financeAccess = (role, state = null) => {
+  if (state?.people) return canAccessFinanceArea(state, role);
+  const key = actorHandle(role);
+  return isAdmin(key) || Boolean(ROLES[key]?.finance);
+};
+export const productionAccess = (role, state = null) => {
+  if (state?.people) return canAccessProductionArea(state, role);
+  const key = actorHandle(role);
+  return supervisors(key) || Boolean(ROLES[key]?.producer || ROLES[key]?.artist);
+};
+export const productionName = (assignment, state = null, show = null) => {
+  if (assignment === 'external' && state && show) {
+    const tId = showProductionTeamId(state, show);
+    if (tId && tId !== NINE_TEAM_ID) return 'Produção · ' + teamName(state, tId);
+  }
+  return productionModes[assignment ?? 'unassigned'] ?? ROLES[assignment]?.name ?? assignment;
+};
 export const internal = show => Boolean(ROLES[show.productionAssignment]?.producer);
 export const externalProduction = show => ['external', 'none'].includes(show.productionAssignment);
 const confirmed = show => Boolean(show.confirmedWith);
 const openShow = show => ['confirmed', 'historical'].includes(status(show));
 const text = value => String(value ?? '').trim();
 const normText = value => text(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
-const stamp = by => ({ by, at: new Date().toISOString() });
+const stamp = by => ({ by: actorHandle(by) || by, at: new Date().toISOString() });
 const fail = (message, field) => { throw Object.assign(new Error(message), { field }); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sum = values => values.reduce((total, value) => total + BigInt(value ?? 0), 0n);
 
-export function canOpenProduction(role, show) {
-  return Boolean(show) && (supervisors(role) || (confirmed(show) && internal(show) &&
-    (show.productionAssignment === role || ROLES[role]?.artist === show.artist)));
+export function canOpenProduction(role, show, state = null) {
+  if (state?.people) return canOpenShowProduction(state, role, show);
+  const key = actorHandle(role);
+  return Boolean(show) && (supervisors(key) || (confirmed(show) && internal(show) &&
+    (show.productionAssignment === key || ROLES[key]?.artist === show.artist)));
 }
 
-export const canOpenFinance = (role, show) => financeAccess(role) && Boolean(show && confirmed(show));
-export const canEditFinance = (role, show) => canOpenFinance(role, show) && status(show) !== 'canceled' && (!show.closures?.length || Boolean(show.financialReview));
-export const productionList = (state, role) => allShows(state).filter(show =>
-  canOpenProduction(role, show) && (confirmed(show) || internal(show) || supervisors(role)));
-export const financeList = (state, role) => allShows(state).filter(show => canOpenFinance(role, show));
+export const canOpenFinance = (role, show, state = null) => {
+  if (state?.people) return canOpenShowFinance(state, role, show);
+  return financeAccess(role) && Boolean(show && confirmed(show));
+};
+export const canEditFinance = (role, show, state = null) => {
+  if (state?.people) return canEditShowFinance(state, role, show);
+  return canOpenFinance(role, show) && status(show) !== 'canceled' && (!show.closures?.length || Boolean(show.financialReview));
+};
+export const productionList = (state, role) => {
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  return allShows(state).filter(show =>
+    canOpenProduction(role, show, state) &&
+    (confirmed(show) || internal(show) || supervisors(role, state) || Boolean(ctx?.isExternalCtx && ctx.isManager)));
+};
+export const financeList = (state, role) => allShows(state).filter(show => canOpenFinance(role, show, state));
 
 export const sampleProof = { name: 'recibo-uber-sintetico.txt', data: 'data:text/plain;base64,UmVjaWJvIGZpY3TDrWNpbyBkbyBsYWJvcmF0w7NyaW8u' };
 
 const empty = { entries: [], receipts: [], resources: [], history: [], delivery: null };
 export const productionRecord = (state, id) => state.production?.[id] ?? empty;
+export const deliveryForTeam = (record, teamId = NINE_TEAM_ID) =>
+  !teamId || teamId === NINE_TEAM_ID ? (record?.delivery ?? null) : (record?.teamDeliveries?.[teamId] ?? null);
 
 function write(state, id, changes) {
   state.production ??= {};
   state.production[id] = { ...productionRecord(state, id), ...changes };
 }
 
-export function assignProduction(state, id, role, assignment) {
+export function assignProduction(state, id, role, assignment, productionTeamId = null) {
   const show = findShow(state, id)?.show;
-  if (!show || !supervisors(role)) fail('Alteração de responsabilidade fora do seu escopo.');
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const canSupervise = supervisors(role, state) || Boolean(ctx?.active && ctx.isExternalCtx && ctx.isManager && showProductionTeamId(state, show) === ctx.ctx);
+  if (!show || !canSupervise) fail('Alteração de responsabilidade fora do seu escopo.');
   if (!Object.hasOwn(productionModes, assignment) && !ROLES[assignment]?.producer) fail('Selecione uma responsabilidade válida.');
-  if (assignment === (show.productionAssignment ?? 'unassigned')) return;
+  if (ctx?.isExternalCtx && !ctx.isNineAdmin && assignment !== 'external' && assignment !== 'none') {
+    fail('Mudança para outra organização exige ADMIN Nine.');
+  }
+  const nextTeamId = assignment === 'external'
+    ? (productionTeamId || show.productionTeamId || (ctx?.isExternalCtx ? ctx.ctx : null))
+    : ROLES[assignment]?.producer
+      ? NINE_TEAM_ID
+      : null;
+  if (assignment === (show.productionAssignment ?? 'unassigned') && (nextTeamId ?? null) === (show.productionTeamId ?? null)) return;
   show.history.push({ ...stamp(role), label: 'Responsabilidade de Produção alterada',
-    detail: productionName(show.productionAssignment) + ' → ' + productionName(assignment) });
+    detail: productionName(show.productionAssignment, state, show) + ' → ' + productionName(assignment, state, { ...show, productionAssignment: assignment, productionTeamId: nextTeamId }) });
   show.productionAssignment = assignment;
+  show.productionTeamId = nextTeamId;
 }
 
 export function canEditProduction(state, show, role) {
   if (!show || !confirmed(show) || !openShow(show)) return false;
-  return isAdmin(role) || (internal(show) && show.productionAssignment === role && !productionRecord(state, show.id).delivery);
+  if (state?.people) {
+    const ctx = resolveActor(state, role);
+    const rec = productionRecord(state, show.id);
+    const deliv = deliveryForTeam(rec, ctx.ctx || NINE_TEAM_ID);
+    return canEditShowProduction(state, role, show, { delivery: deliv });
+  }
+  const key = actorHandle(role);
+  return isAdmin(key) || (internal(show) && show.productionAssignment === key && !productionRecord(state, show.id).delivery);
 }
 
-export const canDeliverProduction = (state, show, role) => canEditProduction(state, show, role) &&
-  internal(show) && !productionRecord(state, show.id).delivery;
+export const canDeliverProduction = (state, show, role) => {
+  if (!canEditProduction(state, show, role)) return false;
+  if (state?.people) {
+    const ctx = resolveActor(state, role);
+    const teamId = ctx.ctx || NINE_TEAM_ID;
+    const prodTeam = showProductionTeamId(state, show);
+    if (teamId === NINE_TEAM_ID) return internal(show) && !productionRecord(state, show.id).delivery;
+    return prodTeam === teamId && !deliveryForTeam(productionRecord(state, show.id), teamId);
+  }
+  return internal(show) && !productionRecord(state, show.id).delivery;
+};
 
-export const canEditCosts = (state, show, role, area) => area === 'financeiro' ? canEditFinance(role, show) :
-  area === 'producao' && canEditProduction(state, show, role) && (!show.closures?.length || Boolean(show.financialReview));
+export const canEditCosts = (state, show, role, area) => {
+  if (area === 'financeiro') return canEditFinance(role, show, state);
+  if (area !== 'producao' || !canEditProduction(state, show, role)) return false;
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const teamId = ctx?.ctx || NINE_TEAM_ID;
+  const closures = teamId === NINE_TEAM_ID ? show.closures : show.teamClosures?.[teamId];
+  const review = teamId === NINE_TEAM_ID ? show.financialReview : show.teamFinancialReviews?.[teamId];
+  return !closures?.length || Boolean(review);
+};
 
 export function person(state, id) {
   if (id === 'nine-organization') return { id, name: 'Nine Shows', ...state.productionPeople?.[id] };
@@ -141,7 +223,13 @@ function readDestination(value, type) {
   return { destination, destinationType: type };
 }
 
-export const activeEntries = record => record.entries.filter(item => !item.removed);
+export const activeEntries = (record, teamId = null) =>
+  (record?.entries ?? []).filter(item => {
+    if (item.removed) return false;
+    if (!teamId) return true;
+    const ownerTeam = item.teamId || NINE_TEAM_ID;
+    return ownerTeam === teamId;
+  });
 export const activePayments = entry => entry.payments.filter(payment => !payment.voided);
 export const externalDue = entry => !['nine', 'other'].includes(entry.funding) && entry.classifications?.at(-1)?.category !== 'external';
 export const paid = entry => sum(activePayments(entry).map(payment => payment.amount));
@@ -200,8 +288,8 @@ function recordedReceiver(state, entry) {
 export const knownPreviouslyPaid = entry => !externalDue(entry) && entry.classifications?.at(-1)?.category !== 'external' ? entry.amount : null;
 export const paymentDivergence = entry => activePayments(entry).some(payment => payment.divergence) || balance(entry) < 0n;
 
-export function totals(record) {
-  const entries = activeEntries(record).filter(e => e.classifications?.at(-1)?.category !== 'external');
+export function totals(record, teamId = null) {
+  const entries = activeEntries(record, teamId).filter(e => e.classifications?.at(-1)?.category !== 'external');
   const team = sum(entries.filter(item => item.kind === 'team').map(item => item.amount));
   const expenses = sum(entries.filter(item => item.kind === 'expense').map(item => item.amount));
   return {
@@ -214,7 +302,7 @@ export function totals(record) {
 }
 
 function requireFinance(state, id, role) {
-  if (!canEditFinance(role, findShow(state, id)?.show)) fail('Show fora do seu escopo financeiro de edição.');
+  if (!canEditFinance(role, findShow(state, id)?.show, state)) fail('Show fora do seu escopo financeiro de edição.');
 }
 
 function requireEditor(state, id, role, area) {
@@ -232,12 +320,15 @@ export const entryName = (state, entry) => entry.kind === 'team'
 
 export function saveEntry(state, id, role, area, input) {
   const show = requireEditor(state, id, role, area);
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const entryTeamId = ctx?.ctx || NINE_TEAM_ID;
+  const isOwnExternalTeam = Boolean(entryTeamId !== NINE_TEAM_ID);
   const record = productionRecord(state, id);
-  const old = input.id ? activeEntries(record).find(item => item.id === input.id) : undefined;
+  const old = input.id ? activeEntries(record, isOwnExternalTeam ? entryTeamId : null).find(item => item.id === input.id) : undefined;
   if (input.id && !old) fail('Lançamento indisponível.');
   const entryId = old?.id ?? identifier(input);
   if (!old && record.entries.some(item => item.id === entryId)) return;
-  if (!old && (externalProduction(show) || ['external', 'none'].includes(show.financeScope)) && input.nineCost !== true) {
+  if (!old && !isOwnExternalTeam && (externalProduction(show) || ['external', 'none'].includes(show.financeScope)) && input.nineCost !== true) {
     fail('Confirme a responsabilidade da Nine por este custo específico.');
   }
   const kind = old?.kind ?? input.kind;
@@ -410,10 +501,11 @@ export function saveEntry(state, id, role, area, input) {
   if (cleanOld && !destinationOverride) delete cleanOld.destinationOverride;
   const entry = {
     ...cleanOld, ...fields,
+    ...(old?.teamId ? { teamId: old.teamId } : isOwnExternalTeam ? { teamId: entryTeamId } : {}),
     receiverAtEntry: recordedReceiver(state, fields),
     id: entryId,
     payments: old?.payments ?? [],
-    origin: old?.origin ?? { ...stamp(role), area, ...(input.nineCost ? { nineCost: true } : {}) },
+    origin: old?.origin ?? { ...stamp(role), area, ...(input.nineCost ? { nineCost: true } : {}), ...(isOwnExternalTeam ? { teamId: entryTeamId } : {}) },
     revisions: old ? [...old.revisions, {
       ...stamp(role), area,
       previous: {
@@ -425,7 +517,8 @@ export function saveEntry(state, id, role, area, input) {
   if (reclassified) {
     entry.classifications = [...(old?.classifications ?? []), { category, ...stamp(role), reason: 'Finalidade informada no lançamento' }];
   }
-  const label = (isAdmin(role) || area === 'financeiro') && record.delivery
+  const teamDeliv = deliveryForTeam(record, entryTeamId);
+  const label = (isAdmin(role) || area === 'financeiro') && teamDeliv
     ? (old ? 'Custo corrigido após a entrega' : 'Complemento após a entrega')
     : (old ? 'Custo corrigido' : 'Custo registrado');
   write(state, id, {
@@ -436,13 +529,15 @@ export function saveEntry(state, id, role, area, input) {
 
 export function removeEntry(state, id, role, area, entryId, note) {
   requireEditor(state, id, role, area);
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const entryTeamId = ctx?.ctx || NINE_TEAM_ID;
   const record = productionRecord(state, id);
-  const entry = activeEntries(record).find(item => item.id === entryId);
+  const entry = activeEntries(record, entryTeamId !== NINE_TEAM_ID ? entryTeamId : null).find(item => item.id === entryId);
   if (!entry || activePayments(entry).length || !externalDue(entry) || entry.funding === 'refund' || entry.shared) {
     fail('Há um fato de pagamento informado ou o custo já foi retirado. Use a correção contextual.');
   }
   if (!text(note)) fail('Informe o motivo da retirada da apuração.');
-  const label = isAdmin(role) && record.delivery ? 'Custo retirado após a entrega' : 'Custo retirado da apuração';
+  const label = isAdmin(role) && deliveryForTeam(record, entryTeamId) ? 'Custo retirado após a entrega' : 'Custo retirado da apuração';
   write(state, id, {
     entries: record.entries.map(item => item === entry ? { ...item, removed: { ...stamp(role), note: text(note) } } : item),
     history: withHistory(record.history, role, label, entryName(state, entry) + ' · ' + text(note)),
@@ -451,15 +546,33 @@ export function removeEntry(state, id, role, area, entryId, note) {
 
 export function deliver(state, id, role) {
   const show = findShow(state, id)?.show;
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const teamId = ctx?.ctx || NINE_TEAM_ID;
   const record = productionRecord(state, id);
-  if (record.delivery && (show?.productionAssignment === role || isAdmin(role))) return;
-  if (!canDeliverProduction(state, show, role)) fail('A entrega exige Produção interna, Show confirmado e perfil autorizado.');
-  const total = totals(record);
-  write(state, id, {
-    delivery: { ...stamp(role), cost: String(total.cost), unknown: total.unknown,
-      entries: structuredClone(activeEntries(record).map(({ payments, ...entry }) => ({ ...entry, nameAtDelivery: entryName(state, entry), receiverAtDelivery: receiver(state, entry)?.name }))) },
-    history: withHistory(record.history, role, 'Prestação entregue ao Financeiro'),
-  });
+  const existingDelivery = deliveryForTeam(record, teamId);
+  if (existingDelivery && (show?.productionAssignment === actorHandle(role) || isAdmin(role) || ctx?.isManager)) return;
+  if (!canDeliverProduction(state, show, role)) {
+    fail(
+      teamId === NINE_TEAM_ID
+        ? 'A entrega exige Produção interna atribuída, Show confirmado e perfil habilitado.'
+        : 'A entrega exige Produção atribuída à equipe, Show confirmado e perfil habilitado.',
+    );
+  }
+  const scopedEntries = activeEntries(record, teamId !== NINE_TEAM_ID ? teamId : NINE_TEAM_ID);
+  const total = totals(record, teamId !== NINE_TEAM_ID ? teamId : NINE_TEAM_ID);
+  const payload = { ...stamp(role), cost: String(total.cost), unknown: total.unknown,
+    entries: structuredClone(scopedEntries.map(({ payments, ...entry }) => ({ ...entry, nameAtDelivery: entryName(state, entry), receiverAtDelivery: receiver(state, entry)?.name }))) };
+  if (teamId === NINE_TEAM_ID) {
+    write(state, id, {
+      delivery: payload,
+      history: withHistory(record.history, role, 'Prestação entregue ao Financeiro'),
+    });
+  } else {
+    write(state, id, {
+      teamDeliveries: { ...(record.teamDeliveries ?? {}), [teamId]: payload },
+      history: withHistory(record.history, role, 'Prestação entregue ao Financeiro da equipe'),
+    });
+  }
 }
 
 export function priorShows(state, show, role) {
@@ -508,8 +621,10 @@ export function saveDestination(state, id, role, area, personId, value, type = '
 
 function paymentEntry(state, id, role, entryId) {
   requireFinance(state, id, role);
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const teamId = ctx?.ctx || NINE_TEAM_ID;
   const record = productionRecord(state, id);
-  const entry = activeEntries(record).find(item => item.id === entryId);
+  const entry = activeEntries(record, teamId !== NINE_TEAM_ID ? teamId : null).find(item => item.id === entryId);
   if (!entry || !externalDue(entry)) fail('Selecione um custo com pagamento ou reembolso a registrar.');
   return { record, entry };
 }

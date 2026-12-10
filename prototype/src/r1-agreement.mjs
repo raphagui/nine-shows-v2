@@ -1,12 +1,17 @@
 import { amountInput, percentText } from './domain.mjs';
-import { closed, openAccount, requireValue, saveTerms, termsOf } from './economics.mjs';
+import { actorTeamId, closed, openAccount, requireValue, saveTerms, termsOf } from './economics.mjs';
 import { canonicalCreditor } from './production.mjs';
 import { closeAccount, position, recordRights, recordEconomicPayment } from './settlement.mjs';
+import { NINE_TEAM_ID } from './teams.mjs';
 
 // Cada editor altera somente a parte do acordo mostrada ao operador.
 export function reviseSection(state, id, role, section, input) {
-  const { deal, show } = openAccount(state, id, role);
-  const t = termsOf(show, state, deal);
+  const { deal, show, teamId: viewTeamId } = openAccount(state, id, role);
+  const t = termsOf(show, state, deal, viewTeamId);
+  const isExternalTeam = viewTeamId !== NINE_TEAM_ID;
+  const teamTermsList = isExternalTeam ? (show.teamEconomicTerms?.[viewTeamId] ?? []) : (show.economicTerms ?? []);
+  const teamRightsList = isExternalTeam ? (show.teamRights?.[viewTeamId] ?? []) : (show.rights ?? []);
+  const teamPaymentsList = isExternalTeam ? (show.teamEconomicPayments?.[viewTeamId] ?? []) : (show.economicPayments ?? []);
   requireValue((t.id ?? '') === (input.termsId ?? ''), 'Confira a versão atual dos termos.');
   const values = {
     scope: t.scope ?? 'unknown',
@@ -35,11 +40,11 @@ export function reviseSection(state, id, role, section, input) {
         requireValue(canonical, 'O responsável comercial ainda não possui beneficiário vinculado neste ambiente.');
         requireValue(recorded && recorded !== canonical, 'O credor atual já coincide com o responsável comercial.');
         const hasKindRights = Boolean(
-          show.rights?.some((r) => r.items?.some((it) => it.kind === input.kind)) ||
-          show.specificRights?.some((r) => r.kind === input.kind),
+          teamRightsList.some((r) => r.items?.some((it) => it.kind === input.kind)) ||
+          (!isExternalTeam && show.specificRights?.some((r) => r.kind === input.kind)),
         );
         const hasKindPayments = Boolean(
-          show.economicPayments?.some((f) => !f.voided && f.lineId?.startsWith(input.kind + ':')),
+          teamPaymentsList.some((f) => !f.voided && f.lineId?.startsWith(input.kind + ':')),
         );
         requireValue(
           !hasKindRights && !hasKindPayments,
@@ -65,7 +70,7 @@ export function reviseSection(state, id, role, section, input) {
         mode: input.mode,
         base: input.base,
         logistics: input.logistics,
-        reason: input.reason?.trim() || (!show.economicTerms?.length ? 'Composição financeira informada na ficha' : ''),
+        reason: input.reason?.trim() || (!teamTermsList.length ? 'Composição financeira informada na ficha' : ''),
       });
       break;
     case 'sale':
@@ -78,7 +83,7 @@ export function reviseSection(state, id, role, section, input) {
       throw new Error('Seção financeira indisponível.');
   }
   saveTerms(state, id, role, values);
-  const next = termsOf(show);
+  const next = termsOf(show, state, deal, viewTeamId);
   if (section !== 'sale') next.explicitVersion = !!t.explicitVersion;
   if (section !== 'terms' && t.composition) {
     next.composition = structuredClone(t.composition);
@@ -127,7 +132,7 @@ export function agreedQuote(p, row) {
     !row.forecast ||
     row.paid ||
     !p.terms.payer ||
-    closed(p.show) ||
+    closed(p.show, p.viewTeamId ?? NINE_TEAM_ID) ||
     BigInt(row.forecast.amount) <= 0n
   )
     return null;
@@ -183,9 +188,10 @@ export function recognizePaymentAgreement(state, id, role, p, row) {
 }
 
 export function payAgreed(state, id, role, input) {
-  const { show } = openAccount(state, id, role);
-  if (input.requestId && show.economicPayments?.some((f) => f.requestId === input.requestId)) return;
-  const p = position(state, id),
+  const { show, teamId: viewTeamId } = openAccount(state, id, role);
+  const teamPayments = viewTeamId === NINE_TEAM_ID ? show.economicPayments : show.teamEconomicPayments?.[viewTeamId];
+  if (input.requestId && teamPayments?.some((f) => f.requestId === input.requestId)) return;
+  const p = position(state, id, { viewTeamId }),
     row = p.rows.find((r) => r.line === input.line);
   requireValue(
     row && input.quote && agreedQuote(p, row) === input.quote,
@@ -216,7 +222,7 @@ export function payAgreed(state, id, role, input) {
     return;
   }
   recognizePaymentAgreement(state, id, role, p, row);
-  const current = position(state, id).rows.find((r) => r.line === row.line);
+  const current = position(state, id, { viewTeamId }).rows.find((r) => r.line === row.line);
   recordEconomicPayment(state, id, role, { ...input, quote: current.quote, direct: true });
 }
 
@@ -230,15 +236,17 @@ function readyToRecognize(p) {
 }
 
 export function readyToClose(state, id, role, p) {
+  const viewTeamId = p?.viewTeamId ?? actorTeamId(state, role);
   if (!p.issues.length) return true;
   if (!readyToRecognize(p)) return false;
   const preview = structuredClone(state);
   recordRights(preview, id, role, { reason: p.terms.reason });
-  return position(preview, id).issues.length === 0;
+  return position(preview, id, { viewTeamId }).issues.length === 0;
 }
 
 export function closeAgreed(state, id, role) {
-  const p = position(state, id);
+  const viewTeamId = actorTeamId(state, role);
+  const p = position(state, id, { viewTeamId });
   if (readyToRecognize(p)) {
     requireValue(readyToClose(state, id, role, p), 'Confira recebimentos e pagamentos antes de fechar.');
     recordRights(state, id, role, { reason: p.terms.reason });

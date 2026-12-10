@@ -1,9 +1,10 @@
 import { amountInput, cents, commercialValue, findShow, installmentBase, isDate, uid } from './domain.mjs';
 import { canEditFinance, person } from './production.mjs';
 import { originConflicts, receiptLink, showSignals } from './signals.mjs';
+import { NINE_TEAM_ID, actorHandle, showFinanceTeamId, teamById } from './teams.mjs';
 
 const text = value => String(value ?? '').trim();
-const stamp = by => ({ by, at: new Date().toISOString() });
+const stamp = by => ({ by: actorHandle(by) || by, at: new Date().toISOString() });
 const sum = entries => entries.reduce((total, entry) => total + BigInt(entry.amount ?? 0), 0n);
 const fail = (message, field) => { throw Object.assign(new Error(message), { field }); };
 export const receiptKey = entry => entry.legacyKey ?? entry.id;
@@ -157,7 +158,7 @@ export function suggestSignalInstallment(deal, account, evidence) {
 
 function accountFor(state, showId, role) {
   const found = findShow(state, showId);
-  if (!canEditFinance(role, found?.show)) fail('Recebimentos fora do seu escopo de edição.');
+  if (!canEditFinance(role, found?.show, state)) fail('Recebimentos fora do seu escopo de edição.');
   return found;
 }
 
@@ -179,6 +180,37 @@ export const receiptBooks = {
   external: 'Recebido externamente',
 };
 
+function dealExternalTeams(state, deal) {
+  const ids = new Set();
+  for (const s of deal?.shows ?? []) {
+    if (s.phase === 'canceled') continue;
+    const tId = showFinanceTeamId(state, s);
+    if (tId && tId !== NINE_TEAM_ID) ids.add(tId);
+  }
+  return [...ids];
+}
+
+export function receiptCustodianTeamId(state, deal, entry) {
+  if (!entry || entry.voided) return null;
+  if (entry.book === 'internal') {
+    if (!entry.holder) return null;
+    if (entry.holderTeamId && teamById(state, entry.holderTeamId)) return entry.holderTeamId;
+    return NINE_TEAM_ID;
+  }
+  if (entry.book === 'external') {
+    if (entry.holderTeamId && teamById(state, entry.holderTeamId)) return entry.holderTeamId;
+    if (entry.originShow) {
+      const origin = deal?.shows?.find(s => s.id === entry.originShow);
+      const tId = origin ? showFinanceTeamId(state, origin) : null;
+      if (tId && tId !== NINE_TEAM_ID) return tId;
+    }
+    const extTeams = dealExternalTeams(state, deal);
+    if (extTeams.length === 1) return extTeams[0];
+    return null;
+  }
+  return null;
+}
+
 // Só os campos explicitamente identificados alteram o registro. Omissão preserva inclusive o legado.
 function originPatch(state, deal, input, prior = {}) {
   const patch = {};
@@ -191,10 +223,24 @@ function originPatch(state, deal, input, prior = {}) {
     if (holder && !person(state,holder)) fail('Titular de recebimento indisponível.', 'holder');
     patch.holder = holder;
   }
+  if (Object.hasOwn(input, 'holderTeamId') && text(input.holderTeamId) !== text(prior.holderTeamId)) {
+    const holderTeamId = text(input.holderTeamId) || null;
+    if (holderTeamId && !teamById(state, holderTeamId)) fail('Equipe recebedora indisponível.', 'holderTeamId');
+    patch.holderTeamId = holderTeamId;
+  }
   if (Object.hasOwn(input,'originShow') && text(input.originShow) !== text(prior.originShow)) {
     const originShow = text(input.originShow) || null;
     if (originShow && !deal.shows.some(s => s.id === originShow)) fail('Apresentação de origem fora do acordo.', 'originShow');
     patch.originShow = originShow;
+  }
+  const effectiveBook = patch.book ?? prior.book;
+  if (effectiveBook === 'internal' && !Object.hasOwn(patch, 'holderTeamId') && prior.holderTeamId && prior.holderTeamId !== NINE_TEAM_ID) {
+    patch.holderTeamId = NINE_TEAM_ID;
+  } else if (effectiveBook === 'external' && !Object.hasOwn(patch, 'holderTeamId') && (!prior.holderTeamId || prior.holderTeamId === NINE_TEAM_ID)) {
+    const extTeams = dealExternalTeams(state, deal);
+    if (extTeams.length === 1) patch.holderTeamId = extTeams[0];
+  } else if (effectiveBook === 'unknown' && prior.holderTeamId) {
+    patch.holderTeamId = null;
   }
   return patch;
 }
@@ -205,11 +251,7 @@ function showIndividualPrice(deal, show) {
   return commercialValue(show);
 }
 
-function showEffectiveScope(show) {
-  return show.economicTerms?.at(-1)?.scope ?? show.confirmedEconomicSnapshot?.scope ?? show.financeScope ?? 'unknown';
-}
-
-function autoAttributeEntry(deal, entry, role) {
+function autoAttributeEntry(deal, entry, role, state = null) {
   if (!deal || deal.shows.length <= 1 || !entry || entry.voided || entry.attributions?.length) return;
   const link = receiptLink(deal, entry);
   if (link.issue) return;
@@ -222,78 +264,84 @@ function autoAttributeEntry(deal, entry, role) {
     return acc + BigInt(vals[showId] ?? 0);
   }, 0n);
 
-  const internalShows = deal.shows.filter(s => s.phase !== 'canceled' && scope.includes(s.id) && showEffectiveScope(s) === 'internal');
-  const externalShows = deal.shows.filter(s => s.phase !== 'canceled' && scope.includes(s.id) && ['external', 'none'].includes(showEffectiveScope(s)));
+  const custodianTeam = receiptCustodianTeamId(state, deal, entry);
+  if (!custodianTeam) return;
 
-  if (entry.book === 'internal' && entry.holder === 'nine-organization' && internalShows.length === 1) {
-    const sInt = internalShows[0];
-    const grossInt = showIndividualPrice(deal, sInt);
-    if (grossInt == null) return;
-    const rawNeedInt = BigInt(grossInt) - priorAssignedTo(sInt.id);
-    const needInt = rawNeedInt > 0n ? rawNeedInt : 0n;
-    const amt = BigInt(entry.amount);
-    if (amt <= needInt && amt > 0n) {
-      entry.attributions = [{ id: uid(), values: { [sInt.id]: Number(amt) }, reason: 'Recebimento confirmado na Nine Shows', ...stamp(role) }];
-      return;
+  const activeShows = deal.shows.filter(s => s.phase !== 'canceled' && scope.includes(s.id));
+  if (!activeShows.length) return;
+
+  const needByShow = new Map();
+  let allPricesKnown = true;
+  for (const s of activeShows) {
+    const gross = showIndividualPrice(deal, s);
+    if (gross == null) {
+      allPricesKnown = false;
+      continue;
     }
-    if (externalShows.length === 1) {
-      const sExt = externalShows[0];
-      const grossExt = showIndividualPrice(deal, sExt);
-      if (grossExt == null) return;
-      const rawNeedExt = BigInt(grossExt) - priorAssignedTo(sExt.id);
-      const needExt = rawNeedExt > 0n ? rawNeedExt : 0n;
-      const remainder = amt - needInt;
-      if (remainder > 0n && remainder <= needExt) {
-        const values = {};
-        if (needInt > 0n) values[sInt.id] = Number(needInt);
-        values[sExt.id] = Number(remainder);
-        entry.attributions = [{
-          id: uid(),
-          values,
-          reason: needInt > 0n
-            ? 'Recebimento na Nine com parcela de terceiros em trânsito'
-            : 'Recebimento na Nine referente a terceiros em trânsito',
-          ...stamp(role),
-        }];
+    const left = BigInt(gross) - priorAssignedTo(s.id);
+    if (left > 0n) needByShow.set(s.id, left);
+  }
+  if (!needByShow.size) return;
+
+  const ownShows = activeShows.filter(s => showFinanceTeamId(state, s) === custodianTeam && needByShow.has(s.id));
+  const ownAllKnown = activeShows
+    .filter(s => showFinanceTeamId(state, s) === custodianTeam)
+    .every(s => showIndividualPrice(deal, s) != null);
+  const otherShows = activeShows.filter(s => showFinanceTeamId(state, s) !== custodianTeam && needByShow.has(s.id));
+
+  let remaining = BigInt(entry.amount);
+  const values = {};
+  let ownSatisfied = ownShows.length === 0 && ownAllKnown;
+
+  if (ownAllKnown && ownShows.length === 1) {
+    const s = ownShows[0];
+    const need = needByShow.get(s.id);
+    const take = remaining < need ? remaining : need;
+    if (take > 0n) {
+      values[s.id] = Number(take);
+      remaining -= take;
+    }
+    ownSatisfied = take === need;
+  } else if (ownAllKnown && ownShows.length > 1) {
+    const totalOwnNeed = ownShows.reduce((acc, s) => acc + needByShow.get(s.id), 0n);
+    if (remaining >= totalOwnNeed) {
+      for (const s of ownShows) {
+        const need = needByShow.get(s.id);
+        values[s.id] = Number(need);
+        remaining -= need;
       }
+      ownSatisfied = true;
     }
-    return;
   }
 
-  if (entry.book === 'external' && externalShows.length === 1) {
-    const sExt = externalShows[0];
-    const grossExt = showIndividualPrice(deal, sExt);
-    if (grossExt == null) return;
-    const rawNeedExt = BigInt(grossExt) - priorAssignedTo(sExt.id);
-    const needExt = rawNeedExt > 0n ? rawNeedExt : 0n;
-    const amt = BigInt(entry.amount);
-    if (amt > 0n && amt <= needExt) {
-      entry.attributions = [{ id: uid(), values: { [sExt.id]: Number(amt) }, reason: 'Recebimento confirmado na equipe externa', ...stamp(role) }];
-      return;
-    }
-    // PF-I11: se o depósito externo ultrapassa a parte externa e há 1 única apresentação Nine no escopo,
-    // atribui o excedente inequivocamente (sem presumir repasse ocorrido — o repasse será confirmado à parte).
-    if (internalShows.length === 1) {
-      const sInt = internalShows[0];
-      const grossInt = showIndividualPrice(deal, sInt);
-      if (grossInt == null) return;
-      const rawNeedInt = BigInt(grossInt) - priorAssignedTo(sInt.id);
-      const needInt = rawNeedInt > 0n ? rawNeedInt : 0n;
-      const remainder = amt - needExt;
-      if (remainder > 0n && remainder <= needInt) {
-        const values = {};
-        if (needExt > 0n) values[sExt.id] = Number(needExt);
-        values[sInt.id] = Number(remainder);
-        entry.attributions = [{
-          id: uid(),
-          values,
-          reason: needExt > 0n
-            ? 'Recebimento na equipe externa com parte pertencente à operação Nine'
-            : 'Recebimento na equipe externa referente à operação Nine',
-          ...stamp(role),
-        }];
+  if (remaining > 0n && ownSatisfied && allPricesKnown) {
+    if (otherShows.length === 1) {
+      const s = otherShows[0];
+      const need = needByShow.get(s.id);
+      if (remaining <= need) {
+        values[s.id] = Number(remaining);
+        remaining = 0n;
+      }
+    } else if (otherShows.length > 1) {
+      const totalOtherNeed = otherShows.reduce((acc, s) => acc + needByShow.get(s.id), 0n);
+      if (remaining === totalOtherNeed) {
+        for (const s of otherShows) {
+          values[s.id] = Number(needByShow.get(s.id));
+        }
+        remaining = 0n;
       }
     }
+  }
+
+  if (Object.keys(values).length && remaining === 0n) {
+    const hasOtherTeam = Object.keys(values).some(sid => {
+      const s = deal.shows.find(x => x.id === sid);
+      return showFinanceTeamId(state, s) !== custodianTeam;
+    });
+    const reason = custodianTeam === NINE_TEAM_ID
+      ? (hasOtherTeam ? 'Recebimento na Nine com parcela de terceiros em trânsito' : 'Recebimento confirmado na Nine Shows')
+      : (hasOtherTeam ? 'Recebimento na equipe externa com parte pertencente a outra equipe' : 'Recebimento confirmado na equipe externa');
+    entry.attributions = [{ id: uid(), values, reason, ...stamp(role) }];
   }
 }
 
@@ -314,16 +362,19 @@ export function saveReceipt(state, showId, role, input) {
   const knownBook = Boolean(prior?.book && prior.book !== 'unknown');
   const knownHolder = Boolean(prior?.holder);
   const knownOriginShow = Boolean(prior?.originShow);
+  const knownHolderTeam = Boolean(prior?.holderTeamId);
   const mutatesKnownOrigin = Boolean(
     prior &&
     (('book' in origin && knownBook && origin.book !== prior.book) ||
       ('holder' in origin && knownHolder && origin.holder !== prior.holder) ||
+      ('holderTeamId' in origin && knownHolderTeam && origin.holderTeamId !== prior.holderTeamId) ||
       ('originShow' in origin && knownOriginShow && origin.originShow !== prior.originShow)),
   );
   const fillsMissingOrigin = Boolean(
     prior &&
     ((!knownBook && origin.book && origin.book !== 'unknown') ||
       (!knownHolder && origin.holder) ||
+      (!knownHolderTeam && origin.holderTeamId) ||
       (!knownOriginShow && origin.originShow)),
   );
   const simpleComplement = Boolean(originOnly && fillsMissingOrigin && !mutatesKnownOrigin);
@@ -334,17 +385,57 @@ export function saveReceipt(state, showId, role, input) {
   const reason = text(input.reason) || (simpleComplement ? 'Origem e titular conferidos' : '');
   const entry = { ...prior, id, ...fields, ...origin, ...stamp(role),
     ...(prior ? { previous: prior, reason } : {}) };
-  if (input.autoAttribute) autoAttributeEntry(deal, entry, role);
+  if (input.autoAttribute) autoAttributeEntry(deal, entry, role, state);
   deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
 }
 
 export function saveSplitReceipt(state, showId, role, input) {
   const { deal } = accountFor(state, showId, role);
   const req = text(input.requestId) || uid();
+  const fields = receiptFields(deal, input, null);
+  const splitGroupId = uid();
+  const ev = stamp(role);
+
+  // T02: suporte generalizado a N equipes em um único depósito dividido (sem duplicar total comercial)
+  if (Array.isArray(input.splitParts) && input.splitParts.length >= 2) {
+    const parts = input.splitParts.map((part, idx) => {
+      const amount = cents(part.amount);
+      if (!(amount > 0)) fail('Informe valores positivos para cada destino do recebimento dividido.', 'splitParts');
+      const teamId = text(part.holderTeamId) || (part.book === 'internal' ? NINE_TEAM_ID : null);
+      const book = part.book || (teamId === NINE_TEAM_ID ? 'internal' : 'external');
+      if (!['internal', 'external'].includes(book)) fail('Destino inválido na divisão do recebimento.');
+      if (teamId && !teamById(state, teamId)) fail('Equipe recebedora indisponível na divisão.');
+      const holder = book === 'internal' ? (text(part.holder) || 'nine-organization') : null;
+      if (holder && !person(state, holder)) fail('Titular interno indisponível na divisão.');
+      return { id: req + ':part-' + idx, amount, book, holder, holderTeamId: teamId };
+    });
+    if (parts.some(p => all(deal).some(e => e.id === p.id))) return;
+    const sumParts = parts.reduce((acc, p) => acc + BigInt(p.amount), 0n);
+    if (sumParts !== BigInt(fields.amount)) {
+      fail('A soma das partes (' + amountInput(sumParts) + ') deve ser igual ao valor recebido (' + amountInput(fields.amount) + ').', 'splitParts');
+    }
+    const created = parts.map(p => ({
+      id: p.id,
+      amount: p.amount,
+      date: fields.date,
+      note: fields.note,
+      installmentId: fields.installmentId,
+      book: p.book,
+      holder: p.holder,
+      holderTeamId: p.holderTeamId,
+      splitGroupId,
+      ...ev,
+    }));
+    deal.receipts = [...all(deal), ...created];
+    if (input.autoAttribute !== false) {
+      for (const e of created) autoAttributeEntry(deal, e, role, state);
+    }
+    return;
+  }
+
   const idNine = req + ':nine';
   const idExt = req + ':ext';
   if (all(deal).some(e => e.id === idNine || e.id === idExt)) return;
-  const fields = receiptFields(deal, input, null);
   const partNine = cents(input.splitNine);
   const partExt = cents(input.splitExternal);
   if (!(partNine > 0) || !(partExt > 0)) {
@@ -353,8 +444,8 @@ export function saveSplitReceipt(state, showId, role, input) {
   if (BigInt(partNine) + BigInt(partExt) !== BigInt(fields.amount)) {
     fail('A soma das partes (' + amountInput(BigInt(partNine) + BigInt(partExt)) + ') deve ser igual ao valor recebido (' + amountInput(fields.amount) + ').', 'splitNine');
   }
-  const splitGroupId = uid();
-  const ev = stamp(role);
+  const extTeams = dealExternalTeams(state, deal);
+  const extTeamId = text(input.splitExternalTeamId) || (extTeams.length === 1 ? extTeams[0] : null);
   const eNine = {
     id: idNine,
     amount: partNine,
@@ -363,6 +454,7 @@ export function saveSplitReceipt(state, showId, role, input) {
     installmentId: fields.installmentId,
     book: 'internal',
     holder: 'nine-organization',
+    holderTeamId: NINE_TEAM_ID,
     splitGroupId,
     ...ev,
   };
@@ -374,13 +466,14 @@ export function saveSplitReceipt(state, showId, role, input) {
     installmentId: fields.installmentId,
     book: 'external',
     holder: null,
+    ...(extTeamId ? { holderTeamId: extTeamId } : {}),
     splitGroupId,
     ...ev,
   };
   deal.receipts = [...all(deal), eNine, eExt];
   if (input.autoAttribute !== false) {
-    autoAttributeEntry(deal, eNine, role);
-    autoAttributeEntry(deal, eExt, role);
+    autoAttributeEntry(deal, eNine, role, state);
+    autoAttributeEntry(deal, eExt, role, state);
   }
 }
 
@@ -390,9 +483,17 @@ export function confirmReceiptOriginsBatch(state, showId, role, input) {
   if (!ids.length) fail('Selecione ao menos um recebimento para confirmar o destino.');
   const book = text(input.book);
   const holder = text(input.holder) || null;
+  const extTeams = dealExternalTeams(state, deal);
+  const holderTeamId =
+    book === 'internal'
+      ? NINE_TEAM_ID
+      : (text(input.holderTeamId) || (extTeams.length === 1 ? extTeams[0] : null));
   if (!['internal', 'external'].includes(book)) fail('Escolha onde os valores foram recebidos.');
   if (book === 'internal' && (!holder || !person(state, holder))) {
     fail('Informe a conta/titular que recebeu internamente.', 'holder');
+  }
+  if (book === 'external' && holderTeamId && !teamById(state, holderTeamId)) {
+    fail('Equipe recebedora indisponível.', 'holderTeamId');
   }
   const targets = ids.map(key => active(deal).find(e => receiptKey(e) === key));
   if (targets.some(t => !t)) fail('Um ou mais recebimentos selecionados não estão disponíveis.');
@@ -409,11 +510,12 @@ export function confirmReceiptOriginsBatch(state, showId, role, input) {
       ...prior,
       book,
       holder: book === 'internal' ? holder : null,
+      ...(holderTeamId ? { holderTeamId } : {}),
       previous: prior,
       reason: 'Destino confirmado em conferência agrupada',
       ...ev,
     };
-    if (input.autoAttribute !== false) autoAttributeEntry(wDeal, updated, role);
+    if (input.autoAttribute !== false) autoAttributeEntry(wDeal, updated, role, working);
     wDeal.receipts = all(wDeal).map(item => item === prior ? updated : item);
   }
   deal.receipts = wDeal.receipts;
@@ -493,6 +595,8 @@ export function reviewSignal(state, showId, role, input) {
       if (instId && !installmentIds(deal).some(item => item.id === instId)) fail('Parcela indisponível.');
       const splitGroupId = uid();
       const ev = stamp(role);
+      const extTeams = dealExternalTeams(state, deal);
+      const extTeamId = text(input.splitExternalTeamId) || (extTeams.length === 1 ? extTeams[0] : null);
       const eNine = {
         id: uid(),
         amount: partNine,
@@ -501,6 +605,7 @@ export function reviewSignal(state, showId, role, input) {
         installmentId: instId,
         book: 'internal',
         holder: 'nine-organization',
+        holderTeamId: NINE_TEAM_ID,
         originShow: null,
         sourceOfOrigin: 'signal-review',
         signalId: evidence.id,
@@ -515,6 +620,7 @@ export function reviewSignal(state, showId, role, input) {
         installmentId: instId,
         book: 'external',
         holder: null,
+        ...(extTeamId ? { holderTeamId: extTeamId } : {}),
         originShow: null,
         sourceOfOrigin: 'signal-review',
         signalId: evidence.id,
@@ -523,22 +629,27 @@ export function reviewSignal(state, showId, role, input) {
       };
       deal.receipts = [...all(deal), eNine, eExt];
       if (input.autoAttribute !== false) {
-        autoAttributeEntry(deal, eNine, role);
-        autoAttributeEntry(deal, eExt, role);
+        autoAttributeEntry(deal, eNine, role, state);
+        autoAttributeEntry(deal, eExt, role, state);
       }
     } else {
       const fields = receiptFields(deal, {
         amount: amountInput(evidence.amount), date: evidence.paidAt, installmentId: input.installmentId,
       });
       const proof = evidence.receiptOrigin ?? {};
-      const facts = {book:input.book || proof.book,holder:input.holder || proof.holder,originShow:input.originShow || proof.originShow};
+      const facts = {
+        book: input.book || proof.book,
+        holder: input.holder || proof.holder,
+        ...(input.holderTeamId || proof.holderTeamId ? { holderTeamId: input.holderTeamId || proof.holderTeamId } : {}),
+        originShow: input.originShow || proof.originShow,
+      };
       const origin = {book:'unknown',holder:null,originShow:null,...originPatch(state,deal,facts)};
       if (originConflicts(evidence,origin).length) fail('A origem diverge da referência documentada do sinal. Confira o depósito.');
       const created = {
         id: uid(), ...fields, ...origin, sourceOfOrigin: 'signal-review', ...stamp(role), signalId: evidence.id,
       };
       deal.receipts = [...all(deal), created];
-      if (input.autoAttribute) autoAttributeEntry(deal, created, role);
+      if (input.autoAttribute) autoAttributeEntry(deal, created, role, state);
     }
   } else if (current.status === input.status) {
     return;

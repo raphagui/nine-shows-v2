@@ -8,7 +8,7 @@ export const HO05_STORAGE = {
   backupKey: 'nine-shows-demo-ho05-state-v1-backup-pre-i04',
 };
 
-export const HO05_SCHEMA_VERSION = 3;
+export const HO05_SCHEMA_VERSION = 4;
 
 const HO05_PROFILE_DEFAULTS = {
   'DJ Aimi': {
@@ -31,11 +31,182 @@ const HO05_PROFILE_DEFAULTS = {
   },
 };
 
+function ho05DefaultTeams() {
+  return [
+    {
+      id: 'team-nine',
+      name: 'Nine Shows',
+      kind: 'institutional',
+      participating: true,
+      holderId: 'nine-organization',
+      description: 'Operação institucional · agenda comercial, produção e financeiro internos',
+      artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'],
+    },
+    {
+      id: 'team-alexia',
+      name: 'Equipe DJ Alexia',
+      kind: 'external',
+      participating: true,
+      holderId: 'org-team-alexia',
+      description: 'Equipe externa participante · inicialmente sem usuários externos ativos',
+      artists: ['DJ Alexia'],
+    },
+  ];
+}
+
+function ho05DefaultPeople() {
+  return [
+    {
+      id: 'admin',
+      roleKey: 'admin',
+      name: 'Guilherme Duarte',
+      initials: 'GD',
+      receiverId: 'ho05-guilherme',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+    },
+    {
+      id: 'bruno',
+      roleKey: 'bruno',
+      name: 'Bruno Cardoso',
+      initials: 'BC',
+      receiverId: 'ho05-bruno',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+    },
+    {
+      id: 'samyr',
+      roleKey: 'samyr',
+      name: 'Samyr',
+      initials: 'SM',
+      receiverId: 'ho05-samyr',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['seller'], artists: ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'], active: true }],
+    },
+    {
+      id: 'peterson',
+      roleKey: 'peterson',
+      name: 'Peterson',
+      initials: 'PT',
+      receiverId: 'ho05-peterson',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['seller'], artists: ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'], active: true }],
+    },
+    {
+      id: 'pizza',
+      roleKey: 'pizza',
+      name: 'Pizza',
+      initials: 'PZ',
+      receiverId: 'ho05-pizza',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Aimi'], active: true }],
+    },
+    {
+      id: 'ph',
+      roleKey: 'ph',
+      name: 'PH',
+      initials: 'PH',
+      receiverId: 'ho05-ph',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['Jhow'], active: true }],
+    },
+    {
+      id: 'fabio',
+      roleKey: 'fabio',
+      name: 'Fabio',
+      initials: 'FB',
+      receiverId: 'ho05-fabio',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Keevin'], active: true }],
+    },
+    {
+      id: 'lourenco',
+      roleKey: 'lourenco',
+      name: 'Lourenço',
+      initials: 'LR',
+      receiverId: 'ho05-lourenco',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+    },
+    {
+      id: 'gertrudes',
+      roleKey: 'gertrudes',
+      name: 'Gertrudes',
+      initials: 'GT',
+      receiverId: 'ho05-gertrudes',
+      artist: null,
+      professional: false,
+      links: [{ org: 'team-nine', roles: ['finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+    },
+    {
+      // Equipe DJ Alexia inicia SEM login externo ativo (T01/HO05); ADMIN pode ativar depois sem duplicar.
+      id: 'matheus',
+      roleKey: 'matheus',
+      name: 'Matheus Alves',
+      initials: 'MA',
+      receiverId: 'ho05-matheus',
+      artist: null,
+      professional: true,
+      links: [{ org: 'team-alexia', roles: [], artists: ['DJ Alexia'], active: false }],
+    },
+    {
+      id: 'artist-aimi',
+      roleKey: 'artist-aimi',
+      name: 'DJ Aimi',
+      initials: 'DA',
+      receiverId: 'ho05-aimi',
+      artist: 'DJ Aimi',
+      professional: true,
+      links: [{ org: 'team-nine', roles: [], artists: ['DJ Aimi'], active: false }],
+    },
+    {
+      id: 'artist-alexia',
+      roleKey: 'artist-alexia',
+      name: 'DJ Alexia',
+      initials: 'DX',
+      receiverId: 'ho05-alexia',
+      artist: 'DJ Alexia',
+      professional: true,
+      links: [{ org: 'team-alexia', roles: [], artists: ['DJ Alexia'], active: false }],
+    },
+    {
+      id: 'artist-jhow',
+      roleKey: 'artist-jhow',
+      name: 'Jhow',
+      initials: 'JH',
+      receiverId: 'ho05-jhow',
+      artist: 'Jhow',
+      professional: true,
+      links: [{ org: 'team-nine', roles: [], artists: ['Jhow'], active: false }],
+    },
+    {
+      id: 'artist-keevin',
+      roleKey: 'artist-keevin',
+      name: 'DJ Keevin',
+      initials: 'DK',
+      receiverId: 'ho05-keevin',
+      artist: 'DJ Keevin',
+      professional: true,
+      links: [{ org: 'team-nine', roles: [], artists: ['DJ Keevin'], active: false }],
+    },
+  ];
+}
+
 export function upgradeHo05State(state) {
   if (!state || typeof state !== 'object' || !Array.isArray(state.deals)) {
     return { state, upgraded: false };
   }
-  const needsReceiver = !state.receivers?.['nine-organization'];
+  const needsReceiver = !state.receivers?.['nine-organization'] || !state.receivers?.['org-team-alexia'];
+  const needsTeams = !Array.isArray(state.teams) || !state.teams.length;
+  const needsPeople = !Array.isArray(state.people) || !state.people.length;
   const missingDefaults = Object.entries(HO05_PROFILE_DEFAULTS).some(([artist, defs]) => {
     const latest = state.artistProfiles?.[artist]?.at(-1);
     if (!latest || latest.finance !== 'internal') return false;
@@ -43,10 +214,46 @@ export function upgradeHo05State(state) {
       (key) => !Object.hasOwn(latest, key) || latest[key] === undefined,
     );
   });
+  const alexiaProfile = state.artistProfiles?.['DJ Alexia']?.at(-1);
+  const needsExternalFeeDefault = Boolean(
+    alexiaProfile &&
+      alexiaProfile.finance === 'external' &&
+      (!alexiaProfile.teamId || !Object.hasOwn(alexiaProfile, 'externalFeeMode')),
+  );
   const needsSnapshot = state.deals.some((deal) =>
     deal.shows.some((show) => show.confirmedWith && !show.economicTerms?.length && !show.confirmedEconomicSnapshot),
   );
-  if (!needsReceiver && !missingDefaults && !needsSnapshot && state.ho05SchemaVersion === HO05_SCHEMA_VERSION) {
+  const needsRetroactiveAudit =
+    (state.ho05SchemaVersion ?? 0) < 3 &&
+    state.deals.some((deal) =>
+      deal.shows.some(
+        (show) =>
+          show.confirmedEconomicSnapshot &&
+          show.confirmedEconomicSnapshot.scope === 'internal' &&
+          show.confirmedEconomicSnapshot.profileVersion == null &&
+          !show.economicTerms?.length &&
+          !show.closures?.length &&
+          !show.economicPayments?.length,
+      ),
+    );
+  const needsTeamIds = state.deals.some((deal) =>
+    deal.shows.some(
+      (show) =>
+        (show.financeScope === 'internal' || show.financeScope === 'external') &&
+        !show.financeTeamId,
+    ),
+  );
+  if (
+    !needsReceiver &&
+    !needsTeams &&
+    !needsPeople &&
+    !missingDefaults &&
+    !needsExternalFeeDefault &&
+    !needsSnapshot &&
+    !needsRetroactiveAudit &&
+    !needsTeamIds &&
+    state.ho05SchemaVersion === HO05_SCHEMA_VERSION
+  ) {
     return { state, upgraded: false };
   }
   const next = structuredClone(state);
@@ -58,6 +265,54 @@ export function upgradeHo05State(state) {
       destination: '',
       destinationType: 'pix',
     };
+  }
+  if (!next.receivers['org-team-alexia']) {
+    next.receivers['org-team-alexia'] = {
+      id: 'org-team-alexia',
+      name: 'Equipe DJ Alexia',
+      destination: 'EQUIPE-ALEXIA-ENSAIO',
+      destinationType: 'pix',
+      teamId: 'team-alexia',
+    };
+  }
+  // PF-R04: auditar snapshots abertos gravados na v2 sem confirmação de versão contemporânea do perfil,
+  // evitando taxas retroativas não verificadas em Shows já confirmados sem sobrescrever termos ou fechamentos.
+  if ((state.ho05SchemaVersion ?? 0) < 3) {
+    for (const deal of next.deals) {
+      for (const show of deal.shows) {
+        const snap = show.confirmedEconomicSnapshot;
+        if (
+          !snap ||
+          snap.scope !== 'internal' ||
+          snap.profileVersion != null ||
+          show.economicTerms?.length ||
+          show.closures?.length ||
+          show.economicPayments?.length
+        ) {
+          continue;
+        }
+        const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
+        const sold = snap.sold || (ev?.type === 'signal' ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
+        const evAt = ev?.at || (sold ? sold + 'T23:59:59Z' : null);
+        const profileVersions = next.artistProfiles?.[show.artist] ?? [];
+        const contempProfile =
+          profileVersions
+            .filter((v) => v?.at && ((evAt && v.at <= evAt) || (sold && v.at.slice(0, 10) <= sold)))
+            .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+            .at(-1) ?? {};
+        const hadContempFee = contempProfile.defaultFee != null && String(contempProfile.defaultFee).trim() !== '';
+        const hadContempComm = contempProfile.defaultCommission != null && String(contempProfile.defaultCommission).trim() !== '';
+        if (!hadContempFee || !hadContempComm) {
+          if (!hadContempFee) snap.fee = { units: null, personId: null, specific: false };
+          if (!hadContempComm) snap.commission = { units: null, personId: null, specific: false };
+          if (!contempProfile.defaultPayer) snap.payer = null;
+          snap.agreed = false;
+          snap.legacyGap = true;
+          snap.retroactiveAuditCleared = true;
+        }
+        snap.profileVersion = contempProfile.version ?? 0;
+      }
+    }
   }
   // PF-I04/I03: antes de completar defaults nos perfis, congelar shows já confirmados
   // com sua evidência contemporânea (sem retroagir taxas novas arbitrariamente).
@@ -72,6 +327,7 @@ export function upgradeHo05State(state) {
       if (scope !== 'internal') {
         show.confirmedEconomicSnapshot = {
           scope,
+          financeTeamId: show.financeTeamId || (show.artist === 'DJ Alexia' ? 'team-alexia' : null),
           sold,
           versionId: null,
           explicitVersion: false,
@@ -137,6 +393,7 @@ export function upgradeHo05State(state) {
       );
       show.confirmedEconomicSnapshot = {
         scope,
+        financeTeamId: 'team-nine',
         sold,
         versionId: version?.id ?? null,
         explicitVersion: false,
@@ -151,6 +408,32 @@ export function upgradeHo05State(state) {
       };
     }
   }
+  // Hidratar equipes e pessoas padrão sem sobrescrever cadastros ou concessões do operador
+  if (!Array.isArray(next.teams) || !next.teams.length) {
+    next.teams = ho05DefaultTeams();
+  }
+  if (!Array.isArray(next.people) || !next.people.length) {
+    next.people = ho05DefaultPeople();
+  }
+  next.accessLog ??= [];
+  // Completar financeTeamId / productionTeamId ausentes sem alterar fatos financeiros históricos
+  for (const deal of next.deals) {
+    for (const show of deal.shows) {
+      if (!show.financeTeamId) {
+        if (show.financeScope === 'internal') show.financeTeamId = 'team-nine';
+        else if (show.financeScope === 'external') {
+          show.financeTeamId = show.artist === 'DJ Alexia' ? 'team-alexia' : 'team-nine';
+        }
+      }
+      if (!show.productionTeamId) {
+        if (show.productionAssignment === 'external') {
+          show.productionTeamId = show.artist === 'DJ Alexia' ? 'team-alexia' : null;
+        } else if (show.productionAssignment && show.productionAssignment !== 'unassigned' && show.productionAssignment !== 'none') {
+          show.productionTeamId = 'team-nine';
+        }
+      }
+    }
+  }
   // Agora completar somente defaults ausentes nos perfis HO05 internos (nunca sobrescreve 0/null/valor explícito)
   for (const [artist, defs] of Object.entries(HO05_PROFILE_DEFAULTS)) {
     const list = next.artistProfiles?.[artist];
@@ -160,6 +443,16 @@ export function upgradeHo05State(state) {
       if (!Object.hasOwn(latest, key) || latest[key] === undefined) {
         latest[key] = value;
       }
+    }
+    if (!latest.teamId) latest.teamId = 'team-nine';
+  }
+  // Completar vínculo de equipe e taxa inicial isenta da DJ Alexia somente se ausentes
+  const latestAlexia = next.artistProfiles?.['DJ Alexia']?.at(-1);
+  if (latestAlexia && latestAlexia.finance === 'external') {
+    if (!latestAlexia.teamId) latestAlexia.teamId = 'team-alexia';
+    if (!Object.hasOwn(latestAlexia, 'externalFeeMode')) {
+      latestAlexia.externalFeeMode = 'exempt';
+      latestAlexia.externalFeeEffective = '2026-01-01';
     }
   }
   next.ho05SchemaVersion = HO05_SCHEMA_VERSION;
@@ -255,9 +548,10 @@ export function ho05Seed() {
       ['ho05-forn-luz', 'Luz & Palco Ensaio', 'LUZPALCO-ENSAIO'],
       ['ho05-forn-van', 'Translado Ensaio Norte', 'TRANSLADO-ENSAIO'],
       ['ho05-operadora', 'Operadora do Show · ensaio', 'OPERADORA-ENSAIO'],
+      ['org-team-alexia', 'Equipe DJ Alexia', 'EQUIPE-ALEXIA-ENSAIO'],
     ].map(([id, name, destination]) => [
       id,
-      destination ? { id, name, destination, destinationType: 'pix' } : { id, name },
+      destination ? { id, name, destination, destinationType: 'pix', ...(id === 'org-team-alexia' ? { teamId: 'team-alexia' } : {}) } : { id, name },
     ]),
   );
 
@@ -327,8 +621,12 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-sig-aimi',
     productionAssignment: 'pizza',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS['DJ Aimi'].technical,
+    camarimRider: RIDERS['DJ Aimi'].camarim,
+    camarimRiderOriginal: RIDERS['DJ Aimi'].camarim,
     history: [{ at: '2026-11-28T14:00:00Z', by: 'samyr', label: 'Show confirmado por sinal', detail: 'Dados fictícios de ensaio HO05.' }],
   };
 
@@ -347,8 +645,12 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-ctr-aimi-prior',
     productionAssignment: 'pizza',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS['DJ Aimi'].technical,
+    camarimRider: RIDERS['DJ Aimi'].camarim,
+    camarimRiderOriginal: RIDERS['DJ Aimi'].camarim,
     history: [{ at: '2026-11-10T10:00:00Z', by: 'samyr', label: 'Show confirmado por contrato', detail: 'Ensaio anterior para reaproveitamento de equipe.' }],
   };
 
@@ -368,8 +670,12 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-ctr-pacote',
     productionAssignment: 'pizza',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS['DJ Aimi'].technical,
+    camarimRider: RIDERS['DJ Aimi'].camarim,
+    camarimRiderOriginal: RIDERS['DJ Aimi'].camarim,
     history: [{ at: '2026-12-01T15:00:00Z', by: 'samyr', label: 'Pacote confirmado por contrato', detail: 'Valor global R$ 13.000,00 sem rateio presumido (HO05).' }],
   };
 
@@ -389,8 +695,12 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-ctr-pacote',
     productionAssignment: 'ph',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS.Jhow.technical,
+    camarimRider: RIDERS.Jhow.camarim,
+    camarimRiderOriginal: RIDERS.Jhow.camarim,
     history: [{ at: '2026-12-01T15:00:00Z', by: 'samyr', label: 'Pacote confirmado por contrato', detail: 'Valor global R$ 13.000,00 sem rateio presumido (HO05).' }],
   };
 
@@ -409,8 +719,12 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-ctr-jhow',
     productionAssignment: 'ph',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS.Jhow.technical,
+    camarimRider: RIDERS.Jhow.camarim,
+    camarimRiderOriginal: RIDERS.Jhow.camarim,
     history: [{ at: '2026-11-29T11:00:00Z', by: 'peterson', label: 'Show confirmado por contrato', detail: 'Ensaio HO05.' }],
   };
 
@@ -429,8 +743,12 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-sig-keevin',
     productionAssignment: 'fabio',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS['DJ Keevin'].technical,
+    camarimRider: RIDERS['DJ Keevin'].camarim,
+    camarimRiderOriginal: RIDERS['DJ Keevin'].camarim,
     history: [{ at: '2026-11-30T16:00:00Z', by: 'bruno', label: 'Show confirmado por sinal', detail: 'Ensaio centavos 50/50 (HO05).' }],
   };
 
@@ -450,9 +768,13 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: 'ho05-ctr-alexia',
     productionAssignment: 'external',
+    productionTeamId: 'team-alexia',
     financeScope: 'external',
+    financeTeamId: 'team-alexia',
     rider: RIDERS['DJ Alexia'].technical,
-    history: [{ at: '2026-12-01T09:00:00Z', by: 'samyr', label: 'Show externo confirmado', detail: 'Gestor/Produção/Financeiro externo no ensaio: Matheus Alves (sem login próprio nesta etapa).' }],
+    camarimRider: RIDERS['DJ Alexia'].camarim,
+    camarimRiderOriginal: RIDERS['DJ Alexia'].camarim,
+    history: [{ at: '2026-12-01T09:00:00Z', by: 'samyr', label: 'Show externo confirmado', detail: 'Equipe DJ Alexia inicialmente sem usuários externos ativos (Matheus Alves vinculado sem login).' }],
   };
 
   const showAimiNeg = {
@@ -470,14 +792,21 @@ export function ho05Seed() {
     phase: 'active',
     confirmedWith: null,
     productionAssignment: 'pizza',
+    productionTeamId: 'team-nine',
     financeScope: 'internal',
+    financeTeamId: 'team-nine',
     rider: RIDERS['DJ Aimi'].technical,
+    camarimRider: RIDERS['DJ Aimi'].camarim,
+    camarimRiderOriginal: RIDERS['DJ Aimi'].camarim,
     history: [{ at: '2026-12-02T10:00:00Z', by: 'samyr', label: 'Negociação iniciada', detail: 'Cachê de R$ 2.200,00 abaixo do mínimo recomendado (R$ 2.500,00).' }],
   };
 
   const state = {
     demoId: 'ho05',
     excludeDemoPeople: true,
+    teams: ho05DefaultTeams(),
+    people: ho05DefaultPeople(),
+    accessLog: [],
     roleBeneficiaries: Object.fromEntries(
       Object.entries(HO05_ROLES).map(([id, profile]) => [id, profile.beneficiaryId]),
     ),
@@ -616,6 +945,7 @@ export function ho05Seed() {
       'DJ Aimi': [{
         minimum: 250000,
         duration: 60,
+        teamId: 'team-nine',
         production: 'internal',
         defaultProducer: 'pizza',
         finance: 'internal',
@@ -632,8 +962,11 @@ export function ho05Seed() {
       'DJ Alexia': [{
         minimum: 800000,
         duration: 60,
+        teamId: 'team-alexia',
         production: 'external',
         finance: 'external',
+        externalFeeMode: 'exempt',
+        externalFeeEffective: '2026-01-01',
         rider: RIDERS['DJ Alexia'].technical,
         camarimRider: RIDERS['DJ Alexia'].camarim,
         by: 'admin',
@@ -643,6 +976,7 @@ export function ho05Seed() {
       Jhow: [{
         minimum: 120000,
         duration: 60,
+        teamId: 'team-nine',
         production: 'internal',
         defaultProducer: 'ph',
         finance: 'internal',
@@ -659,6 +993,7 @@ export function ho05Seed() {
       'DJ Keevin': [{
         minimum: 100000,
         duration: 60,
+        teamId: 'team-nine',
         production: 'internal',
         defaultProducer: 'fabio',
         finance: 'internal',

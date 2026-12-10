@@ -1,4 +1,4 @@
-import { findShow, blankShow } from './domain.mjs';
+import { ARTISTS, ROLES, findShow, blankShow } from './domain.mjs';
 import { seed } from './seed.mjs';
 import { installExamples } from './settlement-demo.mjs';
 import { saveEntry, directPaymentQuote, markPaid } from './production.mjs';
@@ -13,8 +13,80 @@ export function r1Seed() {
       ['r1-vereda', 'Coletivo Vereda', 'VEREDA-EXEMPLO'],
       ['r1-luna', 'Luna Vale', 'LUNA-EXEMPLO'],
       ['r1-horizonte', 'Banda Horizonte', 'HORIZONTE-EXEMPLO'],
-    ].map(([id, name, destination]) => [id, { id, name, destination, destinationType: 'pix' }]),
+      ['org-team-mare', 'Equipe Duo Maré', 'MARE-EXEMPLO'],
+    ].map(([id, name, destination]) => [
+      id,
+      { id, name, destination, destinationType: 'pix', ...(id === 'org-team-mare' ? { teamId: 'team-mare' } : {}) },
+    ]),
   );
+  state.teams = [
+    {
+      id: 'team-nine',
+      name: 'Nine Shows',
+      kind: 'institutional',
+      participating: true,
+      holderId: 'nine-organization',
+      description: 'Operação institucional · laboratório',
+      artists: ['Luna Vale', 'Banda Horizonte'],
+    },
+    {
+      id: 'team-mare',
+      name: 'Equipe Duo Maré',
+      kind: 'external',
+      participating: true,
+      holderId: 'org-team-mare',
+      description: 'Equipe externa participante · inicialmente sem usuários externos ativos',
+      artists: ['Duo Maré'],
+    },
+    {
+      id: 'team-cedro',
+      name: 'Equipe Cedro (controle)',
+      kind: 'external',
+      participating: false,
+      holderId: 'org-team-cedro',
+      description: 'Equipe externa fora do ecossistema Nine · controle de isolamento',
+      artists: [],
+    },
+  ];
+  state.people = [
+    ...Object.entries(ROLES).map(([key, entry]) => {
+      const roles = [];
+      if (entry.admin || key === 'admin') roles.push('admin');
+      if (entry.seller) roles.push('seller');
+      if (entry.producer) roles.push('producer');
+      if (entry.finance) roles.push('finance');
+      if (entry.manager || key === 'manager') roles.push('manager');
+      if (entry.artist) roles.push('artist');
+      return {
+        id: key,
+        roleKey: key,
+        name: entry.name,
+        initials: entry.initials,
+        receiverId: entry.beneficiaryId || (entry.producer ? key : null),
+        artist: entry.artist || null,
+        professional: false,
+        links: [
+          {
+            org: 'team-nine',
+            roles,
+            artists: entry.artist ? [entry.artist] : [...ARTISTS],
+            active: roles.length > 0,
+          },
+        ],
+      };
+    }),
+    {
+      id: 'prof-mare',
+      roleKey: 'prof-mare',
+      name: 'Renata Costa',
+      initials: 'RC',
+      receiverId: 'org-team-mare',
+      artist: null,
+      professional: true,
+      links: [{ org: 'team-mare', roles: [], artists: ['Duo Maré'], active: false }],
+    },
+  ];
+  state.accessLog = [];
   installExamples(state, 'finance');
   const { deal, show } = findShow(state, 'p03-palco');
   show.economicTerms.at(-1).agreed = true;
@@ -64,7 +136,9 @@ export function r1Seed() {
     city: 'São Paulo',
     phase: 'active',
     productionAssignment: 'external',
+    productionTeamId: 'team-mare',
     financeScope: 'external',
+    financeTeamId: 'team-mare',
     confirmedWith: 'contrato-mares',
     history: [],
   };
@@ -89,12 +163,23 @@ export function r1Seed() {
   });
   state.artistProfiles = Object.fromEntries(
     [
-      ['Luna Vale', 500000, 'internal', 'internal', 'Rider técnico padrão'],
-      ['Banda Horizonte', 400000, 'internal', 'external', ''],
-      ['Duo Maré', 350000, 'external', 'external', 'Rider de palco'],
-    ].map(([artist, minimum, production, finance, rider]) => [
+      ['Luna Vale', 500000, 'internal', 'internal', 'Rider técnico padrão', 'Camarim padrão sintético · água e frutas', 'team-nine', null],
+      ['Banda Horizonte', 400000, 'internal', 'external', '', '', 'team-nine', 'exempt'],
+      ['Duo Maré', 350000, 'external', 'external', 'Rider de palco', 'Camarim Duo Maré · água gelada e toalhas', 'team-mare', 'exempt'],
+    ].map(([artist, minimum, production, finance, rider, camarimRider, teamId, externalFeeMode]) => [
       artist,
-      [{ minimum, production, finance, rider, by: 'admin', at: '2026-01-01T12:00:00Z', version: 1 }],
+      [{
+        minimum,
+        production,
+        finance,
+        teamId,
+        ...(externalFeeMode ? { externalFeeMode, externalFeeEffective: '2026-01-01' } : {}),
+        rider,
+        camarimRider,
+        by: 'admin',
+        at: '2026-01-01T12:00:00Z',
+        version: 1,
+      }],
     ]),
   );
   return state;
