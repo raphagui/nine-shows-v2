@@ -81,6 +81,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–11 |
 | [Missão UX-03B T01–06](../reviews/PROTOTYPE_UX_03B_INTEGRATION_MISSION.md) | Integração experimental autorizada: identidade/equipes, N repasses, taxa inicialmente isenta, visual, riders, testes e limites |
 | [Entrega integrada UX-03B](https://github.com/raphagui/nine-shows-v2/blob/e5e88dee23b77577ec5cbd35881fedfea44c3bed/reviews/PROTOTYPE_UX_03B_INTEGRATION_REPORT.md) | T01–06 publicados; revisão independente e U3B-R01–04 no registro UX-03, avaliação humana pendente |
+| [Missão corretiva UX-03B](../reviews/PROTOTYPE_UX_03B_REFINEMENT_MISSION.md) | R01–04/H06–12, aceites 14/12, execução experimental autorizada, dois checkpoints e testes; sem promoção E5 |
 | [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas, aceite visual e autorização experimental T01–06 |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
