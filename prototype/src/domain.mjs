@@ -71,21 +71,113 @@ export const canSell = (role, state = null) => {
   if (ctx && ctx !== 'team-nine') return false;
   return isAdmin(key) || Boolean(ROLES[key]?.seller);
 };
+function isShowNonParticipating(state, show) {
+  if (!show) return false;
+  const nonPartTeams = (state?.teams ?? []).filter(t => t.participating === false);
+  if (!nonPartTeams.length) return false;
+  const nonPartIds = new Set(nonPartTeams.map(t => t.id));
+  const nonPartArtists = new Set(nonPartTeams.flatMap(t => t.artists ?? []));
+  return nonPartArtists.has(show.artist) || nonPartIds.has(show.financeTeamId) || nonPartIds.has(show.productionTeamId);
+}
+function showBelongsToTeamInfo(state, show, info) {
+  if (!show || !info?.ctx || info.ctx === 'team-nine') return false;
+  if (isShowNonParticipating(state, show)) return false;
+  const team = (state.teams ?? []).find(t => t.id === info.ctx);
+  if (team?.participating === false) return false;
+  const teamArtists = team?.artists ?? [];
+  const scopedArtists = info.isNineAdmin
+    ? teamArtists
+    : (info.link?.artists?.length ? info.link.artists : teamArtists);
+  if (info.isNineAdmin) {
+    return Boolean(
+      teamArtists.includes(show.artist) ||
+      show.financeTeamId === info.ctx ||
+      show.productionTeamId === info.ctx,
+    );
+  }
+  return Boolean(
+    scopedArtists.includes(show.artist) ||
+    show.financeTeamId === info.ctx ||
+    show.productionTeamId === info.ctx,
+  );
+}
+export const canAccessCommercial = (role, state = null) => {
+  const { role: key, ctx } = actorParts(role);
+  if (state?.people) {
+    const info = activePersonLink(state, role);
+    if (!info.active) return false;
+    const roles = info.link?.roles ?? [];
+    if (info.ctx && info.ctx !== 'team-nine') {
+      return Boolean(info.isNineAdmin || roles.includes('manager') || roles.includes('admin'));
+    }
+    return Boolean(info.isNineAdmin || roles.includes('seller'));
+  }
+  if (ctx && ctx !== 'team-nine') return false;
+  return isAdmin(key) || Boolean(ROLES[key]?.seller);
+};
 export const canRead = (role, deal, state = null) => {
   const { role: key } = actorParts(role);
+  if (!deal) return false;
+  if (state?.people) {
+    const info = activePersonLink(state, role);
+    if (!info.active) return false;
+    const roles = info.link?.roles ?? [];
+    if (info.ctx && info.ctx !== 'team-nine') {
+      if (!(info.isNineAdmin || roles.includes('manager') || roles.includes('admin'))) return false;
+      return (deal.shows ?? []).some(s => showBelongsToTeamInfo(state, s, info));
+    }
+    if (info.isNineAdmin) {
+      return !(deal.shows ?? []).some(s => isShowNonParticipating(state, s));
+    }
+    return Boolean(roles.includes('seller') && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner));
+  }
+  return isAdmin(key) || (canSell(key) && key === deal.owner);
+};
+export const canReadShow = (role, deal, show, state = null) => {
+  if (!deal || !show || !canRead(role, deal, state)) return false;
   if (state?.people) {
     const info = activePersonLink(state, role);
     if (!info.active) return false;
     if (info.ctx && info.ctx !== 'team-nine') {
-      return Boolean((info.link?.roles ?? []).includes('manager') && deal.externalSale && deal.originTeamId === info.ctx);
+      return showBelongsToTeamInfo(state, show, info);
     }
-    if (info.isNineAdmin) {
-      const nonPart = new Set((state.teams ?? []).filter(t => t.participating === false).flatMap(t => t.artists ?? []));
-      return !(deal.shows ?? []).some(s => nonPart.has(s.artist));
-    }
-    return Boolean((info.link?.roles ?? []).includes('seller') && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner));
   }
-  return isAdmin(key) || (canSell(key) && key === deal.owner);
+  return true;
+};
+export const canManageAgreement = (role, deal, state = null) => {
+  if (!deal || !canRead(role, deal, state)) return false;
+  if (state?.people) {
+    const info = activePersonLink(state, role);
+    if (!info.active) return false;
+    if (info.ctx && info.ctx !== 'team-nine') {
+      const roles = info.link?.roles ?? [];
+      if (!(info.isNineAdmin || roles.includes('manager') || roles.includes('admin'))) return false;
+      // Equipe externa só altera acordo inteiro se a venda for exclusivamente dela (nunca unilateralmente em venda Nine ou pacote misto).
+      return Boolean(
+        deal.externalSale &&
+        deal.originTeamId === info.ctx &&
+        (deal.shows ?? []).length > 0 &&
+        (deal.shows ?? []).every(s => showBelongsToTeamInfo(state, s, info)),
+      );
+    }
+  }
+  return true;
+};
+export const canEditShowLocal = (role, deal, show, state = null) => {
+  if (!deal || !show) return false;
+  if (canManageAgreement(role, deal, state)) return true;
+  if (state?.people) {
+    const info = activePersonLink(state, role);
+    if (!info.active) return false;
+    if (info.ctx && info.ctx !== 'team-nine') {
+      const roles = info.link?.roles ?? [];
+      return Boolean(
+        (info.isNineAdmin || roles.includes('manager') || roles.includes('admin')) &&
+        showBelongsToTeamInfo(state, show, info),
+      );
+    }
+  }
+  return false;
 };
 export const canSee = (role, show, state = null) => {
   const { role: key } = actorParts(role);
@@ -437,7 +529,14 @@ function record(target, by, label, detail = '', at = now()) {
 }
 
 function assertCommercial(deal, role, state = null) {
-  if (!canRead(role, deal, state)) throw new Error('A ficha comercial está disponível para o vendedor responsável e ADMIN.');
+  if (!canManageAgreement(role, deal, state)) {
+    throw new Error('Alterações contratuais ou comerciais do acordo estão disponíveis para o vendedor responsável e ADMIN no ambiente da venda.');
+  }
+}
+function assertShowLocal(deal, show, role, state = null) {
+  if (!canEditShowLocal(role, deal, show, state)) {
+    throw new Error('A edição desta apresentação está disponível para o vendedor responsável, gestor autorizado e ADMIN.');
+  }
 }
 
 function requireClient(state, owner, id) {
@@ -728,7 +827,7 @@ function describeScheduleChange(before, after) {
 }
 
 export function editSchedule(state, deal, show, role, input) {
-  assertCommercial(deal, role, state);
+  assertShowLocal(deal, show, role, state);
   const changes = readSchedule(input);
   if (show.phase === 'postponed' || show.phase === 'expired') throw new Error('Use a ação de recuperação ou reagendamento para registrar uma nova data.');
   const previous = readSchedule(show);
@@ -748,8 +847,8 @@ export function editSchedule(state, deal, show, role, input) {
   }
 }
 
-export function correctHistoricalSchedule(deal, show, role, input, note = '') {
-  assertCommercial(deal, role);
+export function correctHistoricalSchedule(deal, show, role, input, note = '', state = null) {
+  assertCommercial(deal, role, state);
   if (!show.confirmedWith || !['active', 'postponed', 'historical'].includes(show.phase)) {
     throw new Error('A correção histórica está disponível para uma apresentação com confirmação registrada.');
   }
@@ -767,7 +866,7 @@ export function correctHistoricalSchedule(deal, show, role, input, note = '') {
 }
 
 export function editLocation(state, deal, show, role, input) {
-  assertCommercial(deal, role, state);
+  assertShowLocal(deal, show, role, state);
   if (input.venueId && !state.venues.some(venue => venue.id === input.venueId)) throw new Error('Selecione um local compartilhado disponível.');
   const keys = ['city', 'address', 'contact', 'venueTelephone', 'venueEmail'];
   const details = textFields({ ...show, ...input }, keys);
@@ -784,8 +883,8 @@ export function editLocation(state, deal, show, role, input) {
   }
 }
 
-export function editIdentity(deal, show, role, title) {
-  assertCommercial(deal, role);
+export function editIdentity(deal, show, role, title, state = null) {
+  assertShowLocal(deal, show, role, state);
   const next = title.trim();
   if (!next || next.length > 100) throw new Error('Informe um nome de evento com até 100 caracteres.');
   if (show.title === next) return;
@@ -956,7 +1055,31 @@ export function projectAgreementEdit(deal, show, input) {
 }
 
 export function editAgreement(state, deal, show, role, input) {
-  assertCommercial(deal, role, state);
+  const isLocalShowConditionsOnly = Boolean(
+    input?.conditionsOnly &&
+      !input.dealConditions &&
+      !Object.hasOwn(input, 'clientId') &&
+      !Object.hasOwn(input, 'price') &&
+      !Object.hasOwn(input, 'pricingMode') &&
+      !Object.hasOwn(input, 'total') &&
+      !Object.hasOwn(input, 'packageMode') &&
+      !Object.hasOwn(input, 'packageFee') &&
+      !Object.hasOwn(input, 'packageLogistics') &&
+      !Object.hasOwn(input, 'installments') &&
+      !Object.hasOwn(input, 'artistValue') &&
+      !Object.hasOwn(input, 'priceMode') &&
+      !(deal.shows.length > 1 && Object.hasOwn(input, 'specialConditions')),
+  );
+  if (isLocalShowConditionsOnly) {
+    assertShowLocal(deal, show, role, state);
+    // Preserva terms originais do acordo em edição estritamente local de condições/riders
+    input = {
+      ...input,
+      terms: deal.terms,
+    };
+  } else {
+    assertCommercial(deal, role, state);
+  }
   const changingClient = Object.hasOwn(input, 'clientId');
   if (changingClient) requireClient(state, deal.owner, input.clientId);
   const { price, composition, revisedTotal, patch, nextDeal, total, base, pkgQuote } = projectAgreementEdit(deal, show, input);
@@ -1349,7 +1472,7 @@ export function addEvidence(state, deal, role, input) {
   return entry;
 }
 
-export function attachDraft(deal, role, name, client) {
-  assertCommercial(deal, role);
+export function attachDraft(deal, role, name, client, state = null) {
+  assertCommercial(deal, role, state);
   record(deal, role, 'Rascunho sintético gerado', client ? name + ' · Cliente: ' + client.name + ' [' + client.id + ']' : name);
 }

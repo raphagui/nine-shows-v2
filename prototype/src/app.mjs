@@ -1,5 +1,5 @@
 import {
-  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
+  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canAccessCommercial, canEditShowLocal, canManageAgreement, canRead, canReadShow,
   canSee, canSell, changePhase, clientsFor, commercialValue, configureEnvironment, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
@@ -32,10 +32,12 @@ import {
   NINE_TEAM_ID,
   activeLoginAccounts,
   actorWithContext,
+  canAccessCommercialArea,
   canAccessTeam,
   canEditShowOperational,
   canManagePeople,
   canOpenArtistProfile,
+  canReadShowCommercial,
   canSeeShow,
   canSellInContext,
   resolveActor,
@@ -69,7 +71,7 @@ const CONTRACT_TEXT = [
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
-const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeMode:'', financeTab: 'receipts', financeIndexTab: 'fechamentos', teamFeeQuery: '', teamFeeStatus: '' };
+const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeMode:'', financeTab: 'receipts', financeIndexTab: 'fechamentos', teamFeeQuery: '', teamFeeStatus: '', teamFeeTeam: '', teamFeePeriod: '' };
 const operationDrafts = new Map();
 const commercialFilters = { query: '', commercialDate:'', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
@@ -316,6 +318,7 @@ function render(focus = '') {
   const visible = visibleShows();
   const found = id && findShow(state, id);
   const canSellNow = state.people ? canSellInContext(state, actor) : canSell(ui.role);
+  const canCommercialNow = state.people ? canAccessCommercialArea(state, actor) : canAccessCommercial(ui.role);
   const canArtistNow = state.people
     ? ARTISTS.some(a => canOpenArtistProfile(state, actor, a))
     : (financeAccess(ui.role) || ui.role === 'manager' || ROLES[ui.role]?.artist);
@@ -337,14 +340,14 @@ function render(focus = '') {
   } else if (area === 'artistas' && canArtistNow) {
     content = artistIndex(state, actor, id);
   } else if (area === 'resumo') {
-    content = summaryView(state, ui, summary(state, id, actor), found?.deal, visible);
+    content = summaryView(state, ui, summary(state, id, actor), found?.deal, visible, actor);
     if (found && canEditShowOperational(state, actor, found.show)) {
       content += '<div class="r1-settings" style="margin-top:12px"><button type="button" class="button small secondary" data-action="ux3-dialog" data-kind="edit-show-op" data-id="' + esc(found.show.id) + '">Editar horário ou local</button></div>';
     }
   } else if (area === 'show') {
-    content = found && canRead(actor, found.deal, state)
-      ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, actor))
-      : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
+    content = found && canReadShow(actor, found.deal, found.show, state)
+      ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, actor), actor)
+      : deniedView('Esta ficha comercial está fora do escopo deste perfil ou ambiente.', 'agenda');
   } else if (area === 'novo' && canSellNow) {
     if (!ui.draft) {
       try { ui.draft = ensureDraftShape(JSON.parse(sessionStorage.getItem(ROLE_KEY + '-draft-' + ui.role))); } catch {}
@@ -353,8 +356,8 @@ function render(focus = '') {
       ensureDraftShape(ui.draft);
     }
     content = newView(state, ui, visible);
-  } else if (area === 'comercial' && canSellNow) {
-    content = commercialView(state, ui, visible);
+  } else if (area === 'comercial' && canCommercialNow) {
+    content = commercialView(state, ui, visible, actor);
   } else if (['producao', 'financeiro'].includes(area)) {
     const finance = area === 'financeiro';
     const allowed = finance ? financeAccess(actor, state) : productionAccess(actor, state);
@@ -368,7 +371,7 @@ function render(focus = '') {
     else if (!id && allowed) content = operationList(state, ui, area);
     else content = deniedView('Esta área ou apresentação está fora do escopo deste perfil.', allowed ? area : 'agenda');
   } else if (area === 'agenda') {
-    content = agendaView(state, ui, visible);
+    content = agendaView(state, ui, visible, actor);
   } else {
     content = deniedView('Este perfil tem acesso à sua visão da Agenda.', 'agenda');
   }
@@ -379,7 +382,7 @@ function render(focus = '') {
     (area==='financeiro' && financeAccess(actor, state)) ||
     (area==='producao' && productionAccess(actor, state));
   if (found) {
-    if(area==='show' && canRead(actor, found.deal, state)) {
+    if(area==='show' && canReadShow(actor, found.deal, found.show, state)) {
       content += showSettings(state, found.show, actor, area);
     } else if ((actorCtx?.isNineAdmin || ui.role==='manager') &&
         (area==='producao' && canOpenProduction(actor, found.show, state) || area==='financeiro' && canOpenFinance(actor, found.show, state) ||
@@ -397,14 +400,25 @@ function render(focus = '') {
         : '<b>' + esc(teamName(state, actorCtx.ctx || NINE_TEAM_ID)) + '</b>') +
       '</div>'
     : '';
-  if (IS_HO05) {
-    const label = 'Demonstração interna — dados de ensaio · HO05 · armazenamento isolado';
-    content = (ux
-      ? '<div class="lab"><span>' + label + '</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="small ghost" data-action="r1-link" data-hash="#login">Trocar usuário</button><button type="button" class="small ghost" data-action="reset">Reiniciar demonstração</button></div></div>'
-      : '<div class="r4-lab"><span>' + label + '</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar demonstração" data-action="reset">Reiniciar demonstração</button></div></div>') + content;
-  } else if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div></div>'+content;
-  else if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="small ghost" data-action="reset">Reiniciar teste</button></div></div>'+content;
-  else content = '<div class="r4-lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div></div>'+content;
+  const labLabel = IS_HO05
+    ? 'Demonstração interna — dados de ensaio · HO05 · armazenamento isolado'
+    : 'Laboratório P03-R1 · dados fictícios · armazenamento local';
+  const resetBtnLabel = IS_HO05 ? 'Reiniciar demonstração' : 'Reiniciar teste';
+  const switchUserBtn = IS_HO05 || state.people
+    ? '<button type="button" class="ux3-lab-btn" data-action="r1-link" data-hash="#login">Trocar usuário</button>'
+    : '';
+  content =
+    '<div class="lab ux3-shell-lab" data-shell-lab><span>' +
+    labLabel +
+    '</span><div class="contextbar">' +
+    ctxBarHtml +
+    switchUserBtn +
+    '<button type="button" class="ux3-lab-btn" aria-label="' +
+    resetBtnLabel +
+    '" data-action="reset">' +
+    resetBtnLabel +
+    '</button></div></div>' +
+    content;
   app.innerHTML = shell(content, area, ui.role, ui.flash, DEMO_META ? { ...DEMO_META, banner: null } : null, {
     state,
     actor,
@@ -2534,8 +2548,9 @@ async function downloadDraft(deal, show, valid) {
         label + ': ' + (isDate(value) ? formatDate(value) : value)] : [];
     }),
   ].filter(Boolean).join('\n');
-  const role = ui.role;
-  await saveChange(next => attachDraft(findShow(next, show.id).deal, role, name, client), { valid });
+  const actor = currentActor();
+  if (!canManageAgreement(actor, deal, state)) return;
+  await saveChange(next => attachDraft(findShow(next, show.id).deal, actor, name, client, next), { valid });
   const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
@@ -2561,7 +2576,8 @@ function useSampleContract(form) {
 
 function openEvidence(type, trigger = null) {
   const found = currentShow();
-  if (!found || !canRead(ui.role, found.deal)) return;
+  const actor = currentActor();
+  if (!found || !canManageAgreement(actor, found.deal, state)) return;
   const { deal, show } = found;
   const historical = show.phase === 'expired';
   const activeShows = historical ? [show] : deal.shows.filter(item => item.phase === 'active');
@@ -2575,7 +2591,8 @@ function openEvidence(type, trigger = null) {
 
 function openReuseSignal(signalId, trigger) {
   const found = currentShow();
-  if (!found || !canRead(ui.role, found.deal)) return;
+  const actor = currentActor();
+  if (!found || !canManageAgreement(actor, found.deal, state)) return;
   const { deal, show } = found;
   const signal = deal.evidence.find(e => e.id === signalId);
   if (!signal) return;
@@ -2590,6 +2607,10 @@ function openCommercialEditor(button) {
   const found = currentShow();
   if (!found) return;
   const { deal, show } = found;
+  const actor = currentActor();
+  const agreementSections = new Set(['agreement', 'installments', 'partial', 'pacts', 'deal-conditions', 'client']);
+  if (agreementSections.has(section) && !canManageAgreement(actor, deal, state)) return;
+  if (!agreementSections.has(section) && !canEditShowLocal(actor, deal, show, state)) return;
   if (section === 'agreement') {
     const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'r4-editor-heading', agreementDialog(deal, show));
     dialog.dataset.returnTo = '#edit-agreement';
@@ -2810,6 +2831,12 @@ function showOperation(trigger, selection = trigger.dataset) {
 
 function openEconomicDialog(trigger, selection = trigger.dataset) {
   const { command, id, item } = selection;
+  if (command === 'open-show-finance') {
+    const menu = trigger.closest('[popover]');
+    if (menu?.matches(':popover-open')) menu.hidePopover();
+    go('#financeiro/' + id);
+    return;
+  }
   const actor = currentActor();
   const [title,body] = economicDialog(state, actor, command, id, item);
   if (!title) return;
@@ -2862,6 +2889,71 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
     };
     pctInput?.addEventListener('input', updateRatePreview);
     updateRatePreview();
+  }
+  const teamFeeOut = dialog.querySelector('[data-team-fee-preview]');
+  if (teamFeeOut) {
+    const tfForm = teamFeeOut.closest('form');
+    const meta = dialog.querySelector('[data-team-fee-meta]');
+    const modeSel = tfForm?.elements?.mode;
+    const amtInput = tfForm?.elements?.amount;
+    const pctInput = tfForm?.elements?.percent;
+    const fixedWrap = dialog.querySelector('[data-team-fee-field="fixed"]');
+    const pctWrap = dialog.querySelector('[data-team-fee-field="percent"]');
+    const baseRaw = meta?.dataset.baseCents ?? '';
+    const confirmedCents = BigInt(meta?.dataset.confirmedCents || '0');
+    const declaredCents = BigInt(meta?.dataset.declaredCents || '0');
+    const extClosed = meta?.dataset.extClosed === '1';
+    const updateTeamFeePreview = () => {
+      const mode = modeSel?.value || 'exempt';
+      if (fixedWrap) fixedWrap.hidden = mode !== 'fixed';
+      if (pctWrap) pctWrap.hidden = mode !== 'percent';
+      let due = null;
+      let msg = '';
+      if (mode === 'exempt') {
+        due = 0n;
+        msg = 'Condição: Isento (R$ 0,00 · sem cobrança).';
+      } else if (mode === 'fixed') {
+        try {
+          const val = cents(amtInput?.value || '');
+          if (val != null && val > 0) {
+            due = BigInt(val);
+            msg = 'Taxa prevista: ' + money(due) + ' (valor fixo por Show).';
+          } else {
+            msg = 'Informe um valor fixo positivo.';
+          }
+        } catch (err) {
+          msg = err.message;
+        }
+      } else if (mode === 'percent') {
+        try {
+          const u = percentUnits(pctInput?.value || '');
+          if (u == null || !(u > 0) || u > 1000000) {
+            msg = 'Informe um percentual acima de 0% até 100%.';
+          } else if (baseRaw === '') {
+            msg = percentText(u) + '% sobre cachê original (base ainda não definida — será apurada quando o cachê for informado).';
+          } else {
+            due = (BigInt(baseRaw) * BigInt(u) + 500000n) / 1000000n;
+            msg = 'Taxa prevista: ' + money(due) + ' (' + percentText(u) + '% sobre cachê original de ' + money(baseRaw) + ').';
+          }
+        } catch (err) {
+          msg = err.message;
+        }
+      }
+      if (due != null && confirmedCents > due) {
+        const diff = confirmedCents - due;
+        msg += ' Atenção: já há ' + money(confirmedCents) + ' confirmados — será sinalizado excedente/diferença de ' + money(diff) + ' para conferência (não ocultará fatos pagos).';
+      } else if (due === 0n && declaredCents > 0n) {
+        msg += ' Atenção: já há ' + money(declaredCents) + ' informados pela equipe — o histórico e a diferença permanecerão visíveis para conferência.';
+      }
+      if (extClosed) {
+        msg += ' Show já fechado na equipe externa: o snapshot histórico será preservado com registro de revisão.';
+      }
+      teamFeeOut.textContent = msg;
+    };
+    modeSel?.addEventListener('change', updateTeamFeePreview);
+    amtInput?.addEventListener('input', updateTeamFeePreview);
+    pctInput?.addEventListener('input', updateTeamFeePreview);
+    updateTeamFeePreview();
   }
   const splitOut = dialog.querySelector('[data-split-preview]');
   if (splitOut) {
@@ -3217,15 +3309,17 @@ app.addEventListener('click', async event => {
     openDatePicker(button);
   } else if (action === 'agreement-overview') {
     const deal = state.deals.find(item => item.id === button.dataset.deal);
-    if (!deal || !canRead(currentActor(), deal, state)) return;
-    openOverlay(button, 'quick-modal r5-overview-modal', 'agreement-overview-title', agreementOverviewDialog(state, ui, deal));
+    const actor = currentActor();
+    if (!deal || !canRead(actor, deal, state)) return;
+    openOverlay(button, 'quick-modal r5-overview-modal', 'agreement-overview-title', agreementOverviewDialog(state, ui, deal, actor));
   } else if (action === 'quick-summary') {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const id = button.hash.split('/')[1];
-    const show = summary(state, id, currentActor());
+    const actor = currentActor();
+    const show = summary(state, id, actor);
     if (!show) return;
     event.preventDefault();
-    openOverlay(button, 'quick-modal', 'quick-summary-title', quickSummary(state, ui, show, findShow(state, id).deal, visibleShows()));
+    openOverlay(button, 'quick-modal', 'quick-summary-title', quickSummary(state, ui, show, findShow(state, id).deal, visibleShows(), actor));
   } else if (['view', 'day', 'today', 'period'].includes(action)) {
     ui.flash = '';
     changeCalendar(action, button);
@@ -3235,7 +3329,13 @@ app.addEventListener('click', async event => {
       title?.scrollIntoView({ block: 'start' });
     }
   } else if (action === 'open-catalog') {
-    if (button.closest('#new-form') || canRead(ui.role, currentShow()?.deal ?? {})) openCatalog(button);
+    const actor = currentActor();
+    const kind = button.dataset.catalog;
+    const foundNow = currentShow();
+    const allowCat = kind === 'client'
+      ? (button.closest('#new-form') ? canSellInContext(state, actor) : Boolean(foundNow && canManageAgreement(actor, foundNow.deal, state)))
+      : (button.closest('#new-form') || Boolean(foundNow && canEditShowLocal(actor, foundNow.deal, foundNow.show, state)));
+    if (allowCat) openCatalog(button);
   } else if (['add-installment', 'remove-installment', 'recalculate-installments'].includes(action)) {
     updateInstallments(action, button);
   } else if (action === 'toggle-filters') {
@@ -3514,7 +3614,12 @@ function editCommercial(state, id, role, form, data) {
       rehearsal: form.elements.rehearsalOn?.checked ? (raw.rehearsal || '') : '',
     };
     const targetField = kind === 'deal-conditions' || deal.shows.length === 1 ? 'specialConditions' : 'showConditions';
-    editAgreement(state, deal, show, role, { terms: deal.terms, [targetField]: cleaned });
+    editAgreement(state, deal, show, role, {
+      terms: deal.terms,
+      [targetField]: cleaned,
+      conditionsOnly: kind === 'conditions',
+      dealConditions: kind === 'deal-conditions',
+    });
     return result(kind === 'deal-conditions' ? 'Condições do acordo salvas.' : 'Condições da apresentação salvas.',
       kind === 'deal-conditions' ? '#edit-deal-conditions' : '#edit-conditions');
   }
@@ -3531,7 +3636,7 @@ function editCommercial(state, id, role, form, data) {
     return result('Data e horário salvos. Radar atualizado.', '#schedule-heading');
   }
   if (kind === 'historical-schedule') {
-    correctHistoricalSchedule(deal, show, role, readInputs(form, {}), data.get('note'));
+    correctHistoricalSchedule(deal, show, role, readInputs(form, {}), data.get('note'), state);
     return result('Data histórica corrigida. Confirmação e evidências preservadas.', '#schedule-heading');
   }
   if (kind === 'location') {
@@ -3539,7 +3644,7 @@ function editCommercial(state, id, role, form, data) {
     return result('Local e contato deste Show salvos.', '#location-heading');
   }
   if (kind === 'identity') {
-    editIdentity(deal, show, role, data.get('title'));
+    editIdentity(deal, show, role, data.get('title'), state);
     return result('Nome do evento salvo.', '#identity-heading');
   }
   if (kind === 'client') {

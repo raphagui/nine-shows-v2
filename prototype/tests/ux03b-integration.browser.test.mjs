@@ -110,13 +110,17 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await page.getByRole('heading', { level: 1, name: 'Pessoas e vínculos' }).waitFor();
     await auditScreen(page, 'Pessoas 1440', 'ux03b-pessoas-1440.png');
 
-    // 5. Financeiro Nine: duas abas (Fechamentos | Taxas de equipes) -> Taxas começa VAZIA ("Nenhuma taxa a receber")!
+    // 5. Financeiro Nine: duas abas (Fechamentos | Taxas de equipes) -> H09 lista Shows externos isentos com 0 pendências e "Em aberto" vazio!
     await page.goto(HO05_HTML.href + '#financeiro');
     await page.getByRole('tab', { name: 'Fechamentos' }).waitFor();
     await page.getByRole('tab', { name: /Taxas de equipes/ }).click();
+    await page.locator('[data-team-fees-panel]').waitFor();
+    assert.match(await page.locator('[data-team-fees-summary]').innerText(), /Nenhuma pendência em aberto/);
+    await page.locator('select[name="teamFeeStatus"]').selectOption('open');
     await page.locator('[data-team-fees-empty]').waitFor();
-    assert.match(await page.locator('[data-team-fees-empty]').innerText(), /Nenhuma taxa a receber/);
-    await auditScreen(page, 'Financeiro Nine · Taxas vazia 1440', 'ux03b-finance-taxas-empty-1440.png');
+    assert.match(await page.locator('[data-team-fees-empty]').innerText(), /Nenhuma taxa em aberto/);
+    await page.locator('select[name="teamFeeStatus"]').selectOption('');
+    await auditScreen(page, 'Financeiro Nine · Taxas inicial H09 1440', 'ux03b-finance-taxas-empty-1440.png');
 
     // 6. Artistas -> DJ Alexia: conferir Riders independentes + configurar Taxa Nine Shows (5% sobre cachê original) para NOVOS Shows
     await page.goto(HO05_HTML.href + '#artistas/1');
@@ -136,7 +140,9 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
 
     // Show passado (Festival Costa Fictícia) NÃO virou cobrável retroativamente!
     await page.goto(HO05_HTML.href + '#financeiro/taxas');
+    await page.locator('select[name="teamFeeStatus"]').selectOption('open');
     await page.locator('[data-team-fees-empty]').waitFor();
+    await page.locator('select[name="teamFeeStatus"]').selectOption('');
 
     // 7. Criar NOVO SHOW para DJ Alexia partindo do botão + Novo Show no Início (Harmonia/R5.2 real!),
     // com cachê R$ 8.000 + logística R$ 2.000 e personalizando rider de camarim sem alterar o técnico!
@@ -453,27 +459,27 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
 
     const transferCard = page.locator('[data-team-transfers]');
     await transferCard.waitFor();
-    const initialTransfersText = await transferCard.innerText();
-    assert.match(initialTransfersText, /Nine Shows → Equipe DJ Alexia.*10\.000,00/);
-    assert.match(initialTransfersText, /Nine Shows → Equipe Litoral C.*15\.000,00/);
+    const initialTransfersText = (await transferCard.innerText()).replace(/\s+/g, ' ');
+    assert.match(initialTransfersText, /Saída para Equipe DJ Alexia.*10\.000,00/);
+    assert.match(initialTransfersText, /Saída para Equipe Litoral C.*15\.000,00/);
 
-    // 5. Repasse parcial R$ 4.000 para Equipe DJ Alexia
-    await transferCard.getByRole('button', { name: /Repassar para Equipe DJ Alexia/ }).click();
+    // 5. Repasse parcial R$ 4.000 para Equipe DJ Alexia (B1 H06/H08: linha por contraparte/sentido + ação explícita)
+    await transferCard.locator('[data-transfer-obligation]', { hasText: 'Equipe DJ Alexia' }).getByRole('button', { name: 'Registrar saída realizada', exact: true }).click();
     dlg = activeDialog(page);
     await dlg.locator('input[name="amount"]').fill('4000,00');
     await dlg.getByRole('button', { name: 'Registrar repasse', exact: true }).click();
     await dlg.waitFor({ state: 'detached' });
 
     // 6. Repasse parcial R$ 6.000 para Equipe Litoral C
-    await transferCard.getByRole('button', { name: /Repassar para Equipe Litoral C/ }).click();
+    await transferCard.locator('[data-transfer-obligation]', { hasText: 'Equipe Litoral C' }).getByRole('button', { name: 'Registrar saída realizada', exact: true }).click();
     dlg = activeDialog(page);
     await dlg.locator('input[name="amount"]').fill('6000,00');
     await dlg.getByRole('button', { name: 'Registrar repasse', exact: true }).click();
     await dlg.waitFor({ state: 'detached' });
 
-    const updatedTransfersText = await transferCard.innerText();
-    assert.match(updatedTransfersText, /Nine Shows → Equipe DJ Alexia.*Pendente: R\$\s*6\.000,00/);
-    assert.match(updatedTransfersText, /Nine Shows → Equipe Litoral C.*Pendente: R\$\s*9\.000,00/);
+    const updatedTransfersText = (await transferCard.innerText()).replace(/\s+/g, ' ');
+    assert.match(updatedTransfersText, /Saída para Equipe DJ Alexia.*Saldo: R\$\s*6\.000,00/);
+    assert.match(updatedTransfersText, /Saída para Equipe Litoral C.*Saldo: R\$\s*9\.000,00/);
     // Valor comercial do acordo segue R$ 30.000,00 sem duplicação!
     const receiptSummary = await page.locator('.r2-receipt-summary').innerText();
     assert.match(receiptSummary, /30\.000,00/);

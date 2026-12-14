@@ -54,8 +54,14 @@ test('T03 · isenção inicial não cria obrigação R$ 0; alteração futura n�
   assert.equal(s1.teamFeeObligation, undefined);
   assert.equal(teamFeeSummary(state, d1, s1).applicable, false);
   assert.equal(teamFeeSummary(state, d1, s1).status, 'exempt');
-  // Lista Taxas de equipes Nine começa VAZIA ("Nenhuma taxa a receber")!
-  assert.equal(listTeamFees(state, 'admin').items.length, 0);
+  // B2 H09: Central Taxas de equipes lista Shows externos isentos (sem criar cobrança/pendência) e filtro 'open' segue vazio!
+  const list1 = listTeamFees(state, 'admin');
+  const s1Row = list1.items.find((i) => i.show.id === s1.id);
+  assert.ok(s1Row, 'H09: Show externo isento deve aparecer na central Taxas de equipes');
+  assert.equal(s1Row.fee.status, 'exempt');
+  assert.equal(list1.totals.openCount, 0);
+  assert.equal(list1.totals.due, 0n);
+  assert.equal(listTeamFees(state, 'admin', { status: 'open' }).items.length, 0);
 
   // 2. ADMIN configura padrão futuro: 5% sobre cachê original a partir de 2026-12-01
   saveProfile(state, 'Caio Nuvem', 'admin', 'external-fee', {
@@ -90,7 +96,9 @@ test('T03 · isenção inicial não cria obrigação R$ 0; alteração futura n�
   assert.equal(f2.applicable, true);
   assert.equal(f2.due, 40000n); // 5% de 8.000 = 400,00 (logística de 2.000 protegida!)
   assert.equal(f2.status, 'due');
-  assert.equal(listTeamFees(state, 'admin').items.length, 1);
+  assert.equal(listTeamFees(state, 'admin', { status: 'open' }).items.length, 1);
+  assert.equal(listTeamFees(state, 'admin').totals.count, 1);
+  assert.ok(listTeamFees(state, 'admin').totals.exemptCount >= 1);
 
   // 4. Novo Show 3 global sem base definida -> status awaiting_base sem bloquear venda; ao definir cachê via termos calcula automaticamente!
   const d3 = addDeal(state, 'ana', {

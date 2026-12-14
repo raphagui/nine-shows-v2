@@ -497,11 +497,48 @@ export function canSeeShow(state, actor, show, deal = null) {
   return artistAuthorized;
 }
 
+export function canAccessCommercialArea(state, actor) {
+  const ctx = resolveActor(state, actor);
+  if (!ctx.active) return false;
+  if (ctx.isExternalCtx) {
+    return Boolean(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes('admin'));
+  }
+  return Boolean(ctx.isNineAdmin || ctx.isSeller);
+}
+
+export function canReadShowCommercial(state, actor, show, deal = null) {
+  const ctx = resolveActor(state, actor);
+  if (!ctx.active || !show) return false;
+  const targetDeal = deal || findShow(state, show.id)?.deal || null;
+  if (!targetDeal) return false;
+  if (!isShowParticipating(state, show)) return false;
+  if (ctx.isExternalCtx) {
+    if (!(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes('admin'))) return false;
+    const finTeam = showFinanceTeamId(state, show);
+    const prodTeam = showProductionTeamId(state, show);
+    const teamArtists = ctx.isNineAdmin ? (ctx.team?.artists ?? []) : ctx.scopedArtists;
+    return Boolean(
+      teamArtists.includes(show.artist) ||
+      finTeam === ctx.ctx ||
+      prodTeam === ctx.ctx,
+    );
+  }
+  if (ctx.isNineAdmin) {
+    return (targetDeal.shows ?? []).every((s) => isShowParticipating(state, s));
+  }
+  return Boolean(
+    ctx.isSeller &&
+    !targetDeal.externalSale &&
+    (targetDeal.owner === ctx.id || targetDeal.owner === ctx.personId),
+  );
+}
+
 export function canReadCommercial(state, actor, deal) {
   const ctx = resolveActor(state, actor);
   if (!ctx.active || !deal) return false;
   if (ctx.isExternalCtx) {
-    return Boolean(ctx.isManager && deal.externalSale && deal.originTeamId === ctx.ctx);
+    if (!(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes('admin'))) return false;
+    return (deal.shows ?? []).some((s) => canReadShowCommercial(state, actor, s, deal));
   }
   if (ctx.isNineAdmin) {
     return (deal.shows ?? []).every((s) => isShowParticipating(state, s));

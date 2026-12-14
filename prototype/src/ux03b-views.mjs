@@ -1,6 +1,7 @@
 import {
   ARTISTS,
   allShows,
+  canManageAgreement,
   effectiveDate,
   findShow,
   formatDate,
@@ -21,6 +22,7 @@ import {
   NINE_TEAM_ID,
   ROLE_LABELS,
   activeLoginAccounts,
+  canAccessCommercialArea,
   canAccessFinanceArea,
   canAccessProductionArea,
   canAccessTeam,
@@ -128,31 +130,38 @@ export function deriveNotifications(state, actor) {
     const dealVisibleShows = deal.shows.filter((s) => canSeeShow(state, actor, s, deal));
     if (!dealVisibleShows.length) continue;
 
-    // 1. Negociações ativas ainda não confirmadas (para quem pode ler/gerir Comercial)
+    // 1. Negociações ativas ainda não confirmadas (tarefa acionável apenas quando o ator pode gerir o acordo; informativo para leitura externa)
     if (canReadCommercial(state, actor, deal)) {
+      const canManageDeal = canManageAgreement(actor, deal, state);
       for (const s of dealVisibleShows) {
         if (s.phase === 'active' && !s.confirmedWith) {
           notices.push({
             id: 'comm-confirm:' + s.id,
             showId: s.id,
-            kind: 'task',
+            kind: canManageDeal ? 'task' : 'info',
             done: false,
             icon: 'brief',
             title: 'Negociação aguardando confirmação',
-            body: s.title + ' · ' + s.artist + ' precisa de sinal ou contrato assinado.',
+            body: canManageDeal
+              ? s.title + ' · ' + s.artist + ' precisa de sinal ou contrato assinado.'
+              : s.title + ' · ' + s.artist + ' em negociação comercial.',
+            actionLabel: canManageDeal ? 'Confirmar no Comercial' : 'Ver no Comercial',
             hash: '#show/' + s.id,
           });
         }
       }
     }
 
-    // 2. Sinais informados pendentes de conferência (para Financeiro autorizado)
+    // 2. Sinais informados pendentes de conferência (para Financeiro autorizado · filtra escopo em pacote misto externo!)
     if (!seenDeals.has(deal.id)) {
       seenDeals.add(deal.id);
       const firstFin = dealVisibleShows.find((s) => canOpenShowFinance(state, actor, s));
       if (firstFin) {
         const acc = accountReceipts(deal, firstFin, state);
+        const visibleIds = new Set(dealVisibleShows.map((s) => s.id));
+        const isMixedExt = ctx.isExternalCtx && dealVisibleShows.length < deal.shows.length;
         for (const sig of acc.signals) {
+          if (isMixedExt && sig.evidence.scope?.length && !sig.evidence.scope.some((id) => visibleIds.has(id))) continue;
           if (sig.status === 'pending' && !sig.incoherent) {
             notices.push({
               id: 'fin-signal:' + sig.evidence.id,
@@ -162,6 +171,7 @@ export function deriveNotifications(state, actor) {
               icon: 'wallet',
               title: 'Sinal informado pelo Comercial',
               body: firstFin.title + ' · conferir recebimento de ' + money(sig.evidence.amount) + '.',
+              actionLabel: 'Conferir sinal',
               hash: '#financeiro/' + firstFin.id,
             });
           } else if (sig.confirmed) {
@@ -199,6 +209,7 @@ export function deriveNotifications(state, actor) {
                   ? 'Repasse a receber de ' + obl.fromTeamName
                   : 'Repasse a realizar para ' + obl.toTeamName,
               body: firstFin.title + ' · saldo pendente de ' + money(obl.pending) + '.',
+              actionLabel: 'Abrir repasses',
               hash: '#financeiro/' + firstFin.id,
             });
           }
@@ -220,6 +231,7 @@ export function deriveNotifications(state, actor) {
             icon: 'users',
             title: 'Produção em organização',
             body: s.title + ' · ' + s.artist + ' · equipe e custos aguardando entrega.',
+            actionLabel: 'Abrir Produção',
             hash: '#producao/' + s.id,
           });
         } else {
@@ -249,6 +261,7 @@ export function deriveNotifications(state, actor) {
               icon: 'wallet',
               title: 'Taxa Nine Shows informada para conferência',
               body: fee.debtorTeamName + ' informou ' + money(fee.declaredPending) + ' em ' + s.title + '.',
+              actionLabel: 'Conferir taxa',
               hash: '#financeiro/taxas',
             });
           } else if (
@@ -266,6 +279,7 @@ export function deriveNotifications(state, actor) {
               icon: 'wallet',
               title: 'Taxa Nine Shows em aberto',
               body: s.title + ' · ' + fee.ruleLabel + (fee.due != null ? ' (' + money(fee.due) + ')' : '') + '.',
+              actionLabel: 'Abrir Financeiro',
               hash: '#financeiro/' + s.id,
             });
           }
@@ -475,7 +489,14 @@ export function homeView(state, ui, actor) {
   const shortcuts = [];
   if (canCreate) shortcuts.push(['#novo', 'Novo Show', 'Abrir negociação comercial', 'plus']);
   shortcuts.push(['#agenda', 'Agenda', 'Compromissos autorizados', 'calendar']);
-  if (canCreate) shortcuts.push(['#comercial', 'Comercial', 'Sua carteira e acordos', 'brief']);
+  if (canAccessCommercialArea(state, actor)) {
+    shortcuts.push([
+      '#comercial',
+      'Comercial',
+      ctx.isExternalCtx ? 'Condições dos Shows da equipe' : 'Sua carteira e acordos',
+      'brief',
+    ]);
+  }
   if (canAccessProductionArea(state, actor)) shortcuts.push(['#producao', 'Produção', 'Equipe, riders e despesas', 'users']);
   if (canAccessFinanceArea(state, actor)) shortcuts.push(['#financeiro', 'Financeiro', viewTeamId === NINE_TEAM_ID ? 'Fechamentos e taxas' : 'Recebimentos e pagamentos', 'wallet']);
   if (ctx.isArtist) shortcuts.push(['#meus-shows', 'Meus Shows', 'Valores e demonstrativos', 'doc']);
@@ -726,7 +747,7 @@ export function teamDetailView(state, ui, actor, teamId) {
     teamShows.length +
     '</strong><small>Apresentações autorizadas</small></div>' +
     '</div>' +
-    '<div class="tabs" role="tablist" aria-label="Seções da equipe">' +
+    '<div class="tabs r-segmented-tabs is-top" role="tablist" aria-label="Seções da equipe">' +
     [
       ['shows', 'Shows'],
       ['people', 'Pessoas e vínculos'],
@@ -1075,11 +1096,21 @@ export function notificationsView(state, ui, actor) {
       ? filtered
           .map((n) => {
             const read = isRead(n);
+            const isPendingTask = n.kind === 'task' && !n.done;
+            const stateClass = !read ? 'is-unread' : isPendingTask ? 'is-read is-pending' : 'is-read is-quiet';
+            const symbolClass = isPendingTask ? 'warn' : read ? 'is-quiet' : '';
+            const ctaLabel = n.actionLabel || 'Abrir para resolver';
             return (
-              '<div class="ux3-notice" data-notice-id="' +
+              '<div class="ux3-notice ' +
+              stateClass +
+              '" data-notice-id="' +
               esc(n.id) +
+              '" data-read="' +
+              (read ? '1' : '0') +
+              '" data-pending="' +
+              (isPendingTask ? '1' : '0') +
               '"><span class="ux3-symbol ' +
-              (n.kind === 'task' && !n.done ? 'warn' : '') +
+              symbolClass +
               '">' +
               uxIco(n.icon) +
               '</span><div><button type="button" class="opennotice" data-action="ux3-open-notice" data-id="' +
@@ -1092,10 +1123,19 @@ export function notificationsView(state, ui, actor) {
               '</b><p class="muted">' +
               esc(n.body) +
               '</p></button><div class="ux3-note-actions">' +
-              (n.done ? pill('Resolvida', 'ok') : n.kind === 'task' ? pill('Pendente', 'warn') : pill('Informativo')) +
+              (n.done ? pill('Resolvida', 'ok') : isPendingTask ? pill('Pendente', 'warn') : pill('Informativo')) +
+              (isPendingTask
+                ? '<button type="button" class="small ux3-notice-cta" data-action="ux3-open-notice" data-id="' +
+                  esc(n.id) +
+                  '" data-hash="' +
+                  esc(n.hash) +
+                  '">' +
+                  esc(ctaLabel) +
+                  ' ›</button>'
+                : '') +
               (!read
                 ? '<button type="button" class="small ghost" data-action="ux3-read-one" data-id="' + esc(n.id) + '">Marcar lida</button>'
-                : '<small class="muted">Lida</small>') +
+                : '<span class="ux3-read-tag">Lida</span>') +
               '</div></div></div>'
             );
           })

@@ -370,20 +370,20 @@ test('Jornada B1 · Pacote global R$ 20k Jhow 5k / Alexia 15k (externa recebe 5k
     assert.match(await feeRow.innerText(), /Aguarda repasse da equipe externa/);
     assert.match((await page.locator('.closing').innerText()).replace(/\s+/g, ' '), /Confirme o repasse recebido da equipe externa.*5\.000,00/);
 
-    // 6) Voltar a Recebimentos e confirmar repasse recebido de R$ 5.000,00 (parcial 2k + restante 3k)
+    // 6) Voltar a Recebimentos e confirmar entrada recebida de R$ 5.000,00 (parcial 2k + restante 3k) · B1 H06/H08 rótulos explícitos
     await page.getByRole('button', { name: 'Recebimentos', exact: true }).click();
     const transferCard = page.locator('[data-team-transfers]');
-    assert.match((await transferCard.innerText()).replace(/\s+/g, ' '), /A receber da equipe externa: R\$\s*5\.000,00/);
+    assert.match((await transferCard.innerText()).replace(/\s+/g, ' '), /Entrada de .*Saldo: R\$\s*5\.000,00/);
 
-    await transferCard.getByRole('button', { name: 'Confirmar repasse recebido', exact: true }).click();
+    await transferCard.getByRole('button', { name: 'Registrar entrada recebida', exact: true }).click();
     d = activeDialog(page);
     await d.locator('input[name="amount"]').fill('2000,00');
     await d.locator('input[name="paidDate"]').fill('07/12/2026');
     await d.getByRole('button', { name: 'Confirmar repasse', exact: true }).click();
     await d.waitFor({ state: 'hidden' });
-    assert.match((await transferCard.innerText()).replace(/\s+/g, ' '), /A receber da equipe externa: R\$\s*3\.000,00/);
+    assert.match((await transferCard.innerText()).replace(/\s+/g, ' '), /Saldo: R\$\s*3\.000,00/);
 
-    await transferCard.getByRole('button', { name: 'Confirmar repasse recebido', exact: true }).click();
+    await transferCard.getByRole('button', { name: 'Registrar entrada recebida', exact: true }).click();
     d = activeDialog(page);
     assert.equal(await d.locator('input[name="amount"]').inputValue(), '3.000,00');
     await d.locator('input[name="paidDate"]').fill('08/12/2026');
@@ -394,7 +394,7 @@ test('Jornada B1 · Pacote global R$ 20k Jhow 5k / Alexia 15k (externa recebe 5k
     const recSummary = (await page.locator('.r2-receipt-summary').innerText()).replace(/\s+/g, ' ');
     assert.match(recSummary, /Recebido do contratante R\$\s*20\.000,00/);
     assert.doesNotMatch(recSummary, /25\.000,00/);
-    assert.match((await transferCard.innerText()).replace(/\s+/g, ' '), /Repasse recebido integralmente/);
+    assert.match((await transferCard.innerText()).replace(/\s+/g, ' '), /Entrada recebida integralmente/);
 
     // 7) Quitar todos os pagamentos (incluindo Fee 500 agora liberado!) e concluir fechamento + PDF
     await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
@@ -460,8 +460,8 @@ test('Jornada B2 & B3 · Nine recebe R$ 20k (repasse R$ 15k + D05.5 visível ap�
     await outboundNotice.waitFor();
     assert.match((await outboundNotice.innerText()).replace(/\s+/g, ' '), /15\.000,00/);
 
-    // Registrar repasse realizado à equipe externa (15.000) -> notice some e Jhow continua fechado!
-    await outboundNotice.getByRole('button', { name: 'Registrar repasse realizado', exact: true }).click();
+    // Registrar saída realizada à equipe externa (15.000) -> notice some e Jhow continua fechado! (B1 H06/H08)
+    await outboundNotice.getByRole('button', { name: 'Registrar saída realizada', exact: true }).click();
     d = activeDialog(page);
     assert.equal(await d.locator('input[name="amount"]').inputValue(), '15.000,00');
     await d.getByRole('button', { name: 'Registrar repasse', exact: true }).click();

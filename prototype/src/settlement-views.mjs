@@ -756,18 +756,47 @@ export function economicDialog(state, role, cmd, id, item) {
   } else if (cmd === 'team-fee-override') {
     if (!actorCtx.isNineAdmin || actorCtx.isExternalCtx || !show) return [];
     const fee = teamFeeSummary(state, d, show);
-    title = 'Exceção de Taxa Nine Shows · ' + show.artist;
+    const curMode = fee.mode === 'none' ? 'exempt' : fee.mode;
+    const baseCents = fee.base != null ? Number(fee.base) : '';
+    const confirmedCents = Number(fee.confirmedPaid ?? 0n);
+    const declaredCents = Number(fee.declaredPending ?? 0n);
+    const extClosed = Boolean(fee.debtorTeamId && show.teamClosures?.[fee.debtorTeamId]?.length);
+    title = 'Editar taxa · ' + show.artist;
     submit = 'Salvar condição do Show';
     body =
-      '<div class="p-rate-summary"><small>' +
-      esc(show.title + ' · ' + fee.debtorTeamName) +
+      '<div class="p-rate-summary" data-team-fee-meta data-base-cents="' +
+      esc(String(baseCents)) +
+      '" data-confirmed-cents="' +
+      confirmedCents +
+      '" data-declared-cents="' +
+      declaredCents +
+      '" data-ext-closed="' +
+      (extClosed ? '1' : '0') +
+      '"><small>' +
+      esc(show.title + ' · ' + formatDate(show.date) + ' · ' + fee.debtorTeamName) +
       '</small><strong>Atual: ' +
       esc(fee.ruleLabel) +
-      '</strong><small>Altera apenas esta apresentação sem modificar o padrão do artista nem apagar pagamentos anteriores.</small></div>' +
-      choice('Modalidade para este Show', 'mode', Object.entries(TEAM_FEE_MODES), fee.mode === 'none' ? 'exempt' : fee.mode) +
-      amountField('Valor fixo por Show (quando Fixo)', 'amount', fee.rule?.fixedAmount ?? null) +
-      textField('Percentual sobre cachê original (%) (quando Percentual)', 'percent', fee.rule?.percentUnits != null ? percentText(fee.rule.percentUnits) : '', 'inputmode="decimal" placeholder="Ex.: 5"') +
-      note('Motivo da exceção autorizada');
+      '</strong><small>' +
+      (fee.base != null
+        ? 'Base de cachê original: <strong>' + fmt(fee.base) + '</strong> (logística excluída)'
+        : 'Base de cachê original ainda não definida') +
+      (fee.confirmedPaid > 0n ? ' · Confirmado: <strong>' + fmt(fee.confirmedPaid) + '</strong>' : '') +
+      (fee.declaredPending > 0n ? ' · Informado: <strong>' + fmt(fee.declaredPending) + '</strong>' : '') +
+      '</small></div>' +
+      choice('Modalidade para este Show', 'mode', Object.entries(TEAM_FEE_MODES), curMode) +
+      '<div data-team-fee-field="fixed"' +
+      (curMode === 'fixed' ? '' : ' hidden') +
+      '>' +
+      amountField('Valor fixo por Show (R$)', 'amount', fee.rule?.fixedAmount ?? null) +
+      '</div>' +
+      '<div data-team-fee-field="percent"' +
+      (curMode === 'percent' ? '' : ' hidden') +
+      '>' +
+      textField('Percentual sobre cachê original (%)', 'percent', fee.rule?.percentUnits != null ? percentText(fee.rule.percentUnits) : '', 'inputmode="decimal" placeholder="Ex.: 5"') +
+      '</div>' +
+      '<output class="p-rate-calc" data-team-fee-preview aria-live="polite"></output>' +
+      '<p class="help">Altera apenas esta apresentação (mesma regra na ficha do Show e na central). Não altera o padrão futuro do artista nem apaga pagamentos reais anteriores.</p>' +
+      note('Motivo da condição / ajuste');
   } else if (cmd === 'team-fee-declare') {
     if (!show) return [];
     const fee = teamFeeSummary(state, d, show);

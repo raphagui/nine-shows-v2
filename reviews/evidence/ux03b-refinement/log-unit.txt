@@ -1,0 +1,1028 @@
+
+> test
+> node --test tests/domain.test.mjs tests/production.test.mjs tests/settlement.test.mjs tests/r1.test.mjs tests/signal-origin.test.mjs tests/receipt-attribution.test.mjs tests/receipt-edit.test.mjs tests/receipt-integrity.test.mjs tests/r4.test.mjs tests/r52.test.mjs tests/parity-new-show.test.mjs tests/harmonia.test.mjs tests/pf.test.mjs tests/pf-fix.test.mjs tests/pf-integrated.test.mjs tests/pf-guards.test.mjs tests/pf-team-settlement.test.mjs tests/ux03b-t01-t02.test.mjs tests/ux03b-t03-fees.test.mjs tests/ux03b-t05-riders.test.mjs tests/ux03b-refinement-a.test.mjs tests/ux03b-refinement-b.test.mjs
+
+TAP version 13
+# Subtest: S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação
+ok 1 - S20/S23: sinal exige valor e data, sem caixa ou segunda confirmação
+  ---
+  duration_ms: 38.4535
+  type: 'test'
+  ...
+# Subtest: S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação
+ok 2 - S24: mero relato e rascunho falham, anexo assinado confirma, anexo posterior conserva confirmação
+  ---
+  duration_ms: 3.6194
+  type: 'test'
+  ...
+# Subtest: S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido
+ok 3 - S05/S26: sinal não localizado preserva compromisso, evidência e horário indefinido
+  ---
+  duration_ms: 9.5204
+  type: 'test'
+  ...
+# Subtest: S80: limites da sugestão, opção explícita, virada civil de mês e ano
+ok 4 - S80: limites da sugestão, opção explícita, virada civil de mês e ano
+  ---
+  duration_ms: 0.8081
+  type: 'test'
+  ...
+# Subtest: S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência
+ok 5 - S22/S81: sobreposição entre datas comerciais adjacentes, logística e coexistência
+  ---
+  duration_ms: 12.0742
+  type: 'test'
+  ...
+# Subtest: S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados
+ok 6 - S81: horários indefinidos e duração desconhecida exigem verificar, artistas distintos isolados
+  ---
+  duration_ms: 0.806
+  type: 'test'
+  ...
+# Subtest: S29/S30: escopo parcial e total, preço global sem rateio, impacto individual
+ok 7 - S29/S30: escopo parcial e total, preço global sem rateio, impacto individual
+  ---
+  duration_ms: 3.5306
+  type: 'test'
+  ...
+# Subtest: S75/S27: fixture expirada recuperável e compromissos irmãos preservados
+ok 8 - S75/S27: fixture expirada recuperável e compromissos irmãos preservados
+  ---
+  duration_ms: 2.9136
+  type: 'test'
+  ...
+# Subtest: S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação
+ok 9 - S66/S70/S71: carteira, tentativas diretas, detalhe do artista e edição sem propagação
+  ---
+  duration_ms: 3.0384
+  type: 'test'
+  ...
+# Subtest: R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico
+ok 10 - R01: recuperação exige decisão nova, e sinal tardio pode ficar no histórico
+  ---
+  duration_ms: 6.6215
+  type: 'test'
+  ...
+# Subtest: R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação
+ok 11 - R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmação
+  ---
+  duration_ms: 5.771
+  type: 'test'
+  ...
+# Subtest: R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido
+ok 12 - R03: intervalo do fim ao próximo início, incluindo D+1 e fim desconhecido
+  ---
+  duration_ms: 0.3971
+  type: 'test'
+  ...
+# Subtest: R05: DD/MM/AAAA e data impossível permanecem distintas
+ok 13 - R05: DD/MM/AAAA e data impossível permanecem distintas
+  ---
+  duration_ms: 0.3329
+  type: 'test'
+  ...
+# Subtest: R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência
+ok 14 - R07: corrige o registro e o acordo sem alterar carteira, identidade ou evidência
+  ---
+  duration_ms: 9.3877
+  type: 'test'
+  ...
+# Subtest: S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas
+ok 15 - S82: restrição inequívoca somente na nova confirmação; bordas ficam explícitas
+  ---
+  duration_ms: 3.5958
+  type: 'test'
+  ...
+# Subtest: R1-A: impede edição retroativa como nova alocação e permite correção factual auditável
+ok 16 - R1-A: impede edição retroativa como nova alocação e permite correção factual auditável
+  ---
+  duration_ms: 4.1255
+  type: 'test'
+  ...
+# Subtest: R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12
+ok 17 - R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12
+  ---
+  duration_ms: 4.0921
+  type: 'test'
+  ...
+# Subtest: S68 · catálogo contextual autoriza carteira própria e local comum
+ok 18 - S68 · catálogo contextual autoriza carteira própria e local comum
+  ---
+  duration_ms: 6.1577
+  type: 'test'
+  ...
+# Subtest: D04/S12 · composição comercial e centavos preservam fatos independentes
+ok 19 - D04/S12 · composição comercial e centavos preservam fatos independentes
+  ---
+  duration_ms: 6.385
+  type: 'test'
+  ...
+# Subtest: S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato
+ok 20 - S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato
+  ---
+  duration_ms: 8.1951
+  type: 'test'
+  ...
+# Subtest: S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via
+ok 21 - S86: rascunho sem cliente não vira Show nem confirmação em nenhuma via
+  ---
+  duration_ms: 1.6143
+  type: 'test'
+  ...
+# Subtest: S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos
+ok 22 - S87: troca antes e depois de sinal ou contrato conserva identidade, fatos e contatos
+  ---
+  duration_ms: 3.1782
+  type: 'test'
+  ...
+# Subtest: S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos
+ok 23 - S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e outros acordos
+  ---
+  duration_ms: 1.2054
+  type: 'test'
+  ...
+# Subtest: S88 · cadastro sintético mantém zeros, caracteres e canais separados
+ok 24 - S88 · cadastro sintético mantém zeros, caracteres e canais separados
+  ---
+  duration_ms: 2.3249
+  type: 'test'
+  ...
+# Subtest: S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida
+ok 25 - S89 · domínio normaliza hora completa e preserva desconhecido e entrada inválida
+  ---
+  duration_ms: 3.5601
+  type: 'test'
+  ...
+# Subtest: S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior
+ok 26 - S83–85 · condições opcionais comuns ao acordo e preservação da nota anterior
+  ---
+  duration_ms: 5.2594
+  type: 'test'
+  ...
+# Subtest: S94 · edição sem artistValue conserva o valor e a projeção autorizada
+ok 27 - S94 · edição sem artistValue conserva o valor e a projeção autorizada
+  ---
+  duration_ms: 1.866
+  type: 'test'
+  ...
+# Subtest: S97 · parcelas em centavos, resíduo na última calculada e casos parciais
+ok 28 - S97 · parcelas em centavos, resíduo na última calculada e casos parciais
+  ---
+  duration_ms: 2.5181
+  type: 'test'
+  ...
+# Subtest: S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados
+ok 29 - S97 · salvar parcelas antigas e alterar total não recalcula fatos pactuados
+  ---
+  duration_ms: 3.587
+  type: 'test'
+  ...
+# Subtest: S98 · inteiros, formatos pt-BR, limites e telefone internacional
+ok 30 - S98 · inteiros, formatos pt-BR, limites e telefone internacional
+  ---
+  duration_ms: 1.2524
+  type: 'test'
+  ...
+# Subtest: S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote
+ok 31 - S97 R4.3 · teto exato, zero, total em aberto, arredondamento e escopo do pacote
+  ---
+  duration_ms: 5.9734
+  type: 'test'
+  ...
+# Subtest: S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo
+ok 32 - S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos no acordo
+  ---
+  duration_ms: 6.1568
+  type: 'test'
+  ...
+# Subtest: S99 · composição preserva divergência, parciais e valor global na ficha anterior
+ok 33 - S99 · composição preserva divergência, parciais e valor global na ficha anterior
+  ---
+  duration_ms: 0.4082
+  type: 'test'
+  ...
+# Subtest: HARM-01 · shell sem áreas futuras inertes e links estritamente conforme permissão
+ok 34 - HARM-01 · shell sem áreas futuras inertes e links estritamente conforme permissão
+  ---
+  duration_ms: 4.5029
+  type: 'test'
+  ...
+# Subtest: HARM-02 · Novo Show sem atalhos redundantes; complementação parcial (pacote e solo) e valores pactuados preservam total sem rateio
+ok 35 - HARM-02 · Novo Show sem atalhos redundantes; complementação parcial (pacote e solo) e valores pactuados preservam total sem rateio
+  ---
+  duration_ms: 83.3631
+  type: 'test'
+  ...
+# Subtest: HARM-03 · revisão conjunta de preço e parcelas e edição de composição do pacote preservam evidências e teto
+ok 36 - HARM-03 · revisão conjunta de preço e parcelas e edição de composição do pacote preservam evidências e teto
+  ---
+  duration_ms: 24.89
+  type: 'test'
+  ...
+# Subtest: HARM-05 / PAR-C01 · desambiguação de apresentações com mesmo evento/data (artistas distintos e D+1) e reuso sem duplicar recebimento
+ok 37 - HARM-05 / PAR-C01 · desambiguação de apresentações com mesmo evento/data (artistas distintos e D+1) e reuso sem duplicar recebimento
+  ---
+  duration_ms: 27.8375
+  type: 'test'
+  ...
+# Subtest: HARM-C01 · projeção e persistência idênticas em edição por apresentação (fichas A/B, composições, pacote↔individual, histórico, recebimento e fechamento)
+ok 38 - HARM-C01 · projeção e persistência idênticas em edição por apresentação (fichas A/B, composições, pacote↔individual, histórico, recebimento e fechamento)
+  ---
+  duration_ms: 198.1619
+  type: 'test'
+  ...
+# Subtest: HARM-C02 · ajuste conjunto em Editar parcelas preserva composição ativa, bloqueia total top-level em individual e oferece continuidade contextual
+ok 39 - HARM-C02 · ajuste conjunto em Editar parcelas preserva composição ativa, bloqueia total top-level em individual e oferece continuidade contextual
+  ---
+  duration_ms: 24.6365
+  type: 'test'
+  ...
+# Subtest: P11 / T08 · ADMIN cria próprio cliente/venda, usa cliente de Ana sem transferir, atribui para Ana com autoria distinta e bloqueia terceiros
+ok 40 - P11 / T08 · ADMIN cria próprio cliente/venda, usa cliente de Ana sem transferir, atribui para Ana com autoria distinta e bloqueia terceiros
+  ---
+  duration_ms: 63.4866
+  type: 'test'
+  ...
+# Subtest: P06 / P07 / T03 / T04 · quatro caminhos solo, pacote split completo/incompleto, componentes parciais e compatibilidade mixed
+ok 41 - P06 / P07 / T03 / T04 · quatro caminhos solo, pacote split completo/incompleto, componentes parciais e compatibilidade mixed
+  ---
+  duration_ms: 13.4379
+  type: 'test'
+  ...
+# Subtest: P05 / R52-H04 / T06 · destaque de madrugada e data efetiva sem duplicação
+ok 42 - P05 / R52-H04 / T06 · destaque de madrugada e data efetiva sem duplicação
+  ---
+  duration_ms: 20.3871
+  type: 'test'
+  ...
+# Subtest: P10 / T09 · salvar negociação sem sinal não confirma; escopo parcial confirma somente abrangida sem duplicar recebimento
+ok 43 - P10 / T09 · salvar negociação sem sinal não confirma; escopo parcial confirma somente abrangida sem duplicar recebimento
+  ---
+  duration_ms: 9.6388
+  type: 'test'
+  ...
+# Subtest: A-02 reforçado · build-offline produz SHA-256 idêntico entre fontes LF e cópia com fontes CRLF
+ok 44 - A-02 reforçado · build-offline produz SHA-256 idêntico entre fontes LF e cópia com fontes CRLF
+  ---
+  duration_ms: 4235.8107
+  type: 'test'
+  ...
+# Subtest: PF-C01 · divergência de Pix bloqueia baixa direta, exige escolha explícita e preserva baixa direta no caso comum
+ok 45 - PF-C01 · divergência de Pix bloqueia baixa direta, exige escolha explícita e preserva baixa direta no caso comum
+  ---
+  duration_ms: 115.6072
+  type: 'test'
+  ...
+# Subtest: PF-C02 · correção contextual de credor da comissão sem seletor livre, preservando acordos legítimos, direitos e pagamentos
+ok 46 - PF-C02 · correção contextual de credor da comissão sem seletor livre, preservando acordos legítimos, direitos e pagamentos
+  ---
+  duration_ms: 67.2842
+  type: 'test'
+  ...
+# Subtest: PF-C03 / PF-C05 · Baile Horizonte (HO05): comissão e Fee próprio no fluxo comum, sem transferência fictícia, guarda de disponibilidade, fechamento e PDF
+ok 47 - PF-C03 / PF-C05 · Baile Horizonte (HO05): comissão e Fee próprio no fluxo comum, sem transferência fictícia, guarda de disponibilidade, fechamento e PDF
+  ---
+  duration_ms: 83.6537
+  type: 'test'
+  ...
+# Subtest: PF-C01a · domínio exige escolha válida, versão e consistência no Pix divergente, aceita outro destino vazio e preserva caso comum
+ok 48 - PF-C01a · domínio exige escolha válida, versão e consistência no Pix divergente, aceita outro destino vazio e preserva caso comum
+  ---
+  duration_ms: 5.053
+  type: 'test'
+  ...
+# Subtest: PF-C04a · complemento sem motivo só preenche campos ausentes e nunca sobrescreve fato conhecido sem justificativa
+ok 49 - PF-C04a · complemento sem motivo só preenche campos ausentes e nunca sobrescreve fato conhecido sem justificativa
+  ---
+  duration_ms: 9.7627
+  type: 'test'
+  ...
+# Subtest: PF-C05 · parcial, correção/desfazer, isenção 0%, mudança de titularidade, insuficiência real e não generalização para comissão/carreira
+ok 50 - PF-C05 · parcial, correção/desfazer, isenção 0%, mudança de titularidade, insuficiência real e não generalização para comissão/carreira
+  ---
+  duration_ms: 24.2117
+  type: 'test'
+  ...
+# Subtest: PF-C04 · origem leve sem alterar valor/data, identificação inline e coerência de titularidades na demonstração HO05
+ok 51 - PF-C04 · origem leve sem alterar valor/data, identificação inline e coerência de titularidades na demonstração HO05
+  ---
+  duration_ms: 18.455
+  type: 'test'
+  ...
+# Subtest: PF-L01 · HTML técnico offline não contém nenhum dado nominal ou chave da demonstração HO05
+ok 52 - PF-L01 · HTML técnico offline não contém nenhum dado nominal ou chave da demonstração HO05
+  ---
+  duration_ms: 458.1534
+  type: 'test'
+  ...
+# Subtest: PF-I04 · upgradeHo05State migra estado legado (PF-ordinary e PF-integrated) sem sobrescrever escolhas explícitas ou retroagir taxas em shows anteriores
+ok 53 - PF-I04 · upgradeHo05State migra estado legado (PF-ordinary e PF-integrated) sem sobrescrever escolhas explícitas ou retroagir taxas em shows anteriores
+  ---
+  duration_ms: 82.8049
+  type: 'test'
+  ...
+# Subtest: PF-I04 · edição técnica (r1Seed) permanece isolada do upgrade HO05
+ok 54 - PF-I04 · edição técnica (r1Seed) permanece isolada do upgrade HO05
+  ---
+  duration_ms: 39.2517
+  type: 'test'
+  ...
+# Subtest: PF-I03 · confirmação congela snapshot econômico; alterar taxas ou carreira depois não modifica Show anterior e novos Shows herdam vigente
+ok 55 - PF-I03 · confirmação congela snapshot econômico; alterar taxas ou carreira depois não modifica Show anterior e novos Shows herdam vigente
+  ---
+  duration_ms: 15.8241
+  type: 'test'
+  ...
+# Subtest: PF-I01 · sinal R$ 700 em plano 500 + 1.000 abate 200 da 2ª parcela, impede baixa ordinária de 1.000 e preserva excedente explícito
+ok 56 - PF-I01 · sinal R$ 700 em plano 500 + 1.000 abate 200 da 2ª parcela, impede baixa ordinária de 1.000 e preserva excedente explícito
+  ---
+  duration_ms: 14.9049
+  type: 'test'
+  ...
+# Subtest: PF-I02 · suggestReceiptDistribution e distributeDealReceipts preservam atribuição parcial 1.000/2.000 de 4.000 e recusam adivinhar saldo ambíguo
+ok 57 - PF-I02 · suggestReceiptDistribution e distributeDealReceipts preservam atribuição parcial 1.000/2.000 de 4.000 e recusam adivinhar saldo ambíguo
+  ---
+  duration_ms: 23.7847
+  type: 'test'
+  ...
+# Subtest: PF-I05 · saveSplitReceipt não duplica comercial, confirmReceiptOriginsBatch confirma apenas pendentes e internal sem titular NÃO entra no caixa Nine
+ok 58 - PF-I05 · saveSplitReceipt não duplica comercial, confirmReceiptOriginsBatch confirma apenas pendentes e internal sem titular NÃO entra no caixa Nine
+  ---
+  duration_ms: 59.5851
+  type: 'test'
+  ...
+# Subtest: PF-I06 & PF-I07 · fechamento agrupa pendências em linguagem operacional, Artistas oculta Atribuir preço já definido e aviso de mínimo renderiza na negociação
+ok 59 - PF-I06 & PF-I07 · fechamento agrupa pendências em linguagem operacional, Artistas oculta Atribuir preço já definido e aviso de mínimo renderiza na negociação
+  ---
+  duration_ms: 21.1587
+  type: 'test'
+  ...
+# Subtest: PF-L02 · divergência de Pix exige destinationVersion presente e vigente em savePayment
+ok 60 - PF-L02 · divergência de Pix exige destinationVersion presente e vigente em savePayment
+  ---
+  duration_ms: 31.1297
+  type: 'test'
+  ...
+# Subtest: PF-H06 · microtexto da mesa de pagamentos reflete valores pagos ou acertados
+ok 61 - PF-H06 · microtexto da mesa de pagamentos reflete valores pagos ou acertados
+  ---
+  duration_ms: 221.6391
+  type: 'test'
+  ...
+# Subtest: PF-C07 · sinal confirmado abate parcelas elegíveis sem duplicar recebimentos e preserva planos pós-sinal e excessos
+ok 62 - PF-C07 · sinal confirmado abate parcelas elegíveis sem duplicar recebimentos e preserva planos pós-sinal e excessos
+  ---
+  duration_ms: 184.6857
+  type: 'test'
+  ...
+# Subtest: PF-C09 & PF-C11 · Show novo DJ Keevin (HO05) herda configuração vigente sem saveTerms, custeia 603,26 sem classificação inútil e fecha
+ok 63 - PF-C09 & PF-C11 · Show novo DJ Keevin (HO05) herda configuração vigente sem saveTerms, custeia 603,26 sem classificação inútil e fecha
+  ---
+  duration_ms: 124.3922
+  type: 'test'
+  ...
+# Subtest: PF-C08 & §§8-9 · Pacote misto Aimi (Nine R$ 5.000) + Alexia (Externa R$ 8.000) segrega caixa Nine, terceiros em trânsito e fecha Aimi sem fechar Alexia
+ok 64 - PF-C08 & §§8-9 · Pacote misto Aimi (Nine R$ 5.000) + Alexia (Externa R$ 8.000) segrega caixa Nine, terceiros em trânsito e fecha Aimi sem fechar Alexia
+  ---
+  duration_ms: 125.3772
+  type: 'test'
+  ...
+# Subtest: PF-C08 · Pacote global interno+interno: definir preços uma vez sem motivo obrigatório, distribuir e fechar A com pendência exclusiva em B
+ok 65 - PF-C08 · Pacote global interno+interno: definir preços uma vez sem motivo obrigatório, distribuir e fechar A com pendência exclusiva em B
+  ---
+  duration_ms: 47.4219
+  type: 'test'
+  ...
+# Subtest: PF-C10 · busca inteligente de destinatários suporta 300+ nomes, acentos, homônimos e destinatário avulso sem criar cadastro órfão
+ok 66 - PF-C10 · busca inteligente de destinatários suporta 300+ nomes, acentos, homônimos e destinatário avulso sem criar cadastro órfão
+  ---
+  duration_ms: 202.0455
+  type: 'test'
+  ...
+# Subtest: PF-I08 · upgradeHo05State usa somente perfil contemporâneo à confirmação e nunca infere pagador do recebedor
+ok 67 - PF-I08 · upgradeHo05State usa somente perfil contemporâneo à confirmação e nunca infere pagador do recebedor
+  ---
+  duration_ms: 151.0397
+  type: 'test'
+  ...
+# Subtest: PF-I10 · changeScopes atualiza escopo em Show com confirmedEconomicSnapshot e bloqueia alteração em Show fechado
+ok 68 - PF-I10 · changeScopes atualiza escopo em Show com confirmedEconomicSnapshot e bloqueia alteração em Show fechado
+  ---
+  duration_ms: 13.0383
+  type: 'test'
+  ...
+# Subtest: PF-I11 Cenário A · Pacote global R$ 20k (externa recebe 5k+15k -> define Jhow 5k/Alexia 15k -> repasse 5k -> fecha Jhow sem duplicar comercial)
+ok 69 - PF-I11 Cenário A · Pacote global R$ 20k (externa recebe 5k+15k -> define Jhow 5k/Alexia 15k -> repasse 5k -> fecha Jhow sem duplicar comercial)
+  ---
+  duration_ms: 265.0249
+  type: 'test'
+  ...
+# Subtest: PF-I11 Cenário B e C + escopo restrito · Nine recebe 20k (repasse 15k sem inflar Jhow, D05.5 visível), separado sem etapa extra e sinal restrito
+ok 70 - PF-I11 Cenário B e C + escopo restrito · Nine recebe 20k (repasse 15k sem inflar Jhow, D05.5 visível), separado sem etapa extra e sinal restrito
+  ---
+  duration_ms: 133.5766
+  type: 'test'
+  ...
+# Subtest: PF-I12 & PF-I13 · Cadastrar Pix visível sem submenu, salvar não baixa pagamento, reuso sem duplicar pessoa e subtotais legítimos em financeIndex
+ok 71 - PF-I12 & PF-I13 · Cadastrar Pix visível sem submenu, salvar não baixa pagamento, reuso sem duplicar pessoa e subtotais legítimos em financeIndex
+  ---
+  duration_ms: 65.4567
+  type: 'test'
+  ...
+# Subtest: TPF01 · acesso de Produção (ADMIN, produtor responsável, artista, produtor alheio e externo)
+ok 72 - TPF01 · acesso de Produção (ADMIN, produtor responsável, artista, produtor alheio e externo)
+  ---
+  duration_ms: 34.8119
+  type: 'test'
+  ...
+# Subtest: TPF02 · busca, criação atômica sem órfão, idempotência e fornecedor avulso vs salvo
+ok 73 - TPF02 · busca, criação atômica sem órfão, idempotência e fornecedor avulso vs salvo
+  ---
+  duration_ms: 13.5758
+  type: 'test'
+  ...
+# Subtest: TPF03 · terceiro recebedor, ajuste pontual vs cadastro, divergência e preservação do histórico pago
+ok 74 - TPF03 · terceiro recebedor, ajuste pontual vs cadastro, divergência e preservação do histórico pago
+  ---
+  duration_ms: 5.6389
+  type: 'test'
+  ...
+# Subtest: TPF04 · branco vs zero, centavos, preservação de classificação e entrega imutável
+ok 75 - TPF04 · branco vs zero, centavos, preservação de classificação e entrega imutável
+  ---
+  duration_ms: 13.4667
+  type: 'test'
+  ...
+# Subtest: TPF05 · Fee Nine Shows, Comissão vendedor responsável, base original, bloqueio de credor arbitrário e casos de borda
+ok 76 - TPF05 · Fee Nine Shows, Comissão vendedor responsável, base original, bloqueio de credor arbitrário e casos de borda
+  ---
+  duration_ms: 97.6432
+  type: 'test'
+  ...
+# Subtest: PF-D01 · demonstração interna HO05 preserva parâmetros, riders separados, pacote R$ 13.000 D+1 e isolamento
+ok 77 - PF-D01 · demonstração interna HO05 preserva parâmetros, riders separados, pacote R$ 13.000 D+1 e isolamento
+  ---
+  duration_ms: 14.7382
+  type: 'test'
+  ...
+# Subtest: S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original
+ok 78 - S67/S96 · ambos os caminhos liberam os mesmos Shows; mudanças aparecem no ID original
+  ---
+  duration_ms: 56.1663
+  type: 'test'
+  ...
+# Subtest: S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação
+ok 79 - S56/S57 · equipe 1.050 + despesas 150, comprovante opcional e ressarcimentos sem duplicação
+  ---
+  duration_ms: 9.2791
+  type: 'test'
+  ...
+# Subtest: S58 · equipe parcial, valores só por escolha, histórico e zero preservados
+ok 80 - S58 · equipe parcial, valores só por escolha, histórico e zero preservados
+  ---
+  duration_ms: 7.1827
+  type: 'test'
+  ...
+# Subtest: S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo
+ok 81 - S59 · custo 2.380, pendência 380, recurso disponibilizado fora do custo
+  ---
+  duration_ms: 6.7878
+  type: 'test'
+  ...
+# Subtest: S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica
+ok 82 - S35/S53/S18/S46 · entrega 2.000, custo tardio uma vez, parcial, destino e correção histórica
+  ---
+  duration_ms: 4.8961
+  type: 'test'
+  ...
+# Subtest: S47/D06.5 · custo comum anterior preservado, sem criar nova alocação
+ok 83 - S47/D06.5 · custo comum anterior preservado, sem criar nova alocação
+  ---
+  duration_ms: 3.1277
+  type: 'test'
+  ...
+# Subtest: S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna
+ok 84 - S32/S33/S70 · perfis, vínculos, papéis acumulados e modos sem pendência interna
+  ---
+  duration_ms: 2.3559
+  type: 'test'
+  ...
+# Subtest: A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos
+ok 85 - A2/A4 · cadastro contextual, mesma identidade em Shows diferentes e sem mescla de homônimos
+  ---
+  duration_ms: 5.8054
+  type: 'test'
+  ...
+# Subtest: S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção
+ok 86 - S53 · corrigir anotação Lia/Rui, preservar pagamento errado real e impedir baixa pela Produção
+  ---
+  duration_ms: 2.3546
+  type: 'test'
+  ...
+# Subtest: B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destino alterado e ausência de Pix
+ok 87 - B3/B8 · eventual, snapshot exibido, saldo restante, idempotência, destino alterado e ausência de Pix
+  ---
+  duration_ms: 12.8571
+  type: 'test'
+  ...
+# Subtest: B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo
+ok 88 - B7 · sinal confirmado uma vez, duas parcelas, complemento, excesso e correção sem alterar o acordo
+  ---
+  duration_ms: 29.2137
+  type: 'test'
+  ...
+# Subtest: B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migração repetível
+ok 89 - B7 · dois Shows, sinal parcial de escopo, vínculo sem duplicar e migração repetível
+  ---
+  duration_ms: 8.0121
+  type: 'test'
+  ...
+# Subtest: B10 · ADMIN mantém titularidade, responsável e entrega, com autoria nas três áreas
+ok 90 - B10 · ADMIN mantém titularidade, responsável e entrega, com autoria nas três áreas
+  ---
+  duration_ms: 4.1218
+  type: 'test'
+  ...
+# Subtest: B10 · sem responsável, histórico e custo Nine pontual em gestão externa; sem entrega artificial
+ok 91 - B10 · sem responsável, histórico e custo Nine pontual em gestão externa; sem entrega artificial
+  ---
+  duration_ms: 4.2714
+  type: 'test'
+  ...
+# Subtest: B11 · precedência do vínculo ativo, revisões R2, legado e inconsistência sem duplicar entrada
+ok 92 - B11 · precedência do vínculo ativo, revisões R2, legado e inconsistência sem duplicar entrada
+  ---
+  duration_ms: 4.6408
+  type: 'test'
+  ...
+# Subtest: C1 · vínculo inverso rejeitado antes de gravar; importado inválido não credita nem fecha o irmão
+ok 93 - C1 · vínculo inverso rejeitado antes de gravar; importado inválido não credita nem fecha o irmão
+  ---
+  duration_ms: 67.74
+  type: 'test'
+  ...
+# Subtest: C2 · taxas e participações alteradas com o mesmo centavo; versão neutra, titular próprio e PDF anterior
+ok 94 - C2 · taxas e participações alteradas com o mesmo centavo; versão neutra, titular próprio e PDF anterior
+  ---
+  duration_ms: 45.3092
+  type: 'test'
+  ...
+# Subtest: C3 · retirada específica antes do direito e com fato divergente real em paralelo
+ok 95 - C3 · retirada específica antes do direito e com fato divergente real em paralelo
+  ---
+  duration_ms: 10.79
+  type: 'test'
+  ...
+# Subtest: U2 · UX-01-A e S49, acordo expresso no ato natural, sinal, saldo, fechamento e revisão
+ok 96 - U2 · UX-01-A e S49, acordo expresso no ato natural, sinal, saldo, fechamento e revisão
+  ---
+  duration_ms: 55.6705
+  type: 'test'
+  ...
+# Subtest: U3 · despesa 150→105, remover duplicata, corrigir 1500→150 e preservar transferência real
+ok 97 - U3 · despesa 150→105, remover duplicata, corrigir 1500→150 e preservar transferência real
+  ---
+  duration_ms: 18.2152
+  type: 'test'
+  ...
+# Subtest: U4/U5 · perfil versionado, rider adaptado, mínimo e quatro combinações, N/A e alçada por Show
+ok 98 - U4/U5 · perfil versionado, rider adaptado, mínimo e quatro combinações, N/A e alçada por Show
+  ---
+  duration_ms: 80.7763
+  type: 'test'
+  ...
+# Subtest: U5 · operação externa, depósito efetivo externo, custo pontual e Fee específico
+ok 99 - U5 · operação externa, depósito efetivo externo, custo pontual e Fee específico
+  ---
+  duration_ms: 140.0063
+  type: 'test'
+  ...
+# Subtest: S49 · um depósito, dois artistas e dois fechamentos com configurações e PDFs individuais
+ok 100 - S49 · um depósito, dois artistas e dois fechamentos com configurações e PDFs individuais
+  ---
+  duration_ms: 40.3162
+  type: 'test'
+  ...
+# Subtest: S92 · cachê comparável abaixo, igual, acima, desconhecido e mínimo ausente
+ok 101 - S92 · cachê comparável abaixo, igual, acima, desconhecido e mínimo ausente
+  ---
+  duration_ms: 4.7482
+  type: 'test'
+  ...
+# Subtest: U2 · acordo zerado pode fechar no ato natural sem reaprovação de repasses
+ok 102 - U2 · acordo zerado pode fechar no ato natural sem reaprovação de repasses
+  ---
+  duration_ms: 10.5057
+  type: 'test'
+  ...
+# Subtest: R4-1 · ampliação no mesmo acordo mantém A apta ou fechada; adicional real e alteração material posterior
+ok 103 - R4-1 · ampliação no mesmo acordo mantém A apta ou fechada; adicional real e alteração material posterior
+  ---
+  duration_ms: 302.5059
+  type: 'test'
+  ...
+# Subtest: R4 · unitário, sinal pendente/conferido, origem histórica, disponibilidade e abrangência
+ok 104 - R4 · unitário, sinal pendente/conferido, origem histórica, disponibilidade e abrangência
+  ---
+  duration_ms: 12.2825
+  type: 'test'
+  ...
+# Subtest: R4 · subtotal, total exato, pacote explícito e limite em centavos
+ok 105 - R4 · subtotal, total exato, pacote explícito e limite em centavos
+  ---
+  duration_ms: 29.345
+  type: 'test'
+  ...
+# Subtest: R4-1 · incluir uma apresentação não sana o excesso de um centavo anterior
+ok 106 - R4-1 · incluir uma apresentação não sana o excesso de um centavo anterior
+  ---
+  duration_ms: 15.0436
+  type: 'test'
+  ...
+# Subtest: R4 · rider e condições do acordo unitário permanecem em A após a inclusão de C
+ok 107 - R4 · rider e condições do acordo unitário permanecem em A após a inclusão de C
+  ---
+  duration_ms: 6.4487
+  type: 'test'
+  ...
+# Subtest: A-02 · build-offline produz saída LF idêntica em duas execuções e sem referências externas
+ok 108 - A-02 · build-offline produz saída LF idêntica em duas execuções e sem referências externas
+  ---
+  duration_ms: 2922.1317
+  type: 'test'
+  ...
+# Subtest: M-04 · includePresentation herda local comum editável sem presumir em multi-local nem vazar fatos particulares
+ok 109 - M-04 · includePresentation herda local comum editável sem presumir em multi-local nem vazar fatos particulares
+  ---
+  duration_ms: 65.4669
+  type: 'test'
+  ...
+# Subtest: M-05 · projectAgreementEdit e editAgreement usam a mesma projeção para pacote individual ampliado (3500+1500 -> 4000+1500 = 5500)
+ok 110 - M-05 · projectAgreementEdit e editAgreement usam a mesma projeção para pacote individual ampliado (3500+1500 -> 4000+1500 = 5500)
+  ---
+  duration_ms: 41.5124
+  type: 'test'
+  ...
+# Subtest: B-03 · receiptAllocation aceita deal em acordo unitário ampliado sem ReferenceError
+ok 111 - B-03 · receiptAllocation aceita deal em acordo unitário ampliado sem ReferenceError
+  ---
+  duration_ms: 46.008
+  type: 'test'
+  ...
+# Subtest: B-01 e B-02 · datas em show.specialConditions em pt-BR, sem ponto órfão e singular/plural na semana
+ok 112 - B-01 e B-02 · datas em show.specialConditions em pt-BR, sem ponto órfão e singular/plural na semana
+  ---
+  duration_ms: 71.6391
+  type: 'test'
+  ...
+# Subtest: H04/H06 · parcela quitada, excesso positivo, bloqueio por titular/origem e liberação após regularização
+ok 113 - H04/H06 · parcela quitada, excesso positivo, bloqueio por titular/origem e liberação após regularização
+  ---
+  duration_ms: 67.866
+  type: 'test'
+  ...
+# Subtest: G0-2 · diferença exata, vínculo ao sinal, uma entrada e regularização autorizada
+ok 114 - G0-2 · diferença exata, vínculo ao sinal, uma entrada e regularização autorizada
+  ---
+  duration_ms: 136.3712
+  type: 'test'
+  ...
+# Subtest: G0-2 · aumento, atribuição parcial, depósito independente, origem e seleção mista
+ok 115 - G0-2 · aumento, atribuição parcial, depósito independente, origem e seleção mista
+  ---
+  duration_ms: 44.6675
+  type: 'test'
+  ...
+# Subtest: G0-2 · fechamento atingido em revisão, PDF anterior imutável e nova versão só após conciliar
+ok 116 - G0-2 · fechamento atingido em revisão, PDF anterior imutável e nova versão só após conciliar
+  ---
+  duration_ms: 49.9524
+  type: 'test'
+  ...
+# Subtest: G0-2 · outro depósito em divergência preserva o fechamento já conciliado do irmão
+ok 117 - G0-2 · outro depósito em divergência preserva o fechamento já conciliado do irmão
+  ---
+  duration_ms: 18.0309
+  type: 'test'
+  ...
+# Subtest: C4 · edição pelo Financeiro conserva classificação, titular, âmbito e histórico nas duas ordens
+ok 118 - C4 · edição pelo Financeiro conserva classificação, titular, âmbito e histórico nas duas ordens
+  ---
+  duration_ms: 320.0671
+  type: 'test'
+  ...
+# Subtest: C4 original · mudanças de gestão nos dois sentidos e edição de data conservam o extrato
+ok 119 - C4 original · mudanças de gestão nos dois sentidos e edição de data conservam o extrato
+  ---
+  duration_ms: 28.6418
+  type: 'test'
+  ...
+# Subtest: C4 · ambas as trajetórias até fechamento com origem ausente, externa e interna comprovada
+ok 120 - C4 · ambas as trajetórias até fechamento com origem ausente, externa e interna comprovada
+  ---
+  duration_ms: 516.0687
+  type: 'test'
+  ...
+# Subtest: C4 · importação idempotente, origem declarada/nula, parcela, edição autorizada e recarga
+ok 121 - C4 · importação idempotente, origem declarada/nula, parcela, edição autorizada e recarga
+  ---
+  duration_ms: 20.5211
+  type: 'test'
+  ...
+# Subtest: C4 · a origem de uma entrada criada na conferência aceita complemento sem mudar o sinal
+ok 122 - C4 · a origem de uma entrada criada na conferência aceita complemento sem mudar o sinal
+  ---
+  duration_ms: 13.1979
+  type: 'test'
+  ...
+# Subtest: C4 · alteração exclusiva de gestão em B conserva o fechamento e o PDF de A
+ok 123 - C4 · alteração exclusiva de gestão em B conserva o fechamento e o PDF de A
+  ---
+  duration_ms: 52.8128
+  type: 'test'
+  ...
+# Subtest: G0-3 · mesma alta/baixa em unidades, pacotes internos e mistos; repetição e cotação
+ok 124 - G0-3 · mesma alta/baixa em unidades, pacotes internos e mistos; repetição e cotação
+  ---
+  duration_ms: 325.9578
+  type: 'test'
+  ...
+# Subtest: G0-4 · conflito documental isolado ou combinado, vínculo válido com data/valor diferentes e correção posterior
+ok 125 - G0-4 · conflito documental isolado ou combinado, vínculo válido com data/valor diferentes e correção posterior
+  ---
+  duration_ms: 186.6709
+  type: 'test'
+  ...
+# Subtest: G0-5 · contrato, ID inválido ou de outro acordo não conferem crédito; regularização e PDF histórico
+ok 126 - G0-5 · contrato, ID inválido ou de outro acordo não conferem crédito; regularização e PDF histórico
+  ---
+  duration_ms: 189.6037
+  type: 'test'
+  ...
+# Subtest: G0-5 · escopo original/ampliado, duplicidade, identidade e abrangência inválida
+ok 127 - G0-5 · escopo original/ampliado, duplicidade, identidade e abrangência inválida
+  ---
+  duration_ms: 13.104
+  type: 'test'
+  ...
+# Subtest: A · identidades reutilizadas, cinco participantes, fração de 100%, vigência e registro tardio S45
+ok 128 - A · identidades reutilizadas, cinco participantes, fração de 100%, vigência e registro tardio S45
+  ---
+  duration_ms: 81.6973
+  type: 'test'
+  ...
+# Subtest: B · S42, S41, S44, base original, sobra, déficit e pagamento sem dupla dedução
+ok 129 - B · S42, S41, S44, base original, sobra, déficit e pagamento sem dupla dedução
+  ---
+  duration_ms: 20.0594
+  type: 'test'
+  ...
+# Subtest: B · S43 cachê integral, logística do cliente, global desconhecido, histórico pago e dados incompletos
+ok 130 - B · S43 cachê integral, logística do cliente, global desconhecido, histórico pago e dados incompletos
+  ---
+  duration_ms: 19.1964
+  type: 'test'
+  ...
+# Subtest: B · S50 maior resto, empate por identidade, 1 centavo e estabilidade de permutação
+ok 131 - B · S50 maior resto, empate por identidade, 1 centavo e estabilidade de permutação
+  ---
+  duration_ms: 45.1044
+  type: 'test'
+  ...
+# Subtest: C · RF-04 −400, zero e custo tardio, direitos e fatos independentes da prévia
+ok 132 - C · RF-04 −400, zero e custo tardio, direitos e fatos independentes da prévia
+  ---
+  duration_ms: 35.7626
+  type: 'test'
+  ...
+# Subtest: C · Pix alterado, ação obsoleta, fato pré-constituição, parcial, correção e retirada específicas
+ok 133 - C · Pix alterado, ação obsoleta, fato pré-constituição, parcial, correção e retirada específicas
+  ---
+  duration_ms: 13.4712
+  type: 'test'
+  ...
+# Subtest: D · fechamento, excesso, bloqueios, PDF próprio e revisão material versionada
+ok 134 - D · fechamento, excesso, bloqueios, PDF próprio e revisão material versionada
+  ---
+  duration_ms: 77.6514
+  type: 'test'
+  ...
+# Subtest: D · sinal pendente, pagador/credor idênticos, externo e cancelado sem fechamento inferido
+ok 135 - D · sinal pendente, pagador/credor idênticos, externo e cancelado sem fechamento inferido
+  ---
+  duration_ms: 20.8308
+  type: 'test'
+  ...
+# Subtest: E · S49 preço e depósito independentes, pacote parcial e fechamento individual
+ok 136 - E · S49 preço e depósito independentes, pacote parcial e fechamento individual
+  ---
+  duration_ms: 45.5606
+  type: 'test'
+  ...
+# Subtest: E · sinal parcial B11 e migração idempotente preservam origem e escopo
+ok 137 - E · sinal parcial B11 e migração idempotente preservam origem e escopo
+  ---
+  duration_ms: 14.0879
+  type: 'test'
+  ...
+# Subtest: C/D · titular efetivo ausente ou externo bloqueia conclusão sem apagar o depósito
+ok 138 - C/D · titular efetivo ausente ou externo bloqueia conclusão sem apagar o depósito
+  ---
+  duration_ms: 9.1611
+  type: 'test'
+  ...
+# Subtest: C/D · fato econômico anterior à composição, pagamento sem vínculo e beneficiário substituído
+ok 139 - C/D · fato econômico anterior à composição, pagamento sem vínculo e beneficiário substituído
+  ---
+  duration_ms: 14.8853
+  type: 'test'
+  ...
+# Subtest: D/E · alteração comum reabre só o Show afetado e PDFs de artista alheio ficam inacessíveis
+ok 140 - D/E · alteração comum reabre só o Show afetado e PDFs de artista alheio ficam inacessíveis
+  ---
+  duration_ms: 34.325
+  type: 'test'
+  ...
+# Subtest: S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento antecipado, correção e quitação
+ok 141 - S51–55 · R$ 20.000, sinal de 3.000 e complemento de 4.000, pagamento antecipado, correção e quitação
+  ---
+  duration_ms: 23.7093
+  type: 'test'
+  ...
+# Subtest: RF-04 · resultado zero admite quitação comprovada de todos os débitos da amostra
+ok 142 - RF-04 · resultado zero admite quitação comprovada de todos os débitos da amostra
+  ---
+  duration_ms: 4.1058
+  type: 'test'
+  ...
+# Subtest: G0-1 · ordem invertida false, escopo misto false
+ok 143 - G0-1 · ordem invertida false, escopo misto false
+  ---
+  duration_ms: 245.6775
+  type: 'test'
+  ...
+# Subtest: G0-1 · ordem invertida false, escopo misto true
+ok 144 - G0-1 · ordem invertida false, escopo misto true
+  ---
+  duration_ms: 77.2581
+  type: 'test'
+  ...
+# Subtest: G0-1 · ordem invertida true, escopo misto false
+ok 145 - G0-1 · ordem invertida true, escopo misto false
+  ---
+  duration_ms: 71.634
+  type: 'test'
+  ...
+# Subtest: G0-1 · ordem invertida true, escopo misto true
+ok 146 - G0-1 · ordem invertida true, escopo misto true
+  ---
+  duration_ms: 77.9695
+  type: 'test'
+  ...
+# Subtest: G0-1 · vínculo confirma o fato original e conserva autoria, data, titular e abrangência
+ok 147 - G0-1 · vínculo confirma o fato original e conserva autoria, data, titular e abrangência
+  ---
+  duration_ms: 20.4641
+  type: 'test'
+  ...
+# Subtest: G0-1 · complemento factual posterior autorizado, auditado e sem alteração do sinal
+ok 148 - G0-1 · complemento factual posterior autorizado, auditado e sem alteração do sinal
+  ---
+  duration_ms: 6.4552
+  type: 'test'
+  ...
+# Subtest: A1 R01 · Taxa Nine deduz UMA VEZ do resultado da carreira externa (10.000 -> taxa 1.000 -> carreira 9.000 -> 5.400 / 3.600) e integra fechamento/snapshot/PDF
+ok 149 - A1 R01 · Taxa Nine deduz UMA VEZ do resultado da carreira externa (10.000 -> taxa 1.000 -> carreira 9.000 -> 5.400 / 3.600) e integra fechamento/snapshot/PDF
+  ---
+  duration_ms: 153.8203
+  type: 'test'
+  ...
+# Subtest: A1 R01 · Registro direto pela Nine também mantém carreira 9.000 (sem dedução dupla) e funciona sem fechamento externo
+ok 150 - A1 R01 · Registro direto pela Nine também mantém carreira 9.000 (sem dedução dupla) e funciona sem fechamento externo
+  ---
+  duration_ms: 10.042
+  type: 'test'
+  ...
+# Subtest: A2 R02 · Titular externo ou inválido NÃO quita Taxa Nine nem entra na receita confirmada Nine (comandos diretos, confirmação e correção)
+ok 151 - A2 R02 · Titular externo ou inválido NÃO quita Taxa Nine nem entra na receita confirmada Nine (comandos diretos, confirmação e correção)
+  ---
+  duration_ms: 11.8389
+  type: 'test'
+  ...
+# Subtest: A3 R04 · upgradeHo05State NÃO pode atribuir financeTeamId=team-nine a Show externo histórico não-Alexia sem evidência
+ok 152 - A3 R04 · upgradeHo05State NÃO pode atribuir financeTeamId=team-nine a Show externo histórico não-Alexia sem evidência
+  ---
+  duration_ms: 30.3026
+  type: 'test'
+  ...
+# Subtest: A4 H07 · Show 5.000 (4.000 cachê + 1.000 logística) com custos 2.692,56 fecha sem Definir tipo e com carreira 1.507,44 (904,46 / 602,98)
+ok 153 - A4 H07 · Show 5.000 (4.000 cachê + 1.000 logística) com custos 2.692,56 fecha sem Definir tipo e com carreira 1.507,44 (904,46 / 602,98)
+  ---
+  duration_ms: 34.4687
+  type: 'test'
+  ...
+# Subtest: A5 H08 · Pacote 20k (Jhow 5k Nine / Alexia 15k Externa) com correção de destino de 5k (Externa->Nine) NÃO gera repasses cruzados 5k/5k
+ok 154 - A5 H08 · Pacote 20k (Jhow 5k Nine / Alexia 15k Externa) com correção de destino de 5k (Externa->Nine) NÃO gera repasses cruzados 5k/5k
+  ---
+  duration_ms: 77.1171
+  type: 'test'
+  ...
+# Subtest: A1/A2/A4/A5 · Cobertura de bordas: % protegendo logística, base ausente, revisão após fechamento, titular Nine alternativo, logística abaixo/acima e ordem 15k->5k
+ok 155 - A1/A2/A4/A5 · Cobertura de bordas: % protegendo logística, base ausente, revisão após fechamento, titular Nine alternativo, logística abaixo/acima e ordem 15k->5k
+  ---
+  duration_ms: 23.4246
+  type: 'test'
+  ...
+# Subtest: B1 H06/H08 · Abas segmentadas unificadas, setas ↗/↘ com rótulos explícitos, anotação desfeita discreta e nota limpa sem repasse
+ok 156 - B1 H06/H08 · Abas segmentadas unificadas, setas ↗/↘ com rótulos explícitos, anotação desfeita discreta e nota limpa sem repasse
+  ---
+  duration_ms: 149.1924
+  type: 'test'
+  ...
+# Subtest: B2 H09 · Central compacta Taxas de equipes: isentos, sem login, não aplicável, desconhecido, negociação, edição direta, parcial e excedente após redução
+ok 157 - B2 H09 · Central compacta Taxas de equipes: isentos, sem login, não aplicável, desconhecido, negociação, edição direta, parcial e excedente após redução
+  ---
+  duration_ms: 21.7122
+  type: 'test'
+  ...
+# Subtest: B3 H10 · Comercial externo: separação ler vs criar/editar, pacote misto isolado, paridade de papéis e bloqueio de comandos/URLs alheias
+ok 158 - B3 H10 · Comercial externo: separação ler vs criar/editar, pacote misto isolado, paridade de papéis e bloqueio de comandos/URLs alheias
+  ---
+  duration_ms: 50.5024
+  type: 'test'
+  ...
+# Subtest: B5 H12 · Hierarquia visual de avisos (não lida / lida pendente com ação / lida resolvida discreta), leitura sem baixa e resolução por fato real
+ok 159 - B5 H12 · Hierarquia visual de avisos (não lida / lida pendente com ação / lida resolvida discreta), leitura sem baixa e resolução por fato real
+  ---
+  duration_ms: 18.1054
+  type: 'test'
+  ...
+# Subtest: T01 · equipe nasce sem usuários externos, opera venda confirmada sem pendência artificial e ativa acesso depois sem duplicar
+ok 160 - T01 · equipe nasce sem usuários externos, opera venda confirmada sem pendência artificial e ativa acesso depois sem duplicar
+  ---
+  duration_ms: 131.4514
+  type: 'test'
+  ...
+# Subtest: T01 · identidade única em múltiplas equipes, funções combináveis, alternância de contexto e controle não-participante
+ok 161 - T01 · identidade única em múltiplas equipes, funções combináveis, alternância de contexto e controle não-participante
+  ---
+  duration_ms: 8.128
+  type: 'test'
+  ...
+# Subtest: T02 · venda conjunta de R$ 30.000 entre 3 equipes (5k Nine / 10k B / 15k C) nos 3 modos de custódia e travas PF-R03
+ok 162 - T02 · venda conjunta de R$ 30.000 entre 3 equipes (5k Nine / 10k B / 15k C) nos 3 modos de custódia e travas PF-R03
+  ---
+  duration_ms: 67.5131
+  type: 'test'
+  ...
+# Subtest: T02 · generalização real para 5 equipes distintas num mesmo acordo (sem código hardcoded para 2 ou 3)
+ok 163 - T02 · generalização real para 5 equipes distintas num mesmo acordo (sem código hardcoded para 2 ou 3)
+  ---
+  duration_ms: 18.9824
+  type: 'test'
+  ...
+# Subtest: PF-R01 e PF-R02 · mudança de gestão/cancelamento preserva repasses históricos e titular divergente não quita pendência
+ok 164 - PF-R01 e PF-R02 · mudança de gestão/cancelamento preserva repasses históricos e titular divergente não quita pendência
+  ---
+  duration_ms: 38.7806
+  type: 'test'
+  ...
+# Subtest: PF-R04 · upgradeHo05State v2/v3 -> v4 limpa snapshot retroativo v2 não verificado, preserva fechados/explícitos e é idempotente
+ok 165 - PF-R04 · upgradeHo05State v2/v3 -> v4 limpa snapshot retroativo v2 não verificado, preserva fechados/explícitos e é idempotente
+  ---
+  duration_ms: 23.5104
+  type: 'test'
+  ...
+# Subtest: T03 · isenção inicial não cria obrigação R$ 0; alteração futura não retroage; percentual só sobre cachê original (nunca logística)
+ok 166 - T03 · isenção inicial não cria obrigação R$ 0; alteração futura não retroage; percentual só sobre cachê original (nunca logística)
+  ---
+  duration_ms: 86.631
+  type: 'test'
+  ...
+# Subtest: T03 · obrigação única compartilhada: declaração externa + conferência Nine (sem duplicar), registro direto sem usuário externo, parcial, correção e bloqueio de autoisenção
+ok 167 - T03 · obrigação única compartilhada: declaração externa + conferência Nine (sem duplicar), registro direto sem usuário externo, parcial, correção e bloqueio de autoisenção
+  ---
+  duration_ms: 116.9906
+  type: 'test'
+  ...
+# Subtest: T05 · riders técnico e de camarim são independentes em Artistas, Comercial e histórico de Shows
+ok 168 - T05 · riders técnico e de camarim são independentes em Artistas, Comercial e histórico de Shows
+  ---
+  duration_ms: 34.8814
+  type: 'test'
+  ...
+# Subtest: T05 · HO05 preserva os dois riders completos (técnico e camarim) para os 4 artistas sem misturar conteúdo
+ok 169 - T05 · HO05 preserva os dois riders completos (técnico e camarim) para os 4 artistas sem misturar conteúdo
+  ---
+  duration_ms: 9.5359
+  type: 'test'
+  ...
+1..169
+# tests 169
+# suites 0
+# pass 169
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9910.0018

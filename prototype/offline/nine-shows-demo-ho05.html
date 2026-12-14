@@ -1823,8 +1823,13 @@ body.r1-shell .profile summary {font-size:11px;min-height:38px}
 body.r1-shell .avatar {width:30px;height:30px}
 }
 
-/* UX-03B R1: entrada, início por papel, contexto Nine/equipes, gestão de equipes/pessoas e avisos.
-   Preserva integralmente os tokens e setores maduros (UX-01-A, Harmonia/R5.2, R2/R2.1). */
+/* UX-03B R1 + B4 H11: shell global unificado entre todos os setores, entrada, início por papel,
+   contexto Nine/equipes, gestão de equipes/pessoas e avisos.
+   Preserva integralmente os tokens e o conteúdo aprovado de cada setor (UX-01-A, Harmonia/R5.2, R2/R2.1). */
+
+html {
+  scrollbar-gutter: stable;
+}
 
 dialog {
   overscroll-behavior: contain;
@@ -1838,42 +1843,191 @@ dialog {
   margin-left: auto;
 }
 
-body.r1-shell .topbar {
+/* B4 H11: Cabeçalho, navegação global, contêiner principal e faixa de contexto idênticos em TODAS as rotas */
+body.r1-shell {
+  --bg: #f3f4ef;
+  --paper: #fff;
+  --ink: #202820;
+  --muted: #626b60;
+  --line: #dfe4da;
+  --accent: #d4f477;
+  background: #f3f4ef;
+  color: #202820;
+}
+body.r1-shell h1[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+body.r1-shell .topbar,
+body.r1-shell.r4-shell .topbar {
+  height: auto;
+  min-height: 70px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  padding: 12px max(24px, calc((100% - 1260px) / 2));
+  background: #ffffff;
+  border-bottom: 1px solid #dfe4da;
+  box-sizing: border-box;
 }
-body.r1-shell .top-nav {
+body.r1-shell .brand,
+body.r1-shell.r4-shell .brand {
+  flex: none;
+  font-size: 27px;
+  line-height: 1;
+  letter-spacing: -1.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+body.r1-shell .top-nav,
+body.r1-shell.r4-shell .top-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
 }
+body.r1-shell .top-nav .nav-link,
+body.r1-shell.r4-shell .top-nav .nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #202820;
+  white-space: nowrap;
+  text-decoration: none;
+}
+body.r1-shell .top-nav .nav-link:hover,
+body.r1-shell.r4-shell .top-nav .nav-link:hover {
+  background: #edf0e6;
+}
+body.r1-shell .top-nav .nav-link.current,
+body.r1-shell.r4-shell .top-nav .nav-link.current {
+  background: #d4f477;
+  color: #202820;
+  font-weight: 650;
+}
+body.r1-shell .top-nav .nav-link.current:hover,
+body.r1-shell.r4-shell .top-nav .nav-link.current:hover {
+  background: #cfe961;
+}
+body.r1-shell #main.wrap,
+body.r1-shell.r4-shell #main.wrap,
+body.r1-shell #main.r1-page.wrap {
+  max-width: 1320px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 30px 50px;
+  box-sizing: border-box;
+}
+body.r1-shell .ux3-shell-lab,
+body.r1-shell.r4-shell .ux3-shell-lab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  margin: 0 0 20px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #555f53;
+}
+body.r1-shell .ux3-shell-lab > span::before {
+  content: '●';
+  color: #657c34;
+  margin-right: 7px;
+}
+body.r1-shell .ux3-lab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #2b352c;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body.r1-shell .ux3-lab-btn:hover {
+  background: #e8ede2;
+  color: #19241a;
+}
+body.r1-shell .ux3-lab-btn:focus-visible {
+  outline: 3px solid #668b37;
+  outline-offset: 2px;
+}
 @media (max-width: 1250px) {
-  body.r1-shell .topbar {
+  body.r1-shell h1[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+body.r1-shell .topbar,
+  body.r1-shell.r4-shell .topbar {
     flex-wrap: wrap;
-    padding: 12px 20px;
+    padding: 12px 22px;
   }
-  body.r1-shell .top-nav {
+  body.r1-shell .top-nav,
+  body.r1-shell.r4-shell .top-nav {
     order: 3;
     flex: 1 0 100%;
     flex-wrap: wrap;
     overflow-x: visible;
   }
-}
-@media (max-width: 700px) {
-  body.r1-shell .topbar {
-    padding: 10px 12px;
-    gap: 6px;
+  body.r1-shell #main.wrap,
+  body.r1-shell.r4-shell #main.wrap,
+  body.r1-shell #main.r1-page.wrap {
+    padding: 20px 22px 44px;
   }
-  body.r1-shell .top-nav {
+}
+@media (max-width: 720px) {
+  body.r1-shell h1[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+body.r1-shell .topbar,
+  body.r1-shell.r4-shell .topbar {
+    padding: 10px 14px;
+    gap: 6px;
+    min-height: 58px;
+  }
+  body.r1-shell .brand,
+  body.r1-shell.r4-shell .brand {
+    font-size: 24px;
+  }
+  body.r1-shell .top-nav,
+  body.r1-shell.r4-shell .top-nav {
     display: flex;
     flex-wrap: wrap;
     overflow-x: visible;
     gap: 3px;
   }
+  body.r1-shell .top-nav .nav-link,
+  body.r1-shell.r4-shell .top-nav .nav-link {
+    padding: 6px 9px;
+    min-height: 36px;
+    font-size: 12px;
+  }
   body.r1-shell .topbar-end {
     margin-left: auto;
+  }
+  body.r1-shell #main.wrap,
+  body.r1-shell.r4-shell #main.wrap,
+  body.r1-shell #main.r1-page.wrap {
+    padding: 14px 14px 77px;
+  }
+  body.r1-shell .ux3-shell-lab,
+  body.r1-shell.r4-shell .ux3-shell-lab {
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    font-size: 11px;
   }
 }
 
@@ -2420,6 +2574,7 @@ body.r1-shell .panel .item > .pill {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* B5 H12: Hierarquia visual de avisos (não lida / lida pendente / lida informativa ou resolvida) com contraste WCAG AA */
 .ux3-notice {
   padding: 15px 20px;
   border-top: 1px solid #dfe4da;
@@ -2427,6 +2582,37 @@ body.r1-shell .panel .item > .pill {
   grid-template-columns: 36px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
+  background: #ffffff;
+  transition: background-color 120ms ease;
+}
+.ux3-notice.is-unread {
+  background: #f4f9ec;
+  box-shadow: inset 3px 0 0 #4e7a27;
+}
+.ux3-notice.is-unread button.opennotice b {
+  font-weight: 700;
+  color: #182419;
+}
+.ux3-notice.is-read.is-pending {
+  background: #fafbf8;
+}
+.ux3-notice.is-read.is-pending button.opennotice b {
+  font-weight: 600;
+  color: #29332a;
+}
+.ux3-notice.is-read.is-quiet {
+  background: #f6f7f4;
+}
+.ux3-notice.is-read.is-quiet button.opennotice b {
+  font-weight: 500;
+  color: #465045;
+}
+.ux3-notice.is-read.is-quiet button.opennotice p {
+  color: #555f53;
+}
+.ux3-symbol.is-quiet {
+  background: #eaece6;
+  color: #555f53;
 }
 .ux3-notice button.opennotice {
   border: 0;
@@ -2448,7 +2634,24 @@ body.r1-shell .panel .item > .pill {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 6px;
+  margin-top: 8px;
+}
+.ux3-notice-cta {
+  background: #eaf3df !important;
+  border-color: #bfd4ad !important;
+  color: #1e4228 !important;
+  font-weight: 650 !important;
+}
+.ux3-notice-cta:hover {
+  background: #dcebc9 !important;
+}
+.ux3-read-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #555f53;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #ebeee7;
 }
 .ux3-unread {
   width: 8px;
@@ -2512,10 +2715,209 @@ body.r1-shell .panel .item > .pill {
   overflow-wrap: anywhere;
 }
 
-/* Taxas de equipes (T03) */
+/* Taxas de equipes (T03 / H09) */
+.r-team-fee-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) repeat(3, minmax(140px, 1fr));
+  gap: 10px;
+}
 .r-team-fee-row {
-  padding: 15px 20px !important;
+  padding: 13px 20px !important;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.panel[data-team-fees-panel] .r-team-fee-row:first-of-type {
+  margin-top: 0 !important;
+  border-top: 0 !important;
+}
+.r-team-fee-row:hover {
+  background: #f8faf5;
+}
+.r-team-fee-link {
+  flex: 1 1 260px;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  display: block;
+  border-radius: 6px;
+}
+.r-team-fee-link:hover b {
+  text-decoration: underline;
+}
+.r-team-fee-link:focus-visible {
+  outline: 3px solid #668b37;
+  outline-offset: 2px;
+}
+.r-team-fee-link small {
+  display: block;
+  margin-top: 2px;
+}
+.r-team-fee-nums strong {
+  color: #202820;
+  font-weight: 650;
+}
+@media (max-width: 900px) {
+  .r-team-fee-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .r-team-fee-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* B1 H06/H08: Abas secundárias segmentadas (fundo verde-cinza suave, selecionada clara com borda sutil — distinta do menu global verde-lima) */
+body.r1-shell .tabs.r-segmented-tabs,
+.tabs.r-segmented-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin: 18px 0 14px;
+  border: 1px solid #d5ddd0;
+  border-radius: 12px;
+  background: #e8ede2;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+body.r1-shell .tabs.r-segmented-tabs.is-top {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+body.r1-shell .tabs.r-segmented-tabs button,
+.tabs.r-segmented-tabs button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #425040;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body.r1-shell .tabs.r-segmented-tabs button:hover,
+.tabs.r-segmented-tabs button:hover {
+  background: rgba(255, 255, 255, 0.58);
+  color: #1c261d;
+}
+body.r1-shell .tabs.r-segmented-tabs button.active,
+body.r1-shell .tabs.r-segmented-tabs button[aria-selected="true"],
+body.r1-shell .tabs.r-segmented-tabs button[aria-pressed="true"],
+.tabs.r-segmented-tabs button.active {
+  background: #ffffff;
+  color: #1b281c;
+  border-color: #c5d0bd;
+  box-shadow: 0 1px 2px rgba(32, 40, 32, 0.08);
+}
+body.r1-shell .tabs.r-segmented-tabs button.active::after,
+body.r1-shell .tabs.r-segmented-tabs button[aria-selected="true"]::after,
+body.r1-shell .tabs.r-segmented-tabs button[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  border-bottom: 2px solid #315c40;
+  border-radius: 2px;
+}
+
+/* B1 H06/H08: Repasses entre equipes com direção visual explícita (↗ saída vermelha / ↘ entrada verde) + rótulos textuais */
+.r-transfer-obligations {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.r-transfer-ob {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #dfe4da;
+  border-radius: 10px;
+  background: #ffffff;
+  flex-wrap: wrap;
+}
+.r-transfer-ob-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.r-transfer-ob-text {
+  min-width: 0;
+}
+.r-transfer-ob-text strong {
+  display: block;
+  font-size: 13px;
+  color: #202820;
+}
+.r-transfer-ob-text small {
+  display: block;
+  margin-top: 2px;
+  color: #555f53;
+  font-size: 12px;
+}
+.r-dir-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  border: 1px solid transparent;
+}
+.r-dir-arrow.is-sm {
+  width: 22px;
+  height: 22px;
+  flex-basis: 22px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.r-dir-arrow.is-out {
+  background: #fdecea;
+  color: #b3261e;
+  border-color: #f3c1bc;
+}
+.r-dir-arrow.is-in {
+  background: #e6f4ea;
+  color: #1f6b3b;
+  border-color: #b8dfc4;
+}
+.r-dir-arrow.is-ext {
+  background: #eef2e8;
+  color: #3f4e3c;
+  border-color: #d5ddd0;
+}
+.r-transfer-row.is-voided {
+  color: #4f594d;
+  background: #f6f7f4;
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+.r-transfer-row.is-voided .r-transfer-amt {
+  text-decoration: line-through;
+}
+.r-transfer-settled-note {
+  margin-top: 10px;
+  background: #eef5e8;
+  color: #254d34;
+  border: 1px solid #d5e4cc;
 }
 
 @media (max-width: 1250px) {
@@ -2871,21 +3273,102 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (ctx && ctx !== "team-nine") return false;
     return isAdmin(key) || Boolean(ROLES[key]?.seller);
   };
+  function isShowNonParticipating(state2, show) {
+    if (!show) return false;
+    const nonPartTeams = (state2?.teams ?? []).filter((t) => t.participating === false);
+    if (!nonPartTeams.length) return false;
+    const nonPartIds = new Set(nonPartTeams.map((t) => t.id));
+    const nonPartArtists = new Set(nonPartTeams.flatMap((t) => t.artists ?? []));
+    return nonPartArtists.has(show.artist) || nonPartIds.has(show.financeTeamId) || nonPartIds.has(show.productionTeamId);
+  }
+  function showBelongsToTeamInfo(state2, show, info) {
+    if (!show || !info?.ctx || info.ctx === "team-nine") return false;
+    if (isShowNonParticipating(state2, show)) return false;
+    const team = (state2.teams ?? []).find((t) => t.id === info.ctx);
+    if (team?.participating === false) return false;
+    const teamArtists = team?.artists ?? [];
+    const scopedArtists = info.isNineAdmin ? teamArtists : info.link?.artists?.length ? info.link.artists : teamArtists;
+    if (info.isNineAdmin) {
+      return Boolean(
+        teamArtists.includes(show.artist) || show.financeTeamId === info.ctx || show.productionTeamId === info.ctx
+      );
+    }
+    return Boolean(
+      scopedArtists.includes(show.artist) || show.financeTeamId === info.ctx || show.productionTeamId === info.ctx
+    );
+  }
+  var canAccessCommercial = (role, state2 = null) => {
+    const { role: key, ctx } = actorParts(role);
+    if (state2?.people) {
+      const info = activePersonLink(state2, role);
+      if (!info.active) return false;
+      const roles = info.link?.roles ?? [];
+      if (info.ctx && info.ctx !== "team-nine") {
+        return Boolean(info.isNineAdmin || roles.includes("manager") || roles.includes("admin"));
+      }
+      return Boolean(info.isNineAdmin || roles.includes("seller"));
+    }
+    if (ctx && ctx !== "team-nine") return false;
+    return isAdmin(key) || Boolean(ROLES[key]?.seller);
+  };
   var canRead = (role, deal, state2 = null) => {
     const { role: key } = actorParts(role);
+    if (!deal) return false;
+    if (state2?.people) {
+      const info = activePersonLink(state2, role);
+      if (!info.active) return false;
+      const roles = info.link?.roles ?? [];
+      if (info.ctx && info.ctx !== "team-nine") {
+        if (!(info.isNineAdmin || roles.includes("manager") || roles.includes("admin"))) return false;
+        return (deal.shows ?? []).some((s) => showBelongsToTeamInfo(state2, s, info));
+      }
+      if (info.isNineAdmin) {
+        return !(deal.shows ?? []).some((s) => isShowNonParticipating(state2, s));
+      }
+      return Boolean(roles.includes("seller") && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner));
+    }
+    return isAdmin(key) || canSell(key) && key === deal.owner;
+  };
+  var canReadShow = (role, deal, show, state2 = null) => {
+    if (!deal || !show || !canRead(role, deal, state2)) return false;
     if (state2?.people) {
       const info = activePersonLink(state2, role);
       if (!info.active) return false;
       if (info.ctx && info.ctx !== "team-nine") {
-        return Boolean((info.link?.roles ?? []).includes("manager") && deal.externalSale && deal.originTeamId === info.ctx);
+        return showBelongsToTeamInfo(state2, show, info);
       }
-      if (info.isNineAdmin) {
-        const nonPart = new Set((state2.teams ?? []).filter((t) => t.participating === false).flatMap((t) => t.artists ?? []));
-        return !(deal.shows ?? []).some((s) => nonPart.has(s.artist));
-      }
-      return Boolean((info.link?.roles ?? []).includes("seller") && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner));
     }
-    return isAdmin(key) || canSell(key) && key === deal.owner;
+    return true;
+  };
+  var canManageAgreement = (role, deal, state2 = null) => {
+    if (!deal || !canRead(role, deal, state2)) return false;
+    if (state2?.people) {
+      const info = activePersonLink(state2, role);
+      if (!info.active) return false;
+      if (info.ctx && info.ctx !== "team-nine") {
+        const roles = info.link?.roles ?? [];
+        if (!(info.isNineAdmin || roles.includes("manager") || roles.includes("admin"))) return false;
+        return Boolean(
+          deal.externalSale && deal.originTeamId === info.ctx && (deal.shows ?? []).length > 0 && (deal.shows ?? []).every((s) => showBelongsToTeamInfo(state2, s, info))
+        );
+      }
+    }
+    return true;
+  };
+  var canEditShowLocal = (role, deal, show, state2 = null) => {
+    if (!deal || !show) return false;
+    if (canManageAgreement(role, deal, state2)) return true;
+    if (state2?.people) {
+      const info = activePersonLink(state2, role);
+      if (!info.active) return false;
+      if (info.ctx && info.ctx !== "team-nine") {
+        const roles = info.link?.roles ?? [];
+        return Boolean(
+          (info.isNineAdmin || roles.includes("manager") || roles.includes("admin")) && showBelongsToTeamInfo(state2, show, info)
+        );
+      }
+    }
+    return false;
   };
   var canSee = (role, show, state2 = null) => {
     const { role: key } = actorParts(role);
@@ -3215,7 +3698,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return entry;
   }
   function assertCommercial(deal, role, state2 = null) {
-    if (!canRead(role, deal, state2)) throw new Error("A ficha comercial est\xE1 dispon\xEDvel para o vendedor respons\xE1vel e ADMIN.");
+    if (!canManageAgreement(role, deal, state2)) {
+      throw new Error("Altera\xE7\xF5es contratuais ou comerciais do acordo est\xE3o dispon\xEDveis para o vendedor respons\xE1vel e ADMIN no ambiente da venda.");
+    }
+  }
+  function assertShowLocal(deal, show, role, state2 = null) {
+    if (!canEditShowLocal(role, deal, show, state2)) {
+      throw new Error("A edi\xE7\xE3o desta apresenta\xE7\xE3o est\xE1 dispon\xEDvel para o vendedor respons\xE1vel, gestor autorizado e ADMIN.");
+    }
   }
   function requireClient(state2, owner, id) {
     const client = clientsFor(state2, owner).find((item2) => item2.id === id);
@@ -3510,7 +4000,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return scheduleText(before) + " \u2192 " + scheduleText(after) + " \xB7 Dura\xE7\xE3o (min): " + (before.duration ?? "a definir") + " \u2192 " + (after.duration ?? "a definir");
   }
   function editSchedule(state2, deal, show, role, input2) {
-    assertCommercial(deal, role, state2);
+    assertShowLocal(deal, show, role, state2);
     const changes = readSchedule(input2);
     if (show.phase === "postponed" || show.phase === "expired") throw new Error("Use a a\xE7\xE3o de recupera\xE7\xE3o ou reagendamento para registrar uma nova data.");
     const previous = readSchedule(show);
@@ -3529,8 +4019,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       Object.assign(show, changes);
     }
   }
-  function correctHistoricalSchedule(deal, show, role, input2, note2 = "") {
-    assertCommercial(deal, role);
+  function correctHistoricalSchedule(deal, show, role, input2, note2 = "", state2 = null) {
+    assertCommercial(deal, role, state2);
     if (!show.confirmedWith || !["active", "postponed", "historical"].includes(show.phase)) {
       throw new Error("A corre\xE7\xE3o hist\xF3rica est\xE1 dispon\xEDvel para uma apresenta\xE7\xE3o com confirma\xE7\xE3o registrada.");
     }
@@ -3547,7 +4037,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     history3.operationalDetail = scheduleChange;
   }
   function editLocation(state2, deal, show, role, input2) {
-    assertCommercial(deal, role, state2);
+    assertShowLocal(deal, show, role, state2);
     if (input2.venueId && !state2.venues.some((venue) => venue.id === input2.venueId)) throw new Error("Selecione um local compartilhado dispon\xEDvel.");
     const keys = ["city", "address", "contact", "venueTelephone", "venueEmail"];
     const details = textFields({ ...show, ...input2 }, keys);
@@ -3563,8 +4053,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (operationalBefore !== operationalAfter) history3.operationalDetail = operationalBefore + " \u2192 " + operationalAfter;
     }
   }
-  function editIdentity(deal, show, role, title) {
-    assertCommercial(deal, role);
+  function editIdentity(deal, show, role, title, state2 = null) {
+    assertShowLocal(deal, show, role, state2);
     const next = title.trim();
     if (!next || next.length > 100) throw new Error("Informe um nome de evento com at\xE9 100 caracteres.");
     if (show.title === next) return;
@@ -3718,7 +4208,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return { price: price2, composition: composition2, proposed, revisedTotal, patch, nextDeal, quote, total, base, pkgQuote };
   }
   function editAgreement(state2, deal, show, role, input2) {
-    assertCommercial(deal, role, state2);
+    const isLocalShowConditionsOnly = Boolean(
+      input2?.conditionsOnly && !input2.dealConditions && !Object.hasOwn(input2, "clientId") && !Object.hasOwn(input2, "price") && !Object.hasOwn(input2, "pricingMode") && !Object.hasOwn(input2, "total") && !Object.hasOwn(input2, "packageMode") && !Object.hasOwn(input2, "packageFee") && !Object.hasOwn(input2, "packageLogistics") && !Object.hasOwn(input2, "installments") && !Object.hasOwn(input2, "artistValue") && !Object.hasOwn(input2, "priceMode") && !(deal.shows.length > 1 && Object.hasOwn(input2, "specialConditions"))
+    );
+    if (isLocalShowConditionsOnly) {
+      assertShowLocal(deal, show, role, state2);
+      input2 = {
+        ...input2,
+        terms: deal.terms
+      };
+    } else {
+      assertCommercial(deal, role, state2);
+    }
     const changingClient = Object.hasOwn(input2, "clientId");
     if (changingClient) requireClient(state2, deal.owner, input2.clientId);
     const { price: price2, composition: composition2, revisedTotal, patch, nextDeal, total, base, pkgQuote } = projectAgreementEdit(deal, show, input2);
@@ -4071,8 +4572,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return entry;
   }
-  function attachDraft(deal, role, name, client) {
-    assertCommercial(deal, role);
+  function attachDraft(deal, role, name, client, state2 = null) {
+    assertCommercial(deal, role, state2);
     record(deal, role, "Rascunho sint\xE9tico gerado", client ? name + " \xB7 Cliente: " + client.name + " [" + client.id + "]" : name);
   }
 
@@ -4492,11 +4993,42 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (ctx.isFinance && finTeam === ctx.ctx) return true;
     return artistAuthorized;
   }
+  function canAccessCommercialArea(state2, actor) {
+    const ctx = resolveActor(state2, actor);
+    if (!ctx.active) return false;
+    if (ctx.isExternalCtx) {
+      return Boolean(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes("admin"));
+    }
+    return Boolean(ctx.isNineAdmin || ctx.isSeller);
+  }
+  function canReadShowCommercial(state2, actor, show, deal = null) {
+    const ctx = resolveActor(state2, actor);
+    if (!ctx.active || !show) return false;
+    const targetDeal = deal || findShow(state2, show.id)?.deal || null;
+    if (!targetDeal) return false;
+    if (!isShowParticipating(state2, show)) return false;
+    if (ctx.isExternalCtx) {
+      if (!(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes("admin"))) return false;
+      const finTeam = showFinanceTeamId(state2, show);
+      const prodTeam = showProductionTeamId(state2, show);
+      const teamArtists = ctx.isNineAdmin ? ctx.team?.artists ?? [] : ctx.scopedArtists;
+      return Boolean(
+        teamArtists.includes(show.artist) || finTeam === ctx.ctx || prodTeam === ctx.ctx
+      );
+    }
+    if (ctx.isNineAdmin) {
+      return (targetDeal.shows ?? []).every((s) => isShowParticipating(state2, s));
+    }
+    return Boolean(
+      ctx.isSeller && !targetDeal.externalSale && (targetDeal.owner === ctx.id || targetDeal.owner === ctx.personId)
+    );
+  }
   function canReadCommercial(state2, actor, deal) {
     const ctx = resolveActor(state2, actor);
     if (!ctx.active || !deal) return false;
     if (ctx.isExternalCtx) {
-      return Boolean(ctx.isManager && deal.externalSale && deal.originTeamId === ctx.ctx);
+      if (!(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes("admin"))) return false;
+      return (deal.shows ?? []).some((s) => canReadShowCommercial(state2, actor, s, deal));
     }
     if (ctx.isNineAdmin) {
       return (deal.shows ?? []).every((s) => isShowParticipating(state2, s));
@@ -5578,6 +6110,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   };
   var TEAM_FEE_STATUS_LABELS = {
     none: "N\xE3o aplic\xE1vel",
+    not_applicable: "N\xE3o aplic\xE1vel",
+    unknown_team: "Equipe a identificar",
+    unconfirmed: "Negocia\xE7\xE3o \xB7 sem cobran\xE7a",
     exempt: "Isento",
     awaiting_base: "A definir base de cach\xEA",
     due: "A receber",
@@ -5791,62 +6326,208 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function listTeamFees(state2, actor, filters = {}) {
     const ctx = state2?.people ? resolveActor(state2, actor) : { active: true, isNineAdmin: true, isFinance: true, isExternalCtx: false };
     const allowed = ctx.active && !ctx.isExternalCtx && (ctx.isNineAdmin || ctx.isFinance);
+    const emptyTotals = {
+      externalCount: 0,
+      exemptCount: 0,
+      due: 0n,
+      confirmedPaid: 0n,
+      declaredPending: 0n,
+      pending: 0n,
+      count: 0,
+      declaredCount: 0,
+      openCount: 0,
+      paidCount: 0,
+      excessCount: 0,
+      awaitingBaseCount: 0
+    };
     if (!allowed) {
       return {
         authorized: false,
         items: [],
-        totals: {
-          due: 0n,
-          confirmedPaid: 0n,
-          declaredPending: 0n,
-          pending: 0n,
-          count: 0,
-          declaredCount: 0,
-          openCount: 0,
-          paidCount: 0
-        }
+        teams: [],
+        periods: [],
+        totals: emptyTotals,
+        overview: emptyTotals
       };
     }
     const q = String(filters.q ?? "").trim().toLocaleLowerCase("pt-BR");
     const statusFilter = String(filters.status ?? "").trim();
     const teamFilter = String(filters.teamId ?? "").trim();
-    const items = [];
+    const periodFilter = String(filters.period ?? "").trim();
+    const allEntries = [];
+    const teamsMap = /* @__PURE__ */ new Map();
+    const periodsSet = /* @__PURE__ */ new Set();
     for (const deal of state2.deals ?? []) {
       for (const show of deal.shows ?? []) {
-        if (!show.confirmedWith || !isShowParticipating(state2, show)) continue;
-        syncShowTeamFee(state2, deal, show);
-        const fee = teamFeeSummary(state2, deal, show);
-        if (!fee.applicable) continue;
-        if (teamFilter && fee.debtorTeamId !== teamFilter) continue;
-        if (q) {
-          const hay = [show.title, show.artist, fee.debtorTeamName, show.city].join(" ").toLocaleLowerCase("pt-BR");
-          if (!hay.includes(q)) continue;
+        if (!isShowParticipating(state2, show)) continue;
+        const artTeam = artistTeamId(state2, show.artist);
+        const finTeam = showFinanceTeamId(state2, show);
+        const hasOb = Boolean(show.teamFeeObligation);
+        const isExternalArtist = Boolean(artTeam && artTeam !== NINE_TEAM_ID);
+        const isExternalFinance = Boolean(finTeam && finTeam !== NINE_TEAM_ID || show.financeScope === "external");
+        if (!hasOb && !isExternalArtist && !isExternalFinance) continue;
+        const resolvedTeamId = show.teamFeeObligation?.debtorTeamId || (finTeam && finTeam !== NINE_TEAM_ID ? finTeam : null) || (isExternalArtist ? artTeam : null);
+        const resolvedTeamName = resolvedTeamId ? teamName(state2, resolvedTeamId) : "Equipe externa n\xE3o identificada";
+        let fee;
+        let isHistoryOnly = false;
+        if (!show.confirmedWith) {
+          isHistoryOnly = true;
+          fee = {
+            applicable: false,
+            exempt: false,
+            editableRule: false,
+            mode: "none",
+            rule: null,
+            obligation: null,
+            debtorTeamId: resolvedTeamId,
+            debtorTeamName: resolvedTeamName,
+            base: effectiveCacheBase(state2, deal, show),
+            due: null,
+            confirmedPaid: 0n,
+            divergentConfirmed: 0n,
+            declaredPending: 0n,
+            totalInformed: 0n,
+            balance: 0n,
+            remainingToInform: 0n,
+            excess: 0n,
+            status: "unconfirmed",
+            statusLabel: TEAM_FEE_STATUS_LABELS.unconfirmed,
+            externalStatusLabel: TEAM_FEE_STATUS_LABELS.unconfirmed,
+            entries: [],
+            activeEntries: [],
+            declaredEntries: [],
+            confirmedEntries: [],
+            divergentEntries: [],
+            ruleLabel: "Sem cobran\xE7a antes da confirma\xE7\xE3o"
+          };
+        } else if (finTeam === NINE_TEAM_ID && !hasOb) {
+          fee = {
+            applicable: false,
+            exempt: false,
+            editableRule: false,
+            mode: "none",
+            rule: null,
+            obligation: null,
+            debtorTeamId: resolvedTeamId,
+            debtorTeamName: resolvedTeamName,
+            base: effectiveCacheBase(state2, deal, show),
+            due: 0n,
+            confirmedPaid: 0n,
+            divergentConfirmed: 0n,
+            declaredPending: 0n,
+            totalInformed: 0n,
+            balance: 0n,
+            remainingToInform: 0n,
+            excess: 0n,
+            status: "not_applicable",
+            statusLabel: TEAM_FEE_STATUS_LABELS.not_applicable,
+            externalStatusLabel: TEAM_FEE_STATUS_LABELS.not_applicable,
+            entries: [],
+            activeEntries: [],
+            declaredEntries: [],
+            confirmedEntries: [],
+            divergentEntries: [],
+            ruleLabel: "Gest\xE3o financeira Nine (sem taxa de equipe)"
+          };
+        } else if (show.financeScope === "external" && !finTeam && !hasOb) {
+          fee = {
+            applicable: false,
+            exempt: false,
+            editableRule: false,
+            mode: "none",
+            rule: null,
+            obligation: null,
+            debtorTeamId: null,
+            debtorTeamName: "Equipe externa n\xE3o identificada",
+            base: effectiveCacheBase(state2, deal, show),
+            due: null,
+            confirmedPaid: 0n,
+            divergentConfirmed: 0n,
+            declaredPending: 0n,
+            totalInformed: 0n,
+            balance: 0n,
+            remainingToInform: 0n,
+            excess: 0n,
+            status: "unknown_team",
+            statusLabel: TEAM_FEE_STATUS_LABELS.unknown_team,
+            externalStatusLabel: TEAM_FEE_STATUS_LABELS.unknown_team,
+            entries: [],
+            activeEntries: [],
+            declaredEntries: [],
+            confirmedEntries: [],
+            divergentEntries: [],
+            ruleLabel: "V\xEDnculo de equipe externa pendente"
+          };
+        } else {
+          syncShowTeamFee(state2, deal, show);
+          const baseFee = teamFeeSummary(state2, deal, show);
+          const canceledWithoutFacts = show.phase === "canceled" && baseFee.confirmedPaid === 0n && baseFee.declaredPending === 0n && baseFee.divergentConfirmed === 0n;
+          isHistoryOnly = canceledWithoutFacts;
+          fee = {
+            ...baseFee,
+            status: canceledWithoutFacts ? "canceled" : baseFee.status,
+            statusLabel: canceledWithoutFacts ? TEAM_FEE_STATUS_LABELS.canceled : baseFee.statusLabel,
+            editableRule: Boolean(finTeam && finTeam !== NINE_TEAM_ID && show.phase !== "canceled")
+          };
         }
-        if (statusFilter) {
-          if (statusFilter === "open" && !["due", "declared", "partial", "awaiting_base"].includes(fee.status)) continue;
-          else if (statusFilter !== "open" && fee.status !== statusFilter) continue;
-        }
-        items.push({ deal, show, fee });
+        if (fee.debtorTeamId) teamsMap.set(fee.debtorTeamId, fee.debtorTeamName);
+        if (show.date && show.date.length >= 7) periodsSet.add(show.date.slice(0, 7));
+        allEntries.push({ deal, show, fee, isHistoryOnly });
       }
     }
+    const computeTotals = (list) => {
+      const confirmedActive = list.filter((i) => !i.isHistoryOnly);
+      const applicableList = confirmedActive.filter((i) => i.fee.applicable);
+      const knownDue = applicableList.filter((i) => i.fee.due != null);
+      return {
+        externalCount: confirmedActive.length,
+        exemptCount: confirmedActive.filter((i) => i.fee.status === "exempt").length,
+        due: sum2(knownDue.map((i) => i.fee.due)),
+        confirmedPaid: sum2(applicableList.map((i) => i.fee.confirmedPaid)),
+        declaredPending: sum2(applicableList.map((i) => i.fee.declaredPending)),
+        pending: sum2(applicableList.filter((i) => i.fee.balance != null).map((i) => i.fee.balance)),
+        count: applicableList.length,
+        declaredCount: applicableList.filter((i) => i.fee.declaredPending > 0n).length,
+        openCount: applicableList.filter((i) => ["due", "declared", "partial", "awaiting_base", "divergent"].includes(i.fee.status)).length,
+        paidCount: applicableList.filter((i) => i.fee.status === "paid").length,
+        excessCount: applicableList.filter((i) => ["excess", "divergent"].includes(i.fee.status)).length,
+        awaitingBaseCount: applicableList.filter((i) => i.fee.status === "awaiting_base").length
+      };
+    };
+    const overview = computeTotals(allEntries);
+    const items = allEntries.filter(({ show, fee, isHistoryOnly }) => {
+      if (teamFilter && fee.debtorTeamId !== teamFilter) return false;
+      if (periodFilter && !String(show.date || "").startsWith(periodFilter)) return false;
+      if (q) {
+        const hay = [show.title, show.artist, fee.debtorTeamName, show.city, fee.ruleLabel, fee.statusLabel].join(" ").toLocaleLowerCase("pt-BR");
+        if (!hay.includes(q)) return false;
+      }
+      if (!statusFilter) {
+        if (isHistoryOnly && !q) return false;
+        return true;
+      }
+      if (statusFilter === "open") return ["due", "declared", "partial", "awaiting_base", "divergent"].includes(fee.status);
+      if (statusFilter === "declared") return fee.declaredPending > 0n;
+      if (statusFilter === "excess") return ["excess", "divergent"].includes(fee.status);
+      if (statusFilter === "not_applicable") return ["not_applicable", "unknown_team"].includes(fee.status);
+      if (statusFilter === "history") return isHistoryOnly || fee.status === "unconfirmed" || fee.status === "canceled";
+      return fee.status === statusFilter;
+    });
     items.sort((a, b) => {
-      const prio = (st) => st === "declared" ? 0 : st === "excess" ? 1 : st === "due" || st === "partial" ? 2 : st === "awaiting_base" ? 3 : 4;
+      const prio = (st) => st === "declared" ? 0 : st === "excess" || st === "divergent" ? 1 : st === "due" || st === "partial" ? 2 : st === "awaiting_base" ? 3 : st === "paid" ? 4 : st === "exempt" ? 5 : st === "not_applicable" || st === "unknown_team" ? 6 : 7;
       const diff = prio(a.fee.status) - prio(b.fee.status);
       return diff !== 0 ? diff : String(b.show.date || "").localeCompare(String(a.show.date || ""));
     });
-    const knownDue = items.filter((i) => i.fee.due != null);
-    const totals2 = {
-      due: sum2(knownDue.map((i) => i.fee.due)),
-      confirmedPaid: sum2(items.map((i) => i.fee.confirmedPaid)),
-      declaredPending: sum2(items.map((i) => i.fee.declaredPending)),
-      pending: sum2(items.filter((i) => i.fee.balance != null).map((i) => i.fee.balance)),
-      count: items.length,
-      declaredCount: items.filter((i) => i.fee.declaredPending > 0n).length,
-      openCount: items.filter((i) => ["due", "declared", "partial", "awaiting_base"].includes(i.fee.status)).length,
-      paidCount: items.filter((i) => i.fee.status === "paid").length,
-      awaitingBaseCount: items.filter((i) => i.fee.status === "awaiting_base").length
+    const teams = [...teamsMap.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    const periods = [...periodsSet].sort((a, b) => b.localeCompare(a));
+    return {
+      authorized: true,
+      items,
+      teams,
+      periods,
+      totals: computeTotals(items),
+      overview
     };
-    return { authorized: true, items, totals: totals2 };
   }
   function assertNineFeeOperator(state2, actor) {
     const ctx = state2?.people ? resolveActor(state2, actor) : { active: true, isNineAdmin: true, isFinance: true, isExternalCtx: false };
@@ -10347,13 +11028,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const ctx = state2?.people ? resolveActor(state2, actor) : null;
     const section = { resumo: "agenda", novo: "comercial", show: "comercial", equipe: "equipes", pessoa: "pessoas" }[route2] ?? route2;
     const link2 = (area, label2, symbol) => `<a href="#${area}" class="nav-link ${section === area ? "current" : ""}" ${section === area ? 'aria-current="page"' : ""}><span>${icon(symbol)}</span>${label2}</a>`;
-    const allowSell = state2?.people ? canSellInContext(state2, actor) : canSell(role);
+    const allowCommercial = state2?.people ? canAccessCommercialArea(state2, actor) : canAccessCommercial(role);
     const allowProd = state2?.people ? productionAccess(actor, state2) : productionAccess(role);
     const allowFin = state2?.people ? financeAccess(actor, state2) : financeAccess(role);
     const allowArtists = state2?.people ? ARTISTS.some((a) => canOpenArtistProfile(state2, actor, a)) : financeAccess(role) || role === "manager" || ROLES[role]?.artist;
     const allowTeams = state2?.people ? canManagePeople(state2, actor) : isAdmin(role);
     const allowArtistHome = Boolean(ctx?.isArtist);
-    const links = link2("inicio", "In\xEDcio", "home") + link2("agenda", "Agenda", "calendar") + (allowSell ? link2("comercial", "Comercial", "case") : "") + (allowProd ? link2("producao", "Produ\xE7\xE3o", "production") : "") + (allowFin ? link2("financeiro", "Financeiro", "finance") : "") + (allowArtistHome ? link2("meus-shows", "Meus Shows", "file") : "") + (allowArtists ? link2("artistas", "Artistas", "artist") : "") + (allowTeams ? link2("equipes", "Equipes", "building") + link2("pessoas", "Pessoas", "shield") : "");
+    const links = link2("inicio", "In\xEDcio", "home") + link2("agenda", "Agenda", "calendar") + (allowCommercial ? link2("comercial", "Comercial", "case") : "") + (allowProd ? link2("producao", "Produ\xE7\xE3o", "production") : "") + (allowFin ? link2("financeiro", "Financeiro", "finance") : "") + (allowArtistHome ? link2("meus-shows", "Meus Shows", "file") : "") + (allowArtists ? link2("artistas", "Artistas", "artist") : "") + (allowTeams ? link2("equipes", "Equipes", "building") + link2("pessoas", "Pessoas", "shield") : "");
     const resetLabel = demoMeta?.resetLabel || "Reiniciar dados sint\xE9ticos";
     const footerLeft = demoMeta?.footerLeft || "NINE / Laborat\xF3rio P03";
     const footerRight = demoMeta?.footerRight || "Dados sint\xE9ticos \xB7 perfis simulados";
@@ -10403,7 +11084,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="actions"><button class="button secondary" value="cancel" autofocus>Voltar</button><button class="button danger" value="reset">Reiniciar</button></div>
     </form></dialog>`;
   }
-  var newLink = (role, date2 = "") => canSell(role) ? `<a class="button primary new-link" href="#novo${date2 ? "/" + date2 : ""}">${icon("plus")} Novo Show</a>` : "";
+  var newLink = (role, date2 = "", state2 = null) => (state2?.people ? canSellInContext(state2, role) : canSell(role)) ? `<a class="button primary new-link" href="#novo${date2 ? "/" + date2 : ""}">${icon("plus")} Novo Show</a>` : "";
   var shortDate = (date2) => formatDate(date2, { day: "2-digit", month: "2-digit" });
   var capital = (value) => value[0].toLocaleUpperCase("pt-BR") + value.slice(1);
   var radarTitle = { overlap: "Poss\xEDvel sobreposi\xE7\xE3o", near: "Hor\xE1rios pr\xF3ximos", unknown: "Compatibilidade a verificar", same: "Mesmo dia \xB7 hor\xE1rios distintos" };
@@ -10506,13 +11187,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${icon("sliders", 16)} Filtros${parts.length ? ' <span class="filter-values">' + esc(parts.join(" \xB7 ")) + "</span>" : ""}
   </button>`;
   }
-  function agendaView(state2, ui2, visible) {
+  function agendaView(state2, ui2, visible, actor = null) {
+    const effActor = actor || ui2.role;
+    const ctx = state2?.people ? resolveActor(state2, effActor) : null;
     const filtered = visible.filter(
       (show) => (!ui2.agendaArtist || show.artist === ui2.agendaArtist) && (ui2.agendaStatus ? status(show) === ui2.agendaStatus : show.phase === "active")
     ).map((show) => !show.date && show.priorSchedule?.date ? { ...show, ...show.priorSchedule } : show);
     const alerts = new Map(filtered.map((show) => [show.id, radar(show, visible).filter(needsAttention)]));
-    const ownArtist = ROLES[ui2.role].artist;
-    const blocks = state2.unavailability.filter((block) => (!ownArtist || ownArtist === block.artist) && (!ui2.agendaArtist || ui2.agendaArtist === block.artist));
+    const ownArtist = ctx?.isArtist ? ctx.artistName : ROLES[ui2.role]?.artist;
+    const scopedArtistChoices = ctx?.isExternalCtx ? ctx.isNineAdmin ? ctx.team?.artists ?? [] : ctx.scopedArtists : ARTISTS;
+    const blocks = state2.unavailability.filter(
+      (block) => (!ownArtist || ownArtist === block.artist) && (!ctx?.isExternalCtx || scopedArtistChoices.includes(block.artist)) && (!ui2.agendaArtist || ui2.agendaArtist === block.artist)
+    );
     const selectedDay = dayShows(filtered, ui2.day);
     const monthDays = [...new Set([...filtered, ...blocks].filter((item2) => item2.date?.startsWith(ui2.month)).map((item2) => item2.date))].sort();
     const program = (date2, shows) => {
@@ -10550,14 +11236,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="day-list">${program(ui2.day, selectedDay)}</div>
   </section>`;
     return `
-    ${heading("Agenda", ownArtist ? "Suas apresenta\xE7\xF5es e negocia\xE7\xF5es em andamento." : "Disponibilidade, negocia\xE7\xF5es e Shows em uma s\xF3 vis\xE3o.", newLink(ui2.role, ui2.day), "Vis\xE3o da opera\xE7\xE3o")}
-    ${ui2.role === "manager" ? '<p class="notice">Gestor \xB7 vis\xE3o comum da Agenda. Campos e al\xE7adas contextuais aguardam valida\xE7\xE3o.</p>' : ""}
+    ${heading("Agenda", ownArtist ? "Suas apresenta\xE7\xF5es e negocia\xE7\xF5es em andamento." : "Disponibilidade, negocia\xE7\xF5es e Shows em uma s\xF3 vis\xE3o.", newLink(effActor, ui2.day, state2), "Vis\xE3o da opera\xE7\xE3o")}
+    ${ui2.role === "manager" && !ctx?.isExternalCtx ? '<p class="notice">Gestor \xB7 vis\xE3o comum da Agenda. Campos e al\xE7adas contextuais aguardam valida\xE7\xE3o.</p>' : ""}
     <div class="agenda-tools">
       ${ui2.view === "list" || ui2.view === "day" ? periodControls(ui2) : ""}
       <div class="agenda-controls">
         ${filterButton("agenda", ui2.agendaFiltersOpen, [ui2.agendaArtist, LABELS[ui2.agendaStatus]].filter(Boolean))}
         <div id="agenda-filters" class="filters agenda-filters ${ui2.agendaFiltersOpen ? "" : "compact-hidden"}">
-          ${ownArtist ? "" : select("agendaArtist", option("", "Todos os artistas", ui2.agendaArtist) + options(ARTISTS, ui2.agendaArtist), 'aria-label="Filtrar artista" data-filter')}
+          ${ownArtist ? "" : select("agendaArtist", option("", "Todos os artistas", ui2.agendaArtist) + options(scopedArtistChoices, ui2.agendaArtist), 'aria-label="Filtrar artista" data-filter')}
           ${select("agendaStatus", option("", "Agenda ativa", ui2.agendaStatus) + ["confirmed", "negotiation", "postponed", "canceled"].map((key) => option(key, LABELS[key], ui2.agendaStatus)).join(""), 'aria-label="Filtrar situa\xE7\xE3o na Agenda" data-filter')}
         </div>
         <div class="segmented" role="group" aria-label="Visualiza\xE7\xE3o">
@@ -10569,12 +11255,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <p class="agenda-foot">Data do evento \xB7 D+1 indica madrugada seguinte. Indisponibilidade \xE9 uma restri\xE7\xE3o distinta do radar entre Shows.</p>`;
   }
   var displayPrice = (deal, show) => commercialValue(show) == null && deal.shows.length > 1 && deal.total != null ? "N\xE3o atribu\xEDdo" : money(commercialValue(show));
+  var ownExternalShowValue = (deal, show) => {
+    const direct2 = commercialValue(show);
+    if (direct2 != null) return direct2;
+    const latestEcon = deal?.showPrices?.at(-1)?.values?.[show?.id];
+    return latestEcon != null ? Number(latestEcon) : null;
+  };
   var normalize = (text3) => text3.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
-  function commercialView(state2, ui2, shows) {
+  function commercialView(state2, ui2, shows, actor = null) {
+    const effActor = actor || ui2.role;
+    const ctx = state2?.people ? resolveActor(state2, effActor) : null;
+    const isExternalCtx = Boolean(ctx?.isExternalCtx);
     const query = normalize(ui2.query.trim());
     const own = shows.flatMap((show) => {
       const deal = state2.deals.find((item2) => item2.id === show.dealId);
-      if (!canRead(ui2.role, deal)) return [];
+      if (!deal || !canReadShow(effActor, deal, show, state2)) return [];
       return [{ show, deal, client: state2.clients.find((item2) => item2.id === deal.clientId)?.name }];
     });
     const group = (show) => show.phase === "active" ? show.date ? "active" : "undated" : "history";
@@ -10586,23 +11281,45 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       agreements.get(row.deal.id).push(row);
     }
     const available = [...new Set(own.map((row) => row.deal))];
-    const confirmed2 = available.filter((d) => d.shows.every((s) => status(s) === "confirmed"));
-    const quotes = confirmed2.map(agreementValue);
-    const confirmedKnown = quotes.map((q) => q.known).filter((value) => value != null);
-    const confirmedValue = confirmedKnown.length || !confirmed2.length ? confirmedKnown.reduce((sum4, n) => sum4 + n, 0n) : null;
+    const ownByDeal = /* @__PURE__ */ new Map();
+    for (const item2 of own) {
+      if (!ownByDeal.has(item2.deal.id)) ownByDeal.set(item2.deal.id, []);
+      ownByDeal.get(item2.deal.id).push(item2.show);
+    }
+    let negCount;
+    let confCount;
+    let confirmedValue;
+    let valueHint;
+    if (isExternalCtx) {
+      const ownShows = own.map((r) => r.show);
+      const confShows = ownShows.filter((s) => status(s) === "confirmed");
+      negCount = ownShows.filter((s) => status(s) === "negotiation").length;
+      confCount = confShows.length;
+      const vals = confShows.map((s) => ownExternalShowValue(state2.deals.find((d) => d.id === s.dealId), s));
+      const knownVals = vals.filter((v) => v != null);
+      confirmedValue = knownVals.length || !confShows.length ? knownVals.reduce((acc, n) => acc + BigInt(n), 0n) : null;
+      valueHint = vals.some((v) => v == null) ? confirmedValue == null ? "Valor individual a definir" : "Subtotal pr\xF3prio conhecido \xB7 h\xE1 valor a definir" : "Apresenta\xE7\xF5es pr\xF3prias com valor conhecido";
+    } else {
+      const confirmed2 = available.filter((d) => d.shows.every((s) => status(s) === "confirmed"));
+      const quotes = confirmed2.map(agreementValue);
+      const confirmedKnown = quotes.map((q) => q.known).filter((value) => value != null);
+      negCount = available.filter((d) => d.shows.some((s) => status(s) === "negotiation")).length;
+      confCount = confirmed2.length;
+      confirmedValue = confirmedKnown.length || !confirmed2.length ? confirmedKnown.reduce((sum4, n) => sum4 + n, 0n) : null;
+      valueHint = quotes.some((q) => !q.complete) ? confirmedValue == null ? "Pre\xE7o a definir" : "Subtotal conhecido \xB7 h\xE1 pre\xE7o a definir" : "Acordos com valor conhecido";
+    }
     const cards = [
-      ["Em negocia\xE7\xE3o", available.filter((d) => d.shows.some((s) => status(s) === "negotiation")).length, "Oportunidades abertas"],
-      ["Confirmados", confirmed2.length, "Sinal ou contrato"],
-      [
-        "Valor confirmado",
-        money(confirmedValue),
-        quotes.some((q) => !q.complete) ? confirmedValue == null ? "Pre\xE7o a definir" : "Subtotal conhecido \xB7 h\xE1 pre\xE7o a definir" : "Acordos com valor conhecido"
-      ]
+      ["Em negocia\xE7\xE3o", negCount, isExternalCtx ? "Apresenta\xE7\xF5es da equipe" : "Oportunidades abertas"],
+      ["Confirmados", confCount, "Sinal ou contrato"],
+      ["Valor confirmado", money(confirmedValue), valueHint]
     ];
-    const admin = isAdmin(ui2.role);
+    const admin = !isExternalCtx && (ctx ? ctx.isNineAdmin : isAdmin(ui2.role));
+    const artistChoices = isExternalCtx ? ctx.isNineAdmin ? ctx.team?.artists ?? [] : ctx.scopedArtists : ARTISTS;
     const codes = ui2.commercialGroup === "history" ? ["postponed", "canceled", "expired", "historical"] : ["negotiation", "confirmed"];
+    const eyebrow = isExternalCtx ? "Comercial \xB7 " + teamName(state2, ctx.ctx) : "Opera\xE7\xE3o comercial";
+    const subtitle = isExternalCtx ? "Consulte condi\xE7\xF5es comerciais, contratante, local, datas e riders das apresenta\xE7\xF5es de " + teamName(state2, ctx.ctx) + "." : "Acompanhe negocia\xE7\xF5es e condi\xE7\xF5es dos Shows.";
     return `
-    ${heading("Comercial", "Acompanhe negocia\xE7\xF5es e condi\xE7\xF5es dos Shows.", newLink(ui2.role), "Opera\xE7\xE3o comercial")}
+    ${heading("Comercial", subtitle, newLink(effActor, "", state2), eyebrow)}
     <div class="r4-metrics">${cards.map(([l, v, h]) => '<div class="panel"><small>' + l + "</small><strong>" + v + "</strong><small>" + h + "</small></div>").join("")}</div>
     <section class="panel commercial" aria-label="Negocia\xE7\xF5es e Shows">
       <div class="commercial-tabs" role="group" aria-label="Vis\xE3o comercial">
@@ -10614,28 +11331,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ${filterButton(
       "commercial",
       ui2.commercialFiltersOpen,
-      [ui2.commercialArtist, LABELS[ui2.commercialStatus], ui2.commercialOwner ? seller(ui2.commercialOwner) : ""].filter(Boolean)
+      [ui2.commercialArtist, LABELS[ui2.commercialStatus], admin && ui2.commercialOwner ? seller(ui2.commercialOwner) : ""].filter(Boolean)
     )}
         </div>
         <div id="commercial-filters" class="filters commercial-extra ${ui2.commercialFiltersOpen ? "" : "compact-hidden"}">
-        ${select("commercialArtist", option("", "Todos os artistas", ui2.commercialArtist) + options(ARTISTS, ui2.commercialArtist), 'aria-label="Filtrar artista comercial" data-filter')}
+        ${select("commercialArtist", option("", "Todos os artistas", ui2.commercialArtist) + options(artistChoices, ui2.commercialArtist), 'aria-label="Filtrar artista comercial" data-filter')}
         ${select("commercialStatus", option("", "Todas as situa\xE7\xF5es", ui2.commercialStatus) + codes.map((key) => option(key, LABELS[key], ui2.commercialStatus)).join(""), 'aria-label="Filtrar situa\xE7\xE3o comercial" data-filter')}
         ${admin ? select("commercialOwner", option("", "Todos os vendedores", ui2.commercialOwner) + Object.keys(ROLES).filter((key) => canSell(key)).map((key) => option(key, seller(key), ui2.commercialOwner)).join(""), 'aria-label="Filtrar vendedor respons\xE1vel" data-filter') : ""}
           ${field("Data do evento", dateField("commercialDate", ui2.commercialDate, "data-filter"))}
           <button class="button quiet" type="button" data-action="clear-commercial">Limpar filtros</button>
         </div>
       </div>
-      <div class="r4-table-heading"><h2>Negocia\xE7\xF5es</h2><small>${agreements.size} ${agreements.size === 1 ? "acordo" : "acordos"}</small></div>
+      <div class="r4-table-heading"><h2>${isExternalCtx ? "Apresenta\xE7\xF5es da equipe" : "Negocia\xE7\xF5es"}</h2><small>${agreements.size} ${agreements.size === 1 ? "acordo" : "acordos"}</small></div>
       ${rows.length ? `<div class="commercial-list r5-list" role="region" aria-label="Lista de negocia\xE7\xF5es">
-        <div class="listrow listhead" aria-hidden="true"><div>Artista / evento</div><div>Data</div><div>Valor do acordo</div><div>Situa\xE7\xE3o / pr\xF3ximo ato</div><span></span></div>
+        <div class="listrow listhead" aria-hidden="true"><div>Artista / evento</div><div>Data</div><div>${isExternalCtx ? "Valor pr\xF3prio" : "Valor do acordo"}</div><div>Situa\xE7\xE3o / pr\xF3ximo ato</div><span></span></div>
         ${[...agreements.values()].map((group2) => {
       const { show, deal, client } = group2[0];
-      const packet = deal.shows.length > 1;
-      const statuses = [...new Set(deal.shows.map(status))];
+      const isMixedExternal = isExternalCtx && deal.shows.some((s) => !canReadShow(effActor, deal, s, state2));
+      const packet = isMixedExternal ? group2.length > 1 : deal.shows.length > 1;
+      const visibleDealShows = isMixedExternal ? group2.map((g) => g.show) : deal.shows;
+      const statuses = [...new Set(visibleDealShows.map(status))];
       const hasAttention = group2.some(({ show: s }) => radar(s, shows).some(needsAttention));
       const quote = agreementValue(deal);
       if (!packet) {
-        return `<div class="commercial-row r5-row-wrap">
+        const ownVal = isMixedExternal ? ownExternalShowValue(deal, show) : null;
+        const valHtml = isMixedExternal ? (ownVal != null ? money(ownVal) : "A definir") + "<small>Venda conjunta</small>" : displayPrice(deal, show);
+        return `<div class="commercial-row r5-row-wrap" data-deal-row="${esc(deal.id)}">
               <a class="listrow r4-record r5-listrow" href="#show/${esc(show.id)}">
                 <div class="r5-row-main">
                   <div class="list-members">${portrait(show.artist)}</div>
@@ -10645,25 +11366,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   <small class="r5-client-line">${esc(client || "Cliente a definir")}${admin ? " \xB7 " + esc(seller(show.owner)) : ""}</small>
                 </div>
                 <div class="r5-row-date">${show.date ? formatDate(show.date) + "<small>" + localTime(show) + "</small>" : "Sem data"}</div>
-                <div class="r5-row-val"><b>${displayPrice(deal, show)}</b></div>
+                <div class="r5-row-val"><b>${valHtml}</b></div>
                 <div class="r5-row-status">${badge(status(show))}<small>${show.confirmedWith ? "Ver comprova\xE7\xE3o" : "Revisar confirma\xE7\xE3o"}</small>${hasAttention ? attentionTag("Aten\xE7\xE3o") : ""}</div>
                 <span class="r5-open">Abrir ficha <i aria-hidden="true">\u203A</i></span>
               </a>
             </div>`;
       }
       const dates = group2.map(({ show: s }) => s.date ? formatDate(s.date) : "Sem data");
+      const ownVals = visibleDealShows.map((s) => ownExternalShowValue(deal, s));
+      const ownSum = ownVals.filter((v) => v != null).reduce((acc, v) => acc + BigInt(v), 0n);
+      const groupValHtml = isMixedExternal ? ownVals.some((v) => v != null) ? money(ownSum) + (ownVals.some((v) => v == null) ? "<small>Subtotal pr\xF3prio</small>" : "<small>Parte da equipe</small>") : "A definir<small>Venda conjunta</small>" : money(deal.total) + (deal.total == null && quote.known != null ? "<small>Subtotal conhecido " + money(quote.known) + "</small>" : "");
       return `<div class="commercial-row r5-row-wrap r5-group-row" data-deal-row="${esc(deal.id)}">
             <button type="button" class="listrow r5-listrow r5-group-trigger" data-action="agreement-overview" data-deal="${esc(deal.id)}" aria-haspopup="dialog">
               <div class="r5-row-main">
-                <div class="list-members">${deal.shows.map((s) => portrait(s.artist)).join("")}</div>
+                <div class="list-members">${visibleDealShows.map((s) => portrait(s.artist)).join("")}</div>
                 <b>${esc(show.title)}</b>
-                <span class="r5-event-sub">${esc(deal.shows.map((s) => s.artist).join(" \xB7 "))}</span>
+                <span class="r5-event-sub">${esc(visibleDealShows.map((s) => s.artist).join(" \xB7 "))}</span>
                 <small>${esc(show.city || "Local a definir")}</small>
                 <small class="r5-client-line">${esc(client || "Cliente a definir")}${admin ? " \xB7 " + esc(seller(show.owner)) : ""}</small>
               </div>
-              <div class="r5-row-date">${dates.slice(0, 2).join("<br>")}${dates.length > 2 ? "<small>+" + (dates.length - 2) + " datas</small>" : ""}<small>${deal.shows.length} apresenta\xE7\xF5es</small></div>
-              <div class="r5-row-val"><b>${money(deal.total)}</b>${deal.total == null && quote.known != null ? "<small>Subtotal conhecido " + money(quote.known) + "</small>" : ""}</div>
-              <div class="r5-row-status">${statuses.length === 1 ? badge(statuses[0]) : '<span class="badge neutral">Confirma\xE7\xE3o parcial</span>'}<small>${deal.shows.length} apresenta\xE7\xF5es</small>${hasAttention ? attentionTag("Aten\xE7\xE3o") : ""}</div>
+              <div class="r5-row-date">${dates.slice(0, 2).join("<br>")}${dates.length > 2 ? "<small>+" + (dates.length - 2) + " datas</small>" : ""}<small>${visibleDealShows.length} apresenta\xE7\xF5es</small></div>
+              <div class="r5-row-val"><b>${groupValHtml}</b></div>
+              <div class="r5-row-status">${statuses.length === 1 ? badge(statuses[0]) : '<span class="badge neutral">Confirma\xE7\xE3o parcial</span>'}<small>${visibleDealShows.length} apresenta\xE7\xF5es</small>${hasAttention ? attentionTag("Aten\xE7\xE3o") : ""}</div>
               <span class="r5-open">Ver acordo <i aria-hidden="true">\u203A</i></span>
             </button>
             <div class="r5-group-members" role="group" aria-label="Apresenta\xE7\xF5es do acordo ${esc(show.title)}">
@@ -10675,24 +11399,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <p class="table-foot">${agreements.size} ${agreements.size === 1 ? "acordo" : "acordos"}</p>
     </section>`;
   }
-  function agreementOverviewDialog(state2, ui2, deal) {
-    if (!deal || !canRead(ui2.role, deal)) return "";
-    const client = clientsFor(state2, deal.owner).find((item2) => item2.id === deal.clientId);
+  function agreementOverviewDialog(state2, ui2, deal, actor = null) {
+    const effActor = actor || ui2.role;
+    if (!deal || !canRead(effActor, deal, state2)) return "";
+    const ctx = state2?.people ? resolveActor(state2, effActor) : null;
+    const isMixedExternal = Boolean(ctx?.isExternalCtx && deal.shows.some((s) => !canReadShow(effActor, deal, s, state2)));
+    const visibleShows2 = isMixedExternal ? deal.shows.filter((s) => canReadShow(effActor, deal, s, state2)) : deal.shows;
+    const client = state2.clients.find((item2) => item2.id === deal.clientId);
     const quote = agreementValue(deal);
-    const first = deal.shows[0];
+    const first = visibleShows2[0] || deal.shows[0];
+    const ownVals = visibleShows2.map((s) => ownExternalShowValue(deal, s));
+    const ownKnown = ownVals.filter((v) => v != null);
+    const valLine = isMixedExternal ? ownKnown.length ? money(ownKnown.reduce((a, b) => a + BigInt(b), 0n)) + (ownVals.some((v) => v == null) ? "<small>Subtotal pr\xF3prio conhecido</small>" : "") : "A definir (venda conjunta)" : money(deal.total) + (deal.total == null && quote.known != null ? "<small>Subtotal conhecido " + money(quote.known) + "</small>" : "");
     return `<header class="modal-heading">
-    <div><p class="eyebrow">Acordo multiartista \xB7 ${deal.shows.length} apresenta\xE7\xF5es</p>
+    <div><p class="eyebrow">${isMixedExternal ? "Venda conjunta \xB7 " + visibleShows2.length + " apresenta\xE7\xF5es da equipe" : "Acordo multiartista \xB7 " + deal.shows.length + " apresenta\xE7\xF5es"}</p>
       <h2 id="agreement-overview-title">${esc(first?.title || "Acordo comercial")}</h2></div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar vis\xE3o do acordo" autofocus>${icon("close")}</button>
   </header>
   <dl class="facts">
     ${fact("Contratante", esc(client?.name || "A definir"))}
-    ${fact("Valor do acordo", money(deal.total) + (deal.total == null && quote.known != null ? "<small>Subtotal conhecido " + money(quote.known) + "</small>" : ""))}
+    ${fact(isMixedExternal ? "Valor das apresenta\xE7\xF5es da equipe" : "Valor do acordo", valLine)}
     ${fact("Vendedor respons\xE1vel", seller(deal.owner))}
   </dl>
   <p class="help">Selecione a apresenta\xE7\xE3o para abrir sua ficha comercial:</p>
   <div class="r5-overview-members">
-    ${deal.shows.map((s) => `<a class="r4-record r5-showrow r5-overview-member" href="#show/${esc(s.id)}">
+    ${visibleShows2.map((s) => `<a class="r4-record r5-showrow r5-overview-member" href="#show/${esc(s.id)}">
       ${portrait(s.artist)}
       <div class="agenda-card-body"><strong>${esc(s.artist)}</strong><span>${esc(s.title)}</span>
         <small>${s.date ? formatDate(s.date) : "Sem data"} \xB7 ${localTime(s)}${s.city ? " \xB7 " + esc(s.city) : ""}</small>
@@ -11404,14 +12135,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </form>
   </div>`;
   }
-  function sectorLinks(role, show) {
-    return (show && canOpenProduction(role, show) ? `<a class="button secondary" href="#producao/${esc(show.id)}">Abrir Produ\xE7\xE3o</a>` : "") + (canOpenFinance(role, show) ? `<a class="button secondary" href="#financeiro/${esc(show.id)}">Abrir Financeiro</a>` : "");
+  function sectorLinks(role, show, state2 = null) {
+    return (show && canOpenProduction(role, show, state2) ? `<a class="button secondary" href="#producao/${esc(show.id)}">Abrir Produ\xE7\xE3o</a>` : "") + (canOpenFinance(role, show, state2) ? `<a class="button secondary" href="#financeiro/${esc(show.id)}">Abrir Financeiro</a>` : "");
   }
-  function summaryAction(ui2, show, deal) {
+  function summaryAction(state2, ui2, show, deal, actor = null) {
+    const effActor = actor || ui2.role;
     const record2 = deal.shows.find((item2) => item2.id === show.id);
-    return (canRead(ui2.role, deal) ? `<a class="button primary" href="#show/${esc(show.id)}">Abrir ficha comercial ${icon("arrow")}</a>` : "") + sectorLinks(ui2.role, record2);
+    return (record2 && canReadShow(effActor, deal, record2, state2) ? `<a class="button primary" href="#show/${esc(show.id)}">Abrir ficha comercial ${icon("arrow")}</a>` : "") + sectorLinks(effActor, record2, state2);
   }
-  function summaryFacts(state2, ui2, show, visible) {
+  function summaryFacts(state2, ui2, show, visible, actor = null) {
+    const effActor = actor || ui2.role;
+    const ctx = state2?.people ? resolveActor(state2, effActor) : null;
+    const isArtistRole = ctx ? ctx.isArtist : Boolean(ROLES[ui2.role]?.artist);
     return `
     ${badge(show.status)}
     <dl class="facts">
@@ -11420,18 +12155,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ${show.overnight ? "<div><dt>Data efetiva da apresenta\xE7\xE3o</dt><dd>" + formatDate(effectiveDate(show)) + "</dd></div>" : ""}
       <div><dt>Cidade</dt><dd>${esc(show.city || "A definir")}</dd></div>
       <div><dt>Vendedor respons\xE1vel</dt><dd>${seller(show.owner)}</dd></div>
-      ${ROLES[ui2.role].artist ? "<div><dt>Meu valor autorizado</dt><dd>" + money(show.artistValue) + "</dd></div>" : ""}
+      ${isArtistRole ? "<div><dt>Meu valor autorizado</dt><dd>" + money(show.artistValue) + "</dd></div>" : ""}
     </dl>
     ${radarBox(show, visible, state2, false, true)}`;
   }
-  function summaryView(state2, ui2, show, deal, visible) {
+  function summaryView(state2, ui2, show, deal, visible, actor = null) {
     if (!show) return deniedView("Esta apresenta\xE7\xE3o est\xE1 fora do escopo deste perfil.", "agenda");
     return `
     <a href="#agenda" class="back-link">${icon("back", 16)} Agenda</a>
-    ${heading(esc(show.title), esc(show.artist), '<div class="detail-actions">' + summaryAction(ui2, show, deal) + "</div>")}
-    <section class="panel edit-section summary-detail">${summaryFacts(state2, ui2, show, visible)}</section>`;
+    ${heading(esc(show.title), esc(show.artist), '<div class="detail-actions">' + summaryAction(state2, ui2, show, deal, actor) + "</div>")}
+    <section class="panel edit-section summary-detail">${summaryFacts(state2, ui2, show, visible, actor)}</section>`;
   }
-  function quickSummary(state2, ui2, show, deal, visible) {
+  function quickSummary(state2, ui2, show, deal, visible, actor = null) {
     const initials2 = show.artist.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toLocaleUpperCase("pt-BR");
     return `<header class="modal-heading">
     <div class="quick-summary-identity">
@@ -11440,10 +12175,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar resumo" autofocus>${icon("close")}</button>
     </header>
-    <div class="summary-detail">${summaryFacts(state2, ui2, show, visible)}</div>
+    <div class="summary-detail">${summaryFacts(state2, ui2, show, visible, actor)}</div>
     <footer class="actions summary-actions">
       <a class="button quiet" href="#resumo/${esc(show.id)}">Ver p\xE1gina do resumo</a>
-      ${summaryAction(ui2, show, deal)}
+      ${summaryAction(state2, ui2, show, deal, actor)}
     </footer>`;
   }
   function deniedView(message, area) {
@@ -11523,33 +12258,39 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </form>`;
   }
-  function evidenceView(deal, show, currentClient) {
+  function evidenceView(deal, show, currentClient, { canEditAgreement = true, isMixedExternal = false, visibleShowIds = null } = {}) {
     const historical = show.phase === "expired";
     const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
-    const allowSignal = activeShows.some((item2) => !item2.confirmedWith);
-    const labels2 = (entries) => (Array.isArray(entries) ? entries : []).map((id) => {
+    const allowSignal = canEditAgreement && activeShows.some((item2) => !item2.confirmedWith);
+    const allowedIdSet = visibleShowIds ? new Set(visibleShowIds) : null;
+    const labels2 = (entries) => (Array.isArray(entries) ? entries : []).filter((id) => !allowedIdSet || allowedIdSet.has(id)).map((id) => {
       const s = deal.shows.find((item2) => item2.id === id);
       return s ? showScopeSummary(s) : "";
     }).filter(Boolean).join("; ");
-    const reusable = deal.evidence.filter((e) => reusableSignal(deal, e, show));
+    const visibleEvidence = (deal.evidence ?? []).filter((entry) => {
+      if (!isMixedExternal) return true;
+      const scope = entry.type === "signal" ? signalScope(deal, entry) : entry.scope ?? [];
+      return !scope.length || scope.includes(show.id);
+    });
+    const reusable = canEditAgreement ? visibleEvidence.filter((e) => reusableSignal(deal, e, show)) : [];
     return `
     <section class="panel pad detail-section h-evidence-card" id="confirmation">
       <h2 tabindex="-1">Confirma\xE7\xE3o e documentos</h2>
       <p class="subtitle">${historical ? "Registre um fato ocorrido na data hist\xF3rica. A apresenta\xE7\xE3o fica fora da Agenda ativa." : "Sinal ocorrido ou contrato assinado s\xE3o as duas vias de confirma\xE7\xE3o."}</p>
-      ${!currentClient ? '<p class="help">Selecione um cliente da carteira para registrar uma evid\xEAncia.</p><button type="button" class="button quiet" data-action="jump-client">Selecionar cliente</button>' : ""}
-      ${!show.date && show.phase === "active" ? '<p class="help">Para confirmar, informe a data do evento. O hor\xE1rio pode ficar a definir.</p><button type="button" class="button quiet" data-action="jump-schedule">Informar data do evento</button>' : ""}
-      <div class="actions evidence-actions h-confirm">
+      ${canEditAgreement && !currentClient ? '<p class="help">Selecione um cliente da carteira para registrar uma evid\xEAncia.</p><button type="button" class="button quiet" data-action="jump-client">Selecionar cliente</button>' : ""}
+      ${canEditAgreement && !show.date && show.phase === "active" ? '<p class="help">Para confirmar, informe a data do evento. O hor\xE1rio pode ficar a definir.</p><button type="button" class="button quiet" data-action="jump-schedule">Informar data do evento</button>' : ""}
+      ${canEditAgreement ? `<div class="actions evidence-actions h-confirm">
         ${allowSignal ? '<button class="button primary" type="button" data-action="evidence-panel" data-panel="signal">Informar sinal</button>' : ""}
         ${activeShows.length ? '<button class="button secondary" type="button" data-action="evidence-panel" data-panel="contract">Anexar contrato assinado</button>' : ""}
         <button class="button quiet" type="button" data-action="draft-contract">${icon("file", 16)} Gerar rascunho de teste</button>
-      </div>
+      </div>` : ""}
       ${reusable.length ? `<div class="actions h-reuse-actions">${reusable.map((e) => `<button type="button" class="button small secondary" data-action="reuse-signal" data-signal-id="${esc(e.id)}">Utilizar sinal existente \xB7 ${money(e.amount)}</button>`).join("")}</div>` : ""}
-      ${deal.evidence.length ? '<ul class="evidence-list">' + deal.evidence.map((entry) => {
+      ${visibleEvidence.length ? '<ul class="evidence-list">' + visibleEvidence.map((entry) => {
       const conference = entry.type === "signal" ? signalConference(deal, entry) : null;
       return `
         <li><div class="evidence-summary"><span class="evidence-icon">${icon(entry.type === "signal" ? "check" : "file")}</span><div><strong>${entry.type === "signal" ? "Sinal informado \xB7 " + money(entry.amount) : "Contrato assinado \xB7 simulado"}</strong>
           <p>${entry.type === "signal" ? formatDate(entry.paidAt) : esc(entry.file)} \xB7 ${seller(entry.by)} \xB7 ${esc(new Date(entry.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }))}</p>
-          <p>Abrange ${esc(labels2(entry.type === "signal" ? signalScope(deal, entry) : entry.scope))}${entry.historical ? " \xB7 registro hist\xF3rico" : ""}</p>
+          <p>Abrange ${esc(labels2(entry.type === "signal" ? signalScope(deal, entry) : entry.scope) || showScopeSummary(show))}${entry.historical ? " \xB7 registro hist\xF3rico" : ""}</p>
           <p data-evidence-client>${entry.clientAtRecord ? "Cliente no registro \xB7 " + esc(entry.clientAtRecord.name) : "Cliente original indispon\xEDvel neste registro"}</p>
           ${entry.note ? "<p>" + esc(entry.note) + "</p>" : ""}
           ${entry.type === "signal" && entry.file ? "<p>Anexo de teste \xB7 " + esc(entry.file) + "</p>" : ""}
@@ -11558,8 +12299,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }).join("") + "</ul>" : '<p class="help">Nenhuma evid\xEAncia registrada.</p>'}
     </section>`;
   }
-  function timeline(deal, show) {
-    const entries = [...show.history, ...deal.history].sort((a, b) => b.at.localeCompare(a.at));
+  function timeline(deal, show, { isMixedExternal = false } = {}) {
+    const entries = (isMixedExternal ? [...show.history] : [...show.history, ...deal.history]).sort((a, b) => b.at.localeCompare(a.at));
     return `<section class="panel edit-section"><h2>Hist\xF3rico</h2><ol class="timeline">
     ${entries.map((item2) => `<li><strong>${esc(item2.label)}</strong>
       <small>${seller(item2.by)} \xB7 ${esc(new Date(item2.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }))}</small>
@@ -11567,7 +12308,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   </ol></section>`;
   }
   var fact = (label2, value, large = false) => `<div><dt>${label2}</dt><dd${large ? ' class="large"' : ""}>${value}</dd></div>`;
-  function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName, { artist = "", riderIndex = null, showRiderButton = false } = {}) {
+  function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName, { artist = "", riderIndex = null, showRiderButton = false, canEdit = true } = {}) {
     const rider = values.rider || "";
     const riderMode = values.riderMode || "";
     const riderNone = riderMode === "N\xE3o utilizar neste Show";
@@ -11583,7 +12324,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return `<div class="r5-field h-block">
     <div class="section-head r5-panel-head">
       <div><h3>${esc(headingTitle)}</h3>${artist ? "<small>" + esc(artist) + "</small>" : ""}</div>
-      <button type="button" class="button secondary small r4-edit" id="${esc(buttonId)}" data-action="r4-edit" data-section="${esc(sectionName)}" aria-label="Editar ${esc(headingTitle.toLowerCase())}">Editar</button>
+      ${canEdit ? `<button type="button" class="button secondary small r4-edit" id="${esc(buttonId)}" data-action="r4-edit" data-section="${esc(sectionName)}" aria-label="Editar ${esc(headingTitle.toLowerCase())}">Editar</button>` : ""}
     </div>
     <div class="h-subtle h-rider-row">
       <div><strong>Rider t\xE9cnico</strong><small>${esc(riderNone ? "N\xE3o utilizado neste Show" : rider ? (riderMode ? riderMode + " \xB7 " : "") + rider : "A definir")}</small></div>
@@ -11596,7 +12337,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${nonRiderEntries.length ? `<dl class="facts h-cond-facts">${nonRiderEntries.map(([key, label2]) => fact(label2, isDate(values[key]) ? formatDate(values[key]) : esc(values[key]))).join("")}</dl>` : `<small class="muted">${groups.length ? groups.map(([g]) => g).join(" \xB7 ") : "Nenhuma outra condi\xE7\xE3o especial informada."}</small>`}
   </div>`;
   }
-  function agreementPanel(state2, deal, show, minimumNotice = "") {
+  function agreementPanel(state2, deal, show, minimumNotice = "", { canEditAgreement = true, canEditLocal = true, isMixedExternal = false } = {}) {
     const client = state2.clients.find((item2) => item2.id === deal.clientId);
     const packet = deal.shows.length > 1;
     const value = displayPrice(deal, show);
@@ -11604,34 +12345,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const components = componentTotal(composition2);
     const discrepancy = show.price != null && components != null && show.price !== components;
     const pending = packet && deal.total != null ? "" : incompleteQuote(show);
-    const base = installmentBase(deal, show);
+    const ownExtVal = isMixedExternal ? ownExternalShowValue(deal, show) : null;
+    const base = isMixedExternal ? ownExtVal : installmentBase(deal, show);
     const plan = installmentLimits(deal.installments ?? [], base);
     const remaining = base == null ? null : BigInt(base) - plan.sum;
     const pkgMode = deal.packageComposition?.mode || "global";
-    const canPartialPackage = packet && deal.priceMode !== "individual" && ["global", "mixed"].includes(pkgMode);
-    const canPartialShow = ["global", "mixed"].includes(composition2.mode) && (!packet || deal.priceMode === "individual");
-    const canPacts = packet && (deal.priceMode !== "individual" || deal.explicitTotal != null);
-    const pactList = deal.shows.filter((s) => s.price != null).map((s) => s.artist + ": " + money(s.price)).join(" \xB7 ");
+    const canPartialPackage = canEditAgreement && !isMixedExternal && packet && deal.priceMode !== "individual" && ["global", "mixed"].includes(pkgMode);
+    const canPartialShow = canEditAgreement && ["global", "mixed"].includes(composition2.mode) && (!packet || deal.priceMode === "individual");
+    const canPacts = canEditAgreement && !isMixedExternal && packet && (deal.priceMode !== "individual" || deal.explicitTotal != null);
+    const pactList = !isMixedExternal ? deal.shows.filter((s) => s.price != null).map((s) => s.artist + ": " + money(s.price)).join(" \xB7 ") : "";
     const barPct = base != null && base > 0 ? Math.min(100, Number(plan.sum * 10000n / BigInt(base)) / 100) : 0;
-    const activeCompLabel = packet ? deal.priceMode === "individual" && deal.explicitTotal == null ? "Por apresenta\xE7\xE3o" : COMPOSITIONS[pkgMode] || "Valor global" : COMPOSITIONS[composition2.mode];
+    const activeCompLabel = isMixedExternal ? COMPOSITIONS[composition2.mode] || "Venda conjunta" : packet ? deal.priceMode === "individual" && deal.explicitTotal == null ? "Por apresenta\xE7\xE3o" : COMPOSITIONS[pkgMode] || "Valor global" : COMPOSITIONS[composition2.mode];
     const primaryConds = packet ? show.specialConditions ?? {} : { ...deal.specialConditions ?? {}, ...Object.fromEntries(Object.entries(show.specialConditions ?? {}).filter(([, v]) => v)) };
     const hasDealCondsInPacket = packet && Object.values(deal.specialConditions ?? {}).some(Boolean);
+    const showTotalHeadline = isMixedExternal ? ownExtVal != null ? money(ownExtVal) : "Valor individual a definir" : packet ? money(deal.total) : value;
+    const showTotalLabel = isMixedExternal ? "Valor comercial desta apresenta\xE7\xE3o" : packet ? "Valor global negociado" : "Valor comercial acordado";
     return `<section class="panel pad deal-panel" aria-labelledby="deal-heading">
     <div class="section-head r5-panel-head">
-      <div><h2 id="deal-heading" tabindex="-1">Negocia\xE7\xE3o</h2><small>${esc(activeCompLabel)} \xB7 ${packet ? "Pacote comercial" : "Acordo individual"}</small></div>
-      ${editSection("agreement", "negocia\xE7\xE3o")}
+      <div><h2 id="deal-heading" tabindex="-1">Negocia\xE7\xE3o</h2><small>${esc(activeCompLabel)} \xB7 ${isMixedExternal ? "Apresenta\xE7\xE3o em venda conjunta" : packet ? "Pacote comercial" : "Acordo individual"}</small></div>
+      ${canEditAgreement ? editSection("agreement", "negocia\xE7\xE3o") : ""}
     </div>
     <div class="r5-value">
-      <small>${packet ? "Valor global negociado" : "Valor comercial acordado"}</small>
-      <div class="total">${packet ? money(deal.total) : value}</div>
-      ${deal.priceBasis ? "<small>Pre\xE7o anterior " + money(deal.priceBasis.amount) + " \xB7 " + (deal.total == null ? "subtotal conhecido " + money(agreementValue(deal).known) + " \xB7 adicional a definir" : "amplia\xE7\xE3o considerada") + "</small>" : ""}
+      <small>${showTotalLabel}</small>
+      <div class="total">${showTotalHeadline}</div>
+      ${!isMixedExternal && deal.priceBasis ? "<small>Pre\xE7o anterior " + money(deal.priceBasis.amount) + " \xB7 " + (deal.total == null ? "subtotal conhecido " + money(agreementValue(deal).known) + " \xB7 adicional a definir" : "amplia\xE7\xE3o considerada") + "</small>" : ""}
     </div>
     ${minimumNotice}
     <dl class="facts">
       ${fact("Cliente atual", esc(client?.name || "Sem v\xEDnculo"))}
-      ${packet ? fact("Valor comercial desta apresenta\xE7\xE3o", value) : ""}
-      ${deal.packageComposition && (deal.packageComposition.fee != null || deal.packageComposition.logistics != null) ? fact("Componentes do pacote", esc(deal.shows.filter((s) => deal.packageComposition.scope.includes(s.id)).map((s) => s.artist).join(" \xB7 ")) + [deal.packageComposition.fee != null && "cach\xEA " + money(deal.packageComposition.fee), deal.packageComposition.logistics != null && "log\xEDstica " + money(deal.packageComposition.logistics)].filter(Boolean).map((v) => " \xB7 " + v).join("")) : ""}
-      ${!packet || deal.priceMode === "individual" ? fact("Composi\xE7\xE3o", COMPOSITIONS[composition2.mode]) : ""}
+      ${packet && !isMixedExternal ? fact("Valor comercial desta apresenta\xE7\xE3o", value) : ""}
+      ${!isMixedExternal && deal.packageComposition && (deal.packageComposition.fee != null || deal.packageComposition.logistics != null) ? fact("Componentes do pacote", esc(deal.shows.filter((s) => deal.packageComposition.scope.includes(s.id)).map((s) => s.artist).join(" \xB7 ")) + [deal.packageComposition.fee != null && "cach\xEA " + money(deal.packageComposition.fee), deal.packageComposition.logistics != null && "log\xEDstica " + money(deal.packageComposition.logistics)].filter(Boolean).map((v) => " \xB7 " + v).join("")) : ""}
+      ${!packet || deal.priceMode === "individual" || isMixedExternal ? fact("Composi\xE7\xE3o", COMPOSITIONS[composition2.mode]) : ""}
       ${composition2.fee != null ? fact(composition2.mode === "global" ? "Cach\xEA informado \xE0 parte" : "Cach\xEA acordado", money(composition2.fee)) : ""}
       ${composition2.logistics != null ? fact(composition2.mode === "breakdown" ? "Log\xEDstica acordada" : "Log\xEDstica informada \xE0 parte", money(composition2.logistics)) : ""}
       ${discrepancy ? fact("Valores informados", "Total " + money(show.price) + " \xB7 componentes " + money(components)) : ""}
@@ -11650,21 +12394,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <section class="panel pad agreed-payments" aria-labelledby="installments-heading">
     <div class="section-head r5-panel-head">
       <h2 id="installments-heading" tabindex="-1">Parcelas combinadas</h2>
-      <button type="button" class="button secondary small r4-edit" id="edit-installments" data-action="r4-edit" data-section="installments" aria-label="Editar parcelas">Editar parcelas</button>
+      ${canEditAgreement ? '<button type="button" class="button secondary small r4-edit" id="edit-installments" data-action="r4-edit" data-section="installments" aria-label="Editar parcelas">Editar parcelas</button>' : ""}
     </div>
-    ${deal.installments?.length ? `<ul>${deal.installments.map((item2, index) => "<li><strong>" + (index + 1) + "\xAA</strong> \xB7 " + paymentText(item2, base) + "</li>").join("")}</ul>` : '<p class="help">Nenhuma parcela combinada.</p>'}
-    <div class="bar"><span style="width:${barPct}%"></span></div>
+    ${deal.installments?.length ? isMixedExternal ? `<ul>${deal.installments.map((item2, index) => "<li><strong>" + (index + 1) + "\xAA</strong> \xB7 " + [item2.date ? "Vencimento " + formatDate(item2.date) : "Data a definir", item2.percent != null ? percentText(item2.percent) + "% do acordo" : "Parcela do acordo conjunto"].join(" \xB7 ") + "</li>").join("")}</ul><p class="help">Cronograma comum da venda conjunta (valores privativos de outras equipes preservados em sigilo).</p>` : `<ul>${deal.installments.map((item2, index) => "<li><strong>" + (index + 1) + "\xAA</strong> \xB7 " + paymentText(item2, base) + "</li>").join("")}</ul>` : '<p class="help">Nenhuma parcela combinada.</p>'}
+    ${!isMixedExternal ? `<div class="bar"><span style="width:${barPct}%"></span></div>
     <div class="row h-plan-total"><small>Total combinado</small><strong>${money(plan.sum)}</strong></div>
     ${plan.overLimit ? '<p class="notice">Parcelamento anterior com pend\xEAncia de concilia\xE7\xE3o.' + (plan.excess ? " Excesso de " + money(plan.excess) + "." : "") + (plan.percentExcess ? " Percentuais informados acima de 100%." : "") + "</p>" : ""}
     ${remaining != null && remaining > 0n ? '<p class="help">Saldo sem previs\xE3o de ' + money(remaining) + ".</p>" : ""}
     ${remaining === 0n && deal.installments?.length ? '<p class="help">Total distribu\xEDdo.</p>' : ""}
     ${base == null && deal.installments?.length ? '<p class="help">Informe o valor total para calcular os percentuais.</p>' : ""}
-    ${base != null && deal.installments?.some((item2) => item2.amount == null && item2.percent != null) ? '<p class="help">H\xE1 parcelas com valor a definir. O c\xE1lculo pode ser solicitado na edi\xE7\xE3o de parcelas.</p>' : ""}
+    ${base != null && deal.installments?.some((item2) => item2.amount == null && item2.percent != null) ? '<p class="help">H\xE1 parcelas com valor a definir. O c\xE1lculo pode ser solicitado na edi\xE7\xE3o de parcelas.</p>' : ""}` : ""}
   </section>
   <section class="panel pad h-conditions-panel" aria-labelledby="conditions-heading">
     <h2 id="conditions-heading" tabindex="-1">Condi\xE7\xF5es especiais</h2>
-    ${conditionsSummaryBlock(primaryConds, packet ? "Condi\xE7\xF5es desta apresenta\xE7\xE3o" : "Condi\xE7\xF5es do acordo", "edit-conditions", "conditions", { artist: show.artist, showRiderButton: true })}
-    ${hasDealCondsInPacket ? conditionsSummaryBlock(deal.specialConditions, "Condi\xE7\xF5es comuns do acordo", "edit-deal-conditions", "deal-conditions", { artist: "Acordo \xB7 " + deal.shows.length + " apresenta\xE7\xF5es", showRiderButton: true }) : packet ? '<div class="h-subtle"><small>Condi\xE7\xF5es comuns do acordo n\xE3o informadas</small><button type="button" class="button small ghost" id="edit-deal-conditions" data-action="r4-edit" data-section="deal-conditions">Editar condi\xE7\xF5es do acordo</button></div>' : ""}
+    ${conditionsSummaryBlock(primaryConds, packet ? "Condi\xE7\xF5es desta apresenta\xE7\xE3o" : "Condi\xE7\xF5es do acordo", "edit-conditions", "conditions", { artist: show.artist, showRiderButton: true, canEdit: canEditLocal })}
+    ${hasDealCondsInPacket ? conditionsSummaryBlock(deal.specialConditions, "Condi\xE7\xF5es comuns do acordo", "edit-deal-conditions", "deal-conditions", { artist: isMixedExternal ? "Condi\xE7\xF5es comuns" : "Acordo \xB7 " + deal.shows.length + " apresenta\xE7\xF5es", showRiderButton: true, canEdit: canEditAgreement }) : packet && canEditAgreement ? '<div class="h-subtle"><small>Condi\xE7\xF5es comuns do acordo n\xE3o informadas</small><button type="button" class="button small ghost" id="edit-deal-conditions" data-action="r4-edit" data-section="deal-conditions">Editar condi\xE7\xF5es do acordo</button></div>' : ""}
   </section>`;
   }
   function partialCompositionDialog(deal, show, target) {
@@ -11819,16 +12563,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </form>`;
   }
-  function clientEditor(state2, deal, currentClient) {
+  function clientEditor(state2, deal, currentClient, canEditAgreement = true) {
     const scope = deal.shows.length;
     const inherited = deal.shows.some((item2) => deal.clientId && item2.contactSourceClientId === deal.clientId);
     return `<section class="detail-section client-section">
     <div class="section-head r5-panel-head">
       <h2 id="client-heading" tabindex="-1">Cliente</h2>
-      ${editSection("client", "cliente")}
+      ${canEditAgreement ? editSection("client", "cliente") : ""}
     </div>
     ${currentClient ? clientPrivateDetails(currentClient, true) : '<p class="client-detail-name">Sem v\xEDnculo</p>'}
-    <form data-form="client" class="context-form" hidden novalidate>
+    ${canEditAgreement ? `<form data-form="client" class="context-form" hidden novalidate>
       ${catalogField("client", clientsFor(state2, deal.owner), deal.clientId)}
       ${scope > 1 ? '<p class="help">O cliente \xE9 comum \xE0s ' + scope + " apresenta\xE7\xF5es deste acordo. A troca vale para todas.</p>" : ""}
       ${deal.evidence.length ? '<p class="notice client-impact">Se houve mudan\xE7a de contratante, confira o documento, o pagador e as obriga\xE7\xF5es. As evid\xEAncias anteriores ficam preservadas.</p>' : ""}
@@ -11836,7 +12580,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <p class="form-error" role="alert" hidden></p>
       <div class="actions"><button type="button" class="button secondary" data-action="close-client">Cancelar</button>
         <button class="button primary">Salvar troca de cliente</button></div>
-    </form>
+    </form>` : ""}
   </section>`;
   }
   function showToDraftPricing(show) {
@@ -11942,35 +12686,43 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </form></details>`).join("")}</section>` : "";
   }
   var editSection = (form3, label2) => `<button type="button" class="button secondary small r4-edit" id="edit-${form3}" data-action="r4-edit" data-section="${form3}" aria-label="Editar ${label2}">Editar</button>`;
-  function detailView(state2, deal, show, visible, role, minimumNotice = "") {
-    const currentClient = clientsFor(state2, deal.owner).find((item2) => item2.id === deal.clientId);
+  function detailView(state2, deal, show, visible, role, minimumNotice = "", actor = null) {
+    const effActor = actor || role;
+    const ctx = state2?.people ? resolveActor(state2, effActor) : null;
+    const canEditAgreement = canManageAgreement(effActor, deal, state2);
+    const canEditLocal = canEditShowLocal(effActor, deal, show, state2);
+    const visibleSiblings = ctx?.isExternalCtx ? deal.shows.filter((s) => canReadShow(effActor, deal, s, state2)) : deal.shows;
+    const isMixedExternal = Boolean(ctx?.isExternalCtx && visibleSiblings.length < deal.shows.length);
+    const currentClient = state2.clients.find((item2) => item2.id === deal.clientId);
     const venue = state2.venues.find((item2) => item2.id === show.venueId);
     const title = esc(show.title);
     const currentStatus = status(show);
     const packet = deal.shows.length > 1;
     const historical = ["expired", "historical", "canceled"].includes(show.phase);
+    const eyebrowText = ctx?.isExternalCtx ? "Ficha comercial \xB7 " + teamName(state2, ctx.ctx) : "Ficha comercial";
     return `
     <a class="back-link" href="#comercial">${icon("left", 16)} Comercial</a>
     <header class="page-heading detail-intro">
-      <div><p class="eyebrow">Ficha comercial</p><div class="titleline"><h1 tabindex="-1">${esc(show.artist)}</h1>${badge(currentStatus)}</div>
+      <div><p class="eyebrow">${esc(eyebrowText)}</p><div class="titleline"><h1 tabindex="-1">${esc(show.artist)}</h1>${badge(currentStatus)}</div>
       <h2 class="r4-event-title">${title}</h2><p>${formatDate(show.date)} \xB7 ${localTime(show)}${show.city ? " \xB7 " + esc(show.city) : ""} \xB7 ${seller(deal.owner)}</p></div>
       <div class="detail-actions">
-        ${currentStatus === "negotiation" ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon("down", 15)}</summary>
+        ${canEditAgreement && currentStatus === "negotiation" ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon("down", 15)}</summary>
           <div class="save-menu"><button class="button quiet" type="button" data-action="evidence-panel" data-panel="signal">Abrir registro de sinal</button>
           <button class="button quiet" type="button" data-action="evidence-panel" data-panel="contract">Abrir anexo de contrato</button></div>
-        </details>` : show.phase === "expired" ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento hist\xF3rico</button>' : ""}
+        </details>` : canEditAgreement && show.phase === "expired" ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento hist\xF3rico</button>' : ""}
         <a class="button secondary" href="#agenda" data-agenda-day="${esc(show.date)}">Ver na Agenda</a>
         <a class="button quiet" href="#resumo/${esc(show.id)}">Resumo na Agenda</a>
-        ${sectorLinks(role, show)}
+        ${sectorLinks(effActor, show, state2)}
       </div>
     </header>
-    <div class="mobile-value"><span>${packet ? "Valor global negociado" : "Valor comercial acordado"}</span>
-      <strong>${packet ? money(deal.total) : displayPrice(deal, show)}</strong></div>
+    <div class="mobile-value"><span>${isMixedExternal ? "Valor comercial desta apresenta\xE7\xE3o" : packet ? "Valor global negociado" : "Valor comercial acordado"}</span>
+      <strong>${isMixedExternal ? ownExternalShowValue(deal, show) != null ? money(ownExternalShowValue(deal, show)) : "A definir" : packet ? money(deal.total) : displayPrice(deal, show)}</strong></div>
     <div class="detail-layout">
       <div class="panel detail-body">
-    <section class="panel r4-members"><div class="r4-panel-heading"><h2>Apresenta\xE7\xF5es do acordo</h2></div>
-      <div class="siblings">${deal.shows.map((item2) => `<a href="#show/${esc(item2.id)}" ${item2.id === show.id ? 'aria-current="page"' : ""}><span><strong>${esc(item2.artist)}</strong><small>${esc(item2.title)} \xB7 ${formatDate(item2.date)}</small></span>${badge(status(item2))}</a>`).join("")}</div>
-      ${deal.shows.some((s) => s.phase === "active") ? `<details class="inline-edit"><summary>Adicionar apresenta\xE7\xE3o</summary>
+    <section class="panel r4-members"><div class="r4-panel-heading"><h2>${isMixedExternal ? "Apresenta\xE7\xE3o neste acordo" : "Apresenta\xE7\xF5es do acordo"}</h2></div>
+      <div class="siblings">${visibleSiblings.map((item2) => `<a href="#show/${esc(item2.id)}" ${item2.id === show.id ? 'aria-current="page"' : ""}><span><strong>${esc(item2.artist)}</strong><small>${esc(item2.title)} \xB7 ${formatDate(item2.date)}</small></span>${badge(status(item2))}</a>`).join("")}</div>
+      ${isMixedExternal ? '<p class="help">Esta apresenta\xE7\xE3o integra uma venda conjunta; informa\xE7\xF5es comerciais e documentos privativos de outras equipes n\xE3o s\xE3o exibidos neste ambiente.</p>' : ""}
+      ${canEditAgreement && deal.shows.some((s) => s.phase === "active") ? `<details class="inline-edit"><summary>Adicionar apresenta\xE7\xE3o</summary>
       <form data-form="include-show" data-request-id="${uid()}" class="context-form" novalidate>
         <p class="help">Dados comuns sugeridos a partir desta apresenta\xE7\xE3o. Altere livremente se o local ou a data forem diferentes. Pre\xE7o, hor\xE1rio, status e evid\xEAncias come\xE7am independentes.</p>
         ${field("Artista", select("artist", option("", "Selecionar artista", "") + options(ARTISTS, "")))}
@@ -11979,9 +12731,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ${locationFields({ id: "", venueId: show.venueId, city: show.city, address: show.address }, state2, "", { city: "Cidade da nova apresenta\xE7\xE3o", address: "Endere\xE7o da nova apresenta\xE7\xE3o" })}
         <p class="form-error" role="alert" hidden></p><button class="button primary">Incluir em negocia\xE7\xE3o</button></form></details>` : ""}
     </section>
-        ${clientEditor(state2, deal, currentClient)}
+        ${clientEditor(state2, deal, currentClient, canEditAgreement)}
         <section class="detail-section">
-          <div class="section-head r5-panel-head"><h2 id="schedule-heading" tabindex="-1">Data e hor\xE1rio</h2>${show.phase !== "postponed" && show.phase !== "expired" ? editSection("schedule", "data e hor\xE1rio") : ""}</div>
+          <div class="section-head r5-panel-head"><h2 id="schedule-heading" tabindex="-1">Data e hor\xE1rio</h2>${canEditLocal && show.phase !== "postponed" && show.phase !== "expired" ? editSection("schedule", "data e hor\xE1rio") : ""}</div>
           <dl class="facts schedule-summary">
             ${fact(historical ? "Data do evento hist\xF3rica" : "Data do evento", formatDate(show.date), true)}
             ${fact("Apresenta\xE7\xE3o", localTime(show) + (show.overnight ? "<small>Data efetiva da apresenta\xE7\xE3o \xB7 " + formatDate(effectiveDate(show)) + "</small>" : ""), true)}
@@ -11989,13 +12741,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </dl>
           ${show.priorSchedule?.date ? '<p class="help">Data anterior \xB7 ' + formatDate(show.priorSchedule.date) + "</p>" : ""}
           ${show.phase === "active" ? radarBox(show, visible, state2, false, true) : ""}
-          ${show.phase !== "postponed" && show.phase !== "expired" ? `<form class="context-form" data-form="schedule" data-editor="detail" hidden novalidate>
+          ${canEditLocal && show.phase !== "postponed" && show.phase !== "expired" ? `<form class="context-form" data-form="schedule" data-editor="detail" hidden novalidate>
               ${scheduleFields(show)}
               <div data-radar>${radarContent(show, visible, state2)}</div>
               <p class="form-error" role="alert" hidden></p>
               <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar hor\xE1rio</button></div>
             </form>` : ""}
-          ${show.confirmedWith && ["active", "postponed", "historical"].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
+          ${canEditAgreement && show.confirmedWith && ["active", "postponed", "historical"].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
             <form class="context-form" data-form="historical-schedule" novalidate>
               <p>Use para corrigir a data de uma apresenta\xE7\xE3o anterior ao dia de teste. A ficha ficar\xE1 no Hist\xF3rico, com o mesmo ID e as evid\xEAncias originais.</p>
               ${scheduleFields({})}
@@ -12005,9 +12757,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             </form>
           </details>` : ""}
         </section>
-        ${phasePanel(show)}
+        ${canEditAgreement ? phasePanel(show) : ""}
         <section class="detail-section">
-          <div class="section-head r5-panel-head"><h2 id="location-heading" tabindex="-1">Local e contato</h2>${editSection("location", "local e contato")}</div>
+          <div class="section-head r5-panel-head"><h2 id="location-heading" tabindex="-1">Local e contato</h2>${canEditLocal ? editSection("location", "local e contato") : ""}</div>
           ${venue ? venuePreview(venue) : ""}
           <dl class="facts">
             ${!venue ? fact("Local", "A definir" + (show.city ? "<small>" + esc(show.city) + "</small>" : "")) : fact("Cidade deste Show", esc(show.city || "A definir"))}
@@ -12016,27 +12768,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             ${show.venueEmail && show.venueEmail !== venue?.email ? fact("E-mail operacional registrado no Show", esc(show.venueEmail)) : ""}
             ${fact("Endere\xE7o do Show", esc(show.address || "A definir"))}
           </dl>
-          <form class="context-form" data-form="location" hidden novalidate>
+          ${canEditLocal ? `<form class="context-form" data-form="location" hidden novalidate>
             <p class="help">Estas altera\xE7\xF5es valem somente para esta apresenta\xE7\xE3o.</p>
             ${locationFields(show, state2)}
             <p class="form-error" role="alert" hidden></p>
             <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar local e contato</button></div>
-          </form>
+          </form>` : ""}
         </section>
         <section class="detail-section">
-          <div class="section-head r5-panel-head"><h2 id="identity-heading" tabindex="-1">Identifica\xE7\xE3o</h2>${editSection("identity", "identifica\xE7\xE3o")}</div>
+          <div class="section-head r5-panel-head"><h2 id="identity-heading" tabindex="-1">Identifica\xE7\xE3o</h2>${canEditLocal ? editSection("identity", "identifica\xE7\xE3o") : ""}</div>
           <dl class="facts">${fact("Evento", title)}${fact("Artista", esc(show.artist))}</dl>
-          <form class="context-form" data-form="identity" hidden novalidate>
+          ${canEditLocal ? `<form class="context-form" data-form="identity" hidden novalidate>
             ${field("Nome do evento", input("title", show.title, 'maxlength="100"'))}
             <p class="form-error" role="alert" hidden></p>
             <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar nome do evento</button></div>
-          </form>
+          </form>` : ""}
         </section>
       </div>
       <aside class="detail-side">
-        ${evidenceView(deal, show, currentClient)}
-        ${agreementPanel(state2, deal, show, minimumNotice)}
-        ${timeline(deal, show)}
+        ${evidenceView(deal, show, currentClient, { canEditAgreement, isMixedExternal, visibleShowIds: visibleSiblings.map((s) => s.id) })}
+        ${agreementPanel(state2, deal, show, minimumNotice, { canEditAgreement, canEditLocal, isMixedExternal })}
+        ${timeline(deal, show, { isMixedExternal })}
       </aside>
     </div>`;
   }
@@ -12336,9 +13088,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else if (cmd === "team-fee-override") {
       if (!actorCtx.isNineAdmin || actorCtx.isExternalCtx || !show) return [];
       const fee = teamFeeSummary(state2, d, show);
-      title = "Exce\xE7\xE3o de Taxa Nine Shows \xB7 " + show.artist;
+      const curMode = fee.mode === "none" ? "exempt" : fee.mode;
+      const baseCents = fee.base != null ? Number(fee.base) : "";
+      const confirmedCents = Number(fee.confirmedPaid ?? 0n);
+      const declaredCents = Number(fee.declaredPending ?? 0n);
+      const extClosed = Boolean(fee.debtorTeamId && show.teamClosures?.[fee.debtorTeamId]?.length);
+      title = "Editar taxa \xB7 " + show.artist;
       submit = "Salvar condi\xE7\xE3o do Show";
-      body = '<div class="p-rate-summary"><small>' + esc(show.title + " \xB7 " + fee.debtorTeamName) + "</small><strong>Atual: " + esc(fee.ruleLabel) + "</strong><small>Altera apenas esta apresenta\xE7\xE3o sem modificar o padr\xE3o do artista nem apagar pagamentos anteriores.</small></div>" + choice("Modalidade para este Show", "mode", Object.entries(TEAM_FEE_MODES), fee.mode === "none" ? "exempt" : fee.mode) + amountField("Valor fixo por Show (quando Fixo)", "amount", fee.rule?.fixedAmount ?? null) + textField("Percentual sobre cach\xEA original (%) (quando Percentual)", "percent", fee.rule?.percentUnits != null ? percentText(fee.rule.percentUnits) : "", 'inputmode="decimal" placeholder="Ex.: 5"') + note("Motivo da exce\xE7\xE3o autorizada");
+      body = '<div class="p-rate-summary" data-team-fee-meta data-base-cents="' + esc(String(baseCents)) + '" data-confirmed-cents="' + confirmedCents + '" data-declared-cents="' + declaredCents + '" data-ext-closed="' + (extClosed ? "1" : "0") + '"><small>' + esc(show.title + " \xB7 " + formatDate(show.date) + " \xB7 " + fee.debtorTeamName) + "</small><strong>Atual: " + esc(fee.ruleLabel) + "</strong><small>" + (fee.base != null ? "Base de cach\xEA original: <strong>" + fmt(fee.base) + "</strong> (log\xEDstica exclu\xEDda)" : "Base de cach\xEA original ainda n\xE3o definida") + (fee.confirmedPaid > 0n ? " \xB7 Confirmado: <strong>" + fmt(fee.confirmedPaid) + "</strong>" : "") + (fee.declaredPending > 0n ? " \xB7 Informado: <strong>" + fmt(fee.declaredPending) + "</strong>" : "") + "</small></div>" + choice("Modalidade para este Show", "mode", Object.entries(TEAM_FEE_MODES), curMode) + '<div data-team-fee-field="fixed"' + (curMode === "fixed" ? "" : " hidden") + ">" + amountField("Valor fixo por Show (R$)", "amount", fee.rule?.fixedAmount ?? null) + '</div><div data-team-fee-field="percent"' + (curMode === "percent" ? "" : " hidden") + ">" + textField("Percentual sobre cach\xEA original (%)", "percent", fee.rule?.percentUnits != null ? percentText(fee.rule.percentUnits) : "", 'inputmode="decimal" placeholder="Ex.: 5"') + '</div><output class="p-rate-calc" data-team-fee-preview aria-live="polite"></output><p class="help">Altera apenas esta apresenta\xE7\xE3o (mesma regra na ficha do Show e na central). N\xE3o altera o padr\xE3o futuro do artista nem apaga pagamentos reais anteriores.</p>' + note("Motivo da condi\xE7\xE3o / ajuste");
     } else if (cmd === "team-fee-declare") {
       if (!show) return [];
       const fee = teamFeeSummary(state2, d, show);
@@ -13749,38 +14506,61 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ownSettled: sum2(p.rows.map((r) => r.ownSettled ?? 0n))
     };
   }
+  function formatPeriodOption(ym) {
+    const [y, m] = String(ym || "").split("-");
+    const names = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+    const idx = Number(m) - 1;
+    return idx >= 0 && idx < 12 ? names[idx] + "/" + y : ym;
+  }
   function teamFeesPanel(state2, ui2, actor) {
     const ctx = resolveActor(state2, actor);
     const res = listTeamFees(state2, actor, {
       q: ui2.teamFeeQuery || "",
-      status: ui2.teamFeeStatus || ""
+      status: ui2.teamFeeStatus || "",
+      teamId: ui2.teamFeeTeam || "",
+      period: ui2.teamFeePeriod || ""
     });
     const totals2 = res.totals;
-    const statusPillKind = (st) => st === "paid" ? "ok" : ["declared", "excess", "awaiting_base"].includes(st) ? "warn" : "";
-    return summary2([
-      ["Previsto em taxas", totals2.due, totals2.count ? totals2.count + (totals2.count === 1 ? " Show com taxa" : " Shows com taxa") : "Sem cobran\xE7as ativas"],
-      ["Informado pela equipe", totals2.declaredPending, totals2.declaredCount ? totals2.declaredCount + " aguardando confer\xEAncia" : "Nenhuma declara\xE7\xE3o pendente"],
-      ["Recebido confirmado", totals2.confirmedPaid, "Receita confirmada Nine"],
-      ["Saldo a receber", totals2.pending, totals2.awaitingBaseCount ? totals2.awaitingBaseCount + " aguardando defini\xE7\xE3o de cach\xEA" : "Taxas em aberto"]
-    ]) + '<div class="filter"><input type="search" name="teamFeeQuery" placeholder="Buscar equipe, artista ou Show" aria-label="Buscar equipe, artista ou Show" value="' + esc(ui2.teamFeeQuery || "") + '"><select data-filter name="teamFeeStatus" aria-label="Situa\xE7\xE3o da taxa">' + [
-      ["", "Todas as situa\xE7\xF5es"],
+    const statusPillKind = (st) => st === "paid" ? "ok" : ["declared", "excess", "divergent", "awaiting_base", "unknown_team"].includes(st) ? "warn" : "";
+    const summaryCards = '<div class="summary" data-team-fees-summary><div class="metric"><small>Apresenta\xE7\xF5es externas</small><strong>' + totals2.externalCount + "</strong><small>" + totals2.exemptCount + (totals2.exemptCount === 1 ? " isenta" : " isentas") + " \xB7 " + totals2.count + ' com taxa</small></div><div class="metric"><small>Previsto em taxas</small><strong>' + fmt2(totals2.due) + "</strong><small>" + (totals2.declaredPending > 0n ? "Informado p/ conferir: " + fmt2(totals2.declaredPending) : totals2.exemptCount > 0 && totals2.count === 0 ? "Sem cobran\xE7as ativas (isentas)" : totals2.count ? totals2.count + (totals2.count === 1 ? " Show com taxa" : " Shows com taxa") : "Sem cobran\xE7as ativas") + '</small></div><div class="metric"><small>Recebido confirmado</small><strong>' + fmt2(totals2.confirmedPaid) + '</strong><small>Receita confirmada Nine</small></div><div class="metric"><small>Saldo a receber</small><strong>' + fmt2(totals2.pending) + "</strong><small>" + (totals2.awaitingBaseCount > 0 ? totals2.awaitingBaseCount + " aguardando base de cach\xEA" : totals2.excessCount > 0 ? totals2.excessCount + " com excedente/diferen\xE7a" : totals2.openCount > 0 ? totals2.openCount + (totals2.openCount === 1 ? " taxa em aberto" : " taxas em aberto") : "Nenhuma pend\xEAncia em aberto") + "</small></div></div>";
+    return summaryCards + '<div class="filter r-team-fee-filters"><input type="search" name="teamFeeQuery" placeholder="Buscar Show, artista ou equipe" aria-label="Buscar Show, artista ou equipe" value="' + esc(ui2.teamFeeQuery || "") + '"><select data-filter name="teamFeeTeam" aria-label="Equipe externa"><option value="">Todas as equipes</option>' + res.teams.map(
+      (t) => '<option value="' + esc(t.id) + '" ' + ((ui2.teamFeeTeam || "") === t.id ? "selected" : "") + ">" + esc(t.name) + "</option>"
+    ).join("") + '</select><select data-filter name="teamFeePeriod" aria-label="Per\xEDodo"><option value="">Todos os per\xEDodos</option>' + res.periods.map(
+      (ym) => '<option value="' + esc(ym) + '" ' + ((ui2.teamFeePeriod || "") === ym ? "selected" : "") + ">" + esc(formatPeriodOption(ym)) + "</option>"
+    ).join("") + '</select><select data-filter name="teamFeeStatus" aria-label="Situa\xE7\xE3o da taxa">' + [
+      ["", "Todos os confirmados"],
+      ["exempt", "Isentos"],
       ["open", "Em aberto"],
-      ["declared", "Informadas para confer\xEAncia"],
-      ["partial", "Parciais"],
-      ["paid", "Recebidas"],
-      ["awaiting_base", "A definir cach\xEA"],
-      ["excess", "Com excedente"]
+      ["declared", "Informados para confer\xEAncia"],
+      ["paid", "Recebidos"],
+      ["excess", "Excedente / divergente"],
+      ["awaiting_base", "Base de cach\xEA a definir"],
+      ["not_applicable", "N\xE3o aplic\xE1vel (financeiro Nine)"],
+      ["history", "Negocia\xE7\xF5es e cancelados"]
     ].map(
       ([v, t]) => '<option value="' + v + '" ' + ((ui2.teamFeeStatus || "") === v ? "selected" : "") + ">" + t + "</option>"
     ).join("") + '</select></div><div class="panel" data-team-fees-panel>' + (res.items.length ? res.items.map(({ show, fee }) => {
-      const confirmBtn = fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", show.id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "";
-      const directBtn = fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", show.id, "", "p03-dialog", confirmBtn ? "small" : "primary small") : "";
-      const menu = rowMenu("Taxa " + show.artist, show.id, [
-        ["Hist\xF3rico da taxa", "team-fee-history"],
-        ctx.isNineAdmin && ["Exce\xE7\xE3o / isentar neste Show", "team-fee-override"]
-      ], "p03-dialog", "");
-      return '<div class="item r-team-fee-row" data-team-fee-show="' + esc(show.id) + '"><div><b>' + esc(show.title) + "</b> \xB7 " + esc(show.artist) + "<br><small>" + esc(fee.debtorTeamName) + " \xB7 " + esc(formatDate(show.date)) + " \xB7 " + esc(fee.ruleLabel) + "</small><br><small>Devido: <strong>" + fmt2(fee.due) + "</strong> \xB7 Informado: <strong>" + fmt2(fee.declaredPending) + "</strong> \xB7 Recebido: <strong>" + fmt2(fee.confirmedPaid) + "</strong> \xB7 Saldo: <strong>" + fmt2(fee.balance) + '</strong></small></div><div class="actions">' + pill(fee.statusLabel, statusPillKind(fee.status)) + confirmBtn + directBtn + link("#financeiro/" + show.id, "Ficha \u203A", "small ghost") + menu + "</div></div>";
-    }).join("") : '<p class="empty" data-team-fees-empty>Nenhuma taxa a receber</p>') + "</div>";
+      const editBtn = ctx.isNineAdmin && fee.editableRule ? modal2("team-fee-override", "Editar taxa", show.id, "", "p03-dialog", "small") : "";
+      const confirmBtn = fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", show.id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "";
+      const directBtn = fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", show.id, "", "p03-dialog", confirmBtn ? "small" : "primary small") : "";
+      const menu = rowMenu(
+        "Taxa " + show.artist,
+        show.id,
+        [
+          ["Hist\xF3rico da taxa", "team-fee-history"],
+          ["Abrir ficha do Show", "open-show-finance"]
+        ],
+        "p03-dialog",
+        ""
+      );
+      const valueDetail = fee.applicable ? [
+        "Devido: <strong>" + fmt2(fee.due) + "</strong>",
+        fee.declaredPending > 0n ? "Informado: <strong>" + fmt2(fee.declaredPending) + "</strong>" : "",
+        fee.confirmedPaid > 0n ? "Recebido: <strong>" + fmt2(fee.confirmedPaid) + "</strong>" : "",
+        fee.excess > 0n ? "Excedente: <strong>" + fmt2(fee.excess) + "</strong>" : fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.balance != null ? "Saldo: <strong>" + fmt2(fee.balance) + "</strong>" : ""
+      ].filter(Boolean).join(" \xB7 ") : fee.status === "exempt" ? "Sem cobran\xE7a nem pend\xEAncia" : fee.status === "not_applicable" ? "N\xE3o aplic\xE1vel (Fee gerido no Financeiro Nine)" : fee.status === "unknown_team" ? "Equipe externa n\xE3o identificada \xB7 conferir v\xEDnculo" : fee.status === "unconfirmed" ? "Negocia\xE7\xE3o em aberto \xB7 sem cobran\xE7a antes da confirma\xE7\xE3o" : "Sem obriga\xE7\xE3o ativa";
+      return '<div class="item r-team-fee-row" data-team-fee-show="' + esc(show.id) + '" data-team-fee-status="' + esc(fee.status) + '"><a class="r-team-fee-link" href="#financeiro/' + esc(show.id) + '"><b>' + esc(show.artist) + "</b> \xB7 " + esc(show.title) + "<small>" + esc(formatDate(show.date)) + " \xB7 " + esc(fee.debtorTeamName) + " \xB7 " + esc(fee.ruleLabel) + '</small><small class="r-team-fee-nums">' + valueDetail + '</small></a><div class="actions">' + pill(fee.statusLabel, statusPillKind(fee.status)) + editBtn + confirmBtn + directBtn + menu + "</div></div>";
+    }).join("") : '<p class="empty" data-team-fees-empty>' + (ui2.teamFeeStatus === "open" ? "Nenhuma taxa em aberto." : ui2.teamFeeQuery || ui2.teamFeeTeam || ui2.teamFeePeriod || ui2.teamFeeStatus ? "Nenhuma apresenta\xE7\xE3o externa encontrada para este filtro." : "Nenhuma apresenta\xE7\xE3o externa registrada.") + "</p>") + "</div>";
   }
   function financeIndex(state2, ui2) {
     const actor = actorWithContext(ui2.role, ui2.ctx);
@@ -13789,7 +14569,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const nineFeeOverview = isNineContext ? listTeamFees(state2, actor) : null;
     const showFeeTabs = Boolean(isNineContext && nineFeeOverview?.authorized);
     const activeIndexTab = showFeeTabs && ui2.financeIndexTab === "taxas" ? "taxas" : "fechamentos";
-    const indexTabsHtml = showFeeTabs ? '<div class="tabs" role="tablist" aria-label="Vis\xF5es do Financeiro" style="margin-bottom:14px"><button type="button" role="tab" aria-selected="' + (activeIndexTab === "fechamentos") + '" class="' + (activeIndexTab === "fechamentos" ? "active" : "") + '" data-action="finance-index-tab" data-tab="fechamentos">Fechamentos</button><button type="button" role="tab" aria-selected="' + (activeIndexTab === "taxas") + '" class="' + (activeIndexTab === "taxas" ? "active" : "") + '" data-action="finance-index-tab" data-tab="taxas">Taxas de equipes' + (nineFeeOverview.totals.declaredCount > 0 ? ' <span class="count">' + nineFeeOverview.totals.declaredCount + "</span>" : nineFeeOverview.totals.openCount > 0 ? ' <span class="count">' + nineFeeOverview.totals.openCount + "</span>" : "") + "</button></div>" : "";
+    const indexTabsHtml = showFeeTabs ? '<div class="tabs r-segmented-tabs is-top" role="tablist" aria-label="Vis\xF5es do Financeiro"><button type="button" role="tab" aria-selected="' + (activeIndexTab === "fechamentos") + '" class="' + (activeIndexTab === "fechamentos" ? "active" : "") + '" data-action="finance-index-tab" data-tab="fechamentos">Fechamentos</button><button type="button" role="tab" aria-selected="' + (activeIndexTab === "taxas") + '" class="' + (activeIndexTab === "taxas" ? "active" : "") + '" data-action="finance-index-tab" data-tab="taxas">Taxas de equipes' + (nineFeeOverview.overview.declaredCount > 0 ? ' <span class="count">' + nineFeeOverview.overview.declaredCount + "</span>" : nineFeeOverview.overview.openCount > 0 ? ' <span class="count">' + nineFeeOverview.overview.openCount + "</span>" : "") + "</button></div>" : "";
     if (activeIndexTab === "taxas") {
       return '<div class="head"><div><div class="eyebrow">Opera\xE7\xE3o financeira \xB7 Nine Shows</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos, fechamento por Show e taxas de equipes.</p></div></div>' + indexTabsHtml + teamFeesPanel(state2, ui2, actor);
     }
@@ -14073,7 +14853,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return '<tr class="group"><td colspan="7">' + title + "<b>" + fmt2(group.length && group.every((r) => r.value != null) ? sum2(group.map((r) => r.value)) : null) + "</b></td></tr>" + group.map(row).join("");
     }).join("") + "</tbody></table></div>";
   }
-  function receipts2(state2, p, editable) {
+  function receipts2(state2, p, editable, viewTeamId = NINE_TEAM_ID) {
     const a = accountReceipts(p.deal, p.show, state2);
     const expected = person(state2, receiptHolder(p.deal, state2));
     const dealFullyReceived = a.remaining != null && a.remaining <= 0n;
@@ -14098,8 +14878,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const teamPos = p.teamTransfer ?? dealTeamPosition(state2, p.deal);
     const externalTransit = teamPos.isMixed ? teamPos.pendingOutbound : 0n;
     const showTeamTransferBlock = Boolean(
-      teamPos.isMixed && (teamPos.externalHeldTotal > 0n || teamPos.nineTransitTotal > 0n || teamPos.transfers.length > 0)
+      teamPos.isMixed && (teamPos.externalHeldTotal > 0n || teamPos.nineTransitTotal > 0n || teamPos.obligations?.length > 0 || teamPos.transfers.length > 0)
     );
+    const showCleanDistributedNote = Boolean(
+      isMixedDeal && !showTeamTransferBlock && a.received > 0n && activeList.some((e) => e.attributions?.length > 0) && !unconfirmedEntries.length && !p.disputed && !p.pendingAssignment
+    );
+    const renderTransferObligation = (o) => {
+      const isOutbound = o.fromTeamId === viewTeamId;
+      const isInbound = o.toTeamId === viewTeamId;
+      const dirClass = isOutbound ? "is-out" : isInbound ? "is-in" : "is-ext";
+      const arrowGlyph = isOutbound ? "\u2197" : isInbound ? "\u2198" : "\u21C4";
+      const titleText = isOutbound ? "Sa\xEDda para " + o.toTeamName : isInbound ? "Entrada de " + o.fromTeamName : "Repasse entre externas: " + o.fromTeamName + " \u2192 " + o.toTeamName;
+      const pairKey = o.fromTeamId === NINE_TEAM_ID && o.toTeamId !== NINE_TEAM_ID && (teamPos.obligations?.length ?? 0) === 1 ? "internal_to_external" : o.toTeamId === NINE_TEAM_ID && o.fromTeamId !== NINE_TEAM_ID && (teamPos.obligations?.length ?? 0) === 1 ? "external_to_internal" : o.fromTeamId + "->" + o.toTeamId;
+      const btnLabel = isOutbound ? "Registrar sa\xEDda realizada" : isInbound ? "Registrar entrada recebida" : "Registrar repasse realizado";
+      const valuesLine = o.pending > 0n ? "Devido: " + fmt2(o.held) + " \xB7 Registrado: " + fmt2(o.transferred) + " \xB7 Saldo: " + fmt2(o.pending) + (o.divergentTransferred > 0n ? " \xB7 Titular divergente: " + fmt2(o.divergentTransferred) : "") : (isInbound ? "Entrada recebida integralmente" : "Sa\xEDda realizada integralmente") + " \xB7 " + fmt2(o.held) + (o.excess > 0n ? " \xB7 Excedente: " + fmt2(o.excess) : "");
+      const rowId = "tr-ob-" + esc(o.fromTeamId + "-" + o.toTeamId);
+      const canAct = editable && o.pending > 0n;
+      return '<div class="r-transfer-ob" data-transfer-obligation="' + esc(o.fromTeamId + "->" + o.toTeamId) + '" data-direction="' + (isOutbound ? "out" : isInbound ? "in" : "ext") + '"><div class="r-transfer-ob-main"><span class="r-dir-arrow ' + dirClass + '" aria-hidden="true">' + arrowGlyph + '</span><div class="r-transfer-ob-text"><strong id="' + rowId + '">' + esc(titleText) + "</strong><small>" + esc(valuesLine) + '</small></div></div><div class="actions">' + (o.pending === 0n ? pill(isInbound ? "Entrada quitada" : "Sa\xEDda quitada", "ok") : canAct ? action(
+        "p03-dialog",
+        btnLabel,
+        'data-command="team-transfer" data-id="' + esc(p.show.id) + '" data-item="' + esc(pairKey) + '" aria-describedby="' + rowId + '"',
+        "primary small"
+      ) : pill("Pendente \xB7 " + fmt2(o.pending), "warn")) + "</div></div>";
+    };
     const unattributed = a.shared ? activeList.filter((e) => receiptAllocation(e, p.deal).difference !== 0n || !e.attributions?.length) : [];
     const canAutoDistribute = a.shared && editable && canAutoDistributeDeal(state2, p.deal);
     const identifyFor = (installmentId) => expected ? '<div class="r-intake-inline"><label class="r-intake-check"><input type="checkbox" data-intake-holder="' + esc(expected.id) + '" checked><span>Recebido internamente por <strong>' + esc(expected.name) + "</strong></span></label>" + op("receipt-new", "Outro titular ou valor", installmentId, "", "small ghost") + "</div>" : "";
@@ -14151,19 +14952,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         "",
         paidFull ? "Saldo" : excess ? "Excedente" : ""
       );
-    }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido do contratante " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div>" + ((isMixedDeal || externalCash > 0n || unknownCash > 0n) && a.received > 0n ? '<div class="r-cash-segregation" data-cash-segregation><small>Recebido na Nine: <strong>' + fmt2(nineCash) + "</strong>" + (otherInternalCash > 0n ? " \xB7 Outra conta interna: <strong>" + fmt2(otherInternalCash) + "</strong>" : "") + (isMixedDeal || externalCash > 0n ? " \xB7 Recebido pela equipe externa: <strong>" + fmt2(externalCash) + "</strong>" : "") + (unknownCash > 0n ? " \xB7 A confirmar: <strong>" + fmt2(unknownCash) + "</strong>" : "") + "</small></div>" : "") + "</div>" + (externalTransit > 0n ? '<p class="note warnnote" data-external-transit>Valor de terceiros em tr\xE2nsito no caixa Nine: <strong>' + fmt2(externalTransit) + "</strong>. Preservado fora da receita pr\xF3pria e do saldo deste Show.</p>" : "") + (showTeamTransferBlock ? '<div class="r-transfer-card" data-team-transfers><div class="r-transfer-head"><div><strong>Repasses entre equipes</strong><br><small>' + (a.remaining === 0n ? "Contratante quitado \xB7 " : "") + (teamPos.obligations?.length === 1 && (teamPos.obligations[0].fromTeamId === NINE_TEAM_ID || teamPos.obligations[0].toTeamId === NINE_TEAM_ID) ? (() => {
-      const o = teamPos.obligations[0];
-      const prefix = o.toTeamId === NINE_TEAM_ID ? "A receber da equipe externa" : "A repassar \xE0 equipe externa";
-      const partner = o.toTeamId === NINE_TEAM_ID ? o.fromTeamName : o.toTeamName;
-      return o.pending > 0n ? prefix + ": " + fmt2(o.pending) + " (" + esc(partner) + ")" + (o.divergentTransferred > 0n ? " \xB7 <em>Titular divergente: " + fmt2(o.divergentTransferred) + "</em>" : "") : (o.toTeamId === NINE_TEAM_ID ? "<strong>Repasse recebido integralmente</strong>" : "<strong>Repasse realizado integralmente</strong>") + " (" + esc(partner) + " \xB7 " + fmt2(o.held) + ")";
-    })() : teamPos.obligations?.length ? teamPos.obligations.map(
-      (o) => esc(o.fromTeamName + " \u2192 " + o.toTeamName) + ": " + fmt2(o.held) + (o.pending > 0n ? " \xB7 <strong>Pendente: " + fmt2(o.pending) + "</strong>" : " \xB7 <strong>Repasse integral</strong>") + (o.divergentTransferred > 0n ? " \xB7 <em>Titular divergente: " + fmt2(o.divergentTransferred) + "</em>" : "")
-    ).join(" \xB7 ") : "") + '</small></div><div class="actions">' + (teamPos.obligations?.length > 1 ? teamPos.obligations.filter((o) => o.pending > 0n).map((o) => {
-      const pairKey = o.fromTeamId + "->" + o.toTeamId;
-      const labelText = o.toTeamId === NINE_TEAM_ID ? "Confirmar repasse (" + o.fromTeamName + ")" : o.fromTeamId === NINE_TEAM_ID ? "Repassar para " + o.toTeamName : "Repasse " + o.fromTeamName + " \u2192 " + o.toTeamName;
-      return modal2("team-transfer", labelText, p.show.id, pairKey, "p03-dialog", "primary small");
-    }).join("") : (editable && teamPos.pendingInbound > 0n ? modal2("team-transfer", "Confirmar repasse recebido", p.show.id, "external_to_internal", "p03-dialog", "primary small") : "") + (teamPos.pendingOutbound > 0n ? modal2("team-transfer", "Registrar repasse realizado", p.show.id, "internal_to_external", "p03-dialog", "primary small") : "")) + "</div></div>" + (teamPos.transfers.length ? '<div class="r-transfer-list">' + teamPos.transfers.map(
-      (t) => '<div class="r-transfer-row" data-transfer="' + esc(t.id) + '"><span>' + (t.direction === "external_to_internal" ? "Repasse recebido da equipe externa" : t.direction === "external_to_external" ? "Repasse entre equipes externas" : "Repasse realizado \xE0 equipe externa") + (t.counterparty ? " (" + esc(t.counterparty) + ")" : "") + " \xB7 <strong>" + fmt2(t.amount) + "</strong> \xB7 " + esc(formatDate(t.date)) + (t.holderDivergent ? " \xB7 titular divergente" : "") + (t.note ? " \xB7 " + esc(t.note) : "") + (t.voided ? " \xB7 anota\xE7\xE3o desfeita" : "") + "</span>" + (!t.voided ? rowMenu(
+    }).join("") + '<div class="pad"><div class="r2-receipt-summary">' + (a.shared || a.received > 0n ? "<small>Contratado" + (a.shared ? " no acordo" : "") + " " + fmt2(a.total) + " \xB7 Recebido do contratante " + fmt2(a.received) + "</small>" : "") + '<div class="row"><span>' + (overpaid ? "Excedente recebido" : "Saldo a receber") + (a.shared ? " no acordo" : "") + '</span><b class="total' + (overpaid ? " r52-excess-val" : "") + '">' + fmt2(overpaid ? -a.remaining : a.remaining) + "</b></div>" + ((isMixedDeal || externalCash > 0n || unknownCash > 0n) && a.received > 0n ? '<div class="r-cash-segregation" data-cash-segregation><small>Recebido na Nine: <strong>' + fmt2(nineCash) + "</strong>" + (otherInternalCash > 0n ? " \xB7 Outra conta interna: <strong>" + fmt2(otherInternalCash) + "</strong>" : "") + (isMixedDeal || externalCash > 0n ? " \xB7 Recebido pela equipe externa: <strong>" + fmt2(externalCash) + "</strong>" : "") + (unknownCash > 0n ? " \xB7 A confirmar: <strong>" + fmt2(unknownCash) + "</strong>" : "") + "</small></div>" : "") + "</div>" + (externalTransit > 0n ? '<p class="note warnnote" data-external-transit>Valor de terceiros em tr\xE2nsito no caixa Nine: <strong>' + fmt2(externalTransit) + "</strong>. Preservado fora da receita pr\xF3pria e do saldo deste Show.</p>" : "") + (showCleanDistributedNote ? '<p class="note r-transfer-settled-note" data-team-distributed-note>Recebimentos distribu\xEDdos entre as equipes sem repasse pendente.</p>' : "") + (showTeamTransferBlock ? '<div class="r-transfer-card" data-team-transfers><div class="r-transfer-head"><div><strong>Repasses entre equipes</strong>' + (a.remaining === 0n ? "<br><small>Contratante quitado \xB7 acompanha apenas os saldos efetivos entre equipes.</small>" : "") + "</div></div>" + (teamPos.obligations?.length ? '<div class="r-transfer-obligations">' + teamPos.obligations.map(renderTransferObligation).join("") + "</div>" : "") + (teamPos.transfers.length ? '<div class="r-transfer-list">' + teamPos.transfers.map((t) => {
+      const isOut = t.fromTeamId === viewTeamId || !t.fromTeamId && viewTeamId === NINE_TEAM_ID && t.direction === "internal_to_external";
+      const isIn = t.toTeamId === viewTeamId || !t.toTeamId && viewTeamId === NINE_TEAM_ID && t.direction === "external_to_internal";
+      const dirCls = isOut ? "is-out" : isIn ? "is-in" : "is-ext";
+      const glyph = isOut ? "\u2197" : isIn ? "\u2198" : "\u21C4";
+      const label2 = isIn ? "Entrada recebida" + (t.counterparty ? " de " + t.counterparty : " da equipe externa") : isOut ? "Sa\xEDda realizada" + (t.counterparty ? " para " + t.counterparty : " \xE0 equipe externa") : "Repasse entre externas" + (t.counterparty ? " (" + t.counterparty + ")" : "");
+      return '<div class="r-transfer-row' + (t.voided ? " is-voided" : "") + '" data-transfer="' + esc(t.id) + '"><span><span class="r-dir-arrow is-sm ' + dirCls + '" aria-hidden="true">' + glyph + "</span> " + esc(label2) + ' \xB7 <strong class="r-transfer-amt">' + fmt2(t.amount) + "</strong> \xB7 " + esc(formatDate(t.date)) + (t.holderDivergent ? " \xB7 titular divergente" : "") + (t.note ? " \xB7 " + esc(t.note) : "") + (t.voided ? " \xB7 <em>Anota\xE7\xE3o desfeita" + (t.voided?.note || t.voided?.reason || t.voidReason ? " (" + esc(t.voided?.note || t.voided?.reason || t.voidReason) + ")" : "") + "</em>" : "") + "</span>" + (!t.voided && editable ? rowMenu(
         "Repasse " + fmt2(t.amount),
         p.show.id,
         [
@@ -14172,8 +14967,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ],
         "p03-dialog",
         t.id
-      ) : "") + "</div>"
-    ).join("") + "</div>" : "") + "</div>" : "") + (unconfirmedEntries.length >= 2 && editable ? '<div class="r-batch-bar" data-batch-origin-bar><span><strong>' + unconfirmedEntries.length + " recebimentos</strong> aguardando destino (" + fmt2(unknownCash) + ")</span>" + op("receipt-origin-batch", "Confirmar onde foram recebidos", "", "", "primary small") + "</div>" : "") + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small><div class="actions">' + (canAutoDistribute ? action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(p.show.id) + '"', "primary small") : "") + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div></div>" + a.entries.map(
+      ) : "") + "</div>";
+    }).join("") + "</div>" : "") + "</div>" : "") + (unconfirmedEntries.length >= 2 && editable ? '<div class="r-batch-bar" data-batch-origin-bar><span><strong>' + unconfirmedEntries.length + " recebimentos</strong> aguardando destino (" + fmt2(unknownCash) + ")</span>" + op("receipt-origin-batch", "Confirmar onde foram recebidos", "", "", "primary small") + "</div>" : "") + (overpaid ? '<p class="note warnnote">Recebimentos confirmados acima do contratado. Revise os lan\xE7amentos abaixo para corrigir ou desfazer anota\xE7\xE3o incorreta.</p>' : "") + '<div class="bar"><span style="background:' + (overpaid ? "#c58b2b" : "#90b477") + ";width:" + (a.total ? Math.min(100, Number(a.received) * 100 / a.total) : 0) + '%"></span></div><div class="row"><small>O v\xEDnculo com a parcela preserva o dep\xF3sito original.</small><div class="actions">' + (canAutoDistribute ? action("p03-distribute", "Distribuir recebimentos", 'data-id="' + esc(p.show.id) + '"', "primary small") : "") + (editable ? op("receipt-new", "Outro dep\xF3sito") : "") + "</div></div>" + a.entries.map(
       (e) => {
         const holderName = e.holder ? person(state2, e.holder)?.name : "";
         const alloc = a.shared && !e.voided ? receiptAllocation(e, p.deal) : null;
@@ -14201,7 +14996,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const issues = rawIssues.map((t) => t.replace(/^RF-04\s*·\s*/i, ""));
     const controls = editable ? modal2("terms", "Conferir composi\xE7\xE3o", id) + modal2("holders", "Titulares do acordo", id) + modal2("sale", "Venda e carreira", id) + (isExternal ? modal2("rate", "Fee espec\xEDfico", id, "fee") + modal2("rate", "Comiss\xE3o espec\xEDfica", id, "commission") + (isNineContext && actorCtx.isNineAdmin ? modal2("team-fee-override", "Exce\xE7\xE3o de Taxa Nine", id) : "") : "") + (p.deal.shows.length > 1 ? modal2("prices", "Pre\xE7os por Show", id) : "") + ((p.rights && p.rows.some((r) => r.difference || !r.quote && r.remaining > 0n) || !p.rights && !p.terms.agreed) && !p.agreementIssues.length ? modal2("rights", "Conciliar repasses acordados", id) : "") + modal2("fact", "Pagamento avulso ocorrido", id) : "";
     const acc = accountReceipts(p.deal, show, state2);
-    const tabs = '<div class="tabs" role="group" aria-label="\xC1reas da ficha">' + ["receipts", "payments"].map(
+    const tabs = '<div class="tabs r-segmented-tabs" role="group" aria-label="\xC1reas da ficha">' + ["receipts", "payments"].map(
       (v, i) => action(
         "finance-tab",
         i ? "Pagamentos" : "Recebimentos" + (acc.pending ? " \xB7 sinal a conferir" : ""),
@@ -14290,7 +15085,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         closingActions.push(
           modal2(
             "team-transfer",
-            "Confirmar repasse recebido \xB7 " + fmt2(teamPos.showPendingInbound),
+            "Registrar entrada recebida \xB7 " + fmt2(teamPos.showPendingInbound),
             id,
             "external_to_internal",
             "p03-dialog",
@@ -14359,7 +15154,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         closingActions.push(modal2("sale", "Revisar venda e carreira", id, "", "p03-dialog", "small"));
       }
     }
-    return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.' + (fee.exempt ? " \xB7 Taxa Nine Shows: Isento (padr\xE3o inicial)." : "") + "</p>" + (p.disputed || p.pendingAssignment ? "<p>Recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) + "</p>" : "") + (isNineContext && fee.applicable ? '<div class="r-transfer-card" data-show-team-fee style="margin-top:12px"><div class="r-transfer-head"><div><strong>Taxa Nine Shows</strong> \xB7 ' + esc(fee.ruleLabel) + "<br><small>Devido: <strong>" + fmt2(fee.due) + "</strong> \xB7 Informado: <strong>" + fmt2(fee.declaredPending) + "</strong> \xB7 Recebido confirmado: <strong>" + fmt2(fee.confirmedPaid) + "</strong> \xB7 Saldo: <strong>" + fmt2(fee.balance) + '</strong></small></div><div class="actions">' + pill(fee.statusLabel, fee.status === "paid" ? "ok" : ["declared", "excess", "awaiting_base"].includes(fee.status) ? "warn" : "") + (fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "") + (fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", id, "", "p03-dialog", fee.declaredEntries.length ? "small" : "primary small") : "") + modal2("team-fee-history", "Hist\xF3rico", id, "", "p03-dialog", "small ghost") + "</div></div></div>" : "") + "</div>" : summary2([
+    return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.' + (fee.exempt ? " \xB7 Taxa Nine Shows: Isento (padr\xE3o inicial)." : "") + "</p>" + (p.disputed || p.pendingAssignment ? "<p>Recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) + "</p>" : "") + (isNineContext && (fee.applicable || fee.exempt) ? '<div class="r-transfer-card" data-show-team-fee style="margin-top:12px"><div class="r-transfer-head"><div><strong>Taxa Nine Shows</strong> \xB7 ' + esc(fee.ruleLabel) + "<br><small>" + (fee.applicable ? "Devido: <strong>" + fmt2(fee.due) + "</strong> \xB7 Informado: <strong>" + fmt2(fee.declaredPending) + "</strong> \xB7 Recebido confirmado: <strong>" + fmt2(fee.confirmedPaid) + "</strong> \xB7 Saldo: <strong>" + fmt2(fee.balance) + "</strong>" + (fee.excess > 0n ? " \xB7 Excedente: <strong>" + fmt2(fee.excess) + "</strong>" : "") : "Sem cobran\xE7a nem pend\xEAncia nesta apresenta\xE7\xE3o.") + '</small></div><div class="actions">' + pill(fee.statusLabel, fee.status === "paid" ? "ok" : ["declared", "excess", "divergent", "awaiting_base"].includes(fee.status) ? "warn" : "") + (actorCtx.isNineAdmin && p.show.phase !== "canceled" ? modal2("team-fee-override", "Editar taxa", id, "", "p03-dialog", "small") : "") + (fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "") + (fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", id, "", "p03-dialog", fee.declaredEntries.length ? "small" : "primary small") : "") + modal2("team-fee-history", "Hist\xF3rico", id, "", "p03-dialog", "small ghost") + "</div></div></div>" : "") + "</div>" : summary2([
       ["Contratado", p.gross, "Cach\xEA + log\xEDstica"],
       [
         "Recebido",
@@ -14377,7 +15172,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         account.due,
         p.agreementIssues.length ? "Condi\xE7\xF5es a conferir" : "Condi\xE7\xF5es acordadas"
       ]
-    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "") + (editable && p.gross != null && p.base == null ? '<div class="panel pad r-comp-prompt" data-composition-prompt style="margin-bottom:14px"><div class="row"><div><b>' + fmt2(p.gross) + ' \xE9 tudo cach\xEA?</b><br><small>Confirme para calcular Fee, comiss\xE3o e carreira, ou informe cach\xEA e log\xEDstica separadamente.</small></div><div class="actions">' + action("p03-all-fee", "Sim, tudo \xE9 cach\xEA", 'data-id="' + esc(id) + '"', "primary small") + modal2("terms", "Informar cach\xEA e log\xEDstica", id, "", "p03-dialog", "small") + "</div></div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (groupedIssues.length ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + (teamPos?.isMixed && teamPos.pendingOutbound > 0n ? '<p class="note warnnote" data-deal-outbound-notice style="margin-top:10px">Pend\xEAncia do acordo: ainda h\xE1 <strong>' + fmt2(teamPos.pendingOutbound) + "</strong> de terceiros no caixa Nine a repassar para " + esc(teamPos.externalTeamLabel) + ". " + modal2("team-transfer", "Registrar repasse realizado", id, "internal_to_external", "p03-dialog", "small") + "</p>" : "") + '</div><div class="r52-closing-cta">' + (frozen && closures.length ? action(
+    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "") + (editable && p.gross != null && p.base == null ? '<div class="panel pad r-comp-prompt" data-composition-prompt style="margin-bottom:14px"><div class="row"><div><b>' + fmt2(p.gross) + ' \xE9 tudo cach\xEA?</b><br><small>Confirme para calcular Fee, comiss\xE3o e carreira, ou informe cach\xEA e log\xEDstica separadamente.</small></div><div class="actions">' + action("p03-all-fee", "Sim, tudo \xE9 cach\xEA", 'data-id="' + esc(id) + '"', "primary small") + modal2("terms", "Informar cach\xEA e log\xEDstica", id, "", "p03-dialog", "small") + "</div></div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (groupedIssues.length ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + (teamPos?.isMixed && teamPos.pendingOutbound > 0n ? '<p class="note warnnote" data-deal-outbound-notice style="margin-top:10px">Pend\xEAncia do acordo: ainda h\xE1 <strong>' + fmt2(teamPos.pendingOutbound) + "</strong> de terceiros no caixa Nine a repassar para " + esc(teamPos.externalTeamLabel) + ". " + modal2("team-transfer", "Registrar sa\xEDda realizada", id, "internal_to_external", "p03-dialog", "small") + "</p>" : "") + '</div><div class="r52-closing-cta">' + (frozen && closures.length ? action(
       "p03-pdf",
       "Ver demonstrativo PDF",
       'data-id="' + esc(id) + '" data-item="' + closures.at(-1).version + '"',
@@ -15804,16 +16599,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const dealVisibleShows = deal.shows.filter((s) => canSeeShow(state2, actor, s, deal));
       if (!dealVisibleShows.length) continue;
       if (canReadCommercial(state2, actor, deal)) {
+        const canManageDeal = canManageAgreement(actor, deal, state2);
         for (const s of dealVisibleShows) {
           if (s.phase === "active" && !s.confirmedWith) {
             notices.push({
               id: "comm-confirm:" + s.id,
               showId: s.id,
-              kind: "task",
+              kind: canManageDeal ? "task" : "info",
               done: false,
               icon: "brief",
               title: "Negocia\xE7\xE3o aguardando confirma\xE7\xE3o",
-              body: s.title + " \xB7 " + s.artist + " precisa de sinal ou contrato assinado.",
+              body: canManageDeal ? s.title + " \xB7 " + s.artist + " precisa de sinal ou contrato assinado." : s.title + " \xB7 " + s.artist + " em negocia\xE7\xE3o comercial.",
+              actionLabel: canManageDeal ? "Confirmar no Comercial" : "Ver no Comercial",
               hash: "#show/" + s.id
             });
           }
@@ -15824,7 +16621,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const firstFin = dealVisibleShows.find((s) => canOpenShowFinance(state2, actor, s));
         if (firstFin) {
           const acc = accountReceipts(deal, firstFin, state2);
+          const visibleIds = new Set(dealVisibleShows.map((s) => s.id));
+          const isMixedExt = ctx.isExternalCtx && dealVisibleShows.length < deal.shows.length;
           for (const sig of acc.signals) {
+            if (isMixedExt && sig.evidence.scope?.length && !sig.evidence.scope.some((id) => visibleIds.has(id))) continue;
             if (sig.status === "pending" && !sig.incoherent) {
               notices.push({
                 id: "fin-signal:" + sig.evidence.id,
@@ -15834,6 +16634,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 icon: "wallet",
                 title: "Sinal informado pelo Comercial",
                 body: firstFin.title + " \xB7 conferir recebimento de " + money(sig.evidence.amount) + ".",
+                actionLabel: "Conferir sinal",
                 hash: "#financeiro/" + firstFin.id
               });
             } else if (sig.confirmed) {
@@ -15863,6 +16664,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 icon: "wallet",
                 title: obl.toTeamId === viewTeamId ? "Repasse a receber de " + obl.fromTeamName : "Repasse a realizar para " + obl.toTeamName,
                 body: firstFin.title + " \xB7 saldo pendente de " + money(obl.pending) + ".",
+                actionLabel: "Abrir repasses",
                 hash: "#financeiro/" + firstFin.id
               });
             }
@@ -15882,6 +16684,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               icon: "users",
               title: "Produ\xE7\xE3o em organiza\xE7\xE3o",
               body: s.title + " \xB7 " + s.artist + " \xB7 equipe e custos aguardando entrega.",
+              actionLabel: "Abrir Produ\xE7\xE3o",
               hash: "#producao/" + s.id
             });
           } else {
@@ -15909,6 +16712,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 icon: "wallet",
                 title: "Taxa Nine Shows informada para confer\xEAncia",
                 body: fee.debtorTeamName + " informou " + money(fee.declaredPending) + " em " + s.title + ".",
+                actionLabel: "Conferir taxa",
                 hash: "#financeiro/taxas"
               });
             } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && (fee.balance == null || fee.balance > 0n) && fee.declaredPending === 0n) {
@@ -15920,6 +16724,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 icon: "wallet",
                 title: "Taxa Nine Shows em aberto",
                 body: s.title + " \xB7 " + fee.ruleLabel + (fee.due != null ? " (" + money(fee.due) + ")" : "") + ".",
+                actionLabel: "Abrir Financeiro",
                 hash: "#financeiro/" + s.id
               });
             }
@@ -16031,7 +16836,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const shortcuts = [];
     if (canCreate) shortcuts.push(["#novo", "Novo Show", "Abrir negocia\xE7\xE3o comercial", "plus"]);
     shortcuts.push(["#agenda", "Agenda", "Compromissos autorizados", "calendar"]);
-    if (canCreate) shortcuts.push(["#comercial", "Comercial", "Sua carteira e acordos", "brief"]);
+    if (canAccessCommercialArea(state2, actor)) {
+      shortcuts.push([
+        "#comercial",
+        "Comercial",
+        ctx.isExternalCtx ? "Condi\xE7\xF5es dos Shows da equipe" : "Sua carteira e acordos",
+        "brief"
+      ]);
+    }
     if (canAccessProductionArea(state2, actor)) shortcuts.push(["#producao", "Produ\xE7\xE3o", "Equipe, riders e despesas", "users"]);
     if (canAccessFinanceArea(state2, actor)) shortcuts.push(["#financeiro", "Financeiro", viewTeamId === NINE_TEAM_ID ? "Fechamentos e taxas" : "Recebimentos e pagamentos", "wallet"]);
     if (ctx.isArtist) shortcuts.push(["#meus-shows", "Meus Shows", "Valores e demonstrativos", "doc"]);
@@ -16083,7 +16895,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
     const tab = ["shows", "people", "access"].includes(ui2.teamTab) ? ui2.teamTab : "shows";
     const canSwitchHere = ctx.availableContexts.some((c) => c.org === teamId) && ctx.ctx !== teamId;
-    return '<button type="button" class="back" data-action="r1-link" data-hash="#equipes">\u2039 Equipes</button><div class="head"><div><div class="eyebrow">Ambiente de trabalho</div><h1>' + esc(team.name) + '</h1><p class="subtitle">' + esc(team.description || "") + '</p></div><div class="ux3-head-actions">' + (canSwitchHere ? '<button type="button" class="primary small" data-action="ux3-switch-ctx" data-id="' + esc(teamId) + '">Entrar no contexto desta equipe</button>' : "") + (canManageTeam(state2, actor, teamId) ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-team" data-id="' + esc(teamId) + '">Editar equipe</button>' : "") + '</div></div><div class="ux3-summary"><div class="metric"><small>Artistas</small><strong>' + (team.artists ?? []).length + '</strong><small>V\xEDnculos da equipe</small></div><div class="metric"><small>Pessoas</small><strong>' + ps.length + "</strong><small>" + (activeUsers.length === 0 ? "Sem login externo ativo" : activeUsers.length + " com acesso ativo") + '</small></div><div class="metric"><small>Shows</small><strong>' + teamShows.length + '</strong><small>Apresenta\xE7\xF5es autorizadas</small></div></div><div class="tabs" role="tablist" aria-label="Se\xE7\xF5es da equipe">' + [
+    return '<button type="button" class="back" data-action="r1-link" data-hash="#equipes">\u2039 Equipes</button><div class="head"><div><div class="eyebrow">Ambiente de trabalho</div><h1>' + esc(team.name) + '</h1><p class="subtitle">' + esc(team.description || "") + '</p></div><div class="ux3-head-actions">' + (canSwitchHere ? '<button type="button" class="primary small" data-action="ux3-switch-ctx" data-id="' + esc(teamId) + '">Entrar no contexto desta equipe</button>' : "") + (canManageTeam(state2, actor, teamId) ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-team" data-id="' + esc(teamId) + '">Editar equipe</button>' : "") + '</div></div><div class="ux3-summary"><div class="metric"><small>Artistas</small><strong>' + (team.artists ?? []).length + '</strong><small>V\xEDnculos da equipe</small></div><div class="metric"><small>Pessoas</small><strong>' + ps.length + "</strong><small>" + (activeUsers.length === 0 ? "Sem login externo ativo" : activeUsers.length + " com acesso ativo") + '</small></div><div class="metric"><small>Shows</small><strong>' + teamShows.length + '</strong><small>Apresenta\xE7\xF5es autorizadas</small></div></div><div class="tabs r-segmented-tabs is-top" role="tablist" aria-label="Se\xE7\xF5es da equipe">' + [
       ["shows", "Shows"],
       ["people", "Pessoas e v\xEDnculos"],
       ["access", "Acessos"]
@@ -16173,7 +16985,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ["resolved", "Resolvidas"]
     ].map(([k, label2]) => '<option value="' + k + '"' + (f === k ? " selected" : "") + ">" + label2 + "</option>").join("") + '</select></div><section class="panel"><div class="sectionhead"><div><h2>Central de avisos</h2><p class="muted">' + unread + " n\xE3o lidas \xB7 " + pending + ' pend\xEAncias</p></div><button type="button" class="small" data-action="ux3-read-all">Marcar todas como lidas</button></div>' + (filtered.length ? filtered.map((n) => {
       const read = isRead(n);
-      return '<div class="ux3-notice" data-notice-id="' + esc(n.id) + '"><span class="ux3-symbol ' + (n.kind === "task" && !n.done ? "warn" : "") + '">' + uxIco(n.icon) + '</span><div><button type="button" class="opennotice" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '"><b>' + (!read ? '<span class="ux3-unread" aria-label="N\xE3o lida"></span>' : "") + esc(n.title) + '</b><p class="muted">' + esc(n.body) + '</p></button><div class="ux3-note-actions">' + (n.done ? pill2("Resolvida", "ok") : n.kind === "task" ? pill2("Pendente", "warn") : pill2("Informativo")) + (!read ? '<button type="button" class="small ghost" data-action="ux3-read-one" data-id="' + esc(n.id) + '">Marcar lida</button>' : '<small class="muted">Lida</small>') + "</div></div></div>";
+      const isPendingTask = n.kind === "task" && !n.done;
+      const stateClass = !read ? "is-unread" : isPendingTask ? "is-read is-pending" : "is-read is-quiet";
+      const symbolClass = isPendingTask ? "warn" : read ? "is-quiet" : "";
+      const ctaLabel = n.actionLabel || "Abrir para resolver";
+      return '<div class="ux3-notice ' + stateClass + '" data-notice-id="' + esc(n.id) + '" data-read="' + (read ? "1" : "0") + '" data-pending="' + (isPendingTask ? "1" : "0") + '"><span class="ux3-symbol ' + symbolClass + '">' + uxIco(n.icon) + '</span><div><button type="button" class="opennotice" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '"><b>' + (!read ? '<span class="ux3-unread" aria-label="N\xE3o lida"></span>' : "") + esc(n.title) + '</b><p class="muted">' + esc(n.body) + '</p></button><div class="ux3-note-actions">' + (n.done ? pill2("Resolvida", "ok") : isPendingTask ? pill2("Pendente", "warn") : pill2("Informativo")) + (isPendingTask ? '<button type="button" class="small ux3-notice-cta" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '">' + esc(ctaLabel) + " \u203A</button>" : "") + (!read ? '<button type="button" class="small ghost" data-action="ux3-read-one" data-id="' + esc(n.id) + '">Marcar lida</button>' : '<span class="ux3-read-tag">Lida</span>') + "</div></div></div>";
     }).join("") : '<p class="empty">Nenhum aviso neste filtro.</p>') + "</section>";
   }
   function openUx3Dialog(trigger, state2, actor, ui2, saveChange2, update2) {
@@ -16332,7 +17148,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     "Este arquivo representa um contrato assinado exclusivamente no laborat\xF3rio.",
     "Sem partes reais, assinatura aut\xEAntica ou efeito jur\xEDdico."
   ].join("\n");
-  var operationFilters = { operationQuery: "", operationArtist: "", operationStatus: "", financeMode: "", financeTab: "receipts", financeIndexTab: "fechamentos", teamFeeQuery: "", teamFeeStatus: "" };
+  var operationFilters = { operationQuery: "", operationArtist: "", operationStatus: "", financeMode: "", financeTab: "receipts", financeIndexTab: "fechamentos", teamFeeQuery: "", teamFeeStatus: "", teamFeeTeam: "", teamFeePeriod: "" };
   var operationDrafts = /* @__PURE__ */ new Map();
   var commercialFilters = { query: "", commercialDate: "", commercialGroup: "active", commercialStatus: "", commercialArtist: "", commercialOwner: "" };
   var app = document.querySelector("#app");
@@ -16577,6 +17393,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const visible = visibleShows();
     const found = id && findShow(state, id);
     const canSellNow = state.people ? canSellInContext(state, actor) : canSell(ui.role);
+    const canCommercialNow = state.people ? canAccessCommercialArea(state, actor) : canAccessCommercial(ui.role);
     const canArtistNow = state.people ? ARTISTS.some((a) => canOpenArtistProfile(state, actor, a)) : financeAccess(ui.role) || ui.role === "manager" || ROLES[ui.role]?.artist;
     let content;
     if (area === "inicio") {
@@ -16596,12 +17413,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else if (area === "artistas" && canArtistNow) {
       content = artistIndex(state, actor, id);
     } else if (area === "resumo") {
-      content = summaryView(state, ui, summary(state, id, actor), found?.deal, visible);
+      content = summaryView(state, ui, summary(state, id, actor), found?.deal, visible, actor);
       if (found && canEditShowOperational(state, actor, found.show)) {
         content += '<div class="r1-settings" style="margin-top:12px"><button type="button" class="button small secondary" data-action="ux3-dialog" data-kind="edit-show-op" data-id="' + esc(found.show.id) + '">Editar hor\xE1rio ou local</button></div>';
       }
     } else if (area === "show") {
-      content = found && canRead(actor, found.deal, state) ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, actor)) : deniedView("A ficha comercial est\xE1 dispon\xEDvel para o vendedor respons\xE1vel e ADMIN.", "agenda");
+      content = found && canReadShow(actor, found.deal, found.show, state) ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, actor), actor) : deniedView("Esta ficha comercial est\xE1 fora do escopo deste perfil ou ambiente.", "agenda");
     } else if (area === "novo" && canSellNow) {
       if (!ui.draft) {
         try {
@@ -16613,8 +17430,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ensureDraftShape(ui.draft);
       }
       content = newView(state, ui, visible);
-    } else if (area === "comercial" && canSellNow) {
-      content = commercialView(state, ui, visible);
+    } else if (area === "comercial" && canCommercialNow) {
+      content = commercialView(state, ui, visible, actor);
     } else if (["producao", "financeiro"].includes(area)) {
       const finance = area === "financeiro";
       const allowed = finance ? financeAccess(actor, state) : productionAccess(actor, state);
@@ -16628,7 +17445,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       else if (!id && allowed) content = operationList(state, ui, area);
       else content = deniedView("Esta \xE1rea ou apresenta\xE7\xE3o est\xE1 fora do escopo deste perfil.", allowed ? area : "agenda");
     } else if (area === "agenda") {
-      content = agendaView(state, ui, visible);
+      content = agendaView(state, ui, visible, actor);
     } else {
       content = deniedView("Este perfil tem acesso \xE0 sua vis\xE3o da Agenda.", "agenda");
     }
@@ -16636,19 +17453,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const ux3Area = ["inicio", "equipes", "equipe", "pessoas", "pessoa", "meus-shows", "notificacoes"].includes(area);
     const ux = ux3Area || area === "artistas" && canArtistNow || area === "financeiro" && financeAccess(actor, state) || area === "producao" && productionAccess(actor, state);
     if (found) {
-      if (area === "show" && canRead(actor, found.deal, state)) {
+      if (area === "show" && canReadShow(actor, found.deal, found.show, state)) {
         content += showSettings(state, found.show, actor, area);
       } else if ((actorCtx?.isNineAdmin || ui.role === "manager") && (area === "producao" && canOpenProduction(actor, found.show, state) || area === "financeiro" && canOpenFinance(actor, found.show, state) || area === "resumo" && visible.some((s) => s.id === id))) content += showSettings(state, found.show, actor, area);
     }
     const r4 = ["agenda", "comercial", "novo", "show", "resumo"].includes(area);
     const availCtxs = actorCtx?.availableContexts || [];
     const ctxBarHtml = actorCtx?.active ? '<div class="contextbar">' + uxIco("building", 15) + (availCtxs.length > 1 ? '<select aria-label="Ambiente de trabalho" data-action-change="switch-ctx">' + availCtxs.map((c) => '<option value="' + esc(c.org) + '"' + (c.org === actorCtx.ctx ? " selected" : "") + ">" + esc(c.name + (c.transversalAdmin ? " (ADMIN)" : "")) + "</option>").join("") + "</select>" : "<b>" + esc(teamName(state, actorCtx.ctx || NINE_TEAM_ID)) + "</b>") + "</div>" : "";
-    if (IS_HO05) {
-      const label2 = "Demonstra\xE7\xE3o interna \u2014 dados de ensaio \xB7 HO05 \xB7 armazenamento isolado";
-      content = (ux ? '<div class="lab"><span>' + label2 + '</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="small ghost" data-action="r1-link" data-hash="#login">Trocar usu\xE1rio</button><button type="button" class="small ghost" data-action="reset">Reiniciar demonstra\xE7\xE3o</button></div></div>' : '<div class="r4-lab"><span>' + label2 + '</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar demonstra\xE7\xE3o" data-action="reset">Reiniciar demonstra\xE7\xE3o</button></div></div>') + content;
-    } else if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar laborat\xF3rio" data-action="reset">Reiniciar</button></div></div>' + content;
-    else if (ux) content = '<div class="lab"><span>Laborat\xF3rio P03-R1 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="small ghost" data-action="reset">Reiniciar teste</button></div></div>' + content;
-    else content = '<div class="r4-lab"><span>Laborat\xF3rio P03-R1 \xB7 dados fict\xEDcios \xB7 armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar laborat\xF3rio" data-action="reset">Reiniciar</button></div></div>' + content;
+    const labLabel = IS_HO05 ? "Demonstra\xE7\xE3o interna \u2014 dados de ensaio \xB7 HO05 \xB7 armazenamento isolado" : "Laborat\xF3rio P03-R1 \xB7 dados fict\xEDcios \xB7 armazenamento local";
+    const resetBtnLabel = IS_HO05 ? "Reiniciar demonstra\xE7\xE3o" : "Reiniciar teste";
+    const switchUserBtn = IS_HO05 || state.people ? '<button type="button" class="ux3-lab-btn" data-action="r1-link" data-hash="#login">Trocar usu\xE1rio</button>' : "";
+    content = '<div class="lab ux3-shell-lab" data-shell-lab><span>' + labLabel + '</span><div class="contextbar">' + ctxBarHtml + switchUserBtn + '<button type="button" class="ux3-lab-btn" aria-label="' + resetBtnLabel + '" data-action="reset">' + resetBtnLabel + "</button></div></div>" + content;
     app.innerHTML = shell(content, area, ui.role, ui.flash, DEMO_META ? { ...DEMO_META, banner: null } : null, {
       state,
       actor,
@@ -18679,8 +19494,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         return value ? [(deal.shows.length > 1 ? "Condi\xE7\xE3o do acordo (alcance conforme termos) \xB7 " : "Condi\xE7\xE3o do Show \xB7 ") + label2 + ": " + (isDate(value) ? formatDate(value) : value)] : [];
       })
     ].filter(Boolean).join("\n");
-    const role = ui.role;
-    await saveChange((next) => attachDraft(findShow(next, show.id).deal, role, name, client), { valid });
+    const actor = currentActor();
+    if (!canManageAgreement(actor, deal, state)) return;
+    await saveChange((next) => attachDraft(findShow(next, show.id).deal, actor, name, client, next), { valid });
     const url = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
     const link2 = document.createElement("a");
     link2.href = url;
@@ -18704,7 +19520,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function openEvidence(type, trigger = null) {
     const found = currentShow();
-    if (!found || !canRead(ui.role, found.deal)) return;
+    const actor = currentActor();
+    if (!found || !canManageAgreement(actor, found.deal, state)) return;
     const { deal, show } = found;
     const historical = show.phase === "expired";
     const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
@@ -18717,7 +19534,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function openReuseSignal(signalId, trigger) {
     const found = currentShow();
-    if (!found || !canRead(ui.role, found.deal)) return;
+    const actor = currentActor();
+    if (!found || !canManageAgreement(actor, found.deal, state)) return;
     const { deal, show } = found;
     const signal = deal.evidence.find((e) => e.id === signalId);
     if (!signal) return;
@@ -18731,6 +19549,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const found = currentShow();
     if (!found) return;
     const { deal, show } = found;
+    const actor = currentActor();
+    const agreementSections = /* @__PURE__ */ new Set(["agreement", "installments", "partial", "pacts", "deal-conditions", "client"]);
+    if (agreementSections.has(section) && !canManageAgreement(actor, deal, state)) return;
+    if (!agreementSections.has(section) && !canEditShowLocal(actor, deal, show, state)) return;
     if (section === "agreement") {
       const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "r4-editor-heading", agreementDialog(deal, show));
       dialog2.dataset.returnTo = "#edit-agreement";
@@ -18961,6 +19783,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function openEconomicDialog(trigger, selection = trigger.dataset) {
     const { command: command2, id, item: item2 } = selection;
+    if (command2 === "open-show-finance") {
+      const menu2 = trigger.closest("[popover]");
+      if (menu2?.matches(":popover-open")) menu2.hidePopover();
+      go("#financeiro/" + id);
+      return;
+    }
     const actor = currentActor();
     const [title, body] = economicDialog(state, actor, command2, id, item2);
     if (!title) return;
@@ -19023,6 +19851,71 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       };
       pctInput?.addEventListener("input", updateRatePreview);
       updateRatePreview();
+    }
+    const teamFeeOut = dialog.querySelector("[data-team-fee-preview]");
+    if (teamFeeOut) {
+      const tfForm = teamFeeOut.closest("form");
+      const meta = dialog.querySelector("[data-team-fee-meta]");
+      const modeSel = tfForm?.elements?.mode;
+      const amtInput = tfForm?.elements?.amount;
+      const pctInput = tfForm?.elements?.percent;
+      const fixedWrap = dialog.querySelector('[data-team-fee-field="fixed"]');
+      const pctWrap = dialog.querySelector('[data-team-fee-field="percent"]');
+      const baseRaw = meta?.dataset.baseCents ?? "";
+      const confirmedCents = BigInt(meta?.dataset.confirmedCents || "0");
+      const declaredCents = BigInt(meta?.dataset.declaredCents || "0");
+      const extClosed = meta?.dataset.extClosed === "1";
+      const updateTeamFeePreview = () => {
+        const mode = modeSel?.value || "exempt";
+        if (fixedWrap) fixedWrap.hidden = mode !== "fixed";
+        if (pctWrap) pctWrap.hidden = mode !== "percent";
+        let due = null;
+        let msg = "";
+        if (mode === "exempt") {
+          due = 0n;
+          msg = "Condi\xE7\xE3o: Isento (R$ 0,00 \xB7 sem cobran\xE7a).";
+        } else if (mode === "fixed") {
+          try {
+            const val = cents(amtInput?.value || "");
+            if (val != null && val > 0) {
+              due = BigInt(val);
+              msg = "Taxa prevista: " + money(due) + " (valor fixo por Show).";
+            } else {
+              msg = "Informe um valor fixo positivo.";
+            }
+          } catch (err) {
+            msg = err.message;
+          }
+        } else if (mode === "percent") {
+          try {
+            const u = percentUnits(pctInput?.value || "");
+            if (u == null || !(u > 0) || u > 1e6) {
+              msg = "Informe um percentual acima de 0% at\xE9 100%.";
+            } else if (baseRaw === "") {
+              msg = percentText(u) + "% sobre cach\xEA original (base ainda n\xE3o definida \u2014 ser\xE1 apurada quando o cach\xEA for informado).";
+            } else {
+              due = (BigInt(baseRaw) * BigInt(u) + 500000n) / 1000000n;
+              msg = "Taxa prevista: " + money(due) + " (" + percentText(u) + "% sobre cach\xEA original de " + money(baseRaw) + ").";
+            }
+          } catch (err) {
+            msg = err.message;
+          }
+        }
+        if (due != null && confirmedCents > due) {
+          const diff = confirmedCents - due;
+          msg += " Aten\xE7\xE3o: j\xE1 h\xE1 " + money(confirmedCents) + " confirmados \u2014 ser\xE1 sinalizado excedente/diferen\xE7a de " + money(diff) + " para confer\xEAncia (n\xE3o ocultar\xE1 fatos pagos).";
+        } else if (due === 0n && declaredCents > 0n) {
+          msg += " Aten\xE7\xE3o: j\xE1 h\xE1 " + money(declaredCents) + " informados pela equipe \u2014 o hist\xF3rico e a diferen\xE7a permanecer\xE3o vis\xEDveis para confer\xEAncia.";
+        }
+        if (extClosed) {
+          msg += " Show j\xE1 fechado na equipe externa: o snapshot hist\xF3rico ser\xE1 preservado com registro de revis\xE3o.";
+        }
+        teamFeeOut.textContent = msg;
+      };
+      modeSel?.addEventListener("change", updateTeamFeePreview);
+      amtInput?.addEventListener("input", updateTeamFeePreview);
+      pctInput?.addEventListener("input", updateTeamFeePreview);
+      updateTeamFeePreview();
     }
     const splitOut = dialog.querySelector("[data-split-preview]");
     if (splitOut) {
@@ -19378,15 +20271,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       openDatePicker(button2);
     } else if (action2 === "agreement-overview") {
       const deal = state.deals.find((item2) => item2.id === button2.dataset.deal);
-      if (!deal || !canRead(currentActor(), deal, state)) return;
-      openOverlay(button2, "quick-modal r5-overview-modal", "agreement-overview-title", agreementOverviewDialog(state, ui, deal));
+      const actor = currentActor();
+      if (!deal || !canRead(actor, deal, state)) return;
+      openOverlay(button2, "quick-modal r5-overview-modal", "agreement-overview-title", agreementOverviewDialog(state, ui, deal, actor));
     } else if (action2 === "quick-summary") {
       if (event2.button || event2.ctrlKey || event2.metaKey || event2.altKey || event2.shiftKey) return;
       const id = button2.hash.split("/")[1];
-      const show = summary(state, id, currentActor());
+      const actor = currentActor();
+      const show = summary(state, id, actor);
       if (!show) return;
       event2.preventDefault();
-      openOverlay(button2, "quick-modal", "quick-summary-title", quickSummary(state, ui, show, findShow(state, id).deal, visibleShows()));
+      openOverlay(button2, "quick-modal", "quick-summary-title", quickSummary(state, ui, show, findShow(state, id).deal, visibleShows(), actor));
     } else if (["view", "day", "today", "period"].includes(action2)) {
       ui.flash = "";
       changeCalendar(action2, button2);
@@ -19396,7 +20291,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         title?.scrollIntoView({ block: "start" });
       }
     } else if (action2 === "open-catalog") {
-      if (button2.closest("#new-form") || canRead(ui.role, currentShow()?.deal ?? {})) openCatalog(button2);
+      const actor = currentActor();
+      const kind = button2.dataset.catalog;
+      const foundNow = currentShow();
+      const allowCat = kind === "client" ? button2.closest("#new-form") ? canSellInContext(state, actor) : Boolean(foundNow && canManageAgreement(actor, foundNow.deal, state)) : button2.closest("#new-form") || Boolean(foundNow && canEditShowLocal(actor, foundNow.deal, foundNow.show, state));
+      if (allowCat) openCatalog(button2);
     } else if (["add-installment", "remove-installment", "recalculate-installments"].includes(action2)) {
       updateInstallments(action2, button2);
     } else if (action2 === "toggle-filters") {
@@ -19690,7 +20589,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         rehearsal: form3.elements.rehearsalOn?.checked ? raw.rehearsal || "" : ""
       };
       const targetField = kind === "deal-conditions" || deal.shows.length === 1 ? "specialConditions" : "showConditions";
-      editAgreement(state2, deal, show, role, { terms: deal.terms, [targetField]: cleaned });
+      editAgreement(state2, deal, show, role, {
+        terms: deal.terms,
+        [targetField]: cleaned,
+        conditionsOnly: kind === "conditions",
+        dealConditions: kind === "deal-conditions"
+      });
       return result(
         kind === "deal-conditions" ? "Condi\xE7\xF5es do acordo salvas." : "Condi\xE7\xF5es da apresenta\xE7\xE3o salvas.",
         kind === "deal-conditions" ? "#edit-deal-conditions" : "#edit-conditions"
@@ -19709,7 +20613,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return result("Data e hor\xE1rio salvos. Radar atualizado.", "#schedule-heading");
     }
     if (kind === "historical-schedule") {
-      correctHistoricalSchedule(deal, show, role, readInputs(form3, {}), data.get("note"));
+      correctHistoricalSchedule(deal, show, role, readInputs(form3, {}), data.get("note"), state2);
       return result("Data hist\xF3rica corrigida. Confirma\xE7\xE3o e evid\xEAncias preservadas.", "#schedule-heading");
     }
     if (kind === "location") {
@@ -19717,7 +20621,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return result("Local e contato deste Show salvos.", "#location-heading");
     }
     if (kind === "identity") {
-      editIdentity(deal, show, role, data.get("title"));
+      editIdentity(deal, show, role, data.get("title"), state2);
       return result("Nome do evento salvo.", "#identity-heading");
     }
     if (kind === "client") {

@@ -29,6 +29,9 @@ export const TEAM_FEE_MODES = {
 
 export const TEAM_FEE_STATUS_LABELS = {
   none: 'Não aplicável',
+  not_applicable: 'Não aplicável',
+  unknown_team: 'Equipe a identificar',
+  unconfirmed: 'Negociação · sem cobrança',
   exempt: 'Isento',
   awaiting_base: 'A definir base de cachê',
   due: 'A receber',
@@ -273,69 +276,257 @@ export function teamFeeSummary(state, deal, show) {
 }
 
 /**
- * Painel "Taxas de equipes" no Financeiro Nine (ADMIN e Financeiro Nine apenas).
+ * B2 H09: Painel compacto "Taxas de equipes" no Financeiro Nine (ADMIN e Financeiro Nine apenas).
+ * Lista TODOS os Shows externos participantes (inclusive isentos, equipes sem login, externo sob gestão Nine
+ * como "Não aplicável", desconhecido como "Equipe a identificar", e negociações/cancelados via filtro ou busca)
+ * sem criar cobrança zero, pendência artificial ou duplicação de Fee.
  */
 export function listTeamFees(state, actor, filters = {}) {
   const ctx = state?.people ? resolveActor(state, actor) : { active: true, isNineAdmin: true, isFinance: true, isExternalCtx: false };
   const allowed = ctx.active && !ctx.isExternalCtx && (ctx.isNineAdmin || ctx.isFinance);
+  const emptyTotals = {
+    externalCount: 0,
+    exemptCount: 0,
+    due: 0n,
+    confirmedPaid: 0n,
+    declaredPending: 0n,
+    pending: 0n,
+    count: 0,
+    declaredCount: 0,
+    openCount: 0,
+    paidCount: 0,
+    excessCount: 0,
+    awaitingBaseCount: 0,
+  };
   if (!allowed) {
     return {
       authorized: false,
       items: [],
-      totals: {
-        due: 0n,
-        confirmedPaid: 0n,
-        declaredPending: 0n,
-        pending: 0n,
-        count: 0,
-        declaredCount: 0,
-        openCount: 0,
-        paidCount: 0,
-      },
+      teams: [],
+      periods: [],
+      totals: emptyTotals,
+      overview: emptyTotals,
     };
   }
   const q = String(filters.q ?? '').trim().toLocaleLowerCase('pt-BR');
   const statusFilter = String(filters.status ?? '').trim();
   const teamFilter = String(filters.teamId ?? '').trim();
+  const periodFilter = String(filters.period ?? '').trim();
 
-  const items = [];
+  const allEntries = [];
+  const teamsMap = new Map();
+  const periodsSet = new Set();
+
   for (const deal of state.deals ?? []) {
     for (const show of deal.shows ?? []) {
-      if (!show.confirmedWith || !isShowParticipating(state, show)) continue;
-      syncShowTeamFee(state, deal, show);
-      const fee = teamFeeSummary(state, deal, show);
-      if (!fee.applicable) continue;
-      if (teamFilter && fee.debtorTeamId !== teamFilter) continue;
-      if (q) {
-        const hay = [show.title, show.artist, fee.debtorTeamName, show.city].join(' ').toLocaleLowerCase('pt-BR');
-        if (!hay.includes(q)) continue;
+      if (!isShowParticipating(state, show)) continue;
+      const artTeam = artistTeamId(state, show.artist);
+      const finTeam = showFinanceTeamId(state, show);
+      const hasOb = Boolean(show.teamFeeObligation);
+      const isExternalArtist = Boolean(artTeam && artTeam !== NINE_TEAM_ID);
+      const isExternalFinance = Boolean((finTeam && finTeam !== NINE_TEAM_ID) || show.financeScope === 'external');
+      if (!hasOb && !isExternalArtist && !isExternalFinance) continue;
+
+      const resolvedTeamId =
+        show.teamFeeObligation?.debtorTeamId ||
+        (finTeam && finTeam !== NINE_TEAM_ID ? finTeam : null) ||
+        (isExternalArtist ? artTeam : null);
+      const resolvedTeamName = resolvedTeamId ? teamName(state, resolvedTeamId) : 'Equipe externa não identificada';
+
+      let fee;
+      let isHistoryOnly = false;
+      if (!show.confirmedWith) {
+        isHistoryOnly = true;
+        fee = {
+          applicable: false,
+          exempt: false,
+          editableRule: false,
+          mode: 'none',
+          rule: null,
+          obligation: null,
+          debtorTeamId: resolvedTeamId,
+          debtorTeamName: resolvedTeamName,
+          base: effectiveCacheBase(state, deal, show),
+          due: null,
+          confirmedPaid: 0n,
+          divergentConfirmed: 0n,
+          declaredPending: 0n,
+          totalInformed: 0n,
+          balance: 0n,
+          remainingToInform: 0n,
+          excess: 0n,
+          status: 'unconfirmed',
+          statusLabel: TEAM_FEE_STATUS_LABELS.unconfirmed,
+          externalStatusLabel: TEAM_FEE_STATUS_LABELS.unconfirmed,
+          entries: [],
+          activeEntries: [],
+          declaredEntries: [],
+          confirmedEntries: [],
+          divergentEntries: [],
+          ruleLabel: 'Sem cobrança antes da confirmação',
+        };
+      } else if (finTeam === NINE_TEAM_ID && !hasOb) {
+        // Artista de equipe externa sob gestão financeira da Nine: não duplica Fee nem gera taxa de equipe!
+        fee = {
+          applicable: false,
+          exempt: false,
+          editableRule: false,
+          mode: 'none',
+          rule: null,
+          obligation: null,
+          debtorTeamId: resolvedTeamId,
+          debtorTeamName: resolvedTeamName,
+          base: effectiveCacheBase(state, deal, show),
+          due: 0n,
+          confirmedPaid: 0n,
+          divergentConfirmed: 0n,
+          declaredPending: 0n,
+          totalInformed: 0n,
+          balance: 0n,
+          remainingToInform: 0n,
+          excess: 0n,
+          status: 'not_applicable',
+          statusLabel: TEAM_FEE_STATUS_LABELS.not_applicable,
+          externalStatusLabel: TEAM_FEE_STATUS_LABELS.not_applicable,
+          entries: [],
+          activeEntries: [],
+          declaredEntries: [],
+          confirmedEntries: [],
+          divergentEntries: [],
+          ruleLabel: 'Gestão financeira Nine (sem taxa de equipe)',
+        };
+      } else if (show.financeScope === 'external' && !finTeam && !hasOb) {
+        // R04 + H09: desconhecido NÃO é isento nem gera cobrança zero!
+        fee = {
+          applicable: false,
+          exempt: false,
+          editableRule: false,
+          mode: 'none',
+          rule: null,
+          obligation: null,
+          debtorTeamId: null,
+          debtorTeamName: 'Equipe externa não identificada',
+          base: effectiveCacheBase(state, deal, show),
+          due: null,
+          confirmedPaid: 0n,
+          divergentConfirmed: 0n,
+          declaredPending: 0n,
+          totalInformed: 0n,
+          balance: 0n,
+          remainingToInform: 0n,
+          excess: 0n,
+          status: 'unknown_team',
+          statusLabel: TEAM_FEE_STATUS_LABELS.unknown_team,
+          externalStatusLabel: TEAM_FEE_STATUS_LABELS.unknown_team,
+          entries: [],
+          activeEntries: [],
+          declaredEntries: [],
+          confirmedEntries: [],
+          divergentEntries: [],
+          ruleLabel: 'Vínculo de equipe externa pendente',
+        };
+      } else {
+        syncShowTeamFee(state, deal, show);
+        const baseFee = teamFeeSummary(state, deal, show);
+        const canceledWithoutFacts =
+          show.phase === 'canceled' &&
+          baseFee.confirmedPaid === 0n &&
+          baseFee.declaredPending === 0n &&
+          baseFee.divergentConfirmed === 0n;
+        isHistoryOnly = canceledWithoutFacts;
+        fee = {
+          ...baseFee,
+          status: canceledWithoutFacts ? 'canceled' : baseFee.status,
+          statusLabel: canceledWithoutFacts ? TEAM_FEE_STATUS_LABELS.canceled : baseFee.statusLabel,
+          editableRule: Boolean(finTeam && finTeam !== NINE_TEAM_ID && show.phase !== 'canceled'),
+        };
       }
-      if (statusFilter) {
-        if (statusFilter === 'open' && !['due', 'declared', 'partial', 'awaiting_base'].includes(fee.status)) continue;
-        else if (statusFilter !== 'open' && fee.status !== statusFilter) continue;
-      }
-      items.push({ deal, show, fee });
+
+      if (fee.debtorTeamId) teamsMap.set(fee.debtorTeamId, fee.debtorTeamName);
+      if (show.date && show.date.length >= 7) periodsSet.add(show.date.slice(0, 7));
+      allEntries.push({ deal, show, fee, isHistoryOnly });
     }
   }
+
+  const computeTotals = (list) => {
+    const confirmedActive = list.filter((i) => !i.isHistoryOnly);
+    const applicableList = confirmedActive.filter((i) => i.fee.applicable);
+    const knownDue = applicableList.filter((i) => i.fee.due != null);
+    return {
+      externalCount: confirmedActive.length,
+      exemptCount: confirmedActive.filter((i) => i.fee.status === 'exempt').length,
+      due: sum(knownDue.map((i) => i.fee.due)),
+      confirmedPaid: sum(applicableList.map((i) => i.fee.confirmedPaid)),
+      declaredPending: sum(applicableList.map((i) => i.fee.declaredPending)),
+      pending: sum(applicableList.filter((i) => i.fee.balance != null).map((i) => i.fee.balance)),
+      count: applicableList.length,
+      declaredCount: applicableList.filter((i) => i.fee.declaredPending > 0n).length,
+      openCount: applicableList.filter((i) => ['due', 'declared', 'partial', 'awaiting_base', 'divergent'].includes(i.fee.status)).length,
+      paidCount: applicableList.filter((i) => i.fee.status === 'paid').length,
+      excessCount: applicableList.filter((i) => ['excess', 'divergent'].includes(i.fee.status)).length,
+      awaitingBaseCount: applicableList.filter((i) => i.fee.status === 'awaiting_base').length,
+    };
+  };
+
+  const overview = computeTotals(allEntries);
+
+  const items = allEntries.filter(({ show, fee, isHistoryOnly }) => {
+    if (teamFilter && fee.debtorTeamId !== teamFilter) return false;
+    if (periodFilter && !String(show.date || '').startsWith(periodFilter)) return false;
+    if (q) {
+      const hay = [show.title, show.artist, fee.debtorTeamName, show.city, fee.ruleLabel, fee.statusLabel]
+        .join(' ')
+        .toLocaleLowerCase('pt-BR');
+      if (!hay.includes(q)) return false;
+    }
+    if (!statusFilter) {
+      // Padrão "Todos": todos os Shows externos confirmados ativos (inclui isentos, sem login, ativos, pagos, não aplicável);
+      // negociações/cancelados entram via filtro 'history' ou busca textual q.
+      if (isHistoryOnly && !q) return false;
+      return true;
+    }
+    if (statusFilter === 'open') return ['due', 'declared', 'partial', 'awaiting_base', 'divergent'].includes(fee.status);
+    if (statusFilter === 'declared') return fee.declaredPending > 0n;
+    if (statusFilter === 'excess') return ['excess', 'divergent'].includes(fee.status);
+    if (statusFilter === 'not_applicable') return ['not_applicable', 'unknown_team'].includes(fee.status);
+    if (statusFilter === 'history') return isHistoryOnly || fee.status === 'unconfirmed' || fee.status === 'canceled';
+    return fee.status === statusFilter;
+  });
+
   items.sort((a, b) => {
-    const prio = (st) => (st === 'declared' ? 0 : st === 'excess' ? 1 : st === 'due' || st === 'partial' ? 2 : st === 'awaiting_base' ? 3 : 4);
+    const prio = (st) =>
+      st === 'declared'
+        ? 0
+        : st === 'excess' || st === 'divergent'
+          ? 1
+          : st === 'due' || st === 'partial'
+            ? 2
+            : st === 'awaiting_base'
+              ? 3
+              : st === 'paid'
+                ? 4
+                : st === 'exempt'
+                  ? 5
+                  : st === 'not_applicable' || st === 'unknown_team'
+                    ? 6
+                    : 7;
     const diff = prio(a.fee.status) - prio(b.fee.status);
     return diff !== 0 ? diff : String(b.show.date || '').localeCompare(String(a.show.date || ''));
   });
 
-  const knownDue = items.filter((i) => i.fee.due != null);
-  const totals = {
-    due: sum(knownDue.map((i) => i.fee.due)),
-    confirmedPaid: sum(items.map((i) => i.fee.confirmedPaid)),
-    declaredPending: sum(items.map((i) => i.fee.declaredPending)),
-    pending: sum(items.filter((i) => i.fee.balance != null).map((i) => i.fee.balance)),
-    count: items.length,
-    declaredCount: items.filter((i) => i.fee.declaredPending > 0n).length,
-    openCount: items.filter((i) => ['due', 'declared', 'partial', 'awaiting_base'].includes(i.fee.status)).length,
-    paidCount: items.filter((i) => i.fee.status === 'paid').length,
-    awaitingBaseCount: items.filter((i) => i.fee.status === 'awaiting_base').length,
+  const teams = [...teamsMap.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const periods = [...periodsSet].sort((a, b) => b.localeCompare(a));
+
+  return {
+    authorized: true,
+    items,
+    teams,
+    periods,
+    totals: computeTotals(items),
+    overview,
   };
-  return { authorized: true, items, totals };
 }
 
 function assertNineFeeOperator(state, actor) {
