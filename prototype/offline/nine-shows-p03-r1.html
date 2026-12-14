@@ -4819,6 +4819,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           org: NINE_TEAM_ID,
           roles,
           artists: entry.artist ? [entry.artist] : null,
+          ...roles.includes("admin") ? { canReceiveNineFees: true } : {},
           active: roles.length > 0
         }
       ]
@@ -6221,9 +6222,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     awaiting_base: "A definir base de cach\xEA",
     due: "A receber",
     declared: "Informado \xB7 aguarda confer\xEAncia",
+    not_located: "N\xE3o localizado \xB7 conferir",
     partial: "Parcial",
     paid: "Recebido",
     divergent: "Titular divergente \xB7 conferir",
+    declared_excess: "Excedente informado \xB7 conferir",
     excess: "Conferir excedente",
     canceled: "Show cancelado"
   };
@@ -6233,31 +6236,97 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     awaiting_base: "A definir cach\xEA",
     due: "A pagar",
     declared: "Informado \xB7 aguarda confer\xEAncia Nine",
+    not_located: "N\xE3o localizado",
     partial: "Parcial",
     paid: "Pago \xB7 confirmado pela Nine",
     divergent: "Conferir titular na Nine",
+    declared_excess: "Excedente informado",
     excess: "Conferir diferen\xE7a",
     canceled: "Show cancelado"
   };
-  function isAuthorizedNineFeeHolder(state2, holderId) {
+  function resolveNineFeeHolderAuthorization(state2, holderId) {
     const id = String(holderId ?? "").trim();
-    if (!id || !person(state2, id)) return false;
+    if (!id) return { authorized: false, basis: null, holderId: id, holderName: "" };
+    const recObj = person(state2, id);
+    if (!recObj) return { authorized: false, basis: null, holderId: id, holderName: "" };
     const nineTeam = teamById(state2, NINE_TEAM_ID);
-    if (id === "nine-organization" || nineTeam?.holderId && id === nineTeam.holderId) return true;
+    const holderName = recObj.name || id;
+    if (id === "nine-organization" || nineTeam?.holderId && id === nineTeam.holderId) {
+      return { authorized: true, basis: "nine_organization", holderId: id, holderName };
+    }
     const externalTeamHolders = new Set(
       (state2.teams ?? []).filter((t) => t.id !== NINE_TEAM_ID && t.holderId).map((t) => t.holderId)
     );
-    if (externalTeamHolders.has(id)) return false;
-    const rec = state2.receivers?.[id];
-    if (rec?.teamId && rec.teamId !== NINE_TEAM_ID) return false;
-    if (rec?.teamId === NINE_TEAM_ID) return true;
-    if (id.startsWith("org-team-") && id !== nineTeam?.holderId) return false;
+    if (externalTeamHolders.has(id) || id.startsWith("org-team-") && id !== nineTeam?.holderId) {
+      return { authorized: false, basis: null, holderId: id, holderName };
+    }
+    const rawRec = state2.receivers?.[id];
+    if (rawRec?.teamId && rawRec.teamId !== NINE_TEAM_ID) {
+      return { authorized: false, basis: null, holderId: id, holderName };
+    }
+    if (rawRec?.authorizedNineFeeReceiver === false) {
+      return { authorized: false, basis: null, holderId: id, holderName };
+    }
+    if (rawRec?.authorizedNineFeeReceiver === true) {
+      return { authorized: true, basis: "explicit_nine_receiver", holderId: id, holderName };
+    }
+    if (Array.isArray(nineTeam?.authorizedFeeReceivers) && nineTeam.authorizedFeeReceivers.includes(id)) {
+      return { authorized: true, basis: "team_nine_authorized_list", holderId: id, holderName };
+    }
+    if (rawRec?.teamId === NINE_TEAM_ID) {
+      return { authorized: true, basis: "nine_team_receiver", holderId: id, holderName };
+    }
     const linkedPerson = (state2.people ?? []).find((p) => p.id === id || p.receiverId === id || p.roleKey === id);
     if (linkedPerson) {
-      const links = linkedPerson.links ?? [];
-      if (links.length > 0 && !links.some((l) => l.org === NINE_TEAM_ID)) return false;
+      const nineActiveLink = (linkedPerson.links ?? []).find(
+        (l) => l.org === NINE_TEAM_ID && l.active && Array.isArray(l.roles) && l.roles.length > 0
+      );
+      if (nineActiveLink && (nineActiveLink.canReceiveNineFees === true || linkedPerson.authorizedNineFeeReceiver === true)) {
+        return { authorized: true, basis: "nine_authorized_person", holderId: id, holderName };
+      }
     }
-    return Boolean(rec || state2.productionPeople?.[id]);
+    return { authorized: false, basis: null, holderId: id, holderName };
+  }
+  function isAuthorizedNineFeeHolder(state2, holderId) {
+    return resolveNineFeeHolderAuthorization(state2, holderId).authorized;
+  }
+  function authorizedNineFeeHolders(state2) {
+    const seen = /* @__PURE__ */ new Set();
+    const list = [];
+    const pushIfAuthorized = (id) => {
+      if (!id || seen.has(id)) return;
+      const auth = resolveNineFeeHolderAuthorization(state2, id);
+      if (auth.authorized) {
+        seen.add(id);
+        list.push({ id: auth.holderId, name: auth.holderName, basis: auth.basis });
+      }
+    };
+    pushIfAuthorized("nine-organization");
+    const nineTeam = teamById(state2, NINE_TEAM_ID);
+    if (nineTeam?.holderId) pushIfAuthorized(nineTeam.holderId);
+    for (const id of nineTeam?.authorizedFeeReceivers ?? []) pushIfAuthorized(id);
+    for (const id of Object.keys(state2.receivers ?? {})) pushIfAuthorized(id);
+    for (const p of state2.people ?? []) {
+      if (p.receiverId) pushIfAuthorized(p.receiverId);
+      pushIfAuthorized(p.id);
+    }
+    return list.sort(
+      (a, b) => a.id === "nine-organization" ? -1 : b.id === "nine-organization" ? 1 : a.name.localeCompare(b.name, "pt-BR")
+    );
+  }
+  function classifyConfirmedEntry(state2, e) {
+    if (e.holderDivergent === true) {
+      return { valid: false, legacyUnverified: false };
+    }
+    if (e.holderAuthorization && typeof e.holderAuthorization.validated === "boolean") {
+      return { valid: e.holderAuthorization.validated, legacyUnverified: false };
+    }
+    const id = String(e.holder ?? "").trim();
+    const nineTeam = teamById(state2, NINE_TEAM_ID);
+    if (id && (id === "nine-organization" || nineTeam?.holderId && id === nineTeam.holderId)) {
+      return { valid: true, legacyUnverified: false };
+    }
+    return { valid: false, legacyUnverified: true };
   }
   function flagClosedExternalReviewIfNeeded(show, teamId, ev, reason) {
     if (!show || !teamId || teamId === NINE_TEAM_ID) return;
@@ -6269,6 +6338,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ...ev,
       reason
     };
+  }
+  function hasMaterialExternalEconomicChange(before, after) {
+    if (!before || !after) return false;
+    if (before.due !== after.due) return true;
+    if (before.totalInformed !== after.totalInformed) return true;
+    if (before.remainingToInform !== after.remainingToInform) return true;
+    if (after.divergentConfirmed !== before.divergentConfirmed && after.divergentConfirmed > 0n) return true;
+    if (after.confirmedExcess !== before.confirmedExcess && after.confirmedExcess > 0n) return true;
+    if (after.declaredExcess !== before.declaredExcess && after.declaredExcess > 0n) return true;
+    return false;
   }
   function effectiveCacheBase(state2, deal, show) {
     if (!show) return null;
@@ -6335,9 +6414,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       confirmedPaid: 0n,
       divergentConfirmed: 0n,
       declaredPending: 0n,
+      notLocatedPending: 0n,
       totalInformed: 0n,
       balance: 0n,
       remainingToInform: 0n,
+      confirmedExcess: 0n,
+      declaredExcess: 0n,
       excess: 0n,
       status: "none",
       statusLabel: TEAM_FEE_STATUS_LABELS.none,
@@ -6345,8 +6427,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       entries: [],
       activeEntries: [],
       declaredEntries: [],
+      notLocatedEntries: [],
       confirmedEntries: [],
       divergentEntries: [],
+      unverifiedLegacyEntries: [],
       ruleLabel: "Isento (padr\xE3o inicial)"
     };
     if (!show?.confirmedWith) return empty3;
@@ -6356,16 +6440,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (finTeam === NINE_TEAM_ID && !ob) return empty3;
     const entries = ob?.entries ?? [];
     const activeEntries2 = entries.filter((e) => !e.voided);
-    const confirmedEntries = activeEntries2.filter(
-      (e) => e.status === "confirmed" && !e.holderDivergent && isAuthorizedNineFeeHolder(state2, e.holder)
-    );
-    const divergentEntries = activeEntries2.filter(
-      (e) => e.status === "confirmed" && (Boolean(e.holderDivergent) || !isAuthorizedNineFeeHolder(state2, e.holder))
-    );
+    const confirmedEntries = [];
+    const divergentEntries = [];
+    const unverifiedLegacyEntries = [];
+    for (const e of activeEntries2) {
+      if (e.status !== "confirmed") continue;
+      const verdict = classifyConfirmedEntry(state2, e);
+      if (verdict.valid) {
+        confirmedEntries.push(e);
+      } else {
+        divergentEntries.push(e);
+        if (verdict.legacyUnverified) unverifiedLegacyEntries.push(e);
+      }
+    }
     const declaredEntries = activeEntries2.filter((e) => e.status === "declared");
+    const notLocatedEntries = declaredEntries.filter((e) => e.conferenceStatus === "not_located");
     const confirmedPaid = sum2(confirmedEntries.map((e) => e.amount));
     const divergentConfirmed = sum2(divergentEntries.map((e) => e.amount));
     const declaredPending = sum2(declaredEntries.map((e) => e.amount));
+    const notLocatedPending = sum2(notLocatedEntries.map((e) => e.amount));
     const totalInformed = confirmedPaid + declaredPending;
     const mode = ob?.mode ?? rule?.mode ?? "exempt";
     const debtorTeamId = ob?.debtorTeamId || (finTeam && finTeam !== NINE_TEAM_ID ? finTeam : artistTeamId(state2, show.artist));
@@ -6388,13 +6481,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const due = mode === "exempt" ? 0n : computeTeamFeeDue(ob || rule, base);
     const balance2 = due != null ? due > confirmedPaid ? due - confirmedPaid : 0n : null;
     const remainingToInform = due != null ? due > totalInformed ? due - totalInformed : 0n : null;
-    const excess = due != null && confirmedPaid > due ? confirmedPaid - due : 0n;
+    const confirmedExcess = due != null && confirmedPaid > due ? confirmedPaid - due : 0n;
+    const declaredExcess = due != null && totalInformed > due ? totalInformed - (confirmedPaid > due ? confirmedPaid : due) : 0n;
+    const excess = confirmedExcess + declaredExcess;
     let st;
     if (show.phase === "canceled" && confirmedPaid === 0n && declaredPending === 0n && divergentConfirmed === 0n) st = "canceled";
-    else if (excess > 0n) st = "excess";
+    else if (confirmedExcess > 0n) st = "excess";
+    else if (declaredExcess > 0n) st = "declared_excess";
     else if (divergentConfirmed > 0n && (due == null || confirmedPaid < due)) st = "divergent";
+    else if (notLocatedEntries.length > 0) st = "not_located";
     else if (due == null) st = "awaiting_base";
-    else if (due === 0n && declaredPending > 0n) st = "excess";
     else if (due === 0n || balance2 === 0n && confirmedPaid >= due) st = "paid";
     else if (confirmedPaid > 0n && balance2 > 0n) st = "partial";
     else if (declaredPending > 0n) st = "declared";
@@ -6412,9 +6508,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       confirmedPaid,
       divergentConfirmed,
       declaredPending,
+      notLocatedPending,
       totalInformed,
       balance: balance2,
       remainingToInform,
+      confirmedExcess,
+      declaredExcess,
       excess,
       status: st,
       statusLabel: TEAM_FEE_STATUS_LABELS[st] || st,
@@ -6422,8 +6521,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       entries,
       activeEntries: activeEntries2,
       declaredEntries,
+      notLocatedEntries,
       confirmedEntries,
       divergentEntries,
+      unverifiedLegacyEntries,
       ruleLabel: formatTeamFeeRule(ob || rule)
     };
   }
@@ -6439,6 +6540,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       pending: 0n,
       count: 0,
       declaredCount: 0,
+      notLocatedCount: 0,
       openCount: 0,
       paidCount: 0,
       excessCount: 0,
@@ -6490,9 +6592,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             confirmedPaid: 0n,
             divergentConfirmed: 0n,
             declaredPending: 0n,
+            notLocatedPending: 0n,
             totalInformed: 0n,
             balance: 0n,
             remainingToInform: 0n,
+            confirmedExcess: 0n,
+            declaredExcess: 0n,
             excess: 0n,
             status: "unconfirmed",
             statusLabel: TEAM_FEE_STATUS_LABELS.unconfirmed,
@@ -6500,8 +6605,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             entries: [],
             activeEntries: [],
             declaredEntries: [],
+            notLocatedEntries: [],
             confirmedEntries: [],
             divergentEntries: [],
+            unverifiedLegacyEntries: [],
             ruleLabel: "Sem cobran\xE7a antes da confirma\xE7\xE3o"
           };
         } else if (finTeam === NINE_TEAM_ID && !hasOb) {
@@ -6519,9 +6626,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             confirmedPaid: 0n,
             divergentConfirmed: 0n,
             declaredPending: 0n,
+            notLocatedPending: 0n,
             totalInformed: 0n,
             balance: 0n,
             remainingToInform: 0n,
+            confirmedExcess: 0n,
+            declaredExcess: 0n,
             excess: 0n,
             status: "not_applicable",
             statusLabel: TEAM_FEE_STATUS_LABELS.not_applicable,
@@ -6529,8 +6639,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             entries: [],
             activeEntries: [],
             declaredEntries: [],
+            notLocatedEntries: [],
             confirmedEntries: [],
             divergentEntries: [],
+            unverifiedLegacyEntries: [],
             ruleLabel: "Gest\xE3o financeira Nine (sem taxa de equipe)"
           };
         } else if (show.financeScope === "external" && !finTeam && !hasOb) {
@@ -6548,9 +6660,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             confirmedPaid: 0n,
             divergentConfirmed: 0n,
             declaredPending: 0n,
+            notLocatedPending: 0n,
             totalInformed: 0n,
             balance: 0n,
             remainingToInform: 0n,
+            confirmedExcess: 0n,
+            declaredExcess: 0n,
             excess: 0n,
             status: "unknown_team",
             statusLabel: TEAM_FEE_STATUS_LABELS.unknown_team,
@@ -6558,8 +6673,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             entries: [],
             activeEntries: [],
             declaredEntries: [],
+            notLocatedEntries: [],
             confirmedEntries: [],
             divergentEntries: [],
+            unverifiedLegacyEntries: [],
             ruleLabel: "V\xEDnculo de equipe externa pendente"
           };
         } else {
@@ -6592,9 +6709,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         pending: sum2(applicableList.filter((i) => i.fee.balance != null).map((i) => i.fee.balance)),
         count: applicableList.length,
         declaredCount: applicableList.filter((i) => i.fee.declaredPending > 0n).length,
-        openCount: applicableList.filter((i) => ["due", "declared", "partial", "awaiting_base", "divergent"].includes(i.fee.status)).length,
+        notLocatedCount: applicableList.filter((i) => i.fee.notLocatedPending > 0n).length,
+        openCount: applicableList.filter(
+          (i) => ["due", "declared", "not_located", "partial", "awaiting_base", "divergent", "declared_excess"].includes(i.fee.status)
+        ).length,
         paidCount: applicableList.filter((i) => i.fee.status === "paid").length,
-        excessCount: applicableList.filter((i) => ["excess", "divergent"].includes(i.fee.status)).length,
+        excessCount: applicableList.filter((i) => ["excess", "declared_excess", "divergent"].includes(i.fee.status)).length,
         awaitingBaseCount: applicableList.filter((i) => i.fee.status === "awaiting_base").length
       };
     };
@@ -6610,15 +6730,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (isHistoryOnly && !q) return false;
         return true;
       }
-      if (statusFilter === "open") return ["due", "declared", "partial", "awaiting_base", "divergent"].includes(fee.status);
+      if (statusFilter === "open") {
+        return ["due", "declared", "not_located", "partial", "awaiting_base", "divergent", "declared_excess"].includes(fee.status);
+      }
       if (statusFilter === "declared") return fee.declaredPending > 0n;
-      if (statusFilter === "excess") return ["excess", "divergent"].includes(fee.status);
+      if (statusFilter === "not_located") return fee.notLocatedPending > 0n;
+      if (statusFilter === "excess") return ["excess", "declared_excess", "divergent"].includes(fee.status);
       if (statusFilter === "not_applicable") return ["not_applicable", "unknown_team"].includes(fee.status);
       if (statusFilter === "history") return isHistoryOnly || fee.status === "unconfirmed" || fee.status === "canceled";
       return fee.status === statusFilter;
     });
     items.sort((a, b) => {
-      const prio = (st) => st === "declared" ? 0 : st === "excess" || st === "divergent" ? 1 : st === "due" || st === "partial" ? 2 : st === "awaiting_base" ? 3 : st === "paid" ? 4 : st === "exempt" ? 5 : st === "not_applicable" || st === "unknown_team" ? 6 : 7;
+      const prio = (st) => st === "not_located" ? 0 : st === "declared" ? 1 : st === "excess" || st === "declared_excess" || st === "divergent" ? 2 : st === "due" || st === "partial" ? 3 : st === "awaiting_base" ? 4 : st === "paid" ? 5 : st === "exempt" ? 6 : st === "not_applicable" || st === "unknown_team" ? 7 : 8;
       const diff = prio(a.fee.status) - prio(b.fee.status);
       return diff !== 0 ? diff : String(b.show.date || "").localeCompare(String(a.show.date || ""));
     });
@@ -6672,6 +6795,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       percentVal = percentUnits(input2.percent);
       requireValue(percentVal != null && percentVal > 0 && percentVal <= 1e6, "Informe um percentual acima de 0% at\xE9 100%.");
     }
+    const priorSummary = teamFeeSummary(state2, deal, show);
     const ev = stamp3(actorHandle(actor));
     const rule = {
       mode,
@@ -6686,7 +6810,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     show.teamFeeRule = rule;
     const existing = show.teamFeeObligation;
     const hasActiveEntries = Boolean(existing?.entries?.some((e) => !e.voided));
-    const priorSummary = teamFeeSummary(state2, deal, show);
     if (mode === "exempt") {
       if (!hasActiveEntries) {
         delete show.teamFeeObligation;
@@ -6802,7 +6925,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     });
     return entry;
   }
-  function confirmTeamFeePayment(state2, showId, actor, input2) {
+  function markTeamFeeNotLocated(state2, showId, actor, input2 = {}) {
     const ctx = assertNineFeeOperator(state2, actor);
     const found = findShow(state2, showId);
     requireValue(found?.show?.teamFeeObligation, "Obriga\xE7\xE3o de Taxa Nine Shows n\xE3o encontrada.");
@@ -6810,17 +6933,90 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const ob = show.teamFeeObligation;
     const entry = ob.entries.find((e) => !e.voided && e.id === input2.entryId);
     requireValue(entry, "Lan\xE7amento informado n\xE3o encontrado.");
+    requireValue(entry.status === "declared", 'A\xE7\xE3o "N\xE3o localizado" aplica-se apenas a pagamento informado ainda n\xE3o confirmado.');
+    const req = String(input2.requestId ?? "").trim();
+    const note2 = String(input2.note ?? "").trim();
+    if (entry.conferenceStatus === "not_located") {
+      if (req && entry.notLocatedRequestId === req || (!note2 || note2 === (entry.notLocatedNote || ""))) {
+        return entry;
+      }
+    }
+    const ev = stamp3(actorHandle(actor));
+    entry.conferenceStatus = "not_located";
+    entry.notLocatedAt = ev.at;
+    entry.notLocatedBy = ev.by;
+    entry.notLocatedByName = ctx.name;
+    entry.notLocatedNote = note2;
+    entry.notLocatedRequestId = req || uid();
+    entry.teamComplementPending = false;
+    (ob.history ??= []).push({
+      id: uid(),
+      action: "Pagamento n\xE3o localizado na confer\xEAncia Nine",
+      detail: money(entry.amount) + " em " + entry.date + (note2 ? " \xB7 " + note2 : " \xB7 aguarda confer\xEAncia de dados com a equipe"),
+      ...ev
+    });
+    return entry;
+  }
+  function complementTeamFeeDeclaration(state2, showId, actor, input2 = {}) {
+    const found = findShow(state2, showId);
+    requireValue(found?.show?.teamFeeObligation, "Obriga\xE7\xE3o de Taxa Nine Shows n\xE3o encontrada.");
+    const { show } = found;
+    const ob = show.teamFeeObligation;
+    const entry = ob.entries.find((e) => !e.voided && e.id === input2.entryId);
+    requireValue(entry && entry.status === "declared", "Lan\xE7amento informado indispon\xEDvel para complementa\xE7\xE3o.");
+    const ctx = resolveActor(state2, actor);
+    const authorized = ctx.active && ctx.isExternalCtx && ctx.ctx === ob.debtorTeamId && canOpenShowFinance(state2, actor, show);
+    requireValue(authorized, "Somente o Financeiro ou Gestor da equipe devedora pode complementar esta declara\xE7\xE3o.");
+    const req = String(input2.requestId ?? "").trim();
+    if (req && (entry.evidenceNotes ?? []).some((n) => n.requestId === req)) {
+      return entry;
+    }
+    const note2 = String(input2.note ?? "").trim();
+    const destination = String(input2.destination ?? "").trim();
+    const proofName = String(input2.proofName ?? "").trim();
+    requireValue(note2 || destination || proofName, "Informe uma observa\xE7\xE3o, destino utilizado ou refer\xEAncia de comprovante.");
+    const ev = stamp3(actorHandle(actor));
+    if (destination) entry.destination = destination;
+    if (note2) entry.note = entry.note ? entry.note + " | " + note2 : note2;
+    (entry.evidenceNotes ??= []).push({
+      id: uid(),
+      requestId: req || uid(),
+      note: note2,
+      destination,
+      proofName,
+      byName: ctx.name,
+      ...ev
+    });
+    entry.teamComplementPending = true;
+    (ob.history ??= []).push({
+      id: uid(),
+      action: "Dados complementados pela equipe para confer\xEAncia",
+      detail: [destination ? "Destino: " + destination : "", proofName ? "Ref.: " + proofName : "", note2].filter(Boolean).join(" \xB7 "),
+      ...ev
+    });
+    return entry;
+  }
+  function confirmTeamFeePayment(state2, showId, actor, input2) {
+    const ctx = assertNineFeeOperator(state2, actor);
+    const found = findShow(state2, showId);
+    requireValue(found?.show?.teamFeeObligation, "Obriga\xE7\xE3o de Taxa Nine Shows n\xE3o encontrada.");
+    const { deal, show } = found;
+    const ob = show.teamFeeObligation;
+    const entry = ob.entries.find((e) => !e.voided && e.id === input2.entryId);
+    requireValue(entry, "Lan\xE7amento informado n\xE3o encontrado.");
     if (entry.status === "confirmed") {
       if (input2.requestId && entry.confirmRequestId === input2.requestId) return entry;
       requireValue(false, "Este recebimento j\xE1 foi confirmado pela Nine Shows.");
     }
+    const beforeSummary = teamFeeSummary(state2, deal, show);
     const confirmedAmount = input2.amount != null && String(input2.amount).trim() !== "" ? cents(input2.amount) : entry.amount;
     requireValue(confirmedAmount != null && confirmedAmount > 0, "Informe um valor positivo confirmado.");
     const confirmedDate = String(input2.date ?? "").trim() || entry.date;
     requireValue(isDate(confirmedDate), "Informe uma data v\xE1lida de recebimento.");
     const holder = String(input2.holder ?? "").trim() || "nine-organization";
     requireValue(person(state2, holder), "Titular recebedor inv\xE1lido.");
-    const validHolder = isAuthorizedNineFeeHolder(state2, holder);
+    const holderAuth = resolveNineFeeHolderAuthorization(state2, holder);
+    const validHolder = holderAuth.authorized;
     const allowDivergent = Boolean(input2.allowDivergentHolder);
     requireValue(
       validHolder || allowDivergent,
@@ -6836,11 +7032,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const ev = stamp3(actorHandle(actor));
     const priorSnapshot = structuredClone(entry);
+    const wasNotLocated = entry.conferenceStatus === "not_located";
     entry.status = "confirmed";
+    entry.conferenceStatus = "confirmed";
+    entry.teamComplementPending = false;
     entry.amount = confirmedAmount;
     entry.date = confirmedDate;
     entry.holder = holder;
+    entry.holderNameAtConfirmation = holderAuth.holderName;
     entry.holderDivergent = !validHolder;
+    entry.holderAuthorization = {
+      validated: validHolder,
+      holderId: holder,
+      holderName: holderAuth.holderName,
+      basis: validHolder ? holderAuth.basis : "explicit_divergent",
+      at: ev.at,
+      by: ev.by
+    };
     entry.confirmRequestId = String(input2.requestId ?? "").trim() || uid();
     entry.confirmedBy = ev.by;
     entry.confirmedByName = ctx.name;
@@ -6854,29 +7062,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     (ob.history ??= []).push({
       id: uid(),
-      action: validHolder ? "Recebimento conferido e confirmado pela Nine" : "Recebimento registrado em titular divergente (pendente concilia\xE7\xE3o)",
-      detail: money(confirmedAmount) + " em " + confirmedDate + " \xB7 " + (person(state2, holder)?.name || holder) + (changed ? " (ajustado de " + money(priorSnapshot.amount) + " \xB7 " + reason + ")" : !validHolder ? " \xB7 " + reason : ""),
+      action: validHolder ? wasNotLocated ? "Recebimento localizado e confirmado pela Nine" : "Recebimento conferido e confirmado pela Nine" : "Recebimento registrado em titular divergente (pendente concilia\xE7\xE3o)",
+      detail: money(confirmedAmount) + " em " + confirmedDate + " \xB7 " + (holderAuth.holderName || holder) + (changed ? " (ajustado de " + money(priorSnapshot.amount) + " \xB7 " + reason + ")" : !validHolder ? " \xB7 " + reason : ""),
       ...ev
     });
+    const afterSummary = teamFeeSummary(state2, deal, show);
+    if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+      const revReason = !validHolder ? "Taxa Nine Shows confirmada em titular divergente ap\xF3s fechamento: " + reason : "Taxa Nine Shows confirmada com valor diferente do informado (" + money(priorSnapshot.amount) + " \u2192 " + money(confirmedAmount) + "): " + reason;
+      flagClosedExternalReviewIfNeeded(show, ob.debtorTeamId, ev, revReason);
+    }
     return entry;
   }
   function recordDirectTeamFeeReceipt(state2, showId, actor, input2) {
     const ctx = assertNineFeeOperator(state2, actor);
     const found = findShow(state2, showId);
     requireValue(found?.show?.teamFeeObligation, "Obriga\xE7\xE3o de Taxa Nine Shows n\xE3o encontrada.");
-    const { show } = found;
+    const { deal, show } = found;
     const ob = show.teamFeeObligation;
     requireValue(ob.mode !== "exempt", "Este Show est\xE1 isento de Taxa Nine Shows.");
     const req = String(input2.requestId ?? "").trim() || uid();
     const existing = ob.entries.find((e) => e.requestId === req);
     if (existing) return existing;
+    const beforeSummary = teamFeeSummary(state2, deal, show);
     const amount2 = cents(input2.amount);
     requireValue(amount2 != null && amount2 > 0, "Informe um valor positivo.");
     const date2 = String(input2.date ?? "").trim();
     requireValue(isDate(date2), "Informe a data real do recebimento.");
     const holder = String(input2.holder ?? "").trim() || "nine-organization";
     requireValue(person(state2, holder), "Titular recebedor inv\xE1lido.");
-    const validHolder = isAuthorizedNineFeeHolder(state2, holder);
+    const holderAuth = resolveNineFeeHolderAuthorization(state2, holder);
+    const validHolder = holderAuth.authorized;
     const allowDivergent = Boolean(input2.allowDivergentHolder);
     requireValue(
       validHolder || allowDivergent,
@@ -6892,10 +7107,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       requestId: req,
       origin: "nine_direct",
       status: "confirmed",
+      conferenceStatus: "confirmed",
       amount: amount2,
       date: date2,
       holder,
+      holderNameAtConfirmation: holderAuth.holderName,
       holderDivergent: !validHolder,
+      holderAuthorization: {
+        validated: validHolder,
+        holderId: holder,
+        holderName: holderAuth.holderName,
+        basis: validHolder ? holderAuth.basis : "explicit_divergent",
+        at: ev.at,
+        by: ev.by
+      },
       note: String(input2.note ?? "").trim(),
       ...reason ? { reason } : {},
       confirmedBy: ev.by,
@@ -6907,15 +7132,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     (ob.history ??= []).push({
       id: uid(),
       action: validHolder ? "Recebimento registrado diretamente pela Nine" : "Recebimento direto em titular divergente (pendente concilia\xE7\xE3o)",
-      detail: money(amount2) + " em " + date2 + " \xB7 " + (person(state2, holder)?.name || holder) + (reason ? " \xB7 " + reason : entry.note ? " \xB7 " + entry.note : ""),
+      detail: money(amount2) + " em " + date2 + " \xB7 " + (holderAuth.holderName || holder) + (reason ? " \xB7 " + reason : entry.note ? " \xB7 " + entry.note : ""),
       ...ev
     });
+    const afterSummary = teamFeeSummary(state2, deal, show);
+    if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+      flagClosedExternalReviewIfNeeded(
+        show,
+        ob.debtorTeamId,
+        ev,
+        "Recebimento direto de Taxa Nine Shows registrado ap\xF3s fechamento (" + money(amount2) + ")"
+      );
+    }
     return entry;
   }
   function correctTeamFeeEntry(state2, showId, actor, input2) {
     const found = findShow(state2, showId);
     requireValue(found?.show?.teamFeeObligation, "Obriga\xE7\xE3o de Taxa Nine Shows n\xE3o encontrada.");
-    const { show } = found;
+    const { deal, show } = found;
     const ob = show.teamFeeObligation;
     const entry = ob.entries.find((e) => !e.voided && e.id === input2.entryId);
     requireValue(entry, "Lan\xE7amento indispon\xEDvel para corre\xE7\xE3o.");
@@ -6926,6 +7160,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       isNineOp || isExternalOwner,
       entry.status === "confirmed" ? "Lan\xE7amento j\xE1 confirmado pela Nine s\xF3 pode ser corrigido pelo Financeiro/ADMIN Nine." : "Corre\xE7\xE3o fora do seu escopo."
     );
+    const beforeSummary = teamFeeSummary(state2, deal, show);
     const amount2 = input2.amount != null && String(input2.amount).trim() !== "" ? cents(input2.amount) : entry.amount;
     requireValue(amount2 != null && amount2 > 0, "Informe um valor positivo.");
     const date2 = String(input2.date ?? "").trim() || entry.date;
@@ -6933,18 +7168,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const note2 = Object.hasOwn(input2, "note") ? String(input2.note ?? "").trim() : entry.note || "";
     let nextHolder = entry.holder || null;
     let nextDivergent = Boolean(entry.holderDivergent);
+    let nextHolderAuth = entry.holderAuthorization ?? null;
+    let holderExplicitlyUpdated = false;
     if (entry.status === "confirmed" && isNineOp && Object.hasOwn(input2, "holder") && String(input2.holder ?? "").trim()) {
-      nextHolder = String(input2.holder).trim();
-      requireValue(person(state2, nextHolder), "Titular recebedor inv\xE1lido.");
-      const validHolder = isAuthorizedNineFeeHolder(state2, nextHolder);
+      const requestedHolder = String(input2.holder).trim();
       const allowDivergent = Boolean(input2.allowDivergentHolder);
-      requireValue(
-        validHolder || allowDivergent,
-        "Titular recebedor divergente da Nine Shows. Selecione um titular autorizado da Nine ou marque explicitamente o registro em titular divergente (sem quitar o saldo)."
-      );
-      nextDivergent = !validHolder;
+      const needsReeval = requestedHolder !== (entry.holder || null) || allowDivergent !== Boolean(entry.holderDivergent) || !entry.holderAuthorization;
+      if (needsReeval) {
+        nextHolder = requestedHolder;
+        requireValue(person(state2, nextHolder), "Titular recebedor inv\xE1lido.");
+        const holderAuth = resolveNineFeeHolderAuthorization(state2, nextHolder);
+        const validHolder = holderAuth.authorized;
+        requireValue(
+          validHolder || allowDivergent,
+          "Titular recebedor divergente da Nine Shows. Selecione um titular autorizado da Nine ou marque explicitamente o registro em titular divergente (sem quitar o saldo)."
+        );
+        nextDivergent = !validHolder;
+        nextHolderAuth = {
+          validated: validHolder,
+          holderId: nextHolder,
+          holderName: holderAuth.holderName,
+          basis: validHolder ? holderAuth.basis : "explicit_divergent"
+        };
+        holderExplicitlyUpdated = true;
+      }
     }
-    if (amount2 === entry.amount && date2 === entry.date && note2 === (entry.note || "") && nextHolder === (entry.holder || null) && nextDivergent === Boolean(entry.holderDivergent)) {
+    if (amount2 === entry.amount && date2 === entry.date && note2 === (entry.note || "") && !holderExplicitlyUpdated) {
       return entry;
     }
     const reason = String(input2.reason ?? "").trim();
@@ -6954,9 +7203,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     entry.amount = amount2;
     entry.date = date2;
     entry.note = note2;
-    if (entry.status === "confirmed" && nextHolder) {
+    if (entry.status === "confirmed" && holderExplicitlyUpdated && nextHolder) {
       entry.holder = nextHolder;
+      entry.holderNameAtConfirmation = nextHolderAuth.holderName;
       entry.holderDivergent = nextDivergent;
+      entry.holderAuthorization = { ...nextHolderAuth, at: ev.at, by: ev.by };
+    }
+    if (entry.status === "declared" && entry.conferenceStatus === "not_located" && isExternalOwner) {
+      entry.teamComplementPending = true;
     }
     entry.previous = prior;
     entry.reason = reason;
@@ -6968,12 +7222,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       detail: money(prior.amount) + " \u2192 " + money(amount2) + (prior.holder !== entry.holder && entry.holder ? " \xB7 titular " + (person(state2, entry.holder)?.name || entry.holder) : "") + (entry.holderDivergent ? " (titular divergente)" : "") + " \xB7 " + reason,
       ...ev
     });
+    const afterSummary = teamFeeSummary(state2, deal, show);
+    if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+      flagClosedExternalReviewIfNeeded(
+        show,
+        ob.debtorTeamId,
+        ev,
+        "Lan\xE7amento de Taxa Nine Shows corrigido ap\xF3s fechamento: " + reason
+      );
+    }
     return entry;
   }
   function undoTeamFeeEntry(state2, showId, actor, input2) {
     const found = findShow(state2, showId);
     requireValue(found?.show?.teamFeeObligation, "Obriga\xE7\xE3o de Taxa Nine Shows n\xE3o encontrada.");
-    const { show } = found;
+    const { deal, show } = found;
     const ob = show.teamFeeObligation;
     const entry = ob.entries.find((e) => !e.voided && e.id === input2.entryId);
     requireValue(entry, "Lan\xE7amento indispon\xEDvel.");
@@ -6986,6 +7249,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
     const reason = String(input2.reason ?? "").trim();
     requireValue(input2.onlyWrongRecord && reason, "Confirme que o lan\xE7amento n\xE3o ocorreu e informe o motivo.");
+    const beforeSummary = teamFeeSummary(state2, deal, show);
     const ev = stamp3(actorHandle(actor));
     entry.voided = { ...ev, reason };
     (ob.history ??= []).push({
@@ -6994,6 +7258,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       detail: money(entry.amount) + " \xB7 " + reason,
       ...ev
     });
+    const afterSummary = teamFeeSummary(state2, deal, show);
+    if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+      flagClosedExternalReviewIfNeeded(
+        show,
+        ob.debtorTeamId,
+        ev,
+        "Anota\xE7\xE3o de Taxa Nine Shows desfeita ap\xF3s fechamento: " + reason
+      );
+    }
     return entry;
   }
 
@@ -7404,9 +7677,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       teamFeePaid: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.confirmedPaid : 0n,
       teamFeeConfirmed: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.confirmedPaid : 0n,
       teamFeeDeclared: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.declaredPending : 0n,
+      teamFeeNotLocated: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.notLocatedPending : 0n,
       teamFeeDivergent: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.divergentConfirmed : 0n,
       teamFeeBalance: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.balance : 0n,
       teamFeeRemainingToInform: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.remainingToInform : 0n,
+      teamFeeConfirmedExcess: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.confirmedExcess : 0n,
+      teamFeeDeclaredExcess: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.declaredExcess : 0n,
       teamFeeExcess: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.excess : 0n,
       result,
       lines,
@@ -7594,6 +7870,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               org: "team-nine",
               roles,
               artists: entry.artist ? [entry.artist] : [...ARTISTS],
+              ...roles.includes("admin") ? { canReceiveNineFees: true } : {},
               active: roles.length > 0
             }
           ]
@@ -9606,11 +9883,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     if (viewTeamId !== NINE_TEAM_ID && calc.teamFee?.applicable && calc.teamFee.debtorTeamId === viewTeamId) {
       const tf = calc.teamFee;
-      if (tf.excess > 0n) {
-        issues.push("Conferir excedente na Taxa Nine Shows (" + money(tf.excess) + ").");
+      if (tf.confirmedExcess > 0n) {
+        issues.push("Conferir excedente confirmado na Taxa Nine Shows (" + money(tf.confirmedExcess) + ").");
+      }
+      if (tf.declaredExcess > 0n) {
+        issues.push("Conferir excedente informado na Taxa Nine Shows (" + money(tf.declaredExcess) + ").");
       }
       if (tf.divergentConfirmed > 0n) {
         issues.push("Conferir titular divergente no recebimento da Taxa Nine Shows (" + money(tf.divergentConfirmed) + ").");
+      }
+      if (tf.notLocatedPending > 0n) {
+        issues.push("Conferir pagamento da Taxa Nine Shows n\xE3o localizado pela Nine (" + money(tf.notLocatedPending) + ").");
       }
       if (tf.due != null && tf.due > 0n && tf.remainingToInform != null && tf.remainingToInform > 0n) {
         issues.push("Falta pagar \xB7 Taxa Nine Shows (" + money(tf.remainingToInform) + ").");
@@ -12134,6 +12417,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   var amountField = (title, name, value) => textField(title, name, amountInput(value), 'inputmode="decimal"');
   var choice = (title, name, items, selected2) => field(title, select(name, items.map(([k, v]) => option(k, v, selected2)).join("")));
   var people = (state2, title, name, selected2) => choice(title, name, [["", "A definir"], ...peopleCatalog(state2).map((p) => [p.id, p.name])], selected2);
+  var nineFeeHoldersField = (state2, title, name, selected2) => {
+    const authorized = authorizedNineFeeHolders(state2);
+    const authIds = new Set(authorized.map((h) => h.id));
+    const others = peopleCatalog(state2).filter((p) => !authIds.has(p.id));
+    const html = '<optgroup label="Contas autorizadas Nine Shows">' + authorized.map((h) => option(h.id, h.name, selected2)).join("") + "</optgroup>" + (others.length ? '<optgroup label="Outros titulares (exige marcar titular divergente)">' + others.map((p) => option(p.id, p.name, selected2)).join("") + "</optgroup>" : "");
+    return field(title, select(name, html));
+  };
   var note = (title = "Motivo ou refer\xEAncia do acordo") => textField(title, "reason");
   var actions = (content) => '<div class="actions p03-actions">' + content + "</div>";
   var clock2 = (at) => new Date(at).toLocaleString("pt-BR");
@@ -12426,14 +12716,37 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!entry) return [];
       title = "Conferir recebimento \xB7 Taxa Nine Shows";
       submit = "Confirmar recebimento";
-      body = hidden("entryId", entry.id) + '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Informado pela equipe: " + fmt(entry.amount) + " em " + formatDate(entry.date) + "</strong><small>Confirma o mesmo fato informado (sem duplicidade). Se o valor ou a data diferirem, informe o motivo.</small></div>" + amountField("Valor efetivamente recebido (R$)", "amount", entry.amount) + dateField2("Data do recebimento", "paidDate", entry.date) + people(state2, "Conta recebedora Nine", "holder", "nine-organization") + check("allowDivergentHolder", false, "Registrar em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") + textField("Observa\xE7\xE3o da confer\xEAncia (opcional)", "note", entry.note || "") + textField("Motivo (obrigat\xF3rio se ajustar valor, data ou titular divergente)", "reason", "");
+      body = hidden("entryId", entry.id) + '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Informado pela equipe: " + fmt(entry.amount) + " em " + formatDate(entry.date) + "</strong><small>" + (entry.conferenceStatus === "not_located" ? "Marcado anteriormente como n\xE3o localizado. Confirmar o valor exato em titular Nine resolve a pend\xEAncia sem novo fechamento." : "Confirma o mesmo fato informado (sem duplicidade). Se o valor ou a data diferirem, informe o motivo.") + "</small></div>" + amountField("Valor efetivamente recebido (R$)", "amount", entry.amount) + dateField2("Data do recebimento", "paidDate", entry.date) + nineFeeHoldersField(state2, "Conta recebedora Nine", "holder", "nine-organization") + check("allowDivergentHolder", false, "Registrar em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") + textField("Observa\xE7\xE3o da confer\xEAncia (opcional)", "note", entry.note || "") + textField("Motivo (obrigat\xF3rio se ajustar valor, data ou titular divergente)", "reason", "");
+    } else if (cmd === "team-fee-not-located") {
+      if (!show || actorCtx.isExternalCtx) return [];
+      const fee = teamFeeSummary(state2, d, show);
+      const entry = fee.declaredEntries.find((e) => e.id === item2) || fee.declaredEntries[0];
+      if (!entry) return [];
+      title = "N\xE3o localizado \xB7 Taxa Nine Shows";
+      submit = "Sinalizar n\xE3o localizado";
+      body = hidden("entryId", entry.id) + '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Informado pela equipe: " + fmt(entry.amount) + " em " + formatDate(entry.date) + "</strong><small>Preserva a declara\xE7\xE3o original na mesma obriga\xE7\xE3o, avisa a equipe autorizada para conferir dados ou anexar evid\xEAncia e n\xE3o apaga fechamento ou PDF anterior.</small></div>" + textField(
+        "Observa\xE7\xE3o para confer\xEAncia (opcional)",
+        "note",
+        entry.notLocatedNote || "",
+        'placeholder="Ex.: Pix ainda n\xE3o localizado no extrato da Nine"'
+      ) + '<p class="help">Quando o pagamento for localizado no extrato, confirme normalmente o mesmo lan\xE7amento sem duplicar cobran\xE7a.</p>';
+    } else if (cmd === "team-fee-complement") {
+      if (!show || !actorCtx.isExternalCtx) return [];
+      const fee = teamFeeSummary(state2, d, show);
+      const entry = fee.declaredEntries.find((e) => e.id === item2) || fee.declaredEntries[0];
+      if (!entry) return [];
+      title = "Conferir e complementar pagamento \xB7 Taxa Nine Shows";
+      submit = "Enviar dados para confer\xEAncia";
+      body = hidden("entryId", entry.id) + '<div class="p-rate-summary"><small>' + esc(show.title + " \xB7 " + fee.ruleLabel) + "</small><strong>Informado: " + fmt(entry.amount) + " em " + formatDate(entry.date) + "</strong><small>" + esc(
+        entry.notLocatedNote ? "Retorno Nine: " + entry.notLocatedNote : "Adicione refer\xEAncia do comprovante ou destino utilizado sem duplicar o pagamento nem reabrir fechamento."
+      ) + "</small></div>" + textField("Destino / Pix utilizado (opcional)", "destination", entry.destination || "") + textField("Refer\xEAncia ou nome do comprovante (opcional)", "proofName", "", 'placeholder="Ex.: comprovante-pix-16dez.pdf"') + textField("Observa\xE7\xE3o complementar para a Nine", "note", "", 'placeholder="Ex.: Enviado \xE0s 14h20 pelo titular da equipe"');
     } else if (cmd === "team-fee-direct") {
       if (!show || actorCtx.isExternalCtx) return [];
       const fee = teamFeeSummary(state2, d, show);
       if (!fee.applicable) return [];
       title = "Registrar recebimento \xB7 Taxa Nine Shows";
       submit = "Registrar recebimento confirmado";
-      body = '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Saldo a receber: " + fmt(fee.balance ?? fee.due) + "</strong><small>Registra diretamente o recebimento confirmado (inclusive para equipes sem usu\xE1rios externos) e reflete imediatamente na vis\xE3o da equipe.</small></div>" + amountField("Valor recebido (R$)", "amount", fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) + dateField2("Data do recebimento", "paidDate", localToday()) + people(state2, "Conta recebedora Nine", "holder", "nine-organization") + check("allowDivergentHolder", false, "Registrar em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") + textField("Observa\xE7\xE3o (opcional)", "note", "", 'placeholder="Ex.: Recebido via Pix"') + textField("Motivo (obrigat\xF3rio somente em titular divergente)", "reason", "");
+      body = '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Saldo a receber: " + fmt(fee.balance ?? fee.due) + "</strong><small>Registra diretamente o recebimento confirmado (inclusive para equipes sem usu\xE1rios externos) e reflete imediatamente na vis\xE3o da equipe.</small></div>" + amountField("Valor recebido (R$)", "amount", fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) + dateField2("Data do recebimento", "paidDate", localToday()) + nineFeeHoldersField(state2, "Conta recebedora Nine", "holder", "nine-organization") + check("allowDivergentHolder", false, "Registrar em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") + textField("Observa\xE7\xE3o (opcional)", "note", "", 'placeholder="Ex.: Recebido via Pix"') + textField("Motivo (obrigat\xF3rio somente em titular divergente)", "reason", "");
     } else if (cmd === "team-fee-correct") {
       if (!show) return [];
       const fee = teamFeeSummary(state2, d, show);
@@ -12442,7 +12755,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const isNineOp = !actorCtx.isExternalCtx && (actorCtx.isNineAdmin || actorCtx.isFinance);
       title = "Corrigir lan\xE7amento de Taxa Nine Shows";
       submit = "Salvar corre\xE7\xE3o";
-      body = hidden("entryId", entry.id) + amountField("Valor (R$)", "amount", entry.amount) + dateField2("Data", "paidDate", entry.date) + (isNineOp && entry.status === "confirmed" ? people(state2, "Conta recebedora Nine", "holder", entry.holder || "nine-organization") + check("allowDivergentHolder", Boolean(entry.holderDivergent || !isAuthorizedNineFeeHolder(state2, entry.holder)), "Manter em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") : "") + textField("Observa\xE7\xE3o", "note", entry.note || "") + note("Motivo da corre\xE7\xE3o");
+      body = hidden("entryId", entry.id) + amountField("Valor (R$)", "amount", entry.amount) + dateField2("Data", "paidDate", entry.date) + (isNineOp && entry.status === "confirmed" ? nineFeeHoldersField(state2, "Conta recebedora Nine", "holder", entry.holder || "nine-organization") + check("allowDivergentHolder", Boolean(entry.holderDivergent || !isAuthorizedNineFeeHolder(state2, entry.holder)), "Manter em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") : "") + textField("Observa\xE7\xE3o", "note", entry.note || "") + note("Motivo da corre\xE7\xE3o");
     } else if (cmd === "team-fee-undo") {
       if (!show) return [];
       const fee = teamFeeSummary(state2, d, show);
@@ -12457,10 +12770,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       title = "Hist\xF3rico \xB7 Taxa Nine Shows (" + show.artist + ")";
       const isNineOp = !actorCtx.isExternalCtx && (actorCtx.isNineAdmin || actorCtx.isFinance);
       const entriesHtml = fee.entries.map(
-        (e) => '<div class="p03-fact"><strong>' + fmt(e.amount) + " \xB7 " + formatDate(e.date) + " \xB7 " + esc(e.voided ? "Desfeito" : e.status === "confirmed" ? "Confirmado pela Nine" : "Informado pela equipe") + "</strong><p>" + esc(
-          (e.origin === "nine_direct" ? "Registro direto Nine" : "Informado por " + (e.declaredByName || author(e.by))) + (e.confirmedByName ? " \xB7 Confirmado por " + e.confirmedByName : "") + (e.note ? " \xB7 " + e.note : "") + (e.voided ? " \xB7 Motivo: " + e.voided.reason : "")
+        (e) => '<div class="p03-fact"><strong>' + fmt(e.amount) + " \xB7 " + formatDate(e.date) + " \xB7 " + esc(
+          e.voided ? "Desfeito" : e.status === "confirmed" ? e.holderDivergent ? "Titular divergente \xB7 pendente" : "Confirmado pela Nine" : e.conferenceStatus === "not_located" ? "N\xE3o localizado pela Nine" : "Informado pela equipe"
+        ) + "</strong><p>" + esc(
+          (e.origin === "nine_direct" ? "Registro direto Nine" : "Informado por " + (e.declaredByName || author(e.by))) + (e.confirmedByName ? " \xB7 Confirmado por " + e.confirmedByName : "") + (e.holderNameAtConfirmation ? " \xB7 Titular: " + e.holderNameAtConfirmation : "") + (e.conferenceStatus === "not_located" && e.notLocatedNote ? " \xB7 N\xE3o localizado: " + e.notLocatedNote : "") + (e.note ? " \xB7 " + e.note : "") + (e.voided ? " \xB7 Motivo: " + e.voided.reason : "")
         ) + "</p>" + (!e.voided && (isNineOp || e.status === "declared") ? actions(
-          (isNineOp && e.status === "declared" ? modal("Conferir recebimento", "team-fee-confirm", id, e.id) : "") + modal("Corrigir", "team-fee-correct", id, e.id) + modal("Desfazer", "team-fee-undo", id, e.id)
+          (isNineOp && e.status === "declared" ? modal("Conferir recebimento", "team-fee-confirm", id, e.id) : "") + (isNineOp && e.status === "declared" && e.conferenceStatus !== "not_located" ? modal("N\xE3o localizado", "team-fee-not-located", id, e.id) : "") + (!isNineOp && e.status === "declared" ? modal("Complementar dados", "team-fee-complement", id, e.id) : "") + modal("Corrigir", "team-fee-correct", id, e.id) + modal("Desfazer", "team-fee-undo", id, e.id)
         ) : "") + "</div>"
       ).join("");
       const histHtml = (fee.obligation?.history ?? []).map((h) => event(h, h.action + (h.detail ? " \xB7 " + h.detail : ""))).join("");
@@ -13837,7 +14152,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       period: ui2.teamFeePeriod || ""
     });
     const totals2 = res.totals;
-    const statusPillKind = (st) => st === "paid" ? "ok" : ["declared", "excess", "divergent", "awaiting_base", "unknown_team"].includes(st) ? "warn" : "";
+    const statusPillKind = (st) => st === "paid" ? "ok" : ["declared", "not_located", "excess", "declared_excess", "divergent", "awaiting_base", "unknown_team"].includes(st) ? "warn" : "";
     const summaryCards = '<div class="summary" data-team-fees-summary><div class="metric"><small>Apresenta\xE7\xF5es externas</small><strong>' + totals2.externalCount + "</strong><small>" + totals2.exemptCount + (totals2.exemptCount === 1 ? " isenta" : " isentas") + " \xB7 " + totals2.count + ' com taxa</small></div><div class="metric"><small>Previsto em taxas</small><strong>' + fmt2(totals2.due) + "</strong><small>" + (totals2.declaredPending > 0n ? "Informado p/ conferir: " + fmt2(totals2.declaredPending) : totals2.exemptCount > 0 && totals2.count === 0 ? "Sem cobran\xE7as ativas (isentas)" : totals2.count ? totals2.count + (totals2.count === 1 ? " Show com taxa" : " Shows com taxa") : "Sem cobran\xE7as ativas") + '</small></div><div class="metric"><small>Recebido confirmado</small><strong>' + fmt2(totals2.confirmedPaid) + '</strong><small>Receita confirmada Nine</small></div><div class="metric"><small>Saldo a receber</small><strong>' + fmt2(totals2.pending) + "</strong><small>" + (totals2.awaitingBaseCount > 0 ? totals2.awaitingBaseCount + " aguardando base de cach\xEA" : totals2.excessCount > 0 ? totals2.excessCount + " com excedente/diferen\xE7a" : totals2.openCount > 0 ? totals2.openCount + (totals2.openCount === 1 ? " taxa em aberto" : " taxas em aberto") : "Nenhuma pend\xEAncia em aberto") + "</small></div></div>";
     return summaryCards + '<div class="filter r-team-fee-filters"><input type="search" name="teamFeeQuery" placeholder="Buscar Show, artista ou equipe" aria-label="Buscar Show, artista ou equipe" value="' + esc(ui2.teamFeeQuery || "") + '"><select data-filter name="teamFeeTeam" aria-label="Equipe externa"><option value="">Todas as equipes</option>' + res.teams.map(
       (t) => '<option value="' + esc(t.id) + '" ' + ((ui2.teamFeeTeam || "") === t.id ? "selected" : "") + ">" + esc(t.name) + "</option>"
@@ -13848,6 +14163,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ["exempt", "Isentos"],
       ["open", "Em aberto"],
       ["declared", "Informados para confer\xEAncia"],
+      ["not_located", "N\xE3o localizados"],
       ["paid", "Recebidos"],
       ["excess", "Excedente / divergente"],
       ["awaiting_base", "Base de cach\xEA a definir"],
@@ -13858,24 +14174,30 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ).join("") + '</select></div><div class="panel" data-team-fees-panel>' + (res.items.length ? res.items.map(({ show, fee }) => {
       const editBtn = ctx.isNineAdmin && fee.editableRule ? modal2("team-fee-override", "Editar taxa", show.id, "", "p03-dialog", "small") : "";
       const confirmBtn = fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", show.id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "";
+      const notLocatedBtn = fee.applicable && fee.declaredEntries.length && !fee.notLocatedEntries?.length ? modal2("team-fee-not-located", "N\xE3o localizado", show.id, fee.declaredEntries[0].id, "p03-dialog", "small") : "";
       const directBtn = fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", show.id, "", "p03-dialog", confirmBtn ? "small" : "primary small") : "";
       const menu = rowMenu(
         "Taxa " + show.artist,
         show.id,
         [
+          ...fee.applicable && fee.declaredEntries.length ? [["Sinalizar n\xE3o localizado", "team-fee-not-located"]] : [],
           ["Hist\xF3rico da taxa", "team-fee-history"],
           ["Abrir ficha do Show", "open-show-finance"]
         ],
         "p03-dialog",
-        ""
+        fee.declaredEntries[0]?.id || ""
       );
+      const notLocNote = fee.notLocatedEntries?.[0]?.notLocatedNote || "";
       const valueDetail = fee.applicable ? [
         "Devido: <strong>" + fmt2(fee.due) + "</strong>",
         fee.declaredPending > 0n ? "Informado: <strong>" + fmt2(fee.declaredPending) + "</strong>" : "",
         fee.confirmedPaid > 0n ? "Recebido: <strong>" + fmt2(fee.confirmedPaid) + "</strong>" : "",
-        fee.excess > 0n ? "Excedente: <strong>" + fmt2(fee.excess) + "</strong>" : fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.balance != null ? "Saldo: <strong>" + fmt2(fee.balance) + "</strong>" : ""
+        fee.confirmedExcess > 0n ? "Excedente confirmado: <strong>" + fmt2(fee.confirmedExcess) + "</strong>" : "",
+        fee.declaredExcess > 0n ? "Excedente informado: <strong>" + fmt2(fee.declaredExcess) + "</strong>" : "",
+        fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null ? "Saldo: <strong>" + fmt2(fee.balance) + "</strong>" : "",
+        notLocNote ? "Obs.: " + esc(notLocNote) : ""
       ].filter(Boolean).join(" \xB7 ") : fee.status === "exempt" ? "Sem cobran\xE7a nem pend\xEAncia" : fee.status === "not_applicable" ? "N\xE3o aplic\xE1vel (Fee gerido no Financeiro Nine)" : fee.status === "unknown_team" ? "Equipe externa n\xE3o identificada \xB7 conferir v\xEDnculo" : fee.status === "unconfirmed" ? "Negocia\xE7\xE3o em aberto \xB7 sem cobran\xE7a antes da confirma\xE7\xE3o" : "Sem obriga\xE7\xE3o ativa";
-      return '<div class="item r-team-fee-row" data-team-fee-show="' + esc(show.id) + '" data-team-fee-status="' + esc(fee.status) + '"><a class="r-team-fee-link" href="#financeiro/' + esc(show.id) + '"><b>' + esc(show.artist) + "</b> \xB7 " + esc(show.title) + "<small>" + esc(formatDate(show.date)) + " \xB7 " + esc(fee.debtorTeamName) + " \xB7 " + esc(fee.ruleLabel) + '</small><small class="r-team-fee-nums">' + valueDetail + '</small></a><div class="actions">' + pill(fee.statusLabel, statusPillKind(fee.status)) + editBtn + confirmBtn + directBtn + menu + "</div></div>";
+      return '<div class="item r-team-fee-row" data-team-fee-show="' + esc(show.id) + '" data-team-fee-status="' + esc(fee.status) + '"><a class="r-team-fee-link" href="#financeiro/' + esc(show.id) + '"><b>' + esc(show.artist) + "</b> \xB7 " + esc(show.title) + "<small>" + esc(formatDate(show.date)) + " \xB7 " + esc(fee.debtorTeamName) + " \xB7 " + esc(fee.ruleLabel) + '</small><small class="r-team-fee-nums">' + valueDetail + '</small></a><div class="actions">' + pill(fee.statusLabel, statusPillKind(fee.status)) + editBtn + confirmBtn + notLocatedBtn + directBtn + menu + "</div></div>";
     }).join("") : '<p class="empty" data-team-fees-empty>' + (ui2.teamFeeStatus === "open" ? "Nenhuma taxa em aberto." : ui2.teamFeeQuery || ui2.teamFeeTeam || ui2.teamFeePeriod || ui2.teamFeeStatus ? "Nenhuma apresenta\xE7\xE3o externa encontrada para este filtro." : "Nenhuma apresenta\xE7\xE3o externa registrada.") + "</p>") + "</div>";
   }
   function financeIndex(state2, ui2) {
@@ -14067,8 +14389,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const fee = teamFeeSummary(state2, p.deal, p.show);
       if (fee.applicable && fee.debtorTeamId === viewTeamId) {
         const ninePayee = person(state2, "nine-organization") || { id: "nine-organization", name: "Nine Shows", destination: "", destinationType: "pix" };
-        const declareBtn = editable && fee.status !== "paid" && fee.status !== "canceled" && (fee.remainingToInform == null || fee.remainingToInform > 0n) ? modal2("team-fee-declare", "Informar pagamento", id, "", "p03-dialog", "primary small") : "";
-        const feeNote = fee.declaredPending > 0n ? "Informado " + fmt2(fee.declaredPending) + " \xB7 aguarda confer\xEAncia da Nine" : fee.status === "awaiting_base" ? "Valor calculado assim que o cach\xEA original for definido" : fee.status === "paid" ? "Recebimento confirmado pela Nine Shows" : fee.status === "excess" ? "Pagamento confirmado acima da taxa atual \xB7 conferir diferen\xE7a" : "";
+        const canHandleDeclared = (editable || fee.notLocatedPending > 0n) && p.show.phase !== "canceled";
+        const declareBtn = editable && fee.status !== "paid" && fee.status !== "canceled" && (fee.remainingToInform == null || fee.remainingToInform > 0n) ? modal2("team-fee-declare", "Informar pagamento", id, "", "p03-dialog", "primary small") : canHandleDeclared && fee.notLocatedEntries.length ? modal2("team-fee-complement", "Complementar", id, fee.notLocatedEntries[0].id, "p03-dialog", "primary small") : "";
+        const firstNotLoc = fee.notLocatedEntries[0];
+        const feeNote = fee.confirmedExcess > 0n ? "Pagamento confirmado acima da taxa atual (" + fmt2(fee.confirmedExcess) + ") \xB7 conferir diferen\xE7a" : fee.declaredExcess > 0n ? "Excedente informado de " + fmt2(fee.declaredExcess) + " \xB7 corrija ou regularize antes de fechar" : firstNotLoc ? "Nine sinalizou n\xE3o localizado" + (firstNotLoc.notLocatedNote ? ": " + firstNotLoc.notLocatedNote : " \xB7 confira dados ou anexe refer\xEAncia") : fee.declaredPending > 0n ? "Informado " + fmt2(fee.declaredPending) + " \xB7 aguarda confer\xEAncia da Nine" : fee.status === "awaiting_base" ? "Valor calculado assim que o cach\xEA original for definido" : fee.status === "paid" ? "Recebimento confirmado pela Nine Shows" : "";
         rows.push({
           group: 0,
           id: "team-fee:" + id,
@@ -14079,22 +14403,30 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           value: fee.due,
           paid: fee.confirmedPaid,
           left: fee.balance,
-          warn: fee.status === "excess",
+          warn: ["excess", "declared_excess", "divergent", "not_located"].includes(fee.status),
           ownFee: false,
           ownSettled: 0n,
           selfPayBlocked: false,
           preRightPaid: false,
           estimated: fee.status === "awaiting_base",
           customStatusLabel: fee.externalStatusLabel,
-          customStatusKind: fee.status === "paid" ? "ok" : ["declared", "excess", "awaiting_base"].includes(fee.status) ? "warn" : "",
+          customStatusKind: fee.status === "paid" ? "ok" : ["declared", "not_located", "excess", "declared_excess", "divergent", "awaiting_base"].includes(fee.status) ? "warn" : "",
           payee: ninePayee,
           pay: declareBtn,
-          menu: rowMenu("Taxa Nine Shows", id, [
-            ["Hist\xF3rico da taxa", "team-fee-history"],
-            ...editable && fee.declaredEntries.length ? [
-              ["Corrigir pagamento informado", "team-fee-correct"]
-            ] : []
-          ], "p03-dialog", fee.declaredEntries[0]?.id || "")
+          menu: rowMenu(
+            "Taxa Nine Shows",
+            id,
+            [
+              ["Hist\xF3rico da taxa", "team-fee-history"],
+              ...canHandleDeclared && fee.declaredEntries.length ? [
+                ["Complementar dados / evid\xEAncia", "team-fee-complement"],
+                ["Corrigir pagamento informado", "team-fee-correct"],
+                ["Desfazer anota\xE7\xE3o incorreta", "team-fee-undo"]
+              ] : []
+            ],
+            "p03-dialog",
+            fee.declaredEntries[0]?.id || ""
+          )
         });
       }
     }
@@ -14301,7 +14633,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const viewTeamId = actorTeamId(state2, actor);
     const isNineContext = viewTeamId === NINE_TEAM_ID;
     const p = position(state2, show.id, { viewTeamId }), editable = canEditFinance(actor, show, state2), account = balances(p);
-    const frozen = closed(show, viewTeamId), closures = showClosuresForTeam(show, viewTeamId), isExternal = external(p), id = show.id;
+    const frozen = closed(show, viewTeamId), closures = showClosuresForTeam(show, viewTeamId), activeReview = showReviewForTeam(show, viewTeamId), isExternal = external(p), id = show.id;
     const fee = teamFeeSummary(state2, p.deal, show);
     const profile = link("#artistas/" + ARTISTS.indexOf(show.artist), "Perfil do artista \u2197");
     const head = link("#financeiro", "\u2039 Financeiro", "back") + '<div class="head"><div><div class="eyebrow">Ficha financeira</div><div class="statusline"><h1>' + esc(show.title) + "</h1>" + pill(frozen ? "Fechado" : status(show) === "canceled" ? "Cancelado" : "Confirmado", "ok") + '</div><p class="subtitle">' + esc(show.artist + " \xB7 " + formatDate(show.date) + " \xB7 " + show.city) + "</p></div>" + profile + "</div>";
@@ -14470,7 +14802,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         closingActions.push(modal2("sale", "Revisar venda e carreira", id, "", "p03-dialog", "small"));
       }
     }
-    return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.' + (fee.exempt ? " \xB7 Taxa Nine Shows: Isento (padr\xE3o inicial)." : "") + "</p>" + (p.disputed || p.pendingAssignment ? "<p>Recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) + "</p>" : "") + (isNineContext && (fee.applicable || fee.exempt) ? '<div class="r-transfer-card" data-show-team-fee style="margin-top:12px"><div class="r-transfer-head"><div><strong>Taxa Nine Shows</strong> \xB7 ' + esc(fee.ruleLabel) + "<br><small>" + (fee.applicable ? "Devido: <strong>" + fmt2(fee.due) + "</strong> \xB7 Informado: <strong>" + fmt2(fee.declaredPending) + "</strong> \xB7 Recebido confirmado: <strong>" + fmt2(fee.confirmedPaid) + "</strong> \xB7 Saldo: <strong>" + fmt2(fee.balance) + "</strong>" + (fee.excess > 0n ? " \xB7 Excedente: <strong>" + fmt2(fee.excess) + "</strong>" : "") : "Sem cobran\xE7a nem pend\xEAncia nesta apresenta\xE7\xE3o.") + '</small></div><div class="actions">' + pill(fee.statusLabel, fee.status === "paid" ? "ok" : ["declared", "excess", "divergent", "awaiting_base"].includes(fee.status) ? "warn" : "") + (actorCtx.isNineAdmin && p.show.phase !== "canceled" ? modal2("team-fee-override", "Editar taxa", id, "", "p03-dialog", "small") : "") + (fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "") + (fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", id, "", "p03-dialog", fee.declaredEntries.length ? "small" : "primary small") : "") + modal2("team-fee-history", "Hist\xF3rico", id, "", "p03-dialog", "small ghost") + "</div></div></div>" : "") + "</div>" : summary2([
+    return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.' + (fee.exempt ? " \xB7 Taxa Nine Shows: Isento (padr\xE3o inicial)." : "") + "</p>" + (p.disputed || p.pendingAssignment ? "<p>Recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) + "</p>" : "") + (isNineContext && (fee.applicable || fee.exempt) ? '<div class="r-transfer-card" data-show-team-fee style="margin-top:12px"><div class="r-transfer-head"><div><strong>Taxa Nine Shows</strong> \xB7 ' + esc(fee.ruleLabel) + "<br><small>" + (fee.applicable ? "Devido: <strong>" + fmt2(fee.due) + "</strong> \xB7 Informado: <strong>" + fmt2(fee.declaredPending) + "</strong> \xB7 Recebido confirmado: <strong>" + fmt2(fee.confirmedPaid) + "</strong> \xB7 Saldo: <strong>" + fmt2(fee.balance) + "</strong>" + (fee.confirmedExcess > 0n ? " \xB7 Excedente confirmado: <strong>" + fmt2(fee.confirmedExcess) + "</strong>" : "") + (fee.declaredExcess > 0n ? " \xB7 Excedente informado: <strong>" + fmt2(fee.declaredExcess) + "</strong>" : "") + (fee.notLocatedEntries?.[0]?.notLocatedNote ? " \xB7 N\xE3o localizado: " + esc(fee.notLocatedEntries[0].notLocatedNote) : "") : "Sem cobran\xE7a nem pend\xEAncia nesta apresenta\xE7\xE3o.") + '</small></div><div class="actions">' + pill(
+      fee.statusLabel,
+      fee.status === "paid" ? "ok" : ["declared", "not_located", "excess", "declared_excess", "divergent", "awaiting_base"].includes(fee.status) ? "warn" : ""
+    ) + (actorCtx.isNineAdmin && p.show.phase !== "canceled" ? modal2("team-fee-override", "Editar taxa", id, "", "p03-dialog", "small") : "") + (fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "") + (fee.applicable && fee.declaredEntries.length && !fee.notLocatedEntries?.length ? modal2("team-fee-not-located", "N\xE3o localizado", id, fee.declaredEntries[0].id, "p03-dialog", "small") : "") + (fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", id, "", "p03-dialog", fee.declaredEntries.length ? "small" : "primary small") : "") + modal2("team-fee-history", "Hist\xF3rico", id, "", "p03-dialog", "small ghost") + "</div></div></div>" : "") + "</div>" : summary2([
       ["Contratado", p.gross, "Cach\xEA + log\xEDstica"],
       [
         "Recebido",
@@ -14488,7 +14823,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         account.due,
         p.agreementIssues.length ? "Condi\xE7\xF5es a conferir" : "Condi\xE7\xF5es acordadas"
       ]
-    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "") + (editable && p.gross != null && p.base == null ? '<div class="panel pad r-comp-prompt" data-composition-prompt style="margin-bottom:14px"><div class="row"><div><b>' + fmt2(p.gross) + ' \xE9 tudo cach\xEA?</b><br><small>Confirme para calcular Fee, comiss\xE3o e carreira, ou informe cach\xEA e log\xEDstica separadamente.</small></div><div class="actions">' + action("p03-all-fee", "Sim, tudo \xE9 cach\xEA", 'data-id="' + esc(id) + '"', "primary small") + modal2("terms", "Informar cach\xEA e log\xEDstica", id, "", "p03-dialog", "small") + "</div></div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (groupedIssues.length ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + (teamPos?.isMixed && teamPos.pendingOutbound > 0n ? '<p class="note warnnote" data-deal-outbound-notice style="margin-top:10px">Pend\xEAncia do acordo: ainda h\xE1 <strong>' + fmt2(teamPos.pendingOutbound) + "</strong> de terceiros no caixa Nine a repassar para " + esc(teamPos.externalTeamLabel) + ". " + modal2("team-transfer", "Registrar sa\xEDda realizada", id, "internal_to_external", "p03-dialog", "small") + "</p>" : "") + '</div><div class="r52-closing-cta">' + (frozen && closures.length ? action(
+    ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "") + (editable && p.gross != null && p.base == null ? '<div class="panel pad r-comp-prompt" data-composition-prompt style="margin-bottom:14px"><div class="row"><div><b>' + fmt2(p.gross) + ' \xE9 tudo cach\xEA?</b><br><small>Confirme para calcular Fee, comiss\xE3o e carreira, ou informe cach\xEA e log\xEDstica separadamente.</small></div><div class="actions">' + action("p03-all-fee", "Sim, tudo \xE9 cach\xEA", 'data-id="' + esc(id) + '"', "primary small") + modal2("terms", "Informar cach\xEA e log\xEDstica", id, "", "p03-dialog", "small") + "</div></div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : activeReview ? "Revis\xE3o financeira em aberto \xB7 v" + activeReview.version : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (activeReview ? '<p class="note warnnote" data-closing-review-notice>' + esc(activeReview.reason || "Altera\xE7\xE3o material ap\xF3s fechamento anterior. Regularize os fatos para emitir nova vers\xE3o preservando os PDFs anteriores.") + "</p>" : "") + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' + (!isNineContext && fee.applicable && fee.debtorTeamId === viewTeamId && fee.notLocatedPending > 0n ? '<p class="note warnnote" data-team-fee-not-located-notice>Fechamento v' + closures.at(-1).version + " preservado \xB7 A Nine marcou o pagamento da Taxa Nine Shows como <strong>n\xE3o localizado</strong>" + (fee.notLocatedEntries[0]?.notLocatedNote ? " (" + esc(fee.notLocatedEntries[0].notLocatedNote) + ")" : "") + ". Confira os dados ou complemente o comprovante sem reabrir o fechamento. " + modal2("team-fee-complement", "Responder / complementar", id, fee.notLocatedEntries[0]?.id || "", "p03-dialog", "small") + "</p>" : "") : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (groupedIssues.length ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + (teamPos?.isMixed && teamPos.pendingOutbound > 0n ? '<p class="note warnnote" data-deal-outbound-notice style="margin-top:10px">Pend\xEAncia do acordo: ainda h\xE1 <strong>' + fmt2(teamPos.pendingOutbound) + "</strong> de terceiros no caixa Nine a repassar para " + esc(teamPos.externalTeamLabel) + ". " + modal2("team-transfer", "Registrar sa\xEDda realizada", id, "internal_to_external", "p03-dialog", "small") + "</p>" : "") + '</div><div class="r52-closing-cta">' + (frozen && closures.length ? action(
       "p03-pdf",
       "Ver demonstrativo PDF",
       'data-id="' + esc(id) + '" data-item="' + closures.at(-1).version + '"',
@@ -15500,6 +15835,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           date: input2.paidDate || input2.date,
           allowDivergentHolder: data.has("allowDivergentHolder")
         });
+      case "team-fee-not-located":
+        return markTeamFeeNotLocated(state2, id, role, {
+          ...input2,
+          entryId: input2.entryId || input2.item
+        });
+      case "team-fee-complement":
+        return complementTeamFeeDeclaration(state2, id, role, {
+          ...input2,
+          entryId: input2.entryId || input2.item
+        });
       case "team-fee-direct":
         return recordDirectTeamFeeReceipt(state2, id, role, {
           ...input2,
@@ -15906,7 +16251,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (s.confirmedWith && s.phase !== "canceled") {
           const fee = teamFeeSummary(state2, deal, s);
           if (fee.applicable) {
-            if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.declaredPending > 0n) {
+            const notLocEntry = fee.notLocatedEntries?.[0] ?? null;
+            if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.notLocatedPending > 0n) {
+              notices.push({
+                id: "fee-not-located-nine:" + s.id,
+                showId: s.id,
+                kind: "task",
+                done: false,
+                icon: "wallet",
+                title: notLocEntry?.teamComplementPending ? "Taxa Nine Shows complementada pela equipe" : "Taxa Nine Shows n\xE3o localizada em confer\xEAncia",
+                body: fee.debtorTeamName + " \xB7 " + money(fee.notLocatedPending) + " em " + s.title + (notLocEntry?.teamComplementPending ? " \xB7 novos dados enviados para confer\xEAncia." : "."),
+                actionLabel: "Conferir taxa",
+                hash: "#financeiro/taxas"
+              });
+            } else if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.declaredPending > 0n) {
               notices.push({
                 id: "fee-confirm:" + s.id,
                 showId: s.id,
@@ -15917,6 +16275,30 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 body: fee.debtorTeamName + " informou " + money(fee.declaredPending) + " em " + s.title + ".",
                 actionLabel: "Conferir taxa",
                 hash: "#financeiro/taxas"
+              });
+            } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && fee.notLocatedPending > 0n) {
+              notices.push({
+                id: "fee-not-located-ext:" + s.id,
+                showId: s.id,
+                kind: "task",
+                done: false,
+                icon: "wallet",
+                title: "Pagamento da Taxa Nine Shows n\xE3o localizado pela Nine",
+                body: s.title + " \xB7 " + money(fee.notLocatedPending) + (notLocEntry?.notLocatedNote ? " \xB7 " + notLocEntry.notLocatedNote : " \xB7 confira dados ou anexe comprovante."),
+                actionLabel: "Conferir pagamento",
+                hash: "#financeiro/" + s.id
+              });
+            } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && (fee.declaredExcess > 0n || fee.confirmedExcess > 0n)) {
+              notices.push({
+                id: "fee-excess-ext:" + s.id,
+                showId: s.id,
+                kind: "task",
+                done: false,
+                icon: "wallet",
+                title: "Excedente na Taxa Nine Shows a conferir",
+                body: s.title + " \xB7 diferen\xE7a de " + money(fee.confirmedExcess > 0n ? fee.confirmedExcess : fee.declaredExcess) + " acima da taxa devida.",
+                actionLabel: "Abrir Financeiro",
+                hash: "#financeiro/" + s.id
               });
             } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && (fee.balance == null || fee.balance > 0n) && fee.declaredPending === 0n) {
               notices.push({

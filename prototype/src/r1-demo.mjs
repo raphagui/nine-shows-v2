@@ -70,6 +70,7 @@ export function r1Seed() {
             org: 'team-nine',
             roles,
             artists: entry.artist ? [entry.artist] : [...ARTISTS],
+            ...(roles.includes('admin') ? { canReceiveNineFees: true } : {}),
             active: roles.length > 0,
           },
         ],

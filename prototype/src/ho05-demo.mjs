@@ -64,7 +64,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-guilherme',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], canReceiveNineFees: true, active: true }],
     },
     {
       id: 'bruno',
@@ -74,7 +74,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-bruno',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], canReceiveNineFees: true, active: true }],
     },
     {
       id: 'samyr',
@@ -247,6 +247,28 @@ export function upgradeHo05State(state) {
     );
     return extTeams.length === 1 ? extTeams[0].id : null;
   };
+  const isContaminatedExternalNine = (show) => {
+    const latestTerm = show.economicTerms?.at(-1);
+    const effectiveScope = latestTerm?.scope ?? show.confirmedEconomicSnapshot?.scope ?? show.financeScope;
+    if (effectiveScope === 'external' && show.financeTeamId === 'team-nine') return true;
+    if (show.confirmedEconomicSnapshot?.scope === 'external' && show.confirmedEconomicSnapshot?.financeTeamId === 'team-nine') {
+      return true;
+    }
+    if ((show.economicTerms ?? []).some((t) => t.scope === 'external' && t.financeTeamId === 'team-nine')) {
+      return true;
+    }
+    return false;
+  };
+  const needsContaminatedTeamRepair = state.deals.some((deal) => deal.shows.some(isContaminatedExternalNine));
+  const needsNineFeeAuthBackfill =
+    Array.isArray(state.people) &&
+    state.people.some(
+      (p) =>
+        (p.id === 'admin' || p.id === 'bruno') &&
+        (p.links ?? []).some(
+          (l) => l.org === 'team-nine' && l.active && l.roles?.includes('admin') && l.canReceiveNineFees === undefined,
+        ),
+    );
   const needsTeamIds = state.deals.some((deal) =>
     deal.shows.some((show) => {
       if (show.financeTeamId) return false;
@@ -264,6 +286,8 @@ export function upgradeHo05State(state) {
     !needsSnapshot &&
     !needsRetroactiveAudit &&
     !needsTeamIds &&
+    !needsContaminatedTeamRepair &&
+    !needsNineFeeAuthBackfill &&
     state.ho05SchemaVersion === HO05_SCHEMA_VERSION
   ) {
     return { state, upgraded: false };
@@ -427,19 +451,41 @@ export function upgradeHo05State(state) {
   }
   if (!Array.isArray(next.people) || !next.people.length) {
     next.people = ho05DefaultPeople();
+  } else {
+    for (const p of next.people) {
+      if (p.id !== 'admin' && p.id !== 'bruno') continue;
+      for (const l of p.links ?? []) {
+        if (l.org === 'team-nine' && l.active && l.roles?.includes('admin') && l.canReceiveNineFees === undefined) {
+          l.canReceiveNineFees = true;
+        }
+      }
+    }
   }
   next.accessLog ??= [];
-  // Completar financeTeamId / productionTeamId ausentes SOMENTE com evidência válida (R04: nunca fallback externo->Nine!)
+  // Completar financeTeamId / productionTeamId ausentes e reparar referência raw contaminada em v4
+  // SOMENTE com evidência válida (R04 / R09: nunca fallback externo->Nine e sem presumir equipe!)
   for (const deal of next.deals) {
     for (const show of deal.shows) {
+      const latestTerm = show.economicTerms?.at(-1);
+      const effectiveScope = latestTerm?.scope ?? show.confirmedEconomicSnapshot?.scope ?? show.financeScope;
+      if (show.confirmedEconomicSnapshot?.scope === 'external' && show.confirmedEconomicSnapshot?.financeTeamId === 'team-nine') {
+        const evTeam = resolveExternalEvidenceTeamId(next, show);
+        show.confirmedEconomicSnapshot.financeTeamId = evTeam && evTeam !== 'team-nine' ? evTeam : null;
+      }
+      for (const term of show.economicTerms ?? []) {
+        if (term.scope === 'external' && term.financeTeamId === 'team-nine') {
+          const evTeam = resolveExternalEvidenceTeamId(next, show);
+          term.financeTeamId = evTeam && evTeam !== 'team-nine' ? evTeam : null;
+        }
+      }
       if (!show.financeTeamId) {
-        if (show.financeScope === 'internal') show.financeTeamId = 'team-nine';
-        else if (show.financeScope === 'external') {
+        if (effectiveScope === 'internal') show.financeTeamId = 'team-nine';
+        else if (effectiveScope === 'external') {
           const evTeam = resolveExternalEvidenceTeamId(next, show);
           if (evTeam && evTeam !== 'team-nine') show.financeTeamId = evTeam;
         }
-      } else if (show.financeScope === 'external' && show.financeTeamId === 'team-nine') {
-        // R04: limpar fallback histórico indevido para team-nine em Show de escopo externo
+      } else if (effectiveScope === 'external' && show.financeTeamId === 'team-nine') {
+        // R04 / R09: limpar fallback histórico indevido para team-nine em Show de escopo externo
         const evTeam = resolveExternalEvidenceTeamId(next, show);
         show.financeTeamId = evTeam && evTeam !== 'team-nine' ? evTeam : null;
       }

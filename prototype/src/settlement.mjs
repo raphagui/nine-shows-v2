@@ -1331,14 +1331,20 @@ export function position(state, id, options = {}) {
     else if (row.remaining > 0n && !isSelfPayBlocked)
       issues.push((row.ownFee ? 'Falta acertar · ' : 'Falta pagar · ') + row.payee.name);
   }
-  // R01 / D05.5: obrigação compartilhada Taxa Nine Shows na apuração e fechamento da equipe externa
+  // R01 / R07 / R08 / D05.5: obrigação compartilhada Taxa Nine Shows na apuração e fechamento da equipe externa
   if (viewTeamId !== NINE_TEAM_ID && calc.teamFee?.applicable && calc.teamFee.debtorTeamId === viewTeamId) {
     const tf = calc.teamFee;
-    if (tf.excess > 0n) {
-      issues.push('Conferir excedente na Taxa Nine Shows (' + money(tf.excess) + ').');
+    if (tf.confirmedExcess > 0n) {
+      issues.push('Conferir excedente confirmado na Taxa Nine Shows (' + money(tf.confirmedExcess) + ').');
+    }
+    if (tf.declaredExcess > 0n) {
+      issues.push('Conferir excedente informado na Taxa Nine Shows (' + money(tf.declaredExcess) + ').');
     }
     if (tf.divergentConfirmed > 0n) {
       issues.push('Conferir titular divergente no recebimento da Taxa Nine Shows (' + money(tf.divergentConfirmed) + ').');
+    }
+    if (tf.notLocatedPending > 0n) {
+      issues.push('Conferir pagamento da Taxa Nine Shows não localizado pela Nine (' + money(tf.notLocatedPending) + ').');
     }
     if (tf.due != null && tf.due > 0n && tf.remainingToInform != null && tf.remainingToInform > 0n) {
       issues.push('Falta pagar · Taxa Nine Shows (' + money(tf.remainingToInform) + ').');

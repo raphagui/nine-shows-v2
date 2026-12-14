@@ -252,7 +252,28 @@ export function deriveNotifications(state, actor) {
       if (s.confirmedWith && s.phase !== 'canceled') {
         const fee = teamFeeSummary(state, deal, s);
         if (fee.applicable) {
-          if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.declaredPending > 0n) {
+          const notLocEntry = fee.notLocatedEntries?.[0] ?? null;
+          if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.notLocatedPending > 0n) {
+            notices.push({
+              id: 'fee-not-located-nine:' + s.id,
+              showId: s.id,
+              kind: 'task',
+              done: false,
+              icon: 'wallet',
+              title: notLocEntry?.teamComplementPending
+                ? 'Taxa Nine Shows complementada pela equipe'
+                : 'Taxa Nine Shows não localizada em conferência',
+              body:
+                fee.debtorTeamName +
+                ' · ' +
+                money(fee.notLocatedPending) +
+                ' em ' +
+                s.title +
+                (notLocEntry?.teamComplementPending ? ' · novos dados enviados para conferência.' : '.'),
+              actionLabel: 'Conferir taxa',
+              hash: '#financeiro/taxas',
+            });
+          } else if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.declaredPending > 0n) {
             notices.push({
               id: 'fee-confirm:' + s.id,
               showId: s.id,
@@ -263,6 +284,48 @@ export function deriveNotifications(state, actor) {
               body: fee.debtorTeamName + ' informou ' + money(fee.declaredPending) + ' em ' + s.title + '.',
               actionLabel: 'Conferir taxa',
               hash: '#financeiro/taxas',
+            });
+          } else if (
+            viewTeamId !== NINE_TEAM_ID &&
+            fee.debtorTeamId === viewTeamId &&
+            canOpenShowFinance(state, actor, s) &&
+            fee.notLocatedPending > 0n
+          ) {
+            notices.push({
+              id: 'fee-not-located-ext:' + s.id,
+              showId: s.id,
+              kind: 'task',
+              done: false,
+              icon: 'wallet',
+              title: 'Pagamento da Taxa Nine Shows não localizado pela Nine',
+              body:
+                s.title +
+                ' · ' +
+                money(fee.notLocatedPending) +
+                (notLocEntry?.notLocatedNote ? ' · ' + notLocEntry.notLocatedNote : ' · confira dados ou anexe comprovante.'),
+              actionLabel: 'Conferir pagamento',
+              hash: '#financeiro/' + s.id,
+            });
+          } else if (
+            viewTeamId !== NINE_TEAM_ID &&
+            fee.debtorTeamId === viewTeamId &&
+            canOpenShowFinance(state, actor, s) &&
+            (fee.declaredExcess > 0n || fee.confirmedExcess > 0n)
+          ) {
+            notices.push({
+              id: 'fee-excess-ext:' + s.id,
+              showId: s.id,
+              kind: 'task',
+              done: false,
+              icon: 'wallet',
+              title: 'Excedente na Taxa Nine Shows a conferir',
+              body:
+                s.title +
+                ' · diferença de ' +
+                money(fee.confirmedExcess > 0n ? fee.confirmedExcess : fee.declaredExcess) +
+                ' acima da taxa devida.',
+              actionLabel: 'Abrir Financeiro',
+              hash: '#financeiro/' + s.id,
             });
           } else if (
             viewTeamId !== NINE_TEAM_ID &&

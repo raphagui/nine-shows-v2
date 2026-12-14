@@ -14,9 +14,11 @@ import {
   undoTeamTransfer,
 } from './settlement.mjs';
 import {
+  complementTeamFeeDeclaration,
   confirmTeamFeePayment,
   correctTeamFeeEntry,
   declareTeamFeePayment,
+  markTeamFeeNotLocated,
   overrideShowTeamFee,
   recordDirectTeamFeeReceipt,
   syncShowTeamFee,
@@ -133,6 +135,16 @@ export function economicCommand(state, role, cmd, data) {
         entryId: input.entryId || input.item,
         date: input.paidDate || input.date,
         allowDivergentHolder: data.has('allowDivergentHolder'),
+      });
+    case 'team-fee-not-located':
+      return markTeamFeeNotLocated(state, id, role, {
+        ...input,
+        entryId: input.entryId || input.item,
+      });
+    case 'team-fee-complement':
+      return complementTeamFeeDeclaration(state, id, role, {
+        ...input,
+        entryId: input.entryId || input.item,
       });
     case 'team-fee-direct':
       return recordDirectTeamFeeReceipt(state, id, role, {

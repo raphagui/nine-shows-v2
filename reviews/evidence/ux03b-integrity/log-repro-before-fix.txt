@@ -1,0 +1,274 @@
+TAP version 13
+# Subtest: R05 · fornecedor genérico (ho05-forn-luz) deve ser rejeitado como titular autorizado da Nine para taxa de equipe
+not ok 1 - R05 · fornecedor genérico (ho05-forn-luz) deve ser rejeitado como titular autorizado da Nine para taxa de equipe
+  ---
+  duration_ms: 25.3016
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-a.test.mjs:113:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Fornecedor ho05-forn-luz não possui autorização para receber pela Nine
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:122:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:39:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:114:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: R06 · recebimento confirmado em titular Nine legítimo (1.000) permanece histórico após alteração cadastral/revogação posterior
+not ok 2 - R06 · recebimento confirmado em titular Nine legítimo (1.000) permanece histórico após alteração cadastral/revogação posterior
+  ---
+  duration_ms: 4.4129
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-a.test.mjs:143:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Valor histórico confirmado de R$ 1.000 deve permanecer preservado
+    
+    0n !== 100000n
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 100000n
+  actual: 0n
+  operator: 'strictEqual'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:168:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:39:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:144:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: R07 · declaração efetiva de 1.200 contra 1.000 devido preserva fato, sinaliza excedente declarado de 200 e bloqueia fechamento
+not ok 3 - R07 · declaração efetiva de 1.200 contra 1.000 devido preserva fato, sinaliza excedente declarado de 200 e bloqueia fechamento
+  ---
+  duration_ms: 18.5641
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-a.test.mjs:173:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Excedente declarado de R$ 200 precisa ser diferenciado explicitamente
+    + actual - expected
+    
+    + undefined
+    - 20000n
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 20000n
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:199:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R08 · D05.5 revisão material pós-fechamento (1000 declarado -> fechado -> Nine confirma 800) e ação Não localizado
+not ok 4 - R08 · D05.5 revisão material pós-fechamento (1000 declarado -> fechado -> Nine confirma 800) e ação Não localizado
+  ---
+  duration_ms: 7.1739
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-a.test.mjs:210:1'
+  failureType: 'testCodeFailure'
+  error: 'Confirmação Nine com valor divergente após fechamento externo v1 deve sinalizar revisão material'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: ~
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:241:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R09 · upgrade v4 contaminado pelo HTML antigo (financeScope external + financeTeamId team-nine) repara referência raw sem reset
+not ok 5 - R09 · upgrade v4 contaminado pelo HTML antigo (financeScope external + financeTeamId team-nine) repara referência raw sem reset
+  ---
+  duration_ms: 7.2035
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-a.test.mjs:248:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'team-nine'
+    - null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual: 'team-nine'
+  operator: 'strictEqual'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:274:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:39:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-a.test.mjs:249:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R10 · gestor externo restrito não pode ampliar o próprio escopo de acesso via updatePersonArtists nem registerOrLinkPerson
+not ok 6 - R10 · gestor externo restrito não pode ampliar o próprio escopo de acesso via updatePersonArtists nem registerOrLinkPerson
+  ---
+  duration_ms: 14.4656
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-b.test.mjs:39:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception: Gestor local não pode ampliar próprio escopo de acesso via updatePersonArtists'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'throws'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:49:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:33:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:40:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: R11 · lista vazia de artistas ([]) significa NENHUM artista, nunca expansão silenciosa para todos os artistas da equipe
+not ok 7 - R11 · lista vazia de artistas ([]) significa NENHUM artista, nunca expansão silenciosa para todos os artistas da equipe
+  ---
+  duration_ms: 4.4842
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-b.test.mjs:69:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Lista vazia [] não pode expandir para todos os artistas da equipe
+    + actual - expected
+    
+    + [
+    +   'DJ Alexia',
+    +   'Jhow'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'DJ Alexia'
+    1: 'Jhow'
+  operator: 'deepStrictEqual'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:78:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:33:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:70:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: R12 · criar/editar equipe impede pertencimento conflitante e não transfere nem expõe histórico de outra equipe
+not ok 8 - R12 · criar/editar equipe impede pertencimento conflitante e não transfere nem expõe histórico de outra equipe
+  ---
+  duration_ms: 3.1224
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-b.test.mjs:84:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception: Criar equipe com artista já pertencente a outra equipe deve ser recusado sem transferência explícita'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'throws'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:87:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:33:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:85:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R13 · escopo unificado entre domain e teams: gestor restrito a Jhow não lê nem edita DJ Alexia da mesma equipe
+not ok 9 - R13 · escopo unificado entre domain e teams: gestor restrito a Jhow não lê nem edita DJ Alexia da mesma equipe
+  ---
+  duration_ms: 4.2738
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-b.test.mjs:111:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    domain.canReadShow não pode vazar DJ Alexia via OR de teamId
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:125:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:33:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:112:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: H13 · grupo vazio Equipe e despesas não exibe A definir quando não há despesas indeterminadas
+not ok 10 - H13 · grupo vazio Equipe e despesas não exibe A definir quando não há despesas indeterminadas
+  ---
+  duration_ms: 28.4903
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-integrity-b.test.mjs:131:1'
+  failureType: 'testCodeFailure'
+  error: 'Grupo vazio sem valores indeterminados não deve exibir A definir'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'A definir'
+  actual: 'A definir'
+  operator: 'notStrictEqual'
+  stack: |-
+    file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:139:12
+    withHo05 (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:33:12)
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-integrity-b.test.mjs:132:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 0
+# fail 10
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 282.3514

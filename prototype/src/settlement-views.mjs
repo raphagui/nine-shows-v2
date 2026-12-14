@@ -4,6 +4,7 @@ import { actorTeamId, closed, costClasses, individual, label, last, sum, termsOf
 import { dealTeamPosition, isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
 import {
   TEAM_FEE_MODES,
+  authorizedNineFeeHolders,
   formatTeamFeeRule,
   isAuthorizedNineFeeHolder,
   teamFeeSummary,
@@ -46,6 +47,21 @@ const choice = (title, name, items, selected) =>
   field(title, select(name, items.map(([k, v]) => option(k, v, selected)).join('')));
 const people = (state, title, name, selected) =>
   choice(title, name, [['', 'A definir'], ...peopleCatalog(state).map((p) => [p.id, p.name])], selected);
+const nineFeeHoldersField = (state, title, name, selected) => {
+  const authorized = authorizedNineFeeHolders(state);
+  const authIds = new Set(authorized.map((h) => h.id));
+  const others = peopleCatalog(state).filter((p) => !authIds.has(p.id));
+  const html =
+    '<optgroup label="Contas autorizadas Nine Shows">' +
+    authorized.map((h) => option(h.id, h.name, selected)).join('') +
+    '</optgroup>' +
+    (others.length
+      ? '<optgroup label="Outros titulares (exige marcar titular divergente)">' +
+        others.map((p) => option(p.id, p.name, selected)).join('') +
+        '</optgroup>'
+      : '');
+  return field(title, select(name, html));
+};
 const note = (title = 'Motivo ou referência do acordo') => textField(title, 'reason');
 const actions = (content) => '<div class="actions p03-actions">' + content + '</div>';
 const clock = (at) => new Date(at).toLocaleString('pt-BR');
@@ -828,13 +844,65 @@ export function economicDialog(state, role, cmd, id, item) {
       fmt(entry.amount) +
       ' em ' +
       formatDate(entry.date) +
-      '</strong><small>Confirma o mesmo fato informado (sem duplicidade). Se o valor ou a data diferirem, informe o motivo.</small></div>' +
+      '</strong><small>' +
+      (entry.conferenceStatus === 'not_located'
+        ? 'Marcado anteriormente como não localizado. Confirmar o valor exato em titular Nine resolve a pendência sem novo fechamento.'
+        : 'Confirma o mesmo fato informado (sem duplicidade). Se o valor ou a data diferirem, informe o motivo.') +
+      '</small></div>' +
       amountField('Valor efetivamente recebido (R$)', 'amount', entry.amount) +
       dateField('Data do recebimento', 'paidDate', entry.date) +
-      people(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
+      nineFeeHoldersField(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
       check('allowDivergentHolder', false, 'Registrar em titular divergente da Nine (mantém saldo pendente até conciliação)') +
       textField('Observação da conferência (opcional)', 'note', entry.note || '') +
       textField('Motivo (obrigatório se ajustar valor, data ou titular divergente)', 'reason', '');
+  } else if (cmd === 'team-fee-not-located') {
+    if (!show || actorCtx.isExternalCtx) return [];
+    const fee = teamFeeSummary(state, d, show);
+    const entry = fee.declaredEntries.find((e) => e.id === item) || fee.declaredEntries[0];
+    if (!entry) return [];
+    title = 'Não localizado · Taxa Nine Shows';
+    submit = 'Sinalizar não localizado';
+    body =
+      hidden('entryId', entry.id) +
+      '<div class="p-rate-summary"><small>' +
+      esc(fee.debtorTeamName + ' · ' + show.artist + ' · ' + show.title) +
+      '</small><strong>Informado pela equipe: ' +
+      fmt(entry.amount) +
+      ' em ' +
+      formatDate(entry.date) +
+      '</strong><small>Preserva a declaração original na mesma obrigação, avisa a equipe autorizada para conferir dados ou anexar evidência e não apaga fechamento ou PDF anterior.</small></div>' +
+      textField(
+        'Observação para conferência (opcional)',
+        'note',
+        entry.notLocatedNote || '',
+        'placeholder="Ex.: Pix ainda não localizado no extrato da Nine"',
+      ) +
+      '<p class="help">Quando o pagamento for localizado no extrato, confirme normalmente o mesmo lançamento sem duplicar cobrança.</p>';
+  } else if (cmd === 'team-fee-complement') {
+    if (!show || !actorCtx.isExternalCtx) return [];
+    const fee = teamFeeSummary(state, d, show);
+    const entry = fee.declaredEntries.find((e) => e.id === item) || fee.declaredEntries[0];
+    if (!entry) return [];
+    title = 'Conferir e complementar pagamento · Taxa Nine Shows';
+    submit = 'Enviar dados para conferência';
+    body =
+      hidden('entryId', entry.id) +
+      '<div class="p-rate-summary"><small>' +
+      esc(show.title + ' · ' + fee.ruleLabel) +
+      '</small><strong>Informado: ' +
+      fmt(entry.amount) +
+      ' em ' +
+      formatDate(entry.date) +
+      '</strong><small>' +
+      esc(
+        entry.notLocatedNote
+          ? 'Retorno Nine: ' + entry.notLocatedNote
+          : 'Adicione referência do comprovante ou destino utilizado sem duplicar o pagamento nem reabrir fechamento.',
+      ) +
+      '</small></div>' +
+      textField('Destino / Pix utilizado (opcional)', 'destination', entry.destination || '') +
+      textField('Referência ou nome do comprovante (opcional)', 'proofName', '', 'placeholder="Ex.: comprovante-pix-16dez.pdf"') +
+      textField('Observação complementar para a Nine', 'note', '', 'placeholder="Ex.: Enviado às 14h20 pelo titular da equipe"');
   } else if (cmd === 'team-fee-direct') {
     if (!show || actorCtx.isExternalCtx) return [];
     const fee = teamFeeSummary(state, d, show);
@@ -849,7 +917,7 @@ export function economicDialog(state, role, cmd, id, item) {
       '</strong><small>Registra diretamente o recebimento confirmado (inclusive para equipes sem usuários externos) e reflete imediatamente na visão da equipe.</small></div>' +
       amountField('Valor recebido (R$)', 'amount', fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) +
       dateField('Data do recebimento', 'paidDate', localToday()) +
-      people(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
+      nineFeeHoldersField(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
       check('allowDivergentHolder', false, 'Registrar em titular divergente da Nine (mantém saldo pendente até conciliação)') +
       textField('Observação (opcional)', 'note', '', 'placeholder="Ex.: Recebido via Pix"') +
       textField('Motivo (obrigatório somente em titular divergente)', 'reason', '');
@@ -866,7 +934,7 @@ export function economicDialog(state, role, cmd, id, item) {
       amountField('Valor (R$)', 'amount', entry.amount) +
       dateField('Data', 'paidDate', entry.date) +
       (isNineOp && entry.status === 'confirmed'
-        ? people(state, 'Conta recebedora Nine', 'holder', entry.holder || 'nine-organization') +
+        ? nineFeeHoldersField(state, 'Conta recebedora Nine', 'holder', entry.holder || 'nine-organization') +
           check('allowDivergentHolder', Boolean(entry.holderDivergent || !isAuthorizedNineFeeHolder(state, entry.holder)), 'Manter em titular divergente da Nine (mantém saldo pendente até conciliação)')
         : '') +
       textField('Observação', 'note', entry.note || '') +
@@ -900,11 +968,23 @@ export function economicDialog(state, role, cmd, id, item) {
           ' · ' +
           formatDate(e.date) +
           ' · ' +
-          esc(e.voided ? 'Desfeito' : e.status === 'confirmed' ? 'Confirmado pela Nine' : 'Informado pela equipe') +
+          esc(
+            e.voided
+              ? 'Desfeito'
+              : e.status === 'confirmed'
+                ? e.holderDivergent
+                  ? 'Titular divergente · pendente'
+                  : 'Confirmado pela Nine'
+                : e.conferenceStatus === 'not_located'
+                  ? 'Não localizado pela Nine'
+                  : 'Informado pela equipe',
+          ) +
           '</strong><p>' +
           esc(
             (e.origin === 'nine_direct' ? 'Registro direto Nine' : 'Informado por ' + (e.declaredByName || author(e.by))) +
               (e.confirmedByName ? ' · Confirmado por ' + e.confirmedByName : '') +
+              (e.holderNameAtConfirmation ? ' · Titular: ' + e.holderNameAtConfirmation : '') +
+              (e.conferenceStatus === 'not_located' && e.notLocatedNote ? ' · Não localizado: ' + e.notLocatedNote : '') +
               (e.note ? ' · ' + e.note : '') +
               (e.voided ? ' · Motivo: ' + e.voided.reason : ''),
           ) +
@@ -912,6 +992,12 @@ export function economicDialog(state, role, cmd, id, item) {
           (!e.voided && (isNineOp || e.status === 'declared')
             ? actions(
                 (isNineOp && e.status === 'declared' ? modal('Conferir recebimento', 'team-fee-confirm', id, e.id) : '') +
+                  (isNineOp && e.status === 'declared' && e.conferenceStatus !== 'not_located'
+                    ? modal('Não localizado', 'team-fee-not-located', id, e.id)
+                    : '') +
+                  (!isNineOp && e.status === 'declared'
+                    ? modal('Complementar dados', 'team-fee-complement', id, e.id)
+                    : '') +
                   modal('Corrigir', 'team-fee-correct', id, e.id) +
                   modal('Desfazer', 'team-fee-undo', id, e.id),
               )

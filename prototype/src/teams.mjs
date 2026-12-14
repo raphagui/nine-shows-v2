@@ -135,6 +135,7 @@ function legacyPersonFromRole(roleKey) {
         org: NINE_TEAM_ID,
         roles,
         artists: entry.artist ? [entry.artist] : null,
+        ...(roles.includes('admin') ? { canReceiveNineFees: true } : {}),
         active: roles.length > 0,
       },
     ],

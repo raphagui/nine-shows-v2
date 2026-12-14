@@ -36,9 +36,11 @@ export const TEAM_FEE_STATUS_LABELS = {
   awaiting_base: 'A definir base de cachê',
   due: 'A receber',
   declared: 'Informado · aguarda conferência',
+  not_located: 'Não localizado · conferir',
   partial: 'Parcial',
   paid: 'Recebido',
   divergent: 'Titular divergente · conferir',
+  declared_excess: 'Excedente informado · conferir',
   excess: 'Conferir excedente',
   canceled: 'Show cancelado',
 };
@@ -49,36 +51,125 @@ export const TEAM_FEE_EXTERNAL_STATUS_LABELS = {
   awaiting_base: 'A definir cachê',
   due: 'A pagar',
   declared: 'Informado · aguarda conferência Nine',
+  not_located: 'Não localizado',
   partial: 'Parcial',
   paid: 'Pago · confirmado pela Nine',
   divergent: 'Conferir titular na Nine',
+  declared_excess: 'Excedente informado',
   excess: 'Conferir diferença',
   canceled: 'Show cancelado',
 };
 
 /**
- * R02: Valida se um titular recebedor é uma conta/pessoa legítima da Nine Shows
- * (rejeita titulares de equipes externas, pessoas vinculadas exclusivamente a equipes externas ou inexistentes).
+ * R05: Resolve evidência explícita de autorização para um titular receber Taxa Nine Shows pela Nine.
+ * Exige vínculo/autorização explícita (nunca existência genérica de receiver/fornecedor nem função isolada).
  */
-export function isAuthorizedNineFeeHolder(state, holderId) {
+export function resolveNineFeeHolderAuthorization(state, holderId) {
   const id = String(holderId ?? '').trim();
-  if (!id || !person(state, id)) return false;
+  if (!id) return { authorized: false, basis: null, holderId: id, holderName: '' };
+  const recObj = person(state, id);
+  if (!recObj) return { authorized: false, basis: null, holderId: id, holderName: '' };
   const nineTeam = teamById(state, NINE_TEAM_ID);
-  if (id === 'nine-organization' || (nineTeam?.holderId && id === nineTeam.holderId)) return true;
+  const holderName = recObj.name || id;
+
+  // 1. Conta institucional Nine Shows ou titular padrão da equipe Nine
+  if (id === 'nine-organization' || (nineTeam?.holderId && id === nineTeam.holderId)) {
+    return { authorized: true, basis: 'nine_organization', holderId: id, holderName };
+  }
+
+  // 2. Rejeições explícitas: titulares de outras equipes ou receivers vinculados a outra equipe
   const externalTeamHolders = new Set(
     (state.teams ?? []).filter((t) => t.id !== NINE_TEAM_ID && t.holderId).map((t) => t.holderId),
   );
-  if (externalTeamHolders.has(id)) return false;
-  const rec = state.receivers?.[id];
-  if (rec?.teamId && rec.teamId !== NINE_TEAM_ID) return false;
-  if (rec?.teamId === NINE_TEAM_ID) return true;
-  if (id.startsWith('org-team-') && id !== nineTeam?.holderId) return false;
+  if (externalTeamHolders.has(id) || (id.startsWith('org-team-') && id !== nineTeam?.holderId)) {
+    return { authorized: false, basis: null, holderId: id, holderName };
+  }
+  const rawRec = state.receivers?.[id];
+  if (rawRec?.teamId && rawRec.teamId !== NINE_TEAM_ID) {
+    return { authorized: false, basis: null, holderId: id, holderName };
+  }
+  if (rawRec?.authorizedNineFeeReceiver === false) {
+    return { authorized: false, basis: null, holderId: id, holderName };
+  }
+
+  // 3. Evidência explícita no cadastro do receiver ou lista de contas autorizadas da Nine
+  if (rawRec?.authorizedNineFeeReceiver === true) {
+    return { authorized: true, basis: 'explicit_nine_receiver', holderId: id, holderName };
+  }
+  if (Array.isArray(nineTeam?.authorizedFeeReceivers) && nineTeam.authorizedFeeReceivers.includes(id)) {
+    return { authorized: true, basis: 'team_nine_authorized_list', holderId: id, holderName };
+  }
+  if (rawRec?.teamId === NINE_TEAM_ID) {
+    return { authorized: true, basis: 'nine_team_receiver', holderId: id, holderName };
+  }
+
+  // 4. Evidência explícita de pessoa com vínculo ativo na equipe Nine autorizado para recebimento de taxas Nine
+  //    (NUNCA aceita função isolada nem mera existência de receiver/fornecedor/profissional!)
   const linkedPerson = (state.people ?? []).find((p) => p.id === id || p.receiverId === id || p.roleKey === id);
   if (linkedPerson) {
-    const links = linkedPerson.links ?? [];
-    if (links.length > 0 && !links.some((l) => l.org === NINE_TEAM_ID)) return false;
+    const nineActiveLink = (linkedPerson.links ?? []).find(
+      (l) => l.org === NINE_TEAM_ID && l.active && Array.isArray(l.roles) && l.roles.length > 0,
+    );
+    if (
+      nineActiveLink &&
+      (nineActiveLink.canReceiveNineFees === true || linkedPerson.authorizedNineFeeReceiver === true)
+    ) {
+      return { authorized: true, basis: 'nine_authorized_person', holderId: id, holderName };
+    }
   }
-  return Boolean(rec || state.productionPeople?.[id]);
+  return { authorized: false, basis: null, holderId: id, holderName };
+}
+
+export function isAuthorizedNineFeeHolder(state, holderId) {
+  return resolveNineFeeHolderAuthorization(state, holderId).authorized;
+}
+
+export function authorizedNineFeeHolders(state) {
+  const seen = new Set();
+  const list = [];
+  const pushIfAuthorized = (id) => {
+    if (!id || seen.has(id)) return;
+    const auth = resolveNineFeeHolderAuthorization(state, id);
+    if (auth.authorized) {
+      seen.add(id);
+      list.push({ id: auth.holderId, name: auth.holderName, basis: auth.basis });
+    }
+  };
+  pushIfAuthorized('nine-organization');
+  const nineTeam = teamById(state, NINE_TEAM_ID);
+  if (nineTeam?.holderId) pushIfAuthorized(nineTeam.holderId);
+  for (const id of nineTeam?.authorizedFeeReceivers ?? []) pushIfAuthorized(id);
+  for (const id of Object.keys(state.receivers ?? {})) pushIfAuthorized(id);
+  for (const p of state.people ?? []) {
+    if (p.receiverId) pushIfAuthorized(p.receiverId);
+    pushIfAuthorized(p.id);
+  }
+  return list.sort((a, b) =>
+    a.id === 'nine-organization'
+      ? -1
+      : b.id === 'nine-organization'
+        ? 1
+        : a.name.localeCompare(b.name, 'pt-BR'),
+  );
+}
+
+/**
+ * R06: Avalia validade histórica de um lançamento confirmado sem reclassificá-lo por mudanças cadastrais posteriores.
+ * Dados legados sem holderAuthorization não são auto-confirmados quando ambíguos (exceto conta institucional Nine).
+ */
+function classifyConfirmedEntry(state, e) {
+  if (e.holderDivergent === true) {
+    return { valid: false, legacyUnverified: false };
+  }
+  if (e.holderAuthorization && typeof e.holderAuthorization.validated === 'boolean') {
+    return { valid: e.holderAuthorization.validated, legacyUnverified: false };
+  }
+  const id = String(e.holder ?? '').trim();
+  const nineTeam = teamById(state, NINE_TEAM_ID);
+  if (id && (id === 'nine-organization' || (nineTeam?.holderId && id === nineTeam.holderId))) {
+    return { valid: true, legacyUnverified: false };
+  }
+  return { valid: false, legacyUnverified: true };
 }
 
 function flagClosedExternalReviewIfNeeded(show, teamId, ev, reason) {
@@ -91,6 +182,17 @@ function flagClosedExternalReviewIfNeeded(show, teamId, ev, reason) {
     ...ev,
     reason,
   };
+}
+
+function hasMaterialExternalEconomicChange(before, after) {
+  if (!before || !after) return false;
+  if (before.due !== after.due) return true;
+  if (before.totalInformed !== after.totalInformed) return true;
+  if (before.remainingToInform !== after.remainingToInform) return true;
+  if (after.divergentConfirmed !== before.divergentConfirmed && after.divergentConfirmed > 0n) return true;
+  if (after.confirmedExcess !== before.confirmedExcess && after.confirmedExcess > 0n) return true;
+  if (after.declaredExcess !== before.declaredExcess && after.declaredExcess > 0n) return true;
+  return false;
 }
 
 /**
@@ -174,9 +276,12 @@ export function teamFeeSummary(state, deal, show) {
     confirmedPaid: 0n,
     divergentConfirmed: 0n,
     declaredPending: 0n,
+    notLocatedPending: 0n,
     totalInformed: 0n,
     balance: 0n,
     remainingToInform: 0n,
+    confirmedExcess: 0n,
+    declaredExcess: 0n,
     excess: 0n,
     status: 'none',
     statusLabel: TEAM_FEE_STATUS_LABELS.none,
@@ -184,8 +289,10 @@ export function teamFeeSummary(state, deal, show) {
     entries: [],
     activeEntries: [],
     declaredEntries: [],
+    notLocatedEntries: [],
     confirmedEntries: [],
     divergentEntries: [],
+    unverifiedLegacyEntries: [],
     ruleLabel: 'Isento (padrão inicial)',
   };
   if (!show?.confirmedWith) return empty;
@@ -197,16 +304,25 @@ export function teamFeeSummary(state, deal, show) {
 
   const entries = ob?.entries ?? [];
   const activeEntries = entries.filter((e) => !e.voided);
-  const confirmedEntries = activeEntries.filter(
-    (e) => e.status === 'confirmed' && !e.holderDivergent && isAuthorizedNineFeeHolder(state, e.holder),
-  );
-  const divergentEntries = activeEntries.filter(
-    (e) => e.status === 'confirmed' && (Boolean(e.holderDivergent) || !isAuthorizedNineFeeHolder(state, e.holder)),
-  );
+  const confirmedEntries = [];
+  const divergentEntries = [];
+  const unverifiedLegacyEntries = [];
+  for (const e of activeEntries) {
+    if (e.status !== 'confirmed') continue;
+    const verdict = classifyConfirmedEntry(state, e);
+    if (verdict.valid) {
+      confirmedEntries.push(e);
+    } else {
+      divergentEntries.push(e);
+      if (verdict.legacyUnverified) unverifiedLegacyEntries.push(e);
+    }
+  }
   const declaredEntries = activeEntries.filter((e) => e.status === 'declared');
+  const notLocatedEntries = declaredEntries.filter((e) => e.conferenceStatus === 'not_located');
   const confirmedPaid = sum(confirmedEntries.map((e) => e.amount));
   const divergentConfirmed = sum(divergentEntries.map((e) => e.amount));
   const declaredPending = sum(declaredEntries.map((e) => e.amount));
+  const notLocatedPending = sum(notLocatedEntries.map((e) => e.amount));
   const totalInformed = confirmedPaid + declaredPending;
 
   const mode = ob?.mode ?? rule?.mode ?? 'exempt';
@@ -233,14 +349,20 @@ export function teamFeeSummary(state, deal, show) {
   const due = mode === 'exempt' ? 0n : computeTeamFeeDue(ob || rule, base);
   const balance = due != null ? (due > confirmedPaid ? due - confirmedPaid : 0n) : null;
   const remainingToInform = due != null ? (due > totalInformed ? due - totalInformed : 0n) : null;
-  const excess = due != null && confirmedPaid > due ? confirmedPaid - due : 0n;
+  const confirmedExcess = due != null && confirmedPaid > due ? confirmedPaid - due : 0n;
+  const declaredExcess =
+    due != null && totalInformed > due
+      ? totalInformed - (confirmedPaid > due ? confirmedPaid : due)
+      : 0n;
+  const excess = confirmedExcess + declaredExcess;
 
   let st;
   if (show.phase === 'canceled' && confirmedPaid === 0n && declaredPending === 0n && divergentConfirmed === 0n) st = 'canceled';
-  else if (excess > 0n) st = 'excess';
+  else if (confirmedExcess > 0n) st = 'excess';
+  else if (declaredExcess > 0n) st = 'declared_excess';
   else if (divergentConfirmed > 0n && (due == null || confirmedPaid < due)) st = 'divergent';
+  else if (notLocatedEntries.length > 0) st = 'not_located';
   else if (due == null) st = 'awaiting_base';
-  else if (due === 0n && declaredPending > 0n) st = 'excess';
   else if (due === 0n || (balance === 0n && confirmedPaid >= due)) st = 'paid';
   else if (confirmedPaid > 0n && balance > 0n) st = 'partial';
   else if (declaredPending > 0n) st = 'declared';
@@ -259,9 +381,12 @@ export function teamFeeSummary(state, deal, show) {
     confirmedPaid,
     divergentConfirmed,
     declaredPending,
+    notLocatedPending,
     totalInformed,
     balance,
     remainingToInform,
+    confirmedExcess,
+    declaredExcess,
     excess,
     status: st,
     statusLabel: TEAM_FEE_STATUS_LABELS[st] || st,
@@ -269,8 +394,10 @@ export function teamFeeSummary(state, deal, show) {
     entries,
     activeEntries,
     declaredEntries,
+    notLocatedEntries,
     confirmedEntries,
     divergentEntries,
+    unverifiedLegacyEntries,
     ruleLabel: formatTeamFeeRule(ob || rule),
   };
 }
@@ -293,6 +420,7 @@ export function listTeamFees(state, actor, filters = {}) {
     pending: 0n,
     count: 0,
     declaredCount: 0,
+    notLocatedCount: 0,
     openCount: 0,
     paidCount: 0,
     excessCount: 0,
@@ -351,9 +479,12 @@ export function listTeamFees(state, actor, filters = {}) {
           confirmedPaid: 0n,
           divergentConfirmed: 0n,
           declaredPending: 0n,
+          notLocatedPending: 0n,
           totalInformed: 0n,
           balance: 0n,
           remainingToInform: 0n,
+          confirmedExcess: 0n,
+          declaredExcess: 0n,
           excess: 0n,
           status: 'unconfirmed',
           statusLabel: TEAM_FEE_STATUS_LABELS.unconfirmed,
@@ -361,8 +492,10 @@ export function listTeamFees(state, actor, filters = {}) {
           entries: [],
           activeEntries: [],
           declaredEntries: [],
+          notLocatedEntries: [],
           confirmedEntries: [],
           divergentEntries: [],
+          unverifiedLegacyEntries: [],
           ruleLabel: 'Sem cobrança antes da confirmação',
         };
       } else if (finTeam === NINE_TEAM_ID && !hasOb) {
@@ -381,9 +514,12 @@ export function listTeamFees(state, actor, filters = {}) {
           confirmedPaid: 0n,
           divergentConfirmed: 0n,
           declaredPending: 0n,
+          notLocatedPending: 0n,
           totalInformed: 0n,
           balance: 0n,
           remainingToInform: 0n,
+          confirmedExcess: 0n,
+          declaredExcess: 0n,
           excess: 0n,
           status: 'not_applicable',
           statusLabel: TEAM_FEE_STATUS_LABELS.not_applicable,
@@ -391,8 +527,10 @@ export function listTeamFees(state, actor, filters = {}) {
           entries: [],
           activeEntries: [],
           declaredEntries: [],
+          notLocatedEntries: [],
           confirmedEntries: [],
           divergentEntries: [],
+          unverifiedLegacyEntries: [],
           ruleLabel: 'Gestão financeira Nine (sem taxa de equipe)',
         };
       } else if (show.financeScope === 'external' && !finTeam && !hasOb) {
@@ -411,9 +549,12 @@ export function listTeamFees(state, actor, filters = {}) {
           confirmedPaid: 0n,
           divergentConfirmed: 0n,
           declaredPending: 0n,
+          notLocatedPending: 0n,
           totalInformed: 0n,
           balance: 0n,
           remainingToInform: 0n,
+          confirmedExcess: 0n,
+          declaredExcess: 0n,
           excess: 0n,
           status: 'unknown_team',
           statusLabel: TEAM_FEE_STATUS_LABELS.unknown_team,
@@ -421,8 +562,10 @@ export function listTeamFees(state, actor, filters = {}) {
           entries: [],
           activeEntries: [],
           declaredEntries: [],
+          notLocatedEntries: [],
           confirmedEntries: [],
           divergentEntries: [],
+          unverifiedLegacyEntries: [],
           ruleLabel: 'Vínculo de equipe externa pendente',
         };
       } else {
@@ -461,9 +604,12 @@ export function listTeamFees(state, actor, filters = {}) {
       pending: sum(applicableList.filter((i) => i.fee.balance != null).map((i) => i.fee.balance)),
       count: applicableList.length,
       declaredCount: applicableList.filter((i) => i.fee.declaredPending > 0n).length,
-      openCount: applicableList.filter((i) => ['due', 'declared', 'partial', 'awaiting_base', 'divergent'].includes(i.fee.status)).length,
+      notLocatedCount: applicableList.filter((i) => i.fee.notLocatedPending > 0n).length,
+      openCount: applicableList.filter((i) =>
+        ['due', 'declared', 'not_located', 'partial', 'awaiting_base', 'divergent', 'declared_excess'].includes(i.fee.status),
+      ).length,
       paidCount: applicableList.filter((i) => i.fee.status === 'paid').length,
-      excessCount: applicableList.filter((i) => ['excess', 'divergent'].includes(i.fee.status)).length,
+      excessCount: applicableList.filter((i) => ['excess', 'declared_excess', 'divergent'].includes(i.fee.status)).length,
       awaitingBaseCount: applicableList.filter((i) => i.fee.status === 'awaiting_base').length,
     };
   };
@@ -485,9 +631,12 @@ export function listTeamFees(state, actor, filters = {}) {
       if (isHistoryOnly && !q) return false;
       return true;
     }
-    if (statusFilter === 'open') return ['due', 'declared', 'partial', 'awaiting_base', 'divergent'].includes(fee.status);
+    if (statusFilter === 'open') {
+      return ['due', 'declared', 'not_located', 'partial', 'awaiting_base', 'divergent', 'declared_excess'].includes(fee.status);
+    }
     if (statusFilter === 'declared') return fee.declaredPending > 0n;
-    if (statusFilter === 'excess') return ['excess', 'divergent'].includes(fee.status);
+    if (statusFilter === 'not_located') return fee.notLocatedPending > 0n;
+    if (statusFilter === 'excess') return ['excess', 'declared_excess', 'divergent'].includes(fee.status);
     if (statusFilter === 'not_applicable') return ['not_applicable', 'unknown_team'].includes(fee.status);
     if (statusFilter === 'history') return isHistoryOnly || fee.status === 'unconfirmed' || fee.status === 'canceled';
     return fee.status === statusFilter;
@@ -495,21 +644,23 @@ export function listTeamFees(state, actor, filters = {}) {
 
   items.sort((a, b) => {
     const prio = (st) =>
-      st === 'declared'
+      st === 'not_located'
         ? 0
-        : st === 'excess' || st === 'divergent'
+        : st === 'declared'
           ? 1
-          : st === 'due' || st === 'partial'
+          : st === 'excess' || st === 'declared_excess' || st === 'divergent'
             ? 2
-            : st === 'awaiting_base'
+            : st === 'due' || st === 'partial'
               ? 3
-              : st === 'paid'
+              : st === 'awaiting_base'
                 ? 4
-                : st === 'exempt'
+                : st === 'paid'
                   ? 5
-                  : st === 'not_applicable' || st === 'unknown_team'
+                  : st === 'exempt'
                     ? 6
-                    : 7;
+                    : st === 'not_applicable' || st === 'unknown_team'
+                      ? 7
+                      : 8;
     const diff = prio(a.fee.status) - prio(b.fee.status);
     return diff !== 0 ? diff : String(b.show.date || '').localeCompare(String(a.show.date || ''));
   });
@@ -575,6 +726,7 @@ export function overrideShowTeamFee(state, showId, actor, input) {
     requireValue(percentVal != null && percentVal > 0 && percentVal <= 1000000, 'Informe um percentual acima de 0% até 100%.');
   }
 
+  const priorSummary = teamFeeSummary(state, deal, show);
   const ev = stamp(actorHandle(actor));
   const rule = {
     mode,
@@ -590,8 +742,6 @@ export function overrideShowTeamFee(state, showId, actor, input) {
 
   const existing = show.teamFeeObligation;
   const hasActiveEntries = Boolean(existing?.entries?.some((e) => !e.voided));
-
-  const priorSummary = teamFeeSummary(state, deal, show);
   if (mode === 'exempt') {
     if (!hasActiveEntries) {
       // Sem fatos anteriores: isenção não deixa obrigação R$ 0 residual!
@@ -722,13 +872,105 @@ export function declareTeamFeePayment(state, showId, actor, input) {
 }
 
 /**
+ * R08 / D05.5: Nine Shows sinaliza "Não localizado" em pagamento informado pela equipe externa.
+ * Preserva o mesmo fato/obrigação sem criar novo débito, sem apagar snapshot/PDF e sem reabrir automaticamente o fechamento.
+ */
+export function markTeamFeeNotLocated(state, showId, actor, input = {}) {
+  const ctx = assertNineFeeOperator(state, actor);
+  const found = findShow(state, showId);
+  requireValue(found?.show?.teamFeeObligation, 'Obrigação de Taxa Nine Shows não encontrada.');
+  const { show } = found;
+  const ob = show.teamFeeObligation;
+  const entry = ob.entries.find((e) => !e.voided && e.id === input.entryId);
+  requireValue(entry, 'Lançamento informado não encontrado.');
+  requireValue(entry.status === 'declared', 'Ação "Não localizado" aplica-se apenas a pagamento informado ainda não confirmado.');
+
+  const req = String(input.requestId ?? '').trim();
+  const note = String(input.note ?? '').trim();
+  // Idempotência: dupla tentativa com mesmo requestId ou sem nova observação quando já sinalizado não duplica histórico
+  if (entry.conferenceStatus === 'not_located') {
+    if ((req && entry.notLocatedRequestId === req) || (!note || note === (entry.notLocatedNote || ''))) {
+      return entry;
+    }
+  }
+
+  const ev = stamp(actorHandle(actor));
+  entry.conferenceStatus = 'not_located';
+  entry.notLocatedAt = ev.at;
+  entry.notLocatedBy = ev.by;
+  entry.notLocatedByName = ctx.name;
+  entry.notLocatedNote = note;
+  entry.notLocatedRequestId = req || uid();
+  entry.teamComplementPending = false;
+  (ob.history ??= []).push({
+    id: uid(),
+    action: 'Pagamento não localizado na conferência Nine',
+    detail: money(entry.amount) + ' em ' + entry.date + (note ? ' · ' + note : ' · aguarda conferência de dados com a equipe'),
+    ...ev,
+  });
+  return entry;
+}
+
+/**
+ * R08 / D05.5: Equipe externa complementa dados ou anexa evidência opcional de pagamento já informado
+ * (ex.: após sinalização "Não localizado"), sem alterar valor nem forçar novo fechamento.
+ */
+export function complementTeamFeeDeclaration(state, showId, actor, input = {}) {
+  const found = findShow(state, showId);
+  requireValue(found?.show?.teamFeeObligation, 'Obrigação de Taxa Nine Shows não encontrada.');
+  const { show } = found;
+  const ob = show.teamFeeObligation;
+  const entry = ob.entries.find((e) => !e.voided && e.id === input.entryId);
+  requireValue(entry && entry.status === 'declared', 'Lançamento informado indisponível para complementação.');
+
+  const ctx = resolveActor(state, actor);
+  const authorized =
+    ctx.active &&
+    ctx.isExternalCtx &&
+    ctx.ctx === ob.debtorTeamId &&
+    canOpenShowFinance(state, actor, show);
+  requireValue(authorized, 'Somente o Financeiro ou Gestor da equipe devedora pode complementar esta declaração.');
+
+  const req = String(input.requestId ?? '').trim();
+  if (req && (entry.evidenceNotes ?? []).some((n) => n.requestId === req)) {
+    return entry;
+  }
+
+  const note = String(input.note ?? '').trim();
+  const destination = String(input.destination ?? '').trim();
+  const proofName = String(input.proofName ?? '').trim();
+  requireValue(note || destination || proofName, 'Informe uma observação, destino utilizado ou referência de comprovante.');
+
+  const ev = stamp(actorHandle(actor));
+  if (destination) entry.destination = destination;
+  if (note) entry.note = entry.note ? entry.note + ' | ' + note : note;
+  (entry.evidenceNotes ??= []).push({
+    id: uid(),
+    requestId: req || uid(),
+    note,
+    destination,
+    proofName,
+    byName: ctx.name,
+    ...ev,
+  });
+  entry.teamComplementPending = true;
+  (ob.history ??= []).push({
+    id: uid(),
+    action: 'Dados complementados pela equipe para conferência',
+    detail: [destination ? 'Destino: ' + destination : '', proofName ? 'Ref.: ' + proofName : '', note].filter(Boolean).join(' · '),
+    ...ev,
+  });
+  return entry;
+}
+
+/**
  * Nine Shows confere e confirma um pagamento informado pela equipe (ATUALIZA O MESMO FATO — zero duplicação!).
  */
 export function confirmTeamFeePayment(state, showId, actor, input) {
   const ctx = assertNineFeeOperator(state, actor);
   const found = findShow(state, showId);
   requireValue(found?.show?.teamFeeObligation, 'Obrigação de Taxa Nine Shows não encontrada.');
-  const { show } = found;
+  const { deal, show } = found;
   const ob = show.teamFeeObligation;
   const entry = ob.entries.find((e) => !e.voided && e.id === input.entryId);
   requireValue(entry, 'Lançamento informado não encontrado.');
@@ -739,13 +981,15 @@ export function confirmTeamFeePayment(state, showId, actor, input) {
     requireValue(false, 'Este recebimento já foi confirmado pela Nine Shows.');
   }
 
+  const beforeSummary = teamFeeSummary(state, deal, show);
   const confirmedAmount = input.amount != null && String(input.amount).trim() !== '' ? cents(input.amount) : entry.amount;
   requireValue(confirmedAmount != null && confirmedAmount > 0, 'Informe um valor positivo confirmado.');
   const confirmedDate = String(input.date ?? '').trim() || entry.date;
   requireValue(isDate(confirmedDate), 'Informe uma data válida de recebimento.');
   const holder = String(input.holder ?? '').trim() || 'nine-organization';
   requireValue(person(state, holder), 'Titular recebedor inválido.');
-  const validHolder = isAuthorizedNineFeeHolder(state, holder);
+  const holderAuth = resolveNineFeeHolderAuthorization(state, holder);
+  const validHolder = holderAuth.authorized;
   const allowDivergent = Boolean(input.allowDivergentHolder);
   requireValue(
     validHolder || allowDivergent,
@@ -765,11 +1009,23 @@ export function confirmTeamFeePayment(state, showId, actor, input) {
 
   const ev = stamp(actorHandle(actor));
   const priorSnapshot = structuredClone(entry);
+  const wasNotLocated = entry.conferenceStatus === 'not_located';
   entry.status = 'confirmed';
+  entry.conferenceStatus = 'confirmed';
+  entry.teamComplementPending = false;
   entry.amount = confirmedAmount;
   entry.date = confirmedDate;
   entry.holder = holder;
+  entry.holderNameAtConfirmation = holderAuth.holderName;
   entry.holderDivergent = !validHolder;
+  entry.holderAuthorization = {
+    validated: validHolder,
+    holderId: holder,
+    holderName: holderAuth.holderName,
+    basis: validHolder ? holderAuth.basis : 'explicit_divergent',
+    at: ev.at,
+    by: ev.by,
+  };
   entry.confirmRequestId = String(input.requestId ?? '').trim() || uid();
   entry.confirmedBy = ev.by;
   entry.confirmedByName = ctx.name;
@@ -783,16 +1039,30 @@ export function confirmTeamFeePayment(state, showId, actor, input) {
   }
   (ob.history ??= []).push({
     id: uid(),
-    action: validHolder ? 'Recebimento conferido e confirmado pela Nine' : 'Recebimento registrado em titular divergente (pendente conciliação)',
+    action: validHolder
+      ? wasNotLocated
+        ? 'Recebimento localizado e confirmado pela Nine'
+        : 'Recebimento conferido e confirmado pela Nine'
+      : 'Recebimento registrado em titular divergente (pendente conciliação)',
     detail:
       money(confirmedAmount) +
       ' em ' +
       confirmedDate +
       ' · ' +
-      (person(state, holder)?.name || holder) +
+      (holderAuth.holderName || holder) +
       (changed ? ' (ajustado de ' + money(priorSnapshot.amount) + ' · ' + reason + ')' : !validHolder ? ' · ' + reason : ''),
     ...ev,
   });
+
+  // R08 / D05.5: confirmação exata sem mudança econômica NÃO reabre fechamento externo;
+  // diferença efetiva de valor ou titular divergente sinaliza revisão material preservando PDF/snapshot v1!
+  const afterSummary = teamFeeSummary(state, deal, show);
+  if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+    const revReason = !validHolder
+      ? 'Taxa Nine Shows confirmada em titular divergente após fechamento: ' + reason
+      : 'Taxa Nine Shows confirmada com valor diferente do informado (' + money(priorSnapshot.amount) + ' → ' + money(confirmedAmount) + '): ' + reason;
+    flagClosedExternalReviewIfNeeded(show, ob.debtorTeamId, ev, revReason);
+  }
   return entry;
 }
 
@@ -803,7 +1073,7 @@ export function recordDirectTeamFeeReceipt(state, showId, actor, input) {
   const ctx = assertNineFeeOperator(state, actor);
   const found = findShow(state, showId);
   requireValue(found?.show?.teamFeeObligation, 'Obrigação de Taxa Nine Shows não encontrada.');
-  const { show } = found;
+  const { deal, show } = found;
   const ob = show.teamFeeObligation;
   requireValue(ob.mode !== 'exempt', 'Este Show está isento de Taxa Nine Shows.');
 
@@ -811,13 +1081,15 @@ export function recordDirectTeamFeeReceipt(state, showId, actor, input) {
   const existing = ob.entries.find((e) => e.requestId === req);
   if (existing) return existing;
 
+  const beforeSummary = teamFeeSummary(state, deal, show);
   const amount = cents(input.amount);
   requireValue(amount != null && amount > 0, 'Informe um valor positivo.');
   const date = String(input.date ?? '').trim();
   requireValue(isDate(date), 'Informe a data real do recebimento.');
   const holder = String(input.holder ?? '').trim() || 'nine-organization';
   requireValue(person(state, holder), 'Titular recebedor inválido.');
-  const validHolder = isAuthorizedNineFeeHolder(state, holder);
+  const holderAuth = resolveNineFeeHolderAuthorization(state, holder);
+  const validHolder = holderAuth.authorized;
   const allowDivergent = Boolean(input.allowDivergentHolder);
   requireValue(
     validHolder || allowDivergent,
@@ -834,10 +1106,20 @@ export function recordDirectTeamFeeReceipt(state, showId, actor, input) {
     requestId: req,
     origin: 'nine_direct',
     status: 'confirmed',
+    conferenceStatus: 'confirmed',
     amount,
     date,
     holder,
+    holderNameAtConfirmation: holderAuth.holderName,
     holderDivergent: !validHolder,
+    holderAuthorization: {
+      validated: validHolder,
+      holderId: holder,
+      holderName: holderAuth.holderName,
+      basis: validHolder ? holderAuth.basis : 'explicit_divergent',
+      at: ev.at,
+      by: ev.by,
+    },
     note: String(input.note ?? '').trim(),
     ...(reason ? { reason } : {}),
     confirmedBy: ev.by,
@@ -854,10 +1136,19 @@ export function recordDirectTeamFeeReceipt(state, showId, actor, input) {
       ' em ' +
       date +
       ' · ' +
-      (person(state, holder)?.name || holder) +
+      (holderAuth.holderName || holder) +
       (reason ? ' · ' + reason : entry.note ? ' · ' + entry.note : ''),
     ...ev,
   });
+  const afterSummary = teamFeeSummary(state, deal, show);
+  if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+    flagClosedExternalReviewIfNeeded(
+      show,
+      ob.debtorTeamId,
+      ev,
+      'Recebimento direto de Taxa Nine Shows registrado após fechamento (' + money(amount) + ')',
+    );
+  }
   return entry;
 }
 
@@ -867,7 +1158,7 @@ export function recordDirectTeamFeeReceipt(state, showId, actor, input) {
 export function correctTeamFeeEntry(state, showId, actor, input) {
   const found = findShow(state, showId);
   requireValue(found?.show?.teamFeeObligation, 'Obrigação de Taxa Nine Shows não encontrada.');
-  const { show } = found;
+  const { deal, show } = found;
   const ob = show.teamFeeObligation;
   const entry = ob.entries.find((e) => !e.voided && e.id === input.entryId);
   requireValue(entry, 'Lançamento indisponível para correção.');
@@ -887,6 +1178,7 @@ export function correctTeamFeeEntry(state, showId, actor, input) {
       : 'Correção fora do seu escopo.',
   );
 
+  const beforeSummary = teamFeeSummary(state, deal, show);
   const amount =
     input.amount != null && String(input.amount).trim() !== '' ? cents(input.amount) : entry.amount;
   requireValue(amount != null && amount > 0, 'Informe um valor positivo.');
@@ -896,24 +1188,40 @@ export function correctTeamFeeEntry(state, showId, actor, input) {
 
   let nextHolder = entry.holder || null;
   let nextDivergent = Boolean(entry.holderDivergent);
+  let nextHolderAuth = entry.holderAuthorization ?? null;
+  let holderExplicitlyUpdated = false;
   if (entry.status === 'confirmed' && isNineOp && Object.hasOwn(input, 'holder') && String(input.holder ?? '').trim()) {
-    nextHolder = String(input.holder).trim();
-    requireValue(person(state, nextHolder), 'Titular recebedor inválido.');
-    const validHolder = isAuthorizedNineFeeHolder(state, nextHolder);
+    const requestedHolder = String(input.holder).trim();
     const allowDivergent = Boolean(input.allowDivergentHolder);
-    requireValue(
-      validHolder || allowDivergent,
-      'Titular recebedor divergente da Nine Shows. Selecione um titular autorizado da Nine ou marque explicitamente o registro em titular divergente (sem quitar o saldo).',
-    );
-    nextDivergent = !validHolder;
+    const needsReeval =
+      requestedHolder !== (entry.holder || null) ||
+      allowDivergent !== Boolean(entry.holderDivergent) ||
+      !entry.holderAuthorization;
+    if (needsReeval) {
+      nextHolder = requestedHolder;
+      requireValue(person(state, nextHolder), 'Titular recebedor inválido.');
+      const holderAuth = resolveNineFeeHolderAuthorization(state, nextHolder);
+      const validHolder = holderAuth.authorized;
+      requireValue(
+        validHolder || allowDivergent,
+        'Titular recebedor divergente da Nine Shows. Selecione um titular autorizado da Nine ou marque explicitamente o registro em titular divergente (sem quitar o saldo).',
+      );
+      nextDivergent = !validHolder;
+      nextHolderAuth = {
+        validated: validHolder,
+        holderId: nextHolder,
+        holderName: holderAuth.holderName,
+        basis: validHolder ? holderAuth.basis : 'explicit_divergent',
+      };
+      holderExplicitlyUpdated = true;
+    }
   }
 
   if (
     amount === entry.amount &&
     date === entry.date &&
     note === (entry.note || '') &&
-    nextHolder === (entry.holder || null) &&
-    nextDivergent === Boolean(entry.holderDivergent)
+    !holderExplicitlyUpdated
   ) {
     return entry;
   }
@@ -926,9 +1234,14 @@ export function correctTeamFeeEntry(state, showId, actor, input) {
   entry.amount = amount;
   entry.date = date;
   entry.note = note;
-  if (entry.status === 'confirmed' && nextHolder) {
+  if (entry.status === 'confirmed' && holderExplicitlyUpdated && nextHolder) {
     entry.holder = nextHolder;
+    entry.holderNameAtConfirmation = nextHolderAuth.holderName;
     entry.holderDivergent = nextDivergent;
+    entry.holderAuthorization = { ...nextHolderAuth, at: ev.at, by: ev.by };
+  }
+  if (entry.status === 'declared' && entry.conferenceStatus === 'not_located' && isExternalOwner) {
+    entry.teamComplementPending = true;
   }
   entry.previous = prior;
   entry.reason = reason;
@@ -948,6 +1261,16 @@ export function correctTeamFeeEntry(state, showId, actor, input) {
       reason,
     ...ev,
   });
+
+  const afterSummary = teamFeeSummary(state, deal, show);
+  if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+    flagClosedExternalReviewIfNeeded(
+      show,
+      ob.debtorTeamId,
+      ev,
+      'Lançamento de Taxa Nine Shows corrigido após fechamento: ' + reason,
+    );
+  }
   return entry;
 }
 
@@ -957,7 +1280,7 @@ export function correctTeamFeeEntry(state, showId, actor, input) {
 export function undoTeamFeeEntry(state, showId, actor, input) {
   const found = findShow(state, showId);
   requireValue(found?.show?.teamFeeObligation, 'Obrigação de Taxa Nine Shows não encontrada.');
-  const { show } = found;
+  const { deal, show } = found;
   const ob = show.teamFeeObligation;
   const entry = ob.entries.find((e) => !e.voided && e.id === input.entryId);
   requireValue(entry, 'Lançamento indisponível.');
@@ -980,6 +1303,7 @@ export function undoTeamFeeEntry(state, showId, actor, input) {
   const reason = String(input.reason ?? '').trim();
   requireValue(input.onlyWrongRecord && reason, 'Confirme que o lançamento não ocorreu e informe o motivo.');
 
+  const beforeSummary = teamFeeSummary(state, deal, show);
   const ev = stamp(actorHandle(actor));
   entry.voided = { ...ev, reason };
   (ob.history ??= []).push({
@@ -988,5 +1312,15 @@ export function undoTeamFeeEntry(state, showId, actor, input) {
     detail: money(entry.amount) + ' · ' + reason,
     ...ev,
   });
+
+  const afterSummary = teamFeeSummary(state, deal, show);
+  if (hasMaterialExternalEconomicChange(beforeSummary, afterSummary)) {
+    flagClosedExternalReviewIfNeeded(
+      show,
+      ob.debtorTeamId,
+      ev,
+      'Anotação de Taxa Nine Shows desfeita após fechamento: ' + reason,
+    );
+  }
   return entry;
 }

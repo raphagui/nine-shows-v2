@@ -19,7 +19,7 @@ import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
 import { canAutoDistributeDeal, dealTeamPosition, isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
 import { listTeamFees, teamFeeSummary } from './team-fees.mjs';
-import { NINE_TEAM_ID, actorWithContext, resolveActor, showClosuresForTeam, teamName } from './teams.mjs';
+import { NINE_TEAM_ID, actorWithContext, resolveActor, showClosuresForTeam, showReviewForTeam, teamName } from './teams.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -113,7 +113,7 @@ function teamFeesPanel(state, ui, actor) {
   const statusPillKind = (st) =>
     st === 'paid'
       ? 'ok'
-      : ['declared', 'excess', 'divergent', 'awaiting_base', 'unknown_team'].includes(st)
+      : ['declared', 'not_located', 'excess', 'declared_excess', 'divergent', 'awaiting_base', 'unknown_team'].includes(st)
         ? 'warn'
         : '';
   const summaryCards =
@@ -178,6 +178,7 @@ function teamFeesPanel(state, ui, actor) {
       ['exempt', 'Isentos'],
       ['open', 'Em aberto'],
       ['declared', 'Informados para conferência'],
+      ['not_located', 'Não localizados'],
       ['paid', 'Recebidos'],
       ['excess', 'Excedente / divergente'],
       ['awaiting_base', 'Base de cachê a definir'],
@@ -202,6 +203,10 @@ function teamFeesPanel(state, ui, actor) {
               fee.applicable && fee.declaredEntries.length
                 ? modal('team-fee-confirm', 'Conferir recebimento', show.id, fee.declaredEntries[0].id, 'p03-dialog', 'primary small')
                 : '';
+            const notLocatedBtn =
+              fee.applicable && fee.declaredEntries.length && !(fee.notLocatedEntries?.length)
+                ? modal('team-fee-not-located', 'Não localizado', show.id, fee.declaredEntries[0].id, 'p03-dialog', 'small')
+                : '';
             const directBtn =
               fee.applicable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n)
                 ? modal('team-fee-direct', 'Registrar recebimento', show.id, '', 'p03-dialog', confirmBtn ? 'small' : 'primary small')
@@ -210,24 +215,29 @@ function teamFeesPanel(state, ui, actor) {
               'Taxa ' + show.artist,
               show.id,
               [
+                ...(fee.applicable && fee.declaredEntries.length
+                  ? [['Sinalizar não localizado', 'team-fee-not-located']]
+                  : []),
                 ['Histórico da taxa', 'team-fee-history'],
                 ['Abrir ficha do Show', 'open-show-finance'],
               ],
               'p03-dialog',
-              '',
+              fee.declaredEntries[0]?.id || '',
             );
+            const notLocNote = fee.notLocatedEntries?.[0]?.notLocatedNote || '';
             const valueDetail = fee.applicable
               ? [
                   'Devido: <strong>' + fmt(fee.due) + '</strong>',
                   fee.declaredPending > 0n ? 'Informado: <strong>' + fmt(fee.declaredPending) + '</strong>' : '',
                   fee.confirmedPaid > 0n ? 'Recebido: <strong>' + fmt(fee.confirmedPaid) + '</strong>' : '',
-                  fee.excess > 0n
-                    ? 'Excedente: <strong>' + fmt(fee.excess) + '</strong>'
-                    : fee.divergentConfirmed > 0n
-                      ? 'Titular divergente: <strong>' + fmt(fee.divergentConfirmed) + '</strong>'
-                      : fee.balance != null
-                        ? 'Saldo: <strong>' + fmt(fee.balance) + '</strong>'
-                        : '',
+                  fee.confirmedExcess > 0n ? 'Excedente confirmado: <strong>' + fmt(fee.confirmedExcess) + '</strong>' : '',
+                  fee.declaredExcess > 0n ? 'Excedente informado: <strong>' + fmt(fee.declaredExcess) + '</strong>' : '',
+                  fee.divergentConfirmed > 0n
+                    ? 'Titular divergente: <strong>' + fmt(fee.divergentConfirmed) + '</strong>'
+                    : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null
+                      ? 'Saldo: <strong>' + fmt(fee.balance) + '</strong>'
+                      : '',
+                  notLocNote ? 'Obs.: ' + esc(notLocNote) : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -263,6 +273,7 @@ function teamFeesPanel(state, ui, actor) {
               pill(fee.statusLabel, statusPillKind(fee.status)) +
               editBtn +
               confirmBtn +
+              notLocatedBtn +
               directBtn +
               menu +
               '</div></div>'
@@ -670,25 +681,33 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
         : '',
     });
   }
-  // T03: No Financeiro da equipe externa, exibir Taxa Nine Shows naturalmente na mesa de pagamentos APENAS se aplicável!
+  // T03 / R07 / R08: No Financeiro da equipe externa, exibir Taxa Nine Shows naturalmente na mesa de pagamentos APENAS se aplicável!
   if (viewTeamId !== NINE_TEAM_ID) {
     const fee = teamFeeSummary(state, p.deal, p.show);
     if (fee.applicable && fee.debtorTeamId === viewTeamId) {
       const ninePayee = person(state, 'nine-organization') || { id: 'nine-organization', name: 'Nine Shows', destination: '', destinationType: 'pix' };
+      const canHandleDeclared = (editable || fee.notLocatedPending > 0n) && p.show.phase !== 'canceled';
       const declareBtn =
         editable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.remainingToInform == null || fee.remainingToInform > 0n)
           ? modal('team-fee-declare', 'Informar pagamento', id, '', 'p03-dialog', 'primary small')
-          : '';
+          : canHandleDeclared && fee.notLocatedEntries.length
+            ? modal('team-fee-complement', 'Complementar', id, fee.notLocatedEntries[0].id, 'p03-dialog', 'primary small')
+            : '';
+      const firstNotLoc = fee.notLocatedEntries[0];
       const feeNote =
-        fee.declaredPending > 0n
-          ? 'Informado ' + fmt(fee.declaredPending) + ' · aguarda conferência da Nine'
-          : fee.status === 'awaiting_base'
-            ? 'Valor calculado assim que o cachê original for definido'
-            : fee.status === 'paid'
-              ? 'Recebimento confirmado pela Nine Shows'
-              : fee.status === 'excess'
-                ? 'Pagamento confirmado acima da taxa atual · conferir diferença'
-                : '';
+        fee.confirmedExcess > 0n
+          ? 'Pagamento confirmado acima da taxa atual (' + fmt(fee.confirmedExcess) + ') · conferir diferença'
+          : fee.declaredExcess > 0n
+            ? 'Excedente informado de ' + fmt(fee.declaredExcess) + ' · corrija ou regularize antes de fechar'
+            : firstNotLoc
+              ? 'Nine sinalizou não localizado' + (firstNotLoc.notLocatedNote ? ': ' + firstNotLoc.notLocatedNote : ' · confira dados ou anexe referência')
+              : fee.declaredPending > 0n
+                ? 'Informado ' + fmt(fee.declaredPending) + ' · aguarda conferência da Nine'
+                : fee.status === 'awaiting_base'
+                  ? 'Valor calculado assim que o cachê original for definido'
+                  : fee.status === 'paid'
+                    ? 'Recebimento confirmado pela Nine Shows'
+                    : '';
       rows.push({
         group: 0,
         id: 'team-fee:' + id,
@@ -699,24 +718,37 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
         value: fee.due,
         paid: fee.confirmedPaid,
         left: fee.balance,
-        warn: fee.status === 'excess',
+        warn: ['excess', 'declared_excess', 'divergent', 'not_located'].includes(fee.status),
         ownFee: false,
         ownSettled: 0n,
         selfPayBlocked: false,
         preRightPaid: false,
         estimated: fee.status === 'awaiting_base',
         customStatusLabel: fee.externalStatusLabel,
-        customStatusKind: fee.status === 'paid' ? 'ok' : ['declared', 'excess', 'awaiting_base'].includes(fee.status) ? 'warn' : '',
+        customStatusKind:
+          fee.status === 'paid'
+            ? 'ok'
+            : ['declared', 'not_located', 'excess', 'declared_excess', 'divergent', 'awaiting_base'].includes(fee.status)
+              ? 'warn'
+              : '',
         payee: ninePayee,
         pay: declareBtn,
-        menu: rowMenu('Taxa Nine Shows', id, [
-          ['Histórico da taxa', 'team-fee-history'],
-          ...(editable && fee.declaredEntries.length
-            ? [
-                ['Corrigir pagamento informado', 'team-fee-correct'],
-              ]
-            : []),
-        ], 'p03-dialog', fee.declaredEntries[0]?.id || ''),
+        menu: rowMenu(
+          'Taxa Nine Shows',
+          id,
+          [
+            ['Histórico da taxa', 'team-fee-history'],
+            ...(canHandleDeclared && fee.declaredEntries.length
+              ? [
+                  ['Complementar dados / evidência', 'team-fee-complement'],
+                  ['Corrigir pagamento informado', 'team-fee-correct'],
+                  ['Desfazer anotação incorreta', 'team-fee-undo'],
+                ]
+              : []),
+          ],
+          'p03-dialog',
+          fee.declaredEntries[0]?.id || '',
+        ),
       });
     }
   }
@@ -1307,6 +1339,7 @@ export function financeShow(state, ui, show) {
     account = balances(p);
   const frozen = closed(show, viewTeamId),
     closures = showClosuresForTeam(show, viewTeamId),
+    activeReview = showReviewForTeam(show, viewTeamId),
     isExternal = external(p),
     id = show.id;
   const fee = teamFeeSummary(state, p.deal, show);
@@ -1569,15 +1602,27 @@ export function financeShow(state, ui, show) {
                 '</strong> · Saldo: <strong>' +
                 fmt(fee.balance) +
                 '</strong>' +
-                (fee.excess > 0n ? ' · Excedente: <strong>' + fmt(fee.excess) + '</strong>' : '')
+                (fee.confirmedExcess > 0n ? ' · Excedente confirmado: <strong>' + fmt(fee.confirmedExcess) + '</strong>' : '') +
+                (fee.declaredExcess > 0n ? ' · Excedente informado: <strong>' + fmt(fee.declaredExcess) + '</strong>' : '') +
+                (fee.notLocatedEntries?.[0]?.notLocatedNote ? ' · Não localizado: ' + esc(fee.notLocatedEntries[0].notLocatedNote) : '')
               : 'Sem cobrança nem pendência nesta apresentação.') +
             '</small></div><div class="actions">' +
-            pill(fee.statusLabel, fee.status === 'paid' ? 'ok' : ['declared', 'excess', 'divergent', 'awaiting_base'].includes(fee.status) ? 'warn' : '') +
+            pill(
+              fee.statusLabel,
+              fee.status === 'paid'
+                ? 'ok'
+                : ['declared', 'not_located', 'excess', 'declared_excess', 'divergent', 'awaiting_base'].includes(fee.status)
+                  ? 'warn'
+                  : '',
+            ) +
             (actorCtx.isNineAdmin && p.show.phase !== 'canceled'
               ? modal('team-fee-override', 'Editar taxa', id, '', 'p03-dialog', 'small')
               : '') +
             (fee.applicable && fee.declaredEntries.length
               ? modal('team-fee-confirm', 'Conferir recebimento', id, fee.declaredEntries[0].id, 'p03-dialog', 'primary small')
+              : '') +
+            (fee.applicable && fee.declaredEntries.length && !(fee.notLocatedEntries?.length)
+              ? modal('team-fee-not-located', 'Não localizado', id, fee.declaredEntries[0].id, 'p03-dialog', 'small')
               : '') +
             (fee.applicable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n)
               ? modal('team-fee-direct', 'Registrar recebimento', id, '', 'p03-dialog', fee.declaredEntries.length ? 'small' : 'primary small')
@@ -1638,10 +1683,24 @@ export function financeShow(state, ui, show) {
       : tabs + (ui.financeTab === 'payments' ? payments(state, p, editable, viewTeamId) : receipts(state, p, editable, viewTeamId))) +
     (!isExternal
       ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' +
-        (frozen ? 'Fechamento concluído' : canClose ? 'Pronto para concluir' : 'Fechamento do Show') +
+        (frozen ? 'Fechamento concluído' : activeReview ? 'Revisão financeira em aberto · v' + activeReview.version : canClose ? 'Pronto para concluir' : 'Fechamento do Show') +
         '</h2>' +
+        (activeReview
+          ? '<p class="note warnnote" data-closing-review-notice>' +
+            esc(activeReview.reason || 'Alteração material após fechamento anterior. Regularize os fatos para emitir nova versão preservando os PDFs anteriores.') +
+            '</p>'
+          : '') +
         (frozen
-          ? '<p class="muted">Demonstrativo disponível para consulta.</p>'
+          ? '<p class="muted">Demonstrativo disponível para consulta.</p>' +
+            (!isNineContext && fee.applicable && fee.debtorTeamId === viewTeamId && fee.notLocatedPending > 0n
+              ? '<p class="note warnnote" data-team-fee-not-located-notice>Fechamento v' +
+                closures.at(-1).version +
+                ' preservado · A Nine marcou o pagamento da Taxa Nine Shows como <strong>não localizado</strong>' +
+                (fee.notLocatedEntries[0]?.notLocatedNote ? ' (' + esc(fee.notLocatedEntries[0].notLocatedNote) + ')' : '') +
+                '. Confira os dados ou complemente o comprovante sem reabrir o fechamento. ' +
+                modal('team-fee-complement', 'Responder / complementar', id, fee.notLocatedEntries[0]?.id || '', 'p03-dialog', 'small') +
+                '</p>'
+              : '')
           : canClose
             ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emissão do demonstrativo.</p>'
             : (groupedIssues.length
