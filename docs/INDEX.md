@@ -77,9 +77,10 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [PF-ordinary](https://github.com/raphagui/nine-shows-v2/blob/0d30cef1329a1a46f552c6f3bfefa11452d4926f/reviews/PROTOTYPE_UX_02B_PF_ORDINARY_REPORT.md) | Baixa comum Fee/comissão, fechamento HO05; revisão §6 e reprovação humana de novos Shows §7 em PRODUCT_RECONCILIATION_PF; C06–11 e residuais L02/H06 |
 | [Preparação, missão e revisão focal Produção/Financeiro](../reviews/PROTOTYPE_UX_02B_FINANCE_PREPARATION.md) | PF01–06/TPF01–06; baseline Harmonia corrigida definida, reconciliar diff e obter autorização |
 | [Registro UX-02B](../reviews/PROTOTYPE_UX_02B_STUDY.md) | Escopo, reconciliação focal, ensaios, feedback humano e refinamentos R1/R2/R2.1; sem autorização de integração |
-| [UX-03B navegável R1](design/NINE_UX_STUDY_03_B.html) | Estudo login, início por função, equipes, vínculos/acessos e notificações; evidências/limites no registro UX-03, avaliação humana pendente |
+| [UX-03B navegável R1](design/NINE_UX_STUDY_03_B.html) | Estudo login, início por função, equipes, vínculos/acessos e notificações; evidências/limites no registro UX-03, direção visual aceita |
 | [UX-03A navegável](design/NINE_UX_STUDY_03_A.html) | Estudo de exceções multiartistas, gestão e acesso externos; avaliação humana parcial U3-H01–11 |
 | [Missão UX-03B T01–06](../reviews/PROTOTYPE_UX_03B_INTEGRATION_MISSION.md) | Integração experimental autorizada: identidade/equipes, N repasses, taxa inicialmente isenta, visual, riders, testes e limites |
+| [Entrega integrada UX-03B](https://github.com/raphagui/nine-shows-v2/blob/e5e88dee23b77577ec5cbd35881fedfea44c3bed/reviews/PROTOTYPE_UX_03B_INTEGRATION_REPORT.md) | T01–06 publicados; revisão independente e U3B-R01–04 no registro UX-03, avaliação humana pendente |
 | [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas, aceite visual e autorização experimental T01–06 |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
 | [Revisão P03-R1](../reviews/PROTOTYPE_P03_R1_REVIEW.md) | Entrega verificada, amostra visual, C4/C5 reproduzidos, homologação pendente |
