@@ -1,6 +1,6 @@
 import { receiptLink, signalLabel } from './signals.mjs';
 import { ARTISTS, findShow, formatDate, money, percentText, status, uid } from './domain.mjs';
-import { closed, sum, termsOf } from './economics.mjs';
+import { actorTeamId, closed, sum, termsOf } from './economics.mjs';
 import {
   balance,
   canEditFinance,
@@ -18,6 +18,8 @@ import { legacyPanel } from './production-views.mjs';
 import { productionRecord } from './production.mjs';
 import { accountReceipts, receiptHolder, receiptKey } from './receipts.mjs';
 import { canAutoDistributeDeal, dealTeamPosition, isOwnFeeFact, position, receiptAllocation } from './settlement.mjs';
+import { listTeamFees, teamFeeSummary } from './team-fees.mjs';
+import { NINE_TEAM_ID, actorWithContext, resolveActor, showClosuresForTeam, teamName } from './teams.mjs';
 import { agreedQuote, readyToClose } from './r1-agreement.mjs';
 import { esc, rowMenu } from './views.mjs';
 
@@ -87,15 +89,135 @@ function balances(p) {
     ownSettled: sum(p.rows.map((r) => r.ownSettled ?? 0n)),
   };
 }
+function teamFeesPanel(state, ui, actor) {
+  const ctx = resolveActor(state, actor);
+  const res = listTeamFees(state, actor, {
+    q: ui.teamFeeQuery || '',
+    status: ui.teamFeeStatus || '',
+  });
+  const totals = res.totals;
+  const statusPillKind = (st) =>
+    st === 'paid' ? 'ok' : ['declared', 'excess', 'awaiting_base'].includes(st) ? 'warn' : '';
+  return (
+    summary([
+      ['Previsto em taxas', totals.due, totals.count ? totals.count + (totals.count === 1 ? ' Show com taxa' : ' Shows com taxa') : 'Sem cobranças ativas'],
+      ['Informado pela equipe', totals.declaredPending, totals.declaredCount ? totals.declaredCount + ' aguardando conferência' : 'Nenhuma declaração pendente'],
+      ['Recebido confirmado', totals.confirmedPaid, 'Receita confirmada Nine'],
+      ['Saldo a receber', totals.pending, totals.awaitingBaseCount ? totals.awaitingBaseCount + ' aguardando definição de cachê' : 'Taxas em aberto'],
+    ]) +
+    '<div class="filter"><input type="search" name="teamFeeQuery" placeholder="Buscar equipe, artista ou Show" aria-label="Buscar equipe, artista ou Show" value="' +
+    esc(ui.teamFeeQuery || '') +
+    '"><select data-filter name="teamFeeStatus" aria-label="Situação da taxa">' +
+    [
+      ['', 'Todas as situações'],
+      ['open', 'Em aberto'],
+      ['declared', 'Informadas para conferência'],
+      ['partial', 'Parciais'],
+      ['paid', 'Recebidas'],
+      ['awaiting_base', 'A definir cachê'],
+      ['excess', 'Com excedente'],
+    ]
+      .map(
+        ([v, t]) =>
+          '<option value="' + v + '" ' + ((ui.teamFeeStatus || '') === v ? 'selected' : '') + '>' + t + '</option>',
+      )
+      .join('') +
+    '</select></div>' +
+    '<div class="panel" data-team-fees-panel>' +
+    (res.items.length
+      ? res.items
+          .map(({ show, fee }) => {
+            const confirmBtn = fee.declaredEntries.length
+              ? modal('team-fee-confirm', 'Conferir recebimento', show.id, fee.declaredEntries[0].id, 'p03-dialog', 'primary small')
+              : '';
+            const directBtn =
+              fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n)
+                ? modal('team-fee-direct', 'Registrar recebimento', show.id, '', 'p03-dialog', confirmBtn ? 'small' : 'primary small')
+                : '';
+            const menu = rowMenu('Taxa ' + show.artist, show.id, [
+              ['Histórico da taxa', 'team-fee-history'],
+              ctx.isNineAdmin && ['Exceção / isentar neste Show', 'team-fee-override'],
+            ], 'p03-dialog', '');
+            return (
+              '<div class="item r-team-fee-row" data-team-fee-show="' +
+              esc(show.id) +
+              '"><div><b>' +
+              esc(show.title) +
+              '</b> · ' +
+              esc(show.artist) +
+              '<br><small>' +
+              esc(fee.debtorTeamName) +
+              ' · ' +
+              esc(formatDate(show.date)) +
+              ' · ' +
+              esc(fee.ruleLabel) +
+              '</small><br><small>Devido: <strong>' +
+              fmt(fee.due) +
+              '</strong> · Informado: <strong>' +
+              fmt(fee.declaredPending) +
+              '</strong> · Recebido: <strong>' +
+              fmt(fee.confirmedPaid) +
+              '</strong> · Saldo: <strong>' +
+              fmt(fee.balance) +
+              '</strong></small></div><div class="actions">' +
+              pill(fee.statusLabel, statusPillKind(fee.status)) +
+              confirmBtn +
+              directBtn +
+              link('#financeiro/' + show.id, 'Ficha ›', 'small ghost') +
+              menu +
+              '</div></div>'
+            );
+          })
+          .join('')
+      : '<p class="empty" data-team-fees-empty>Nenhuma taxa a receber</p>') +
+    '</div>'
+  );
+}
+
 export function financeIndex(state, ui) {
+  const actor = actorWithContext(ui.role, ui.ctx);
+  const viewTeamId = actorTeamId(state, actor);
+  const isNineContext = viewTeamId === NINE_TEAM_ID;
+  const nineFeeOverview = isNineContext ? listTeamFees(state, actor) : null;
+  const showFeeTabs = Boolean(isNineContext && nineFeeOverview?.authorized);
+  const activeIndexTab = showFeeTabs && ui.financeIndexTab === 'taxas' ? 'taxas' : 'fechamentos';
+
+  const indexTabsHtml = showFeeTabs
+    ? '<div class="tabs" role="tablist" aria-label="Visões do Financeiro" style="margin-bottom:14px">' +
+      '<button type="button" role="tab" aria-selected="' +
+      (activeIndexTab === 'fechamentos') +
+      '" class="' +
+      (activeIndexTab === 'fechamentos' ? 'active' : '') +
+      '" data-action="finance-index-tab" data-tab="fechamentos">Fechamentos</button>' +
+      '<button type="button" role="tab" aria-selected="' +
+      (activeIndexTab === 'taxas') +
+      '" class="' +
+      (activeIndexTab === 'taxas' ? 'active' : '') +
+      '" data-action="finance-index-tab" data-tab="taxas">Taxas de equipes' +
+      (nineFeeOverview.totals.declaredCount > 0
+        ? ' <span class="count">' + nineFeeOverview.totals.declaredCount + '</span>'
+        : nineFeeOverview.totals.openCount > 0
+          ? ' <span class="count">' + nineFeeOverview.totals.openCount + '</span>'
+          : '') +
+      '</button></div>'
+    : '';
+
+  if (activeIndexTab === 'taxas') {
+    return (
+      '<div class="head"><div><div class="eyebrow">Operação financeira · Nine Shows</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos, fechamento por Show e taxas de equipes.</p></div></div>' +
+      indexTabsHtml +
+      teamFeesPanel(state, ui, actor)
+    );
+  }
+
   const order = (id) => (id === 'p03-palco' ? 0 : id === 'r1-mares' ? 1 : 2);
-  const shows = financeList(state, ui.role).sort((a, b) => order(a.id) - order(b.id));
-  const all = shows.map((s) => position(state, s.id));
+  const shows = financeList(state, actor).sort((a, b) => order(a.id) - order(b.id));
+  const all = shows.map((s) => position(state, s.id, { viewTeamId }));
   const q = (ui.operationQuery || '').trim().toLocaleLowerCase('pt-BR');
   const visible = all.filter(
     (p) =>
       (p.show.title + ' ' + p.show.artist).toLocaleLowerCase('pt-BR').includes(q) &&
-      (!ui.financeMode || (external(p) ? 'external' : 'internal') === ui.financeMode),
+      (!isNineContext || !ui.financeMode || (external(p) ? 'external' : 'internal') === ui.financeMode),
   );
   const internal = visible.filter((p) => !external(p));
   const knownGrossShows = internal.filter((p) => p.gross != null);
@@ -108,12 +230,12 @@ export function financeIndex(state, ui) {
   const selectedIds = new Set(visible.map(p => p.show.id));
   const wholeDeals = [...new Set(visible.map(p => p.deal))].filter(deal =>
     deal.shows.length > 1 && deal.shows.every(s => selectedIds.has(s.id)));
-  const accounts = wholeDeals.map(deal => accountReceipts(deal, deal.shows[0]));
+  const accounts = wholeDeals.map(deal => accountReceipts(deal, deal.shows[0], state));
   const pkgWord = accounts.length === 1 ? '1 pacote' : accounts.length + ' pacotes';
-  const contractual = accounts.length ? '<p class="muted">Acordos completos na seleção (' + pkgWord + ') · Recebido ' +
+  const contractual = isNineContext && accounts.length ? '<p class="muted">Acordos completos na seleção (' + pkgWord + ') · Recebido ' +
     fmt(sum(accounts.map(a => a.received))) + ' · Saldo contratual ' +
     fmt(accounts.every(a => a.remaining != null) ? sum(accounts.map(a => a.remaining)) : null) + '</p>' : '';
-  const externalPending = visible.filter(p => external(p) && (p.disputed || p.pendingAssignment));
+  const externalPending = isNineContext ? visible.filter(p => external(p) && (p.disputed || p.pendingAssignment)) : [];
   const externalNote = externalPending.length ? '<p class="muted">Gestão externa · recebimento individual a conferir · Subtotal atribuído válido nas apresentações pendentes ' +
     fmt(sum(externalPending.map(p => p.validReceived))) + '</p>' : '';
   const dues = visible.map((p) => balances(p).due);
@@ -127,9 +249,11 @@ export function financeIndex(state, ui) {
       : knownBalShows.length
         ? sum(knownBalShows.map((p) => BigInt(p.gross) - BigInt(p.received)))
         : null;
-  const pendingTransfersSummary = wholeDeals
-    .map((deal) => dealTeamPosition(state, deal))
-    .filter((tp) => tp.isMixed && (tp.pendingInbound > 0n || tp.pendingOutbound > 0n));
+  const pendingTransfersSummary = isNineContext
+    ? wholeDeals
+        .map((deal) => dealTeamPosition(state, deal))
+        .filter((tp) => tp.isMixed && (tp.pendingInbound > 0n || tp.pendingOutbound > 0n))
+    : [];
   const transferNote = pendingTransfersSummary.length
     ? '<p class="muted">Repasses entre equipes pendentes nos pacotes: ' +
       [
@@ -144,8 +268,16 @@ export function financeIndex(state, ui) {
         .join(' · ') +
       '</p>'
     : '';
+  const ctxLabel = isNineContext ? 'Operação financeira' : 'Financeiro · ' + teamName(state, viewTeamId);
   return (
-    '<div class="head"><div><div class="eyebrow">Operação financeira</div><h1>Financeiro</h1><p class="subtitle">Recebimentos, pagamentos e fechamento por Show.</p></div></div>' +
+    '<div class="head"><div><div class="eyebrow">' +
+    esc(ctxLabel) +
+    '</div><h1>Financeiro</h1><p class="subtitle">' +
+    (isNineContext
+      ? 'Recebimentos, pagamentos e fechamento por Show.'
+      : 'Shows, recebimentos, pagamentos e fechamento sob gestão de ' + esc(teamName(state, viewTeamId)) + '.') +
+    '</p></div></div>' +
+    indexTabsHtml +
     summary([
       [
         'Valor contratado',
@@ -165,23 +297,29 @@ export function financeIndex(state, ui) {
         !dues.length ? 0n : knownDues.length ? sum(knownDues) : null,
         missingDueCount > 0
           ? 'Subtotal conhecido · ' + missingDueCount + ' com apuração pendente'
-          : 'Obrigações da Nine',
+          : isNineContext
+            ? 'Obrigações da Nine'
+            : 'Obrigações da equipe',
       ],
     ]) +
     contractual + transferNote + externalNote + '<div class="filter"><input type="search" name="operationQuery" placeholder="Buscar Show ou artista" aria-label="Buscar Show ou artista" value="' +
     esc(ui.operationQuery) +
-    '"><select data-filter name="financeMode" aria-label="Situação">' +
-    [
-      ['', 'Todas as situações'],
-      ['internal', 'Gestão interna'],
-      ['external', 'Gestão externa'],
-    ]
-      .map(
-        ([v, t]) =>
-          '<option value="' + v + '" ' + (ui.financeMode === v ? 'selected' : '') + '>' + t + '</option>',
-      )
-      .join('') +
-    '</select></div>' +
+    '">' +
+    (isNineContext
+      ? '<select data-filter name="financeMode" aria-label="Situação">' +
+        [
+          ['', 'Todas as situações'],
+          ['internal', 'Gestão interna'],
+          ['external', 'Gestão externa'],
+        ]
+          .map(
+            ([v, t]) =>
+              '<option value="' + v + '" ' + (ui.financeMode === v ? 'selected' : '') + '>' + t + '</option>',
+          )
+          .join('') +
+        '</select>'
+      : '') +
+    '</div>' +
     '<div class="panel">' +
     (visible
       .map(
@@ -202,10 +340,10 @@ export function financeIndex(state, ui) {
               : fmt(balances(p).due) + '<br><small>Falta pagar</small>') +
           '</div><div>' +
           pill(
-            external(p) ? scopeLabel(p) : closed(p.show) ? 'Fechado' : 'Em andamento',
-            external(p) ? '' : closed(p.show) ? 'ok' : 'warn',
+            external(p) ? scopeLabel(p) : closed(p.show, viewTeamId) ? 'Fechado' : 'Em andamento',
+            external(p) ? '' : closed(p.show, viewTeamId) ? 'ok' : 'warn',
           ) +
-          (p.teamTransfer?.isMixed && (p.teamTransfer.showPendingInbound > 0n || (!external(p) && p.teamTransfer.pendingOutbound > 0n))
+          (p.teamTransfer?.isMixed && (p.teamTransfer.showPendingInbound > 0n || (!external(p) && isNineContext && p.teamTransfer.pendingOutbound > 0n))
             ? ' ' + pill('Repasse pendente', 'warn')
             : '') +
           '</div><span>›</span></button>',
@@ -273,7 +411,7 @@ const direct = (cmd, id, quote, label = 'Marcar pago') =>
         'pay small',
       )
     : '';
-function payments(state, p, editable) {
+function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
   const id = p.show.id;
   const rows = p.rows.map((r) => {
     const key = r.kind;
@@ -418,6 +556,56 @@ function payments(state, p, editable) {
         : '',
     });
   }
+  // T03: No Financeiro da equipe externa, exibir Taxa Nine Shows naturalmente na mesa de pagamentos APENAS se aplicável!
+  if (viewTeamId !== NINE_TEAM_ID) {
+    const fee = teamFeeSummary(state, p.deal, p.show);
+    if (fee.applicable && fee.debtorTeamId === viewTeamId) {
+      const ninePayee = person(state, 'nine-organization') || { id: 'nine-organization', name: 'Nine Shows', destination: '', destinationType: 'pix' };
+      const declareBtn =
+        editable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.remainingToInform == null || fee.remainingToInform > 0n)
+          ? modal('team-fee-declare', 'Informar pagamento', id, '', 'p03-dialog', 'primary small')
+          : '';
+      const feeNote =
+        fee.declaredPending > 0n
+          ? 'Informado ' + fmt(fee.declaredPending) + ' · aguarda conferência da Nine'
+          : fee.status === 'awaiting_base'
+            ? 'Valor calculado assim que o cachê original for definido'
+            : fee.status === 'paid'
+              ? 'Recebimento confirmado pela Nine Shows'
+              : fee.status === 'excess'
+                ? 'Pagamento confirmado acima da taxa atual · conferir diferença'
+                : '';
+      rows.push({
+        group: 0,
+        id: 'team-fee:' + id,
+        name: 'Nine Shows',
+        why: 'Taxa Nine Shows · ' + fee.ruleLabel,
+        note: feeNote,
+        rate: '',
+        value: fee.due,
+        paid: fee.confirmedPaid,
+        left: fee.balance,
+        warn: fee.status === 'excess',
+        ownFee: false,
+        ownSettled: 0n,
+        selfPayBlocked: false,
+        preRightPaid: false,
+        estimated: fee.status === 'awaiting_base',
+        customStatusLabel: fee.externalStatusLabel,
+        customStatusKind: fee.status === 'paid' ? 'ok' : ['declared', 'excess', 'awaiting_base'].includes(fee.status) ? 'warn' : '',
+        payee: ninePayee,
+        pay: declareBtn,
+        menu: rowMenu('Taxa Nine Shows', id, [
+          ['Histórico da taxa', 'team-fee-history'],
+          ...(editable && fee.declaredEntries.length
+            ? [
+                ['Corrigir pagamento informado', 'team-fee-correct'],
+              ]
+            : []),
+        ], 'p03-dialog', fee.declaredEntries[0]?.id || ''),
+      });
+    }
+  }
   for (const c of p.costs) {
     const e = c.entry,
       payee = receiver(state, e),
@@ -543,30 +731,34 @@ function payments(state, p, editable) {
       fmt(r.left) +
       '</b></td><td>' +
       pill(
-        r.external
-          ? 'Externo'
-          : r.selfPayBlocked
-            ? 'Conferir'
-            : r.preRightPaid
-              ? 'Registrado'
-              : r.estimated
-                ? 'Previsão'
-                : r.warn || r.left < 0n
-                  ? 'Conferir'
-                  : r.left === 0n
-                    ? r.ownFee && r.ownSettled > 0n
-                      ? 'Acertado'
-                      : 'Pago'
-                    : r.paid
-                      ? 'Parcial'
-                      : r.left == null
-                        ? 'A conferir'
-                        : 'A pagar',
-        r.selfPayBlocked || r.warn || (r.left != null && r.left < 0n)
-          ? 'warn'
-          : r.preRightPaid || r.left === 0n
-            ? 'ok'
-            : '',
+        r.customStatusLabel
+          ? r.customStatusLabel
+          : r.external
+            ? 'Externo'
+            : r.selfPayBlocked
+              ? 'Conferir'
+              : r.preRightPaid
+                ? 'Registrado'
+                : r.estimated
+                  ? 'Previsão'
+                  : r.warn || r.left < 0n
+                    ? 'Conferir'
+                    : r.left === 0n
+                      ? r.ownFee && r.ownSettled > 0n
+                        ? 'Acertado'
+                        : 'Pago'
+                      : r.paid
+                        ? 'Parcial'
+                        : r.left == null
+                          ? 'A conferir'
+                          : 'A pagar',
+        r.customStatusLabel
+          ? r.customStatusKind
+          : r.selfPayBlocked || r.warn || (r.left != null && r.left < 0n)
+            ? 'warn'
+            : r.preRightPaid || r.left === 0n
+              ? 'ok'
+              : '',
       ) +
       (r.needsClass ? ' <span class="pill warn">A classificar</span>' : '') +
       '</td><td><div class="actions">' +
@@ -775,32 +967,67 @@ function receipts(state, p, editable) {
       ? '<div class="r-transfer-card" data-team-transfers>' +
         '<div class="r-transfer-head"><div><strong>Repasses entre equipes</strong><br><small>' +
         (a.remaining === 0n ? 'Contratante quitado · ' : '') +
-        (teamPos.externalHeldTotal > 0n
-          ? 'Parte Nine recebida pela equipe externa (' +
-            esc(teamPos.externalTeamLabel) +
-            '): ' +
-            fmt(teamPos.externalHeldTotal) +
-            (teamPos.pendingInbound > 0n
-              ? ' · <strong>A receber da equipe externa: ' + fmt(teamPos.pendingInbound) + '</strong>'
-              : ' · <strong>Repasse recebido integralmente</strong>')
-          : '') +
-        (teamPos.externalHeldTotal > 0n && teamPos.nineTransitTotal > 0n ? ' · ' : '') +
-        (teamPos.nineTransitTotal > 0n
-          ? 'Parte externa recebida na Nine (' +
-            esc(teamPos.externalTeamLabel) +
-            '): ' +
-            fmt(teamPos.nineTransitTotal) +
-            (teamPos.pendingOutbound > 0n
-              ? ' · <strong>A repassar: ' + fmt(teamPos.pendingOutbound) + '</strong>'
-              : ' · <strong>Repasse realizado integralmente</strong>')
-          : '') +
+        (teamPos.obligations?.length === 1 &&
+        (teamPos.obligations[0].fromTeamId === NINE_TEAM_ID || teamPos.obligations[0].toTeamId === NINE_TEAM_ID)
+          ? (() => {
+              const o = teamPos.obligations[0];
+              const prefix =
+                o.toTeamId === NINE_TEAM_ID
+                  ? 'A receber da equipe externa'
+                  : 'A repassar à equipe externa';
+              const partner = o.toTeamId === NINE_TEAM_ID ? o.fromTeamName : o.toTeamName;
+              return o.pending > 0n
+                ? prefix +
+                  ': ' +
+                  fmt(o.pending) +
+                  ' (' +
+                  esc(partner) +
+                  ')' +
+                  (o.divergentTransferred > 0n ? ' · <em>Titular divergente: ' + fmt(o.divergentTransferred) + '</em>' : '')
+                : (o.toTeamId === NINE_TEAM_ID
+                    ? '<strong>Repasse recebido integralmente</strong>'
+                    : '<strong>Repasse realizado integralmente</strong>') +
+                  ' (' +
+                  esc(partner) +
+                  ' · ' +
+                  fmt(o.held) +
+                  ')';
+            })()
+          : teamPos.obligations?.length
+            ? teamPos.obligations
+                .map(
+                  (o) =>
+                    esc(o.fromTeamName + ' → ' + o.toTeamName) +
+                    ': ' +
+                    fmt(o.held) +
+                    (o.pending > 0n
+                      ? ' · <strong>Pendente: ' + fmt(o.pending) + '</strong>'
+                      : ' · <strong>Repasse integral</strong>') +
+                    (o.divergentTransferred > 0n ? ' · <em>Titular divergente: ' + fmt(o.divergentTransferred) + '</em>' : ''),
+                )
+                .join(' · ')
+            : '') +
         '</small></div><div class="actions">' +
-        (editable && teamPos.pendingInbound > 0n
-          ? modal('team-transfer', 'Confirmar repasse recebido', p.show.id, 'external_to_internal', 'p03-dialog', 'primary small')
-          : '') +
-        (teamPos.pendingOutbound > 0n
-          ? modal('team-transfer', 'Registrar repasse realizado', p.show.id, 'internal_to_external', 'p03-dialog', 'primary small')
-          : '') +
+        (teamPos.obligations?.length > 1
+          ? teamPos.obligations
+              .filter((o) => o.pending > 0n)
+              .map((o) => {
+                const pairKey = o.fromTeamId + '->' + o.toTeamId;
+                const labelText =
+                  o.toTeamId === NINE_TEAM_ID
+                    ? 'Confirmar repasse (' + o.fromTeamName + ')'
+                    : o.fromTeamId === NINE_TEAM_ID
+                      ? 'Repassar para ' + o.toTeamName
+                      : 'Repasse ' + o.fromTeamName + ' → ' + o.toTeamName;
+                return modal('team-transfer', labelText, p.show.id, pairKey, 'p03-dialog', 'primary small');
+              })
+              .join('')
+          : (editable && teamPos.pendingInbound > 0n
+              ? modal('team-transfer', 'Confirmar repasse recebido', p.show.id, 'external_to_internal', 'p03-dialog', 'primary small')
+              : '') +
+            (teamPos.pendingOutbound > 0n
+              ? modal('team-transfer', 'Registrar repasse realizado', p.show.id, 'internal_to_external', 'p03-dialog', 'primary small')
+              : '')) +
         '</div></div>' +
         (teamPos.transfers.length
           ? '<div class="r-transfer-list">' +
@@ -812,12 +1039,15 @@ function receipts(state, p, editable) {
                   '"><span>' +
                   (t.direction === 'external_to_internal'
                     ? 'Repasse recebido da equipe externa'
-                    : 'Repasse realizado à equipe externa') +
+                    : t.direction === 'external_to_external'
+                      ? 'Repasse entre equipes externas'
+                      : 'Repasse realizado à equipe externa') +
                   (t.counterparty ? ' (' + esc(t.counterparty) + ')' : '') +
                   ' · <strong>' +
                   fmt(t.amount) +
                   '</strong> · ' +
                   esc(formatDate(t.date)) +
+                  (t.holderDivergent ? ' · titular divergente' : '') +
                   (t.note ? ' · ' + esc(t.note) : '') +
                   (t.voided ? ' · anotação desfeita' : '') +
                   '</span>' +
@@ -911,12 +1141,18 @@ function receipts(state, p, editable) {
   );
 }
 export function financeShow(state, ui, show) {
-  const p = position(state, show.id),
-    editable = canEditFinance(ui.role, show),
+  const actor = actorWithContext(ui.role, ui.ctx);
+  const actorCtx = resolveActor(state, actor);
+  const viewTeamId = actorTeamId(state, actor);
+  const isNineContext = viewTeamId === NINE_TEAM_ID;
+  const p = position(state, show.id, { viewTeamId }),
+    editable = canEditFinance(actor, show, state),
     account = balances(p);
-  const frozen = closed(show),
+  const frozen = closed(show, viewTeamId),
+    closures = showClosuresForTeam(show, viewTeamId),
     isExternal = external(p),
     id = show.id;
+  const fee = teamFeeSummary(state, p.deal, show);
   const profile = link('#artistas/' + ARTISTS.indexOf(show.artist), 'Perfil do artista ↗');
   const head =
     link('#financeiro', '‹ Financeiro', 'back') +
@@ -955,7 +1191,9 @@ export function financeShow(state, ui, show) {
       modal('holders', 'Titulares do acordo', id) +
       modal('sale', 'Venda e carreira', id) +
       (isExternal
-        ? modal('rate', 'Fee específico', id, 'fee') + modal('rate', 'Comissão específica', id, 'commission')
+        ? modal('rate', 'Fee específico', id, 'fee') +
+          modal('rate', 'Comissão específica', id, 'commission') +
+          (isNineContext && actorCtx.isNineAdmin ? modal('team-fee-override', 'Exceção de Taxa Nine', id) : '')
         : '') +
       (p.deal.shows.length > 1 ? modal('prices', 'Preços por Show', id) : '') +
       (((p.rights && p.rows.some((r) => r.difference || (!r.quote && r.remaining > 0n))) ||
@@ -987,7 +1225,7 @@ export function financeShow(state, ui, show) {
       )
       .join('') +
     '</div>';
-  const canClose = editable && readyToClose(state, id, ui.role, p);
+  const canClose = editable && readyToClose(state, id, actor, p);
   const showBal = difference(p.gross, p.received);
   const activeReceipts = acc.entries.filter((e) => !e.voided);
   const unconfirmedReceipts = activeReceipts.filter(
@@ -1178,8 +1416,33 @@ export function financeShow(state, ui, show) {
     (isExternal
       ? '<div class="panel pad"><h2>' +
         (p.terms.scope === 'none' ? 'Financeiro não aplicável' : 'Financeiro sob responsabilidade externa') +
-        '</h2><p class="subtitle">Este Show não exige fechamento financeiro da Nine.</p>' +
-        (p.disputed || p.pendingAssignment ? '<p>Recebimento individual a conferir · Subtotal atribuído válido ' + fmt(p.validReceived) + '</p>' : '') + '</div>'
+        '</h2><p class="subtitle">Este Show não exige fechamento financeiro da Nine.' +
+        (fee.exempt ? ' · Taxa Nine Shows: Isento (padrão inicial).' : '') +
+        '</p>' +
+        (p.disputed || p.pendingAssignment ? '<p>Recebimento individual a conferir · Subtotal atribuído válido ' + fmt(p.validReceived) + '</p>' : '') +
+        (isNineContext && fee.applicable
+          ? '<div class="r-transfer-card" data-show-team-fee style="margin-top:12px"><div class="r-transfer-head"><div><strong>Taxa Nine Shows</strong> · ' +
+            esc(fee.ruleLabel) +
+            '<br><small>Devido: <strong>' +
+            fmt(fee.due) +
+            '</strong> · Informado: <strong>' +
+            fmt(fee.declaredPending) +
+            '</strong> · Recebido confirmado: <strong>' +
+            fmt(fee.confirmedPaid) +
+            '</strong> · Saldo: <strong>' +
+            fmt(fee.balance) +
+            '</strong></small></div><div class="actions">' +
+            pill(fee.statusLabel, fee.status === 'paid' ? 'ok' : ['declared', 'excess', 'awaiting_base'].includes(fee.status) ? 'warn' : '') +
+            (fee.declaredEntries.length
+              ? modal('team-fee-confirm', 'Conferir recebimento', id, fee.declaredEntries[0].id, 'p03-dialog', 'primary small')
+              : '') +
+            (fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n)
+              ? modal('team-fee-direct', 'Registrar recebimento', id, '', 'p03-dialog', fee.declaredEntries.length ? 'small' : 'primary small')
+              : '') +
+            modal('team-fee-history', 'Histórico', id, '', 'p03-dialog', 'small ghost') +
+            '</div></div></div>'
+          : '') +
+        '</div>'
       : summary([
           ['Contratado', p.gross, 'Cachê + logística'],
           [
@@ -1227,9 +1490,9 @@ export function financeShow(state, ui, show) {
     (isExternal && !p.rows.length && !p.costs.length
       ? '<details class="note"><summary>Entrada comprovada ou obrigação específica</summary>' +
         tabs +
-        (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(state, p, editable)) +
+        (ui.financeTab === 'payments' ? payments(state, p, editable, viewTeamId) : receipts(state, p, editable)) +
         '</details>'
-      : tabs + (ui.financeTab === 'payments' ? payments(state, p, editable) : receipts(state, p, editable))) +
+      : tabs + (ui.financeTab === 'payments' ? payments(state, p, editable, viewTeamId) : receipts(state, p, editable))) +
     (!isExternal
       ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' +
         (frozen ? 'Fechamento concluído' : canClose ? 'Pronto para concluir' : 'Fechamento do Show') +
@@ -1252,11 +1515,11 @@ export function financeShow(state, ui, show) {
             '</p>'
           : '') +
         '</div><div class="r52-closing-cta">' +
-        (frozen
+        (frozen && closures.length
           ? action(
               'p03-pdf',
               'Ver demonstrativo PDF',
-              'data-id="' + esc(id) + '" data-item="' + show.closures.at(-1).version + '"',
+              'data-id="' + esc(id) + '" data-item="' + closures.at(-1).version + '"',
               'dark',
             )
           : canClose
@@ -1269,7 +1532,7 @@ export function financeShow(state, ui, show) {
     '</ul><div class="actions">' +
     controls +
     (frozen ? modal('review', 'Abrir revisão', id) : '') +
-    (show.closures ?? [])
+    closures
       .map((s) =>
         action('p03-pdf', 'PDF v' + s.version, 'data-id="' + esc(id) + '" data-item="' + s.version + '"'),
       )

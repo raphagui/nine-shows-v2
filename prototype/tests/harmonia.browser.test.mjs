@@ -25,7 +25,7 @@ test('HARM-01 · cabeçalho, alinhamento e largura externa unificados em Agenda,
       await page.locator('.topbar').waitFor();
       await fits(page);
       assert.equal(await page.locator('.future-area').count(), 0, route + ' sem área futura inerte');
-      assert.equal(await page.locator('.top-nav a').count(), 5, route + ' 5 links para ADMIN');
+      assert.equal(await page.locator('.top-nav a').count(), 8, route + ' 8 links UX-03B para ADMIN');
       const box = await page.evaluate(() => {
         const brand = document.querySelector('.brand').getBoundingClientRect();
         const profile = document.querySelector('.profile').getBoundingClientRect();
@@ -57,7 +57,7 @@ test('HARM-01 · cabeçalho, alinhamento e largura externa unificados em Agenda,
       await page.goto(base + '/#' + route);
       await page.locator('.topbar').waitFor();
       await fits(page);
-      assert.equal(await page.locator('.top-nav a:visible').count(), 5, route + ' todos 5 links visíveis em 320px');
+      assert.equal(await page.locator('.top-nav a:visible').count(), 8, route + ' todos 8 links UX-03B visíveis em 320px');
     }
   });
 });
@@ -323,6 +323,7 @@ test('HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste
 
     // Navegar para Ficha B (Duo Maré): editar breakdown de B (3000+1500 -> 4000+2000 = 6000), prévia 12.000,00, salvar e recarregar
     await page.locator('.siblings a').nth(1).click();
+    await page.getByRole('heading', { level: 1, name: 'Duo Maré' }).waitFor();
     await page.locator('#deal-heading').waitFor();
     assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*4\.500,00/);
     await page.locator('#edit-agreement').click();

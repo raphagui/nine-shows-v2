@@ -9,9 +9,19 @@ import {
   percentText,
   percentUnits,
 } from './domain.mjs';
-import { closed, individual, versions, versionAt } from './economics.mjs';
+import { actorTeamId, closed, individual, versions, versionAt } from './economics.mjs';
 import { financeAccess, person, supervisors, productionModes } from './production.mjs';
 import { action, link, pill } from './r1-finance.mjs';
+import { TEAM_FEE_MODES, formatTeamFeeRule } from './team-fees.mjs';
+import {
+  NINE_TEAM_ID,
+  artistTeamId,
+  canOpenArtistProfile,
+  resolveActor,
+  showClosuresForTeam,
+  teamName,
+  teamsOf,
+} from './teams.mjs';
 import {
   adaptRider,
   changeScopes,
@@ -64,9 +74,15 @@ function portrait(a, p) {
   );
 }
 export function artistIndex(state, role, id) {
-  const finance = financeAccess(role),
-    own = ROLES[role]?.artist;
-  const allowed = ARTISTS.filter((a) => finance || supervisors(role) || own === a);
+  const ctx = state?.people ? resolveActor(state, role) : null;
+  const viewTeamId = actorTeamId(state, role);
+  const rKey = typeof role === 'object' && role ? (role.role || role.id || '') : String(role ?? '').split('@')[0];
+  const finance = financeAccess(role, state),
+    own = ctx ? (ctx.isArtist ? ctx.artistName : null) : ROLES[rKey]?.artist;
+  const isNineAdmin = ctx ? ctx.isNineAdmin && !ctx.isExternalCtx : isAdmin(role);
+  const allowed = ARTISTS.filter((a) =>
+    state?.people ? canOpenArtistProfile(state, role, a) : (finance || supervisors(role, state) || own === a),
+  );
   const artist = ARTISTS.find((a, i) => String(i) === id && allowed.includes(a));
   if (!artist)
     return (
@@ -75,6 +91,7 @@ export function artistIndex(state, role, id) {
         .map((a) => {
           const p = profileOf(state, a),
             v = current(state, a);
+          const teamLabel = teamName(state, p.teamId || artistTeamId(state, a));
           return (
             '<button class="artist-card panel" data-action="r1-link" data-hash="#artistas/' +
             ARTISTS.indexOf(a) +
@@ -84,7 +101,7 @@ export function artistIndex(state, role, id) {
             esc(p.name || a) +
             '</h2><p class="muted">' +
             (p.finance === 'external'
-              ? 'Financeiro externo'
+              ? 'Financeiro externo · ' + esc(teamLabel)
               : p.finance === 'internal' && p.production === 'internal'
                 ? 'Gestão Nine'
                 : 'Responsabilidades por Show') +
@@ -95,7 +112,7 @@ export function artistIndex(state, role, id) {
         })
         .join('') +
       '</div>' +
-      (finance
+      (finance && viewTeamId === NINE_TEAM_ID
         ? '<details class="note"><summary>Cadastros e exemplos</summary>' +
           action(
             'p03-dialog',
@@ -111,16 +128,20 @@ export function artistIndex(state, role, id) {
     );
   const p = profileOf(state, artist),
     v = current(state, artist);
-  const btn = (key, text, cls) => (finance ? command(key, text, id, cls) : '');
+  const canEditProfile = Boolean(finance || ctx?.isManager || isNineAdmin);
+  const btn = (key, text, cls) => (canEditProfile ? command(key, text, id, cls) : '');
   const shows = state.deals.flatMap((d) => d.shows).filter((s) => s.artist === artist && s.confirmedWith);
   const scope = (v) => scopes[v] || 'A definir';
+  const assignedTeamId = p.teamId || artistTeamId(state, artist);
   return (
     link('#artistas', '‹ Artistas', 'back') +
     '<div class="head"><div class="row">' +
     portrait(artist, p) +
     '<div><div class="eyebrow">Perfil do artista</div><h1>' +
     esc(p.name || artist) +
-    '</h1><p class="subtitle">Configurações reutilizáveis</p></div></div>' +
+    '</h1><p class="subtitle">Configurações reutilizáveis · ' +
+    esc(teamName(state, assignedTeamId)) +
+    '</p></div></div>' +
     btn('identity', 'Editar perfil', 'primary') +
     '</div>' +
     (!own
@@ -129,19 +150,37 @@ export function artistIndex(state, role, id) {
         '</div>' +
         item('<small>Cachê mínimo</small><h2>' + money(p.minimum) + '</h2>', pill('Aviso, não bloqueio')) +
         item(
-          '<h3>Rider padrão</h3><small>' +
+          '<h3>Rider técnico padrão</h3><small>' +
             esc(p.rider || 'Não cadastrado') +
             ' ' +
             fileLink(p.riderFile) +
             '</small>',
           btn('rider', p.rider ? 'Editar' : 'Cadastrar'),
         ) +
-        '<p class="note">O rider pode ser adaptado por Show sem substituir a referência original.</p></div>' +
+        item(
+          '<h3>Rider de camarim padrão</h3><small>' +
+            esc(p.camarimRider || 'Não cadastrado') +
+            ' ' +
+            fileLink(p.camarimRiderFile) +
+            '</small>',
+          btn('camarim-rider', p.camarimRider ? 'Editar' : 'Cadastrar'),
+        ) +
+        '<p class="note">Rider técnico e rider de camarim são independentes e podem ser personalizados ou dispensados por Show sem alterar referências anteriores.</p></div>' +
         '<div class="panel pad"><div class="row"><h2>Responsabilidades</h2>' +
-        (supervisors(role) ? command('responsibility', 'Editar', id) : '') +
+        (supervisors(role, state) ? command('responsibility', 'Editar', id) : '') +
         '</div>' +
+        item('Equipe vinculada', pill(teamName(state, assignedTeamId), assignedTeamId === NINE_TEAM_ID ? 'ok' : '')) +
         item('Produção', pill(scope(p.production), p.production === 'internal' ? 'ok' : '')) +
         item('Financeiro', pill(scope(p.finance), p.finance === 'internal' ? 'ok' : '')) +
+        (p.finance === 'external'
+          ? item(
+              '<h3>Taxa Nine Shows (padrão)</h3><small>' +
+                esc(formatTeamFeeRule(p)) +
+                (p.externalFeeEffective ? ' · vigência ' + formatDate(p.externalFeeEffective) : '') +
+                '</small>',
+              isNineAdmin ? command('external-fee', 'Configurar taxa', id) : pill(p.externalFeeMode === 'fixed' || p.externalFeeMode === 'percent' ? 'Ativa' : 'Isento'),
+            )
+          : '') +
         '<p class="note">Configuração para novas vendas. Equipes externas não geram prestações ou fechamentos internos obrigatórios.</p></div></div>'
       : '') +
     (finance
@@ -185,7 +224,8 @@ export function artistIndex(state, role, id) {
         const needsPrice =
           isPackage &&
           showDeal.shows.some((sh) => sh.phase !== 'canceled' && individual(showDeal, sh) == null);
-        const canPrice = role === 'manager' || finance;
+        const roleId = typeof role === 'object' && role ? (role.role || role.id || '') : String(role ?? '').split('@')[0];
+        const canPrice = roleId === 'manager' || Boolean(ctx?.isManager) || finance;
         return item(
           '<b>' +
             esc(s.title) +
@@ -209,7 +249,7 @@ export function artistIndex(state, role, id) {
                 '</small>'
               : '') +
             (finance || own
-              ? (s.closures || [])
+              ? showClosuresForTeam(s, own ? undefined : viewTeamId)
                   .map((c) =>
                     action(
                       'p03-pdf',
@@ -270,21 +310,35 @@ export function minimumNoticeHtml(state, show, role) {
 export function showSettings(state, show, role, area) {
   if (!show) return '';
   const rider = show.riderOriginal,
-    changes = show.riderChanges || [];
+    changes = show.riderChanges || [],
+    camarim = show.camarimRiderOriginal,
+    camarimChanges = show.camarimRiderChanges || [];
   const commercial = area === 'show';
-  const hasScope = supervisors(role);
+  const hasScope = supervisors(role, state);
   if (!hasScope && !commercial) return '';
+  const camarimText =
+    show.camarimRiderMode === 'none'
+      ? 'Não utilizado neste Show'
+      : show.camarimRider || (typeof camarim === 'string' ? camarim : camarim?.name) || 'Não informado';
+  const camarimFile = typeof camarim === 'object' ? camarim?.file : null;
   return (
     '<div class="r1-settings">' +
     (hasScope ? command('show-scope', 'Responsabilidades do Show', show.id, 'button small secondary') : '') +
     (commercial
       ? '<details><summary>Rider deste Show</summary><p>' +
-        esc(rider?.name || 'Sem referência vinculada') +
+        esc(show.riderMode === 'none' ? 'Não utilizado neste Show' : rider?.name || show.rider || 'Sem referência vinculada') +
         ' ' +
         fileLink(rider?.file) +
         '</p>' +
         changes.map((c) => '<p>' + esc(c.note) + ' ' + fileLink(c.file) + '</p>').join('') +
         command('show-rider', 'Adaptar rider', show.id, 'button small secondary') +
+        '</details><details><summary>Rider de camarim deste Show</summary><p>' +
+        esc(camarimText) +
+        ' ' +
+        fileLink(camarimFile) +
+        '</p>' +
+        camarimChanges.map((c) => '<p>' + esc(c.note) + ' ' + fileLink(c.file) + '</p>').join('') +
+        command('show-camarim-rider', 'Adaptar rider de camarim', show.id, 'button small secondary') +
         '</details>'
       : '') +
     '</div>'
@@ -294,11 +348,14 @@ export function showSettings(state, show, role, area) {
 const sections = {
   identity: 'Editar identificação',
   minimum: 'Cachê mínimo',
-  rider: 'Rider padrão',
+  rider: 'Rider técnico padrão',
+  'camarim-rider': 'Rider de camarim padrão',
+  'external-fee': 'Taxa Nine Shows (padrão do artista)',
   responsibility: 'Responsabilidades',
   shares: 'Editar participações',
   'show-scope': 'Responsabilidades do Show',
-  'show-rider': 'Adaptar rider do Show',
+  'show-rider': 'Adaptar rider técnico do Show',
+  'show-camarim-rider': 'Adaptar rider de camarim do Show',
   ack: 'Ciência do mínimo',
 };
 export function openProfileDialog(trigger, state, role, saveChange, update) {
@@ -323,30 +380,68 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
         '<p class="note">Referência para vendas futuras. Não bloqueia a negociação.</p>';
       break;
     case 'rider':
-      body = field('Nome ou referência do rider', 'rider', p.rider) + profileFile();
-      break;
-    case 'responsibility':
       body =
+        '<label>Conteúdo ou referência do rider técnico<textarea name="rider" rows="4">' +
+        esc(p.rider || '') +
+        '</textarea></label>' +
+        profileFile();
+      break;
+    case 'camarim-rider':
+      body =
+        '<label>Conteúdo ou referência do rider de camarim<textarea name="camarimRider" rows="4">' +
+        esc(p.camarimRider || '') +
+        '</textarea></label>' +
+        profileFile() +
+        '<p class="note">Independente do rider técnico. Atualizar este padrão vale para novos Shows e preserva o histórico anterior.</p>';
+      break;
+    case 'external-fee':
+      body =
+        select('Modalidade para novos Shows', 'mode', TEAM_FEE_MODES, p.externalFeeMode || 'exempt') +
+        field('Valor fixo por Show (R$, se Fixo)', 'amount', p.externalFeeAmount != null ? amountInput(p.externalFeeAmount) : '', 'inputmode="decimal" placeholder="Ex.: 500,00"') +
+        field('Percentual sobre cachê original (%, se Percentual)', 'percent', p.externalFeePercent ?? '', 'inputmode="decimal" placeholder="Ex.: 5"') +
+        field('Vigência a partir de', 'effective', p.externalFeeEffective || localToday(), 'type="date" required') +
+        '<p class="note">Padrão inicial é Isento (não gera obrigação de R$ 0). Alterações valem somente para novos Shows confirmados a partir da vigência, preservando Shows passados. Nunca incide sobre logística protegida.</p>';
+      break;
+    case 'responsibility': {
+      const teamChoices = Object.fromEntries(
+        teamsOf(state)
+          .filter((t) => t.participating !== false)
+          .map((t) => [t.id, t.name]),
+      );
+      body =
+        select('Equipe responsável padrão', 'teamId', teamChoices, p.teamId || artistTeamId(state, artist)) +
         select('Produção', 'production', scopes, p.production) +
         select('Financeiro', 'finance', scopes, p.finance) +
-        (financeAccess(role)
+        (financeAccess(role, state)
           ? '<div class="two">' +
             field('Fee padrão para novos Shows (%)', 'defaultFee', p.defaultFee ?? '', 'inputmode="decimal" placeholder="Ex.: 10"') +
             field('Comissão padrão para novos Shows (%)', 'defaultCommission', p.defaultCommission ?? '', 'inputmode="decimal" placeholder="Ex.: 10"') +
             '</div><p class="note">Taxas padrão valem somente para novos Shows confirmados a partir de agora. Shows já confirmados mantêm suas condições originais.</p>'
           : '');
       break;
-    case 'show-scope':
+    }
+    case 'show-scope': {
+      const extTeams = Object.fromEntries(
+        teamsOf(state)
+          .filter((t) => t.participating !== false)
+          .map((t) => [t.id, t.name]),
+      );
       body =
         select(
           'Produção',
           'assignment',
           { ...productionModes, ...Object.fromEntries(Object.entries(ROLES).filter(([, entry]) => entry.producer).map(([k, entry]) => [k, entry.name])) },
           show.productionAssignment,
-        ) + select('Financeiro', 'finance', scopes, show.financeScope ?? show.economicTerms?.at(-1)?.scope);
+        ) +
+        select('Financeiro', 'finance', scopes, show.financeScope ?? show.economicTerms?.at(-1)?.scope) +
+        select('Equipe financeira (quando externa)', 'financeTeamId', extTeams, show.financeTeamId || artistTeamId(state, show.artist));
       break;
+    }
     case 'show-rider':
-      body = field('Adaptação para este Show', 'note') + profileFile();
+      body = field('Adaptação do rider técnico para este Show', 'note') + profileFile();
+      break;
+    case 'show-camarim-rider':
+      body = field('Adaptação do rider de camarim para este Show', 'note') + profileFile();
       break;
     case 'ack':
       body = '<p>Registrar ciência do cachê abaixo do mínimo para este Show?</p>';
@@ -428,7 +523,8 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
         (next) => {
           if (section === 'shares') return saveShares(next, artist, role, rows(), data.effective);
           if (section === 'show-scope') return changeScopes(next, target, role, data);
-          if (section === 'show-rider') return adaptRider(next, target, role, data.note, data.file);
+          if (section === 'show-rider') return adaptRider(next, target, role, data.note, data.file, 'technical');
+          if (section === 'show-camarim-rider') return adaptRider(next, target, role, data.note, data.file, 'camarim');
           if (section === 'ack') {
             const s = findShow(next, target).show,
               { minimum, base, below } = minimumComparison(next, s);

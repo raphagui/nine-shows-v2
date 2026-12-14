@@ -1161,8 +1161,16 @@ function captureExternalFeeRuleOnConfirm(state, deal, show, entry) {
   if (scope !== 'external') return;
   const sold = (entry?.type === 'signal' ? entry.paidAt : entry?.at?.slice(0, 10)) || null;
   const profiles = state?.artistProfiles?.[show.artist] ?? [];
-  const profile = profiles.at(-1) ?? {};
-  const mode = ['exempt', 'fixed', 'percent'].includes(profile.externalFeeMode) ? profile.externalFeeMode : 'exempt';
+  const effectiveProfiles = sold
+    ? profiles.filter(v => (v.externalFeeEffective || v.at?.slice(0, 10) || '1900-01-01') <= sold)
+    : profiles;
+  const profile = effectiveProfiles.at(-1) ?? profiles.at(-1) ?? {};
+  const mode =
+    sold && profile.externalFeeEffective && profile.externalFeeEffective > sold
+      ? 'exempt'
+      : ['exempt', 'fixed', 'percent'].includes(profile.externalFeeMode)
+        ? profile.externalFeeMode
+        : 'exempt';
   const effective = profile.externalFeeEffective || sold || '2026-01-01';
   const rule = {
     mode,

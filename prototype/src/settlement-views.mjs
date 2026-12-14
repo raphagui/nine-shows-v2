@@ -1,7 +1,13 @@
 import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
 import { balance, canonicalCreditor, financeAccess, peopleCatalog, person, productionRecord, receiver } from './production.mjs';
-import { closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
+import { actorTeamId, closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
 import { dealTeamPosition, isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
+import {
+  TEAM_FEE_MODES,
+  formatTeamFeeRule,
+  teamFeeSummary,
+} from './team-fees.mjs';
+import { NINE_TEAM_ID, resolveActor, showClosuresForTeam, teamName } from './teams.mjs';
 import { agreedQuote } from './r1-agreement.mjs';
 import { receiptAssignments, receiptKey } from './receipts.mjs';
 import { check, esc, fact, field, heading, icon, input, localToday, option, rowMenu, select } from './views.mjs';
@@ -61,8 +67,9 @@ const pdfButtons = (show) =>
     )
     .join('');
 export function artistsPage(state, role) {
-  const admin = financeAccess(role),
-    own = ROLES[role]?.artist;
+  const rKey = typeof role === 'object' && role ? (role.role || role.id || '') : String(role ?? '').split('@')[0];
+  const admin = financeAccess(role, state),
+    own = state?.people ? (resolveActor(state, role).isArtist ? resolveActor(state, role).artistName : null) : ROLES[rKey]?.artist;
   const content = ARTISTS.filter((a) => admin || own === a)
     .map((artist) => {
       const list = versions(state, artist),
@@ -135,7 +142,7 @@ export function artistsPage(state, role) {
   return (
     heading(
       'Artistas',
-      role === 'manager'
+      rKey === 'manager'
         ? 'Atribuição econômica dos acordos com múltiplos Shows.'
         : 'Participações por artista e demonstrativos individuais.',
     ) +
@@ -148,7 +155,7 @@ export function artistsPage(state, role) {
       : '') +
     '<div class="r1-stack">' +
     content +
-    ((admin || role === 'manager') && packages.length
+    ((admin || rKey === 'manager') && packages.length
       ? '<section class="panel edit-section"><h2>Acordos com múltiplos Shows</h2>' +
         packages
           .map(
@@ -399,9 +406,12 @@ export const shareFields = (state, s = {}) =>
 export function economicDialog(state, role, cmd, id, item) {
   const d = state.deals.find((d) => d.shows.some((s) => s.id === id)),
     show = d?.shows.find((s) => s.id === id);
-  const can = financeAccess(role);
-  if (!can && !(role === 'manager' && cmd === 'prices')) return [];
-  const p = show && position(state, id),
+  const rKey = typeof role === 'object' && role ? (role.role || role.id || '') : String(role ?? '').split('@')[0];
+  const can = financeAccess(role, state);
+  const actorCtx = state?.people ? resolveActor(state, role) : { active: true, isNineAdmin: rKey === 'admin', isFinance: can, isManager: rKey === 'manager', isExternalCtx: false, ctx: NINE_TEAM_ID };
+  const viewTeamId = actorTeamId(state, role);
+  if (!can && !((rKey === 'manager' || actorCtx.isManager) && cmd === 'prices')) return [];
+  const p = show && position(state, id, { viewTeamId }),
     t = p?.terms || {};
   let title,
     body,
@@ -635,35 +645,74 @@ export function economicDialog(state, role, cmd, id, item) {
     submit = cmd === 'close' ? 'Confirmar fechamento' : 'Abrir revisão';
   } else if (cmd === 'team-transfer' || cmd === 'team-transfer-edit') {
     const teamPos = dealTeamPosition(state, d);
-    if (!teamPos.isMixed) return [];
+    if (!teamPos.isMixed && !teamPos.hasMultiTeam) return [];
     const prior = cmd === 'team-transfer-edit'
       ? (d.teamTransfers ?? []).find((t) => !t.voided && t.id === item)
       : null;
     if (cmd === 'team-transfer-edit' && !prior) return [];
-    const dir = prior?.direction ?? (item === 'internal_to_external' ? 'internal_to_external' : 'external_to_internal');
+    let fromTeamId = prior?.fromTeamId || '';
+    let toTeamId = prior?.toTeamId || '';
+    if (!prior && String(item || '').includes('->')) {
+      [fromTeamId, toTeamId] = String(item).split('->');
+    }
+    let dir = prior?.direction || '';
+    if (!dir) {
+      if (fromTeamId && toTeamId) {
+        dir = fromTeamId === NINE_TEAM_ID ? 'internal_to_external' : toTeamId === NINE_TEAM_ID ? 'external_to_internal' : 'external_to_external';
+      } else {
+        dir = item === 'internal_to_external' ? 'internal_to_external' : 'external_to_internal';
+      }
+    }
+    const matchingObl =
+      (fromTeamId && toTeamId && teamPos.obligations.find((o) => o.fromTeamId === fromTeamId && o.toTeamId === toTeamId)) ||
+      teamPos.obligations.find((o) => o.direction === dir && o.pending > 0n) ||
+      teamPos.obligations.find((o) => o.direction === dir) ||
+      null;
+    if (matchingObl) {
+      fromTeamId = fromTeamId || matchingObl.fromTeamId;
+      toTeamId = toTeamId || matchingObl.toTeamId;
+    }
     const isInbound = dir === 'external_to_internal';
-    const heldShows = teamPos.internalShows.filter((s) => (teamPos.externalHeldByShow.get(s.id) ?? 0n) > 0n);
+    const isExtToExt = dir === 'external_to_external';
+    const oblShows = matchingObl?.shows ?? [];
+    const heldShows = isInbound
+      ? teamPos.internalShows.filter((s) => (oblShows.length ? oblShows.some((os) => os.showId === s.id && os.held > 0n) : (teamPos.externalHeldByShow.get(s.id) ?? 0n) > 0n))
+      : [];
     const defaultShowId =
       prior?.showId ||
-      (isInbound && (teamPos.pendingInboundByShow.get(show.id) ?? 0n) > 0n ? show.id : heldShows[0]?.id || show.id);
-    const pendingAmt = isInbound
-      ? (teamPos.pendingInboundByShow.get(defaultShowId) ?? teamPos.pendingInbound)
-      : teamPos.pendingOutbound;
+      (isInbound && heldShows.some((s) => s.id === show.id) ? show.id : heldShows[0]?.id || oblShows[0]?.showId || show.id);
+    const pendingAmt = matchingObl
+      ? matchingObl.pending
+      : isInbound
+        ? (teamPos.pendingInboundByShow.get(defaultShowId) ?? teamPos.pendingInbound)
+        : teamPos.pendingOutbound;
     const suggested = prior?.amount ?? (pendingAmt > 0n ? pendingAmt : null);
+    const fromLabel = fromTeamId ? teamName(state, fromTeamId) : teamPos.externalTeamLabel;
+    const toLabel = toTeamId ? teamName(state, toTeamId) : teamPos.externalTeamLabel;
     title = prior
       ? 'Corrigir repasse entre equipes'
       : isInbound
         ? 'Confirmar repasse recebido'
-        : 'Registrar repasse realizado';
+        : isExtToExt
+          ? 'Registrar repasse entre equipes externas'
+          : 'Registrar repasse realizado';
     submit = prior ? 'Salvar correção' : isInbound ? 'Confirmar repasse' : 'Registrar repasse';
     const summaryText = isInbound
-      ? 'A equipe externa (' + teamPos.externalTeamLabel + ') recebeu valores do contratante referentes à parte Nine. Registre o repasse efetivamente recebido.'
-      : 'A Nine Shows recebeu valores do contratante referentes à equipe externa (' + teamPos.externalTeamLabel + '). Registre o repasse realizado.';
+      ? fromLabel + ' recebeu valores do contratante referentes à parte Nine. Registre o repasse efetivamente recebido.'
+      : isExtToExt
+        ? fromLabel + ' recebeu valores do contratante referentes a ' + toLabel + '. Registre o repasse informado entre as equipes.'
+        : 'A Nine Shows recebeu valores do contratante referentes a ' + toLabel + '. Registre o repasse realizado.';
+    const defaultHolder =
+      prior?.holder ||
+      (isInbound
+        ? (d.shows.find((s) => s.id === defaultShowId) ? termsOf(d.shows.find((s) => s.id === defaultShowId), state, d, NINE_TEAM_ID).payer : null) || t.holder || 'nine-organization'
+        : '');
     body =
       hidden('direction', dir) +
-      hidden('holder', prior?.holder || t.holder || 'nine-organization') +
+      hidden('fromTeamId', fromTeamId) +
+      hidden('toTeamId', toTeamId) +
       '<div class="p-rate-summary"><small>' +
-      esc(isInbound ? 'Parte Nine retida na equipe externa' : 'Valor de terceiros no caixa Nine') +
+      esc(fromLabel + ' → ' + toLabel) +
       '</small><strong>Saldo pendente: ' +
       fmt(pendingAmt + BigInt(prior?.amount ?? 0)) +
       '</strong><small>' +
@@ -677,11 +726,15 @@ export function economicDialog(state, role, cmd, id, item) {
             defaultShowId,
           )
         : hidden('showId', defaultShowId)) +
+      (isInbound
+        ? people(state, 'Titular que recebeu o repasse', 'holder', defaultHolder) +
+          check('allowDivergentHolder', Boolean(prior?.holderDivergent), 'Permitir registrar em titular diferente do pagador (mantém pendência aberta até conciliação)')
+        : hidden('holder', defaultHolder)) +
       amountField(isInbound ? 'Valor recebido no repasse (R$)' : 'Valor repassado (R$)', 'amount', suggested) +
       dateField('Data real do repasse', 'paidDate', prior?.date ?? localToday()) +
-      textField('Equipe externa / contraparte', 'counterparty', prior?.counterparty ?? teamPos.externalTeamLabel) +
+      textField('Equipe / contraparte', 'counterparty', prior?.counterparty ?? (isInbound ? fromLabel : isExtToExt ? fromLabel + ' → ' + toLabel : toLabel)) +
       textField('Observação (opcional)', 'note', prior?.note ?? '', 'placeholder="Ex.: Comprovante de transferência entre equipes"') +
-      (prior ? note() : '<p class="help">Registro declaratório do fato ocorrido. Não duplica o pagamento do contratante nem gera custo da carreira.</p>');
+      (prior ? note() : '<p class="help">Registro declaratório do fato ocorrido. Não duplica o pagamento do contratante, não retém taxa automaticamente nem gera custo da carreira.</p>');
   } else if (cmd === 'team-transfer-undo') {
     const prior = (d.teamTransfers ?? []).find((t) => !t.voided && t.id === item);
     if (!prior) return [];
@@ -689,7 +742,7 @@ export function economicDialog(state, role, cmd, id, item) {
     submit = 'Desfazer anotação';
     body =
       '<div class="p-rate-summary"><small>' +
-      esc(prior.direction === 'external_to_internal' ? 'Repasse recebido da equipe externa' : 'Repasse realizado à equipe externa') +
+      esc(prior.direction === 'external_to_internal' ? 'Repasse recebido da equipe externa' : prior.direction === 'external_to_external' ? 'Repasse entre equipes externas' : 'Repasse realizado à equipe externa') +
       '</small><strong>' +
       fmt(prior.amount) +
       ' · ' +
@@ -697,6 +750,150 @@ export function economicDialog(state, role, cmd, id, item) {
       '</strong></div>' +
       note() +
       check('onlyWrongRecord', false, 'Este repasse anotado não ocorreu.');
+  } else if (cmd === 'team-fee-override') {
+    if (!actorCtx.isNineAdmin || actorCtx.isExternalCtx || !show) return [];
+    const fee = teamFeeSummary(state, d, show);
+    title = 'Exceção de Taxa Nine Shows · ' + show.artist;
+    submit = 'Salvar condição do Show';
+    body =
+      '<div class="p-rate-summary"><small>' +
+      esc(show.title + ' · ' + fee.debtorTeamName) +
+      '</small><strong>Atual: ' +
+      esc(fee.ruleLabel) +
+      '</strong><small>Altera apenas esta apresentação sem modificar o padrão do artista nem apagar pagamentos anteriores.</small></div>' +
+      choice('Modalidade para este Show', 'mode', Object.entries(TEAM_FEE_MODES), fee.mode === 'none' ? 'exempt' : fee.mode) +
+      amountField('Valor fixo por Show (quando Fixo)', 'amount', fee.rule?.fixedAmount ?? null) +
+      textField('Percentual sobre cachê original (%) (quando Percentual)', 'percent', fee.rule?.percentUnits != null ? percentText(fee.rule.percentUnits) : '', 'inputmode="decimal" placeholder="Ex.: 5"') +
+      note('Motivo da exceção autorizada');
+  } else if (cmd === 'team-fee-declare') {
+    if (!show) return [];
+    const fee = teamFeeSummary(state, d, show);
+    if (!fee.applicable) return [];
+    title = 'Informar pagamento · Taxa Nine Shows';
+    submit = 'Informar pagamento ocorrido';
+    body =
+      '<div class="p-rate-summary"><small>' +
+      esc(show.title + ' · ' + fee.ruleLabel) +
+      '</small><strong>Saldo aberto: ' +
+      fmt(fee.remainingToInform ?? fee.balance ?? fee.due) +
+      '</strong><small>Informar o pagamento notifica o Financeiro da Nine para conferência. Não realiza transferência bancária.</small></div>' +
+      amountField('Valor pago (R$)', 'amount', fee.remainingToInform != null && fee.remainingToInform > 0n ? fee.remainingToInform : fee.due) +
+      dateField('Data do pagamento', 'paidDate', localToday()) +
+      textField('Destino / Pix utilizado (opcional)', 'destination', person(state, 'nine-organization')?.destination || '') +
+      textField('Observação / comprovante (opcional)', 'note', '', 'placeholder="Ex.: Pix enviado para Nine Shows"');
+  } else if (cmd === 'team-fee-confirm') {
+    if (!show || actorCtx.isExternalCtx) return [];
+    const fee = teamFeeSummary(state, d, show);
+    const entry = fee.declaredEntries.find((e) => e.id === item) || fee.declaredEntries[0];
+    if (!entry) return [];
+    title = 'Conferir recebimento · Taxa Nine Shows';
+    submit = 'Confirmar recebimento';
+    body =
+      hidden('entryId', entry.id) +
+      '<div class="p-rate-summary"><small>' +
+      esc(fee.debtorTeamName + ' · ' + show.artist + ' · ' + show.title) +
+      '</small><strong>Informado pela equipe: ' +
+      fmt(entry.amount) +
+      ' em ' +
+      formatDate(entry.date) +
+      '</strong><small>Confirma o mesmo fato informado (sem duplicidade). Se o valor ou a data diferirem, informe o motivo.</small></div>' +
+      amountField('Valor efetivamente recebido (R$)', 'amount', entry.amount) +
+      dateField('Data do recebimento', 'paidDate', entry.date) +
+      people(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
+      textField('Observação da conferência (opcional)', 'note', entry.note || '') +
+      textField('Motivo (obrigatório somente se ajustar valor ou data)', 'reason', '');
+  } else if (cmd === 'team-fee-direct') {
+    if (!show || actorCtx.isExternalCtx) return [];
+    const fee = teamFeeSummary(state, d, show);
+    if (!fee.applicable) return [];
+    title = 'Registrar recebimento · Taxa Nine Shows';
+    submit = 'Registrar recebimento confirmado';
+    body =
+      '<div class="p-rate-summary"><small>' +
+      esc(fee.debtorTeamName + ' · ' + show.artist + ' · ' + show.title) +
+      '</small><strong>Saldo a receber: ' +
+      fmt(fee.balance ?? fee.due) +
+      '</strong><small>Registra diretamente o recebimento confirmado (inclusive para equipes sem usuários externos) e reflete imediatamente na visão da equipe.</small></div>' +
+      amountField('Valor recebido (R$)', 'amount', fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) +
+      dateField('Data do recebimento', 'paidDate', localToday()) +
+      people(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
+      textField('Observação (opcional)', 'note', '', 'placeholder="Ex.: Recebido via Pix"');
+  } else if (cmd === 'team-fee-correct') {
+    if (!show) return [];
+    const fee = teamFeeSummary(state, d, show);
+    const entry = fee.activeEntries.find((e) => e.id === item);
+    if (!entry) return [];
+    title = 'Corrigir lançamento de Taxa Nine Shows';
+    submit = 'Salvar correção';
+    body =
+      hidden('entryId', entry.id) +
+      amountField('Valor (R$)', 'amount', entry.amount) +
+      dateField('Data', 'paidDate', entry.date) +
+      textField('Observação', 'note', entry.note || '') +
+      note('Motivo da correção');
+  } else if (cmd === 'team-fee-undo') {
+    if (!show) return [];
+    const fee = teamFeeSummary(state, d, show);
+    const entry = fee.activeEntries.find((e) => e.id === item);
+    if (!entry) return [];
+    title = 'Desfazer lançamento de Taxa Nine Shows';
+    submit = 'Desfazer anotação';
+    body =
+      hidden('entryId', entry.id) +
+      '<div class="p-rate-summary"><small>Taxa Nine Shows</small><strong>' +
+      fmt(entry.amount) +
+      ' · ' +
+      formatDate(entry.date) +
+      '</strong></div>' +
+      note() +
+      check('onlyWrongRecord', false, 'Este lançamento de taxa não ocorreu.');
+  } else if (cmd === 'team-fee-history') {
+    if (!show) return [];
+    const fee = teamFeeSummary(state, d, show);
+    title = 'Histórico · Taxa Nine Shows (' + show.artist + ')';
+    const isNineOp = !actorCtx.isExternalCtx && (actorCtx.isNineAdmin || actorCtx.isFinance);
+    const entriesHtml = fee.entries
+      .map(
+        (e) =>
+          '<div class="p03-fact"><strong>' +
+          fmt(e.amount) +
+          ' · ' +
+          formatDate(e.date) +
+          ' · ' +
+          esc(e.voided ? 'Desfeito' : e.status === 'confirmed' ? 'Confirmado pela Nine' : 'Informado pela equipe') +
+          '</strong><p>' +
+          esc(
+            (e.origin === 'nine_direct' ? 'Registro direto Nine' : 'Informado por ' + (e.declaredByName || author(e.by))) +
+              (e.confirmedByName ? ' · Confirmado por ' + e.confirmedByName : '') +
+              (e.note ? ' · ' + e.note : '') +
+              (e.voided ? ' · Motivo: ' + e.voided.reason : ''),
+          ) +
+          '</p>' +
+          (!e.voided && (isNineOp || e.status === 'declared')
+            ? actions(
+                (isNineOp && e.status === 'declared' ? modal('Conferir recebimento', 'team-fee-confirm', id, e.id) : '') +
+                  modal('Corrigir', 'team-fee-correct', id, e.id) +
+                  modal('Desfazer', 'team-fee-undo', id, e.id),
+              )
+            : '') +
+          '</div>',
+      )
+      .join('');
+    const histHtml = (fee.obligation?.history ?? [])
+      .map((h) => event(h, h.action + (h.detail ? ' · ' + h.detail : '')))
+      .join('');
+    return [
+      title,
+      '<div class="p-rate-summary"><small>' +
+        esc(fee.debtorTeamName + ' · ' + fee.ruleLabel) +
+        '</small><strong>Devido: ' +
+        fmt(fee.due) +
+        ' · Confirmado: ' +
+        fmt(fee.confirmedPaid) +
+        '</strong></div>' +
+        (entriesHtml || '<p class="muted">Nenhum pagamento registrado para esta taxa.</p>') +
+        history('Trilha auditável da obrigação', histHtml ? [histHtml] : []),
+    ];
   } else if (cmd === 'quick-pix') {
     let payeeName = '';
     let currentDest = '';

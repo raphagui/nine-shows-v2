@@ -427,6 +427,7 @@ test('Jornada B1 + I07 · Pacote misto Aimi 5.000 / Alexia 7.000 (direto + divid
 
     // I07: abrir ficha comercial da DJ Alexia (7.000 < mínimo 8.000) -> aviso deve estar dentro de .deal-panel (Negociação), não em .r1-settings
     await page.locator('.siblings a', { hasText: 'DJ Alexia' }).click();
+    await page.getByRole('heading', { level: 1, name: 'DJ Alexia' }).waitFor();
     await page.locator('.deal-panel').waitFor();
     const dealPanelText = (await page.locator('.deal-panel').innerText()).replace(/\s+/g, ' ');
     assert.match(dealPanelText, /7\.000,00.*abaixo do mínimo.*8\.000,00/);

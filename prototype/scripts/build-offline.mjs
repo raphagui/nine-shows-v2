@@ -20,13 +20,15 @@ const [rawTemplate, rawCss, font, rawLicense, bundle] = await Promise.all([
   build({ absWorkingDir: fileURLToPath(root), entryPoints: [entryPoint], format: 'iife', bundle: true, write: false, target: 'es2022' }),
 ]);
 const rawUxCss = await readFile(new URL('src/ux01.css', root), 'utf8');
-const [template, css, uxCss, license] = [rawTemplate, rawCss, rawUxCss, rawLicense].map(lf);
-const inlineStyles = css.replace('inter.woff2', 'data:font/woff2;base64,' + font.toString('base64')) + '\n' + uxCss;
+const rawUx3Css = await readFile(new URL('src/ux03b.css', root), 'utf8');
+const [template, css, uxCss, ux3Css, license] = [rawTemplate, rawCss, rawUxCss, rawUx3Css, rawLicense].map(lf);
+const inlineStyles = css.replace('inter.woff2', 'data:font/woff2;base64,' + font.toString('base64')) + '\n' + uxCss + '\n' + ux3Css;
 const inlineScript = lf(bundle.outputFiles[0].text).replace(/<\/script/gi, '<\\/script');
 const htmlAttrs = demo ? `lang="pt-BR" data-offline data-demo="${demo}"` : 'lang="pt-BR" data-offline';
 let html = template
   .replace('<html lang="pt-BR">', `<html ${htmlAttrs}>`)
   .replace(/^ *<link rel="stylesheet" href="\.\/src\/ux01\.css">\r?\n/m, '')
+  .replace(/^ *<link rel="stylesheet" href="\.\/src\/ux03b\.css">\r?\n/m, '')
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>\n' + inlineStyles + '\n</style>')
   .replace(/<script type="module"[^>]*><\/script>/, () =>
     '<script type="text/plain" id="inter-license">\n' + license + '\n</script>\n<script>\n' + inlineScript + '\n</script>');

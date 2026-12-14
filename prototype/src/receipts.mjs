@@ -583,54 +583,87 @@ export function reviewSignal(state, showId, role, input) {
         previous: existing, reason: 'Vínculo confirmado na conferência do sinal' };
       deal.receipts = all(deal).map(item => item === existing ? linked : item);
     } else if (input.destChoice === 'split') {
-      const partNine = cents(input.splitNine);
-      const partExt = cents(input.splitExternal);
-      if (!(partNine > 0) || !(partExt > 0)) {
-        fail('Informe valores positivos para a parte na Nine Shows e para a parte na equipe externa.', 'splitNine');
-      }
-      if (BigInt(partNine) + BigInt(partExt) !== BigInt(evidence.amount)) {
-        fail('A soma das partes deve ser igual ao valor do sinal (' + amountInput(evidence.amount) + ').', 'splitNine');
-      }
       const instId = text(input.installmentId) || null;
       if (instId && !installmentIds(deal).some(item => item.id === instId)) fail('Parcela indisponível.');
       const splitGroupId = uid();
       const ev = stamp(role);
-      const extTeams = dealExternalTeams(state, deal);
-      const extTeamId = text(input.splitExternalTeamId) || (extTeams.length === 1 ? extTeams[0] : null);
-      const eNine = {
-        id: uid(),
-        amount: partNine,
-        date: evidence.paidAt,
-        note: '',
-        installmentId: instId,
-        book: 'internal',
-        holder: 'nine-organization',
-        holderTeamId: NINE_TEAM_ID,
-        originShow: null,
-        sourceOfOrigin: 'signal-review',
-        signalId: evidence.id,
-        splitGroupId,
-        ...ev,
-      };
-      const eExt = {
-        id: uid(),
-        amount: partExt,
-        date: evidence.paidAt,
-        note: '',
-        installmentId: instId,
-        book: 'external',
-        holder: null,
-        ...(extTeamId ? { holderTeamId: extTeamId } : {}),
-        originShow: null,
-        sourceOfOrigin: 'signal-review',
-        signalId: evidence.id,
-        splitGroupId,
-        ...ev,
-      };
-      deal.receipts = [...all(deal), eNine, eExt];
-      if (input.autoAttribute !== false) {
-        autoAttributeEntry(deal, eNine, role, state);
-        autoAttributeEntry(deal, eExt, role, state);
+      if (Array.isArray(input.splitParts) && input.splitParts.length >= 2) {
+        const parts = input.splitParts.map(part => {
+          const amt = cents(part.amount);
+          if (!(amt > 0)) fail('Informe valores positivos para cada equipe na divisão do sinal.', 'splitParts');
+          const tId = text(part.holderTeamId) || (part.book === 'internal' ? NINE_TEAM_ID : null);
+          const bk = part.book || (tId === NINE_TEAM_ID ? 'internal' : 'external');
+          return { amount: amt, book: bk, holder: bk === 'internal' ? (text(part.holder) || 'nine-organization') : null, holderTeamId: tId };
+        });
+        const totalParts = parts.reduce((acc, p) => acc + BigInt(p.amount), 0n);
+        if (totalParts !== BigInt(evidence.amount)) {
+          fail('A soma das partes deve ser igual ao valor do sinal (' + amountInput(evidence.amount) + ').', 'splitParts');
+        }
+        const created = parts.map(p => ({
+          id: uid(),
+          amount: p.amount,
+          date: evidence.paidAt,
+          note: '',
+          installmentId: instId,
+          book: p.book,
+          holder: p.holder,
+          holderTeamId: p.holderTeamId,
+          originShow: null,
+          sourceOfOrigin: 'signal-review',
+          signalId: evidence.id,
+          splitGroupId,
+          ...ev,
+        }));
+        deal.receipts = [...all(deal), ...created];
+        if (input.autoAttribute !== false) {
+          for (const item of created) autoAttributeEntry(deal, item, role, state);
+        }
+      } else {
+        const partNine = cents(input.splitNine);
+        const partExt = cents(input.splitExternal);
+        if (!(partNine > 0) || !(partExt > 0)) {
+          fail('Informe valores positivos para a parte na Nine Shows e para a parte na equipe externa.', 'splitNine');
+        }
+        if (BigInt(partNine) + BigInt(partExt) !== BigInt(evidence.amount)) {
+          fail('A soma das partes deve ser igual ao valor do sinal (' + amountInput(evidence.amount) + ').', 'splitNine');
+        }
+        const extTeams = dealExternalTeams(state, deal);
+        const extTeamId = text(input.splitExternalTeamId) || (extTeams.length === 1 ? extTeams[0] : null);
+        const eNine = {
+          id: uid(),
+          amount: partNine,
+          date: evidence.paidAt,
+          note: '',
+          installmentId: instId,
+          book: 'internal',
+          holder: 'nine-organization',
+          holderTeamId: NINE_TEAM_ID,
+          originShow: null,
+          sourceOfOrigin: 'signal-review',
+          signalId: evidence.id,
+          splitGroupId,
+          ...ev,
+        };
+        const eExt = {
+          id: uid(),
+          amount: partExt,
+          date: evidence.paidAt,
+          note: '',
+          installmentId: instId,
+          book: 'external',
+          holder: null,
+          ...(extTeamId ? { holderTeamId: extTeamId } : {}),
+          originShow: null,
+          sourceOfOrigin: 'signal-review',
+          signalId: evidence.id,
+          splitGroupId,
+          ...ev,
+        };
+        deal.receipts = [...all(deal), eNine, eExt];
+        if (input.autoAttribute !== false) {
+          autoAttributeEntry(deal, eNine, role, state);
+          autoAttributeEntry(deal, eExt, role, state);
+        }
       }
     } else {
       const fields = receiptFields(deal, {

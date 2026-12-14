@@ -3,7 +3,7 @@ import { settlementPanel } from './settlement-views.mjs';
 import { ARTISTS, ROLES, SPECIAL_FIELDS, amountInput, commercialValue, effectiveDate, formatDate,
   findShow, installmentBase, money, paymentText, status, uid } from './domain.mjs';
 import { activeEntries, activePayments, balance, canDeliverProduction, canEditCosts, canOpenFinance, canOpenProduction,
-  directPaymentQuote, entryName, entryPaymentDetails, externalDue, externalProduction, financeList, internal, knownPreviouslyPaid, legacyShared, paid, paymentDivergence,
+  deliveryForTeam, directPaymentQuote, entryName, entryPaymentDetails, externalDue, externalProduction, financeList, internal, knownPreviouslyPaid, legacyShared, paid, paymentDivergence,
   person, peopleCatalog, priorShows, productionList, productionModes, productionName, productionRecord, receiver,
   supervisors, totals } from './production.mjs';
 import { badge, check, empty, esc, fact, field, heading, icon, input, localTime, localToday, normalize, option,
@@ -11,7 +11,8 @@ import { badge, check, empty, esc, fact, field, heading, icon, input, localTime,
 
 import { accountReceipts, eligibleForSignal, receiptBooks, receiptHolder, receiptKey, suggestSignalInstallment } from './receipts.mjs';
 import { receiptLink, signalScope, showSignals, signalLabel } from './signals.mjs';
-import { termsOf } from './economics.mjs';
+import { actorTeamId, termsOf } from './economics.mjs';
+import { NINE_TEAM_ID, actorWithContext, resolveActor, showFinanceTeamId, showProductionTeamId, teamName } from './teams.mjs';
 
 const labels = { producao: 'Produção', financeiro: 'Financeiro', comercial: 'Comercial' };
 export const r2ModalCommands = new Set([
@@ -35,8 +36,13 @@ const portrait = (name, alt = false) => `<span aria-hidden="true" class="p-portr
 const r2Metric = (label, value, sub) => `<div class="metric"><small>${esc(label)}</small><strong>${esc(value)}</strong><small>${esc(sub)}</small></div>`;
 const when = at => new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 const date = value => value ? formatDate(value) : 'A definir';
-const productionStatus = (show, record) => {
-  if (record.delivery) return ['Entregue', 'ok'];
+const productionStatus = (show, record, teamId = NINE_TEAM_ID) => {
+  const deliv = deliveryForTeam(record, teamId);
+  if (deliv) return ['Entregue', 'ok'];
+  if (teamId !== NINE_TEAM_ID) {
+    if (status(show) !== 'confirmed') return ['Compromisso ' + ({ negotiation: 'em negociação', historical: 'histórico', postponed: 'adiado', canceled: 'cancelado', expired: 'expirado' }[status(show)] ?? 'em revisão'), ''];
+    return ['Em produção', 'warn'];
+  }
   if (!internal(show)) return [productionName(show.productionAssignment), ''];
   if (status(show) !== 'confirmed') return ['Compromisso ' + ({ negotiation: 'em negociação', historical: 'histórico', postponed: 'adiado', canceled: 'cancelado', expired: 'expirado' }[status(show)] ?? 'em revisão'), ''];
   return ['Em produção', 'warn'];
@@ -52,8 +58,8 @@ export function orderedEvents(items) {
     .map(entry => entry.item);
 }
 
-export function deliveryReviewStats(state, record) {
-  const rows = activeEntries(record);
+export function deliveryReviewStats(state, record, teamId = null) {
+  const rows = activeEntries(record, teamId);
   let missingPay = 0;
   let missingProof = 0;
   for (const entry of rows) {
@@ -66,13 +72,16 @@ export function deliveryReviewStats(state, record) {
 
 export function operationList(state, ui, area) {
   const finance = area === 'financeiro';
-  const scoped = finance ? financeList(state, ui.role) : productionList(state, ui.role);
-  const artistRole = Boolean(ROLES[ui.role]?.artist);
+  const actor = actorWithContext(ui.role, ui.ctx);
+  const viewTeamId = actorTeamId(state, actor);
+  const actorCtx = state?.people ? resolveActor(state, actor) : null;
+  const scoped = finance ? financeList(state, actor) : productionList(state, actor);
+  const artistRole = Boolean(actorCtx ? actorCtx.isArtist : ROLES[ui.role]?.artist);
   const accounts = new Map();
   function economicBalances(show) {
     if (!finance || !show.economicTerms?.length) return null;
     if (!accounts.has(show.id)) {
-      const p=position(state,show.id);
+      const p=position(state,show.id, { viewTeamId });
       accounts.set(show.id,{
         due:p.rows.reduce((n,r)=>n+(r.remaining > 0n ? r.remaining : 0n),0n),
         paid:p.rows.reduce((n,r)=>n+r.paid,0n),
@@ -89,14 +98,16 @@ export function operationList(state, ui, area) {
       const econ=economicBalances(show);
       if (econ?.due) return econ.paid ? 'partial' : 'due';
       if (econ && !econ.issues) return 'ready';
-      if (econ && !activeEntries(record).length) return 'review';
-      const total = totals(record);
-      if (!activeEntries(record).length) return 'empty';
+      if (econ && !activeEntries(record, viewTeamId).length) return 'review';
+      const total = totals(record, viewTeamId);
+      if (!activeEntries(record, viewTeamId).length) return 'empty';
       if (total.pending) return 'review';
       if (total.due) return total.paid ? 'partial' : 'due';
       return total.paid || total.previouslyPaid ? 'paid' : 'zero';
     }
-    return record.delivery ? 'delivered' : (internal(show) && status(show) === 'confirmed' ? 'open' : 'other');
+    const deliv = deliveryForTeam(record, viewTeamId);
+    const isManagedHere = viewTeamId === NINE_TEAM_ID ? internal(show) : showProductionTeamId(state, show) === viewTeamId;
+    return deliv ? 'delivered' : (isManagedHere && status(show) === 'confirmed' ? 'open' : 'other');
   };
   const phaseLabels = finance ? { closed:'Fechado', revising:'Em revisão', ready:'Apto a fechar', due: 'A pagar', partial: 'Pago em parte', paid: 'Custos pagos', zero: 'Saldo zero conhecido', review: 'Dados a conferir', empty: 'Sem lançamentos' } :
     { open: 'Em produção', delivered: 'Entregue', other: 'Outras situações' };
@@ -138,9 +149,9 @@ export function operationList(state, ui, area) {
           ${rows.length ? `<div class="p-listhead" aria-hidden="true"><span>Artista / Show</span><span>Data</span><span>Responsável</span><span>Situação</span><span></span></div>
             <div class="p-rows">${rows.map(show => {
               const record = productionRecord(state, show.id);
-              const total = totals(record);
-              const entriesCount = activeEntries(record).length;
-              const [statusLabel, statusKind] = productionStatus(show, record);
+              const total = totals(record, viewTeamId);
+              const entriesCount = activeEntries(record, viewTeamId).length;
+              const [statusLabel, statusKind] = productionStatus(show, record, viewTeamId);
               return `<a class="p-showrow" id="show-${esc(show.id)}" href="#producao/${esc(show.id)}">
                 <span class="p-identity">${portrait(show.artist, show.artist !== primaryArtist)}<span>
                   <small>${esc(show.artist)}</small>
@@ -148,7 +159,7 @@ export function operationList(state, ui, area) {
                   ${show.city ? '<small>' + esc(show.city) + '</small>' : ''}
                 </span></span>
                 <span class="p-date"><strong>${date(show.date)}</strong><small>${localTime(show)}</small></span>
-                <span class="p-owner">${esc(productionName(show.productionAssignment))}${!artistRole && entriesCount ? '<small>' + money(total.cost) + ' em custos</small>' : ''}</span>
+                <span class="p-owner">${esc(viewTeamId === NINE_TEAM_ID ? productionName(show.productionAssignment) : teamName(state, viewTeamId))}${!artistRole && entriesCount ? '<small>' + money(total.cost) + ' em custos</small>' : ''}</span>
                 <span class="p-status">${r2Pill(statusLabel, statusKind)}</span>
                 <span class="p-arrow" aria-hidden="true">›</span>
               </a>`;
@@ -193,7 +204,7 @@ function showContext(state, deal, show, role, finance) {
   const venue = state.venues.find(item => item.id === show.venueId);
   const evidence = deal.evidence.find(item => item.id === show.confirmedWith);
   const signals = showSignals(deal, show.id);
-  const artist = Boolean(ROLES[role]?.artist);
+  const artist = Boolean(state?.people ? resolveActor(state, role).isArtist : ROLES[typeof role === 'object' ? (role?.role || role?.id) : role]?.artist);
   const operationalContact = [show.venueTelephone || venue?.telephone, show.venueEmail || venue?.email,
     !show.contactSourceClientId && show.contact].filter(Boolean).join(' · ');
   if (!finance) {
@@ -418,9 +429,9 @@ export function importTeamForm(state, show, role, selectedSourceId = '') {
   </form>`;
 }
 
-export function deliveryConfirmForm(state, show, record) {
-  const total = totals(record);
-  const review = deliveryReviewStats(state, record);
+export function deliveryConfirmForm(state, show, record, teamId = NINE_TEAM_ID) {
+  const total = totals(record, teamId);
+  const review = deliveryReviewStats(state, record, teamId);
   const notes = [];
   if (review.missingPay) notes.push(review.missingPay + ' lançamento(s) com dados de pagamento a completar');
   if (review.missingProof) notes.push(review.missingProof + ' despesa(s) sem comprovante anexado');
@@ -603,7 +614,7 @@ function rowTools(state, entry, editable, finance) {
 
 function productionCosts(state, record, show, role, kind, editable) {
   const team = kind === 'team';
-  const artist = Boolean(ROLES[role]?.artist);
+  const artist = Boolean(state?.people ? resolveActor(state, role).isArtist : ROLES[typeof role === 'object' ? (role?.role || role?.id) : role]?.artist);
   if (artist && !team) return '';
   const entries = activeEntries(record).filter(entry => entry.kind === kind);
   const total = totals(record);
@@ -774,14 +785,18 @@ function destinationChoicesBlock(state, deal, {
   else if (currentBook === 'unknown' && !requireChoice) selected = 'unknown';
   else if (!requireChoice && expected) selected = 'nine';
 
-  const radio = (val, title, sub = '') =>
-    `<label class="r-dest-option"><input type="radio" name="destChoice" value="${val}" data-dest-choice ${selected === val ? 'checked' : ''} data-primary-holder="${esc(primaryId)}"><span><strong>${esc(title)}</strong>${sub ? '<small>' + esc(sub) + '</small>' : ''}</span></label>`;
+  const extTeams = [...new Set(deal.shows.map(s => showFinanceTeamId(state, s)).filter(t => t && t !== NINE_TEAM_ID))];
+  const multiExt = extTeams.length >= 2;
+  const radio = (val, title, sub = '', extraAttrs = '') =>
+    `<label class="r-dest-option"><input type="radio" name="destChoice" value="${val}" data-dest-choice ${selected === val ? 'checked' : ''} data-primary-holder="${esc(primaryId)}" ${extraAttrs}><span><strong>${esc(title)}</strong>${sub ? '<small>' + esc(sub) + '</small>' : ''}</span></label>`;
 
   const options = isMixed
     ? [
         radio('nine', 'Na Nine Shows', 'Entrou no caixa da Nine'),
-        radio('external', 'Na equipe externa (' + extLabel + ')', 'Recebido fora do caixa da Nine'),
-        allowSplit ? radio('split', 'Dividido entre as equipes', 'Parte entrou na Nine e parte na equipe externa') : '',
+        ...(multiExt
+          ? extTeams.map(tId => radio('ext:' + tId, 'Na ' + teamName(state, tId), 'Recebido fora do caixa da Nine', 'data-team-id="' + esc(tId) + '"'))
+          : [radio('external', 'Na equipe externa (' + extLabel + ')', 'Recebido fora do caixa da Nine', extTeams[0] ? 'data-team-id="' + esc(extTeams[0]) + '"' : '')]),
+        allowSplit ? radio('split', 'Dividido entre as equipes', multiExt ? 'Informar quanto entrou em cada equipe' : 'Parte entrou na Nine e parte na equipe externa') : '',
         radio('unknown', 'Ainda não sei', 'Registra pagamento do contratante sem confirmar caixa'),
       ].filter(Boolean).join('')
     : [
@@ -794,8 +809,11 @@ function destinationChoicesBlock(state, deal, {
     ? `<div class="r-split-box" data-split-box ${selected === 'split' ? '' : 'hidden'}>
         <p class="help">Informe quanto entrou em cada destino. O total comercial é contado uma única vez.</p>
         <div class="field-grid">
-          ${price('Parte recebida na Nine Shows (R$)', 'splitNine', null)}
-          ${price('Parte recebida na equipe externa (' + extLabel + ') (R$)', 'splitExternal', null)}
+          ${multiExt
+            ? price('Parte recebida na Nine Shows (R$)', 'splitTeam:' + NINE_TEAM_ID, null) +
+              extTeams.map(tId => price('Parte recebida em ' + teamName(state, tId) + ' (R$)', 'splitTeam:' + tId, null)).join('')
+            : price('Parte recebida na Nine Shows (R$)', 'splitNine', null) +
+              price('Parte recebida na equipe externa (' + extLabel + ') (R$)', 'splitExternal', null)}
         </div>
         <output class="p-rate-calc" data-receipt-split-preview aria-live="polite"></output>
       </div>`
@@ -803,11 +821,13 @@ function destinationChoicesBlock(state, deal, {
 
   const initBook = selected === 'nine' ? 'internal' : selected === 'external' ? 'external' : (currentBook || 'unknown');
   const initHolder = selected === 'nine' ? primaryId : selected === 'external' ? '' : (currentHolder || '');
+  const initHolderTeam = selected === 'nine' ? NINE_TEAM_ID : selected === 'external' && extTeams.length === 1 ? extTeams[0] : '';
   const showDetailsOpen = openDetails || selected === 'other';
   const hideDetailsUntilOther = !isMixed && !openDetails;
 
   return `<fieldset class="r-dest-choices" data-dest-group data-require-choice="${requireChoice ? '1' : '0'}">
       <legend>Onde o dinheiro entrou?</legend>
+      ${hidden('holderTeamId', initHolderTeam)}
       ${referenceNote ? '<p class="help">' + esc(referenceNote) + '</p>' : ''}
       <div class="r-dest-grid">${options}</div>
       ${splitBox}
@@ -1042,24 +1062,28 @@ function receipts(state, deal, show, role, editable) {
 export function operationDialog(state, found, role, area, command, id = '', item = '') {
   if (!found) return null;
   const { deal, show } = found;
-  const finance = area === 'financeiro' && canOpenFinance(role, show);
-  const production = area === 'producao' && canOpenProduction(role, show) && !ROLES[role]?.artist;
+  const viewTeamId = actorTeamId(state, role);
+  const actorCtx = state?.people ? resolveActor(state, role) : null;
+  const finance = area === 'financeiro' && canOpenFinance(role, show, state);
+  const production = area === 'producao' && canOpenProduction(role, show, state) && !(actorCtx ? actorCtx.isArtist : ROLES[role]?.artist);
   if (!finance && !production) return null;
   const editable = canEditCosts(state, show, role, area);
-  const entry = activeEntries(productionRecord(state, show.id)).find(row => row.id === id);
+  const isOwnExternalProd = viewTeamId !== NINE_TEAM_ID && showProductionTeamId(state, show) === viewTeamId;
+  const entry = activeEntries(productionRecord(state, show.id), viewTeamId).find(row => row.id === id);
   const payment = entry?.payments.find(row => row.id === item && !row.voided);
   if (editable && ['cost-team', 'cost-expense'].includes(command)) return [
     command === 'cost-team' ? 'Adicionar profissional' : 'Adicionar despesa',
-    costForm(state, command === 'cost-team' ? 'team' : 'expense', {}, externalProduction(show) || ['external', 'none'].includes(show.financeScope), finance)
+    costForm(state, command === 'cost-team' ? 'team' : 'expense', {}, !isOwnExternalProd && (externalProduction(show) || ['external', 'none'].includes(show.financeScope)), finance)
   ];
   if (production && editable && command === 'import-team' && internal(show)) {
     return ['Reaproveitar equipe', importTeamForm(state, show, role, id)];
   }
   if (production && command === 'delivery-confirm' && canDeliverProduction(state, show, role)) {
-    return ['Entregar ao Financeiro', deliveryConfirmForm(state, show, productionRecord(state, show.id))];
+    return ['Entregar ao Financeiro', deliveryConfirmForm(state, show, productionRecord(state, show.id), viewTeamId)];
   }
-  if (production && command === 'delivery-view' && productionRecord(state, show.id).delivery) {
-    return ['Entrega original', deliverySnapshotView(state, productionRecord(state, show.id))];
+  const teamDelivery = deliveryForTeam(productionRecord(state, show.id), viewTeamId);
+  if (production && command === 'delivery-view' && teamDelivery) {
+    return ['Entrega original', deliverySnapshotView(state, { ...productionRecord(state, show.id), delivery: teamDelivery })];
   }
   if (production && command === 'show-history') {
     return ['Histórico do Show', showHistoryModalBody(show, productionRecord(state, show.id))];
@@ -1222,27 +1246,76 @@ export function legacyPanel(state, show, record) {
   </section>`;
 }
 
+function productionRidersPanel(show, deal) {
+  const sc = show.specialConditions || {};
+  const dc = deal?.specialConditions || {};
+  const techMode = sc.riderMode || dc.riderMode || (show.riderOriginal ? 'Padrão do artista' : '');
+  const techNotUsed = techMode === 'Não utilizar neste Show';
+  const techText = techNotUsed
+    ? 'Não utilizado neste Show.'
+    : sc.rider || dc.rider || show.riderOriginal?.name || show.rider || '';
+  const techFile = show.riderOriginal?.file;
+  const techChanges = show.riderChanges || [];
+
+  const camMode = sc.camarimRiderMode || dc.camarimRiderMode || (show.camarimRiderOriginal ? 'Padrão do artista' : '');
+  const camNotUsed = camMode === 'Não utilizar neste Show';
+  const camOrigText = typeof show.camarimRiderOriginal === 'string' ? show.camarimRiderOriginal : show.camarimRiderOriginal?.name;
+  const camFile = typeof show.camarimRiderOriginal === 'object' ? show.camarimRiderOriginal?.file : null;
+  const camText = camNotUsed
+    ? 'Não utilizado neste Show.'
+    : sc.camarimRider || dc.camarimRider || show.camarimRider || camOrigText || '';
+  const camChanges = show.camarimRiderChanges || [];
+
+  const fileHtml = (f) =>
+    f?.data && /^data:(?:application\/pdf|text\/plain|image\/(?:png|jpeg));base64,[A-Za-z0-9+/=]+$/.test(f.data)
+      ? `<p><a class="link" download="${esc(f.name)}" href="${esc(f.data)}">📎 ${esc(f.name)}</a></p>`
+      : '';
+
+  const renderBox = (title, mode, notUsed, content, file, changes) => `<div class="r-rider-box">
+      <div class="row"><h3>${esc(title)}</h3>${r2Pill(notUsed ? 'Não utilizado' : content ? (mode || 'Definido') : 'Não informado', notUsed ? '' : content ? 'ok' : '')}</div>
+      <p class="r-rider-content">${esc(content || 'Não informado neste Show.')}</p>
+      ${fileHtml(file)}
+      ${changes.length ? '<div style="margin-top:8px"><small><strong>Adaptações do Show:</strong></small>' + changes.map(c => '<p class="muted" style="margin:4px 0 0">' + esc(c.note) + ' ' + fileHtml(c.file) + '</p>').join('') + '</div>' : ''}
+    </div>`;
+
+  return `<section class="panel p-card" data-production-riders aria-label="Riders do Show">
+    <div class="eyebrow">Condições técnicas e camarim</div>
+    <h2>Riders do Show</h2>
+    <p class="muted">Rider técnico e rider de camarim independentes, preservando a referência registrada na apresentação.</p>
+    <div class="r-riders-grid">
+      ${renderBox('Rider técnico', techMode, techNotUsed, techText, techFile, techChanges)}
+      ${renderBox('Rider de camarim', camMode, camNotUsed, camText, camFile, camChanges)}
+    </div>
+  </section>`;
+}
+
 export function operationDetail(state, ui, area, deal, show) {
   const finance = area === 'financeiro';
-  const artist = Boolean(ROLES[ui.role]?.artist);
+  const actor = actorWithContext(ui.role, ui.ctx);
+  const viewTeamId = actorTeamId(state, actor);
+  const actorCtx = state?.people ? resolveActor(state, actor) : null;
+  const artist = Boolean(actorCtx ? actorCtx.isArtist : ROLES[ui.role]?.artist);
   const record = productionRecord(state, show.id);
-  const editable = canEditCosts(state, show, ui.role, area);
+  const editable = canEditCosts(state, show, actor, area);
+  const isOwnExternalProd = viewTeamId !== NINE_TEAM_ID && showProductionTeamId(state, show) === viewTeamId;
+  const teamDelivery = deliveryForTeam(record, viewTeamId);
   if (!finance) {
-    const total = totals(record);
-    const active = activeEntries(record);
+    const total = totals(record, viewTeamId);
+    const active = activeEntries(record, viewTeamId);
     const teamCount = active.filter(e => e.kind === 'team').length;
     const expCount = active.filter(e => e.kind === 'expense').length;
-    const [statusLabel, statusKind] = productionStatus(show, record);
+    const [statusLabel, statusKind] = productionStatus(show, record, viewTeamId);
+    const scopedRecord = { ...record, entries: active, delivery: teamDelivery };
     return `<a href="#producao" class="back-link p-back">‹ Produção</a>
       <div class="head">
         <div>
-          <div class="eyebrow">Ficha de Produção</div>
+          <div class="eyebrow">Ficha de Produção${isOwnExternalProd ? ' · ' + esc(teamName(state, viewTeamId)) : ''}</div>
           <div class="p-title"><h1 id="pageTitle" tabindex="-1">${esc(show.title)}</h1>${r2Pill(statusLabel, statusKind)}</div>
           <p class="subtitle">${esc(show.artist)}${show.city ? ' · ' + esc(show.city) : ''} · ${date(show.date)}</p>
         </div>
         <div class="p-actions">
           <a class="p-btn" href="#resumo/${esc(show.id)}">Ver resumo na Agenda</a>
-          ${canOpenFinance(ui.role, show) ? '<a class="p-btn" href="#financeiro/' + esc(show.id) + '">Abrir Financeiro</a>' : ''}
+          ${canOpenFinance(actor, show, state) ? '<a class="p-btn" href="#financeiro/' + esc(show.id) + '">Abrir Financeiro</a>' : ''}
         </div>
       </div>
       ${artist ? '' : `<div class="panel p-metrics">
@@ -1252,20 +1325,29 @@ export function operationDetail(state, ui, area, deal, show) {
       </div>`}
       <div class="p-layout">
         <div class="stack">
-          ${record.delivery && editable ? '<p class="p-note">A prestação original está preservada. Você pode complementar ou corrigir custos com histórico.</p>' : ''}
-          ${!internal(show) && !record.delivery ? `<p class="p-note neutral">${show.productionAssignment === 'external'
+          ${teamDelivery && editable ? '<p class="p-note">A prestação original está preservada. Você pode complementar ou corrigir custos com histórico.</p>' : ''}
+          ${!isOwnExternalProd && !internal(show) && !teamDelivery ? `<p class="p-note neutral">${show.productionAssignment === 'external'
             ? 'Produção externa. Registre apenas custos específicos de responsabilidade da Nine.'
             : show.productionAssignment === 'none'
               ? 'Produção não aplicável. Registre apenas custos específicos de responsabilidade da Nine.'
               : 'Produção sem responsável. ' + (editable ? 'ADMIN pode registrar custos legítimos da Nine.' : 'Defina o vínculo para disponibilizar o Show à equipe.')}</p>` : ''}
-          ${productionCosts(state, record, show, ui.role, 'team', editable)}
-          ${productionCosts(state, record, show, ui.role, 'expense', editable)}
-          ${deliveryBlock(state, show, record, canDeliverProduction(state, show, ui.role), artist)}
+          ${productionCosts(state, scopedRecord, show, actor, 'team', editable)}
+          ${productionCosts(state, scopedRecord, show, actor, 'expense', editable)}
+          ${productionRidersPanel(show, deal)}
+          ${isOwnExternalProd
+            ? `<section class="panel p-delivery"><div><h2 id="p02-delivery" tabindex="-1">Prestação de Produção (${esc(teamName(state, viewTeamId))})</h2>
+                <p class="muted">${teamDelivery ? 'Entregue por ' + esc(seller(teamDelivery.by)) + ' · ' + when(teamDelivery.at) : 'Finalize quando os custos da equipe estiverem registrados.'}</p>
+                ${teamDelivery ? '<p><strong>' + money(teamDelivery.cost) + '</strong> na entrega original</p>' : ''}
+              </div><div class="p-actions">
+                ${teamDelivery ? '<button type="button" data-action="operation-dialog" data-command="delivery-view">Ver entrega original</button>' : ''}
+                ${canDeliverProduction(state, show, actor) ? '<button type="button" class="primary" data-action="operation-dialog" data-command="delivery-confirm">Entregar ao Financeiro</button>' : ''}
+              </div></section>`
+            : deliveryBlock(state, show, scopedRecord, canDeliverProduction(state, show, actor), artist)}
           ${legacyPanel(state, show, record)}
         </div>
         <aside class="stack p-sticky">
           ${showContext(state, deal, show, ui.role, false)}
-          ${supervisors(ui.role) ? `<section class="panel p-card p-assign-box"><h2>Responsabilidade</h2>${assignment(show)}</section>` : ''}
+          ${supervisors(actor, state) ? `<section class="panel p-card p-assign-box"><h2>Responsabilidade</h2>${assignment(show)}</section>` : ''}
           ${artist ? '' : `<section class="panel p-card">
             <h2>Histórico</h2>
             <p class="muted">Ajustes e entrega permanecem vinculados ao Show.</p>

@@ -4,8 +4,22 @@ import {
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
 import { reusableSignal, signalScope, signalConference, signalLabel } from './signals.mjs';
+import {
+  NINE_TEAM_ID,
+  ROLE_LABELS,
+  activeLoginAccounts,
+  canManagePeople,
+  canOpenArtistProfile,
+  canSellInContext,
+  resolveActor,
+  teamName,
+} from './teams.mjs';
 
 const paths = {
+  home: '<path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+  building: '<path d="M3 21V7h8v14M11 21V3h10v18M7 10v2M7 15v2M15 7v2M17 12v2M17 17v2"/>',
+  shield: '<path d="M12 3 21 7v5c0 5-5 8-9 10-4-2-9-5-9-10V7z"/><path d="m8 12 3 3 5-5"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   artist: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   production: '<path d="M4 10h16v10H4zM8 10V5h8v5M4 15h16M10 15v2h4v-2"/>',
@@ -72,30 +86,80 @@ export const heading = (title, description, action = '', eyebrow = '') => `
   <header class="page-heading"><div>${eyebrow ? '<p class="eyebrow">' + esc(eyebrow) + '</p>' : ''}<h1 tabindex="-1">${title}</h1><p>${description}</p></div>${action}</header>`;
 export const empty = (title, line) => `<div class="empty">${icon('calendar', 24)}<strong>${title}</strong><p>${line}</p></div>`;
 
-export function shell(content, route, role, flash, demoMeta = null) {
-  const section = { resumo: 'agenda', novo: 'comercial', show: 'comercial' }[route] ?? route;
+export function shell(content, route, role, flash, demoMeta = null, options = {}) {
+  const state = options.state || null;
+  const actor = options.actor || role;
+  const unread = Number(options.unreadCount || 0);
+  const ctx = state?.people ? resolveActor(state, actor) : null;
+  const section =
+    { resumo: 'agenda', novo: 'comercial', show: 'comercial', equipe: 'equipes', pessoa: 'pessoas' }[route] ?? route;
   const link = (area, label, symbol) => `<a href="#${area}" class="nav-link ${section === area ? 'current' : ''}" ${section === area ? 'aria-current="page"' : ''}><span>${icon(symbol)}</span>${label}</a>`;
-  const links = link('agenda', 'Agenda', 'calendar') +
-    (canSell(role) ? link('comercial', 'Comercial', 'case') : '') +
-    (productionAccess(role) ? link('producao', 'Produção', 'production') : '') +
-    (financeAccess(role) ? link('financeiro', 'Financeiro', 'finance') : '') +
-    (financeAccess(role) || role === 'manager' || ROLES[role].artist ? link('artistas', 'Artistas', 'artist') : '');
+  const allowSell = state?.people ? canSellInContext(state, actor) : canSell(role);
+  const allowProd = state?.people ? productionAccess(actor, state) : productionAccess(role);
+  const allowFin = state?.people ? financeAccess(actor, state) : financeAccess(role);
+  const allowArtists = state?.people
+    ? ARTISTS.some(a => canOpenArtistProfile(state, actor, a))
+    : (financeAccess(role) || role === 'manager' || ROLES[role]?.artist);
+  const allowTeams = state?.people ? canManagePeople(state, actor) : isAdmin(role);
+  const allowArtistHome = Boolean(ctx?.isArtist);
+  const links =
+    link('inicio', 'Início', 'home') +
+    link('agenda', 'Agenda', 'calendar') +
+    (allowSell ? link('comercial', 'Comercial', 'case') : '') +
+    (allowProd ? link('producao', 'Produção', 'production') : '') +
+    (allowFin ? link('financeiro', 'Financeiro', 'finance') : '') +
+    (allowArtistHome ? link('meus-shows', 'Meus Shows', 'file') : '') +
+    (allowArtists ? link('artistas', 'Artistas', 'artist') : '') +
+    (allowTeams ? link('equipes', 'Equipes', 'building') + link('pessoas', 'Pessoas', 'shield') : '');
   const resetLabel = demoMeta?.resetLabel || 'Reiniciar dados sintéticos';
   const footerLeft = demoMeta?.footerLeft || 'NINE / Laboratório P03';
   const footerRight = demoMeta?.footerRight || 'Dados sintéticos · perfis simulados';
   const resetBody = demoMeta?.resetBody || 'As alterações locais da demonstração serão descartadas e os cenários originais serão restaurados.';
+  const activeAccounts = state?.people ? activeLoginAccounts(state) : null;
+  const roleOptionsHtml = activeAccounts
+    ? activeAccounts
+        .map(p => {
+          const rKey = p.roleKey || p.id;
+          const legacyLabel = ROLES[rKey]?.label;
+          const roleText =
+            legacyLabel ||
+            p.links
+              .filter(l => l.active && l.roles?.length)
+              .map(l => l.roles.map(r => ROLE_LABELS[r] || r).join(' + ') + ' (' + teamName(state, l.org) + ')')
+              .join(' / ');
+          return option(rKey, roleText + ' · ' + p.name, role);
+        })
+        .join('')
+    : Object.entries(ROLES).map(([id, profile]) => option(id, profile.label + ' · ' + profile.name, role)).join('');
+  const displayName = ctx?.person ? ctx.name : seller(role);
+  const displayInitials = ctx?.person ? ctx.initials : (ROLES[role]?.initials || '?');
+  const displayLabel = ctx?.person
+    ? (ROLES[role]?.label && !ctx.isExternalCtx ? ROLES[role].label : (ctx.roles.map(r => ROLE_LABELS[r] || r).join(' + ') || 'Sem acesso'))
+    : (ROLES[role]?.label || role);
+  const availContexts = ctx?.availableContexts || [];
+  const ctxSelectHtml = availContexts.length > 1
+    ? `<label class="field" for="ctx-switch"><span>Ambiente de trabalho</span><select id="ctx-switch" data-action-change="switch-ctx" aria-label="Ambiente de trabalho">${availContexts.map(c => option(c.org, c.name + (c.transversalAdmin ? ' (ADMIN Nine)' : ''), ctx.ctx || NINE_TEAM_ID)).join('')}</select></label>`
+    : '';
   return `
     <header class="topbar">
-      <a href="#agenda" class="brand" aria-label="Nine Shows, início"><span>nine<i>.</i></span><small>SHOWS</small></a>
+      <a href="#inicio" class="brand" aria-label="Nine Shows, início"><span>nine<i>.</i></span><small>SHOWS</small></a>
       <nav class="top-nav" aria-label="Áreas de trabalho">${links}</nav>
-      <details class="profile">
-        <summary aria-label="Opções do laboratório · ${ROLES[role].label}"><span class="avatar">${ROLES[role].initials}</span><span class="profile-name">${seller(role)} · ${ROLES[role].label}</span>${icon('down', 14)}</summary>
-        <div class="profile-menu">
-          <label class="field" for="role"><span>Perfil de teste</span><select id="role" aria-label="Perfil de teste">${Object.entries(ROLES).map(([id, profile]) => option(id, profile.label + ' · ' + profile.name, role)).join('')}</select></label>
-          <p>${esc(demoMeta?.profileHint || 'Perfis simulados para avaliar os acessos de cada papel.')}</p>
-          <button type="button" class="button secondary" data-action="reset">${esc(resetLabel)}</button>
-        </div>
-      </details>
+      <div class="topbar-end">
+        <a href="#notificacoes" class="notif-link ${section === 'notificacoes' ? 'current' : ''}" aria-label="Notificações${unread ? ', ' + unread + ' não lidas' : ''}" ${section === 'notificacoes' ? 'aria-current="page"' : ''}>${icon('bell', 18)}${unread ? '<span class="count">' + unread + '</span>' : ''}</a>
+        <details class="profile">
+          <summary aria-label="Opções do laboratório · ${esc(displayLabel)}"><span class="avatar">${esc(displayInitials)}</span><span class="profile-name">${esc(displayName)} · ${esc(displayLabel)}</span>${icon('down', 14)}</summary>
+          <div class="profile-menu">
+            <label class="field" for="role"><span>Perfil de teste</span><select id="role" aria-label="Perfil de teste">${roleOptionsHtml}</select></label>
+            ${ctxSelectHtml}
+            <p>${esc(demoMeta?.profileHint || 'Perfis simulados para avaliar os acessos de cada papel.')}</p>
+            <div class="profile-actions">
+              <button type="button" class="button secondary small" data-action="ux3-dialog" data-kind="prefs">Preferências de avisos</button>
+              <button type="button" class="button secondary small" data-action="r1-link" data-hash="#login">Tela de login / Sair</button>
+              <button type="button" class="button secondary small" data-action="reset">${esc(resetLabel)}</button>
+            </div>
+          </div>
+        </details>
+      </div>
     </header>
     <main id="main" class="wrap" tabindex="-1">
       ${demoMeta?.banner ? `<div class="demo-banner" role="note"><strong>${esc(demoMeta.banner)}</strong>${demoMeta.bannerDetail ? `<span>${esc(demoMeta.bannerDetail)}</span>` : ''}</div>` : ''}
@@ -695,15 +759,16 @@ export function conditionEditor(values = {}, packet = false, prefix = '') {
     const label = SPECIAL_FIELDS[key];
     if (key.endsWith('Date') || ['exclusivityStart', 'exclusivityEnd'].includes(key)) return field(label, dateField(prefix+key, values[key]));
     if (key.endsWith('Time')) return field(label, timeField(prefix+key, values[key]));
-    if (key === 'riderMode') return field(label, select(prefix+key,
-      option('', 'A definir', values[key]) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo'], values[key])));
+    if (key === 'riderMode' || key === 'camarimRiderMode') return field(label, select(prefix+key,
+      option('', 'A definir', values[key]) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo', 'Não utilizar neste Show'], values[key])));
     if (key === 'exclusivityScope') return field(label, input(prefix+key, values[key], 'placeholder="Opcional" data-condition-note'));
     return field(label, '<textarea name="' + prefix + key + '" rows="2" placeholder="Opcional" data-condition-note>' + esc(values[key]) + '</textarea>');
   };
   return `<section class="special-editor" aria-label="Condições especiais">
     <div class="special-heading"><h3>Condições especiais</h3><span class="small-label">Opcional</span></div>
     ${packet ? '<p class="help">Condições do acordo. Indique quais apresentações estão abrangidas nos termos.</p>' : ''}
-    <div class="condition-group"><h4>Rider</h4><div class="field-grid">${['riderMode', 'rider'].map(control).join('')}</div></div>
+    <div class="condition-group"><h4>Rider técnico</h4><div class="field-grid">${['riderMode', 'rider'].map(control).join('')}</div></div>
+    <div class="condition-group"><h4>Rider de camarim</h4><div class="field-grid">${['camarimRiderMode', 'camarimRider'].map(control).join('')}</div></div>
     <div class="condition-group"><h4>Exclusividade</h4><div class="field-grid">
       ${['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity'].map(control).join('')}</div></div>
     <div class="condition-group"><h4>Passagem de som</h4><div class="field-grid">
@@ -960,6 +1025,10 @@ function draftConditionCard(show, i, state) {
   const profile = state.artistProfiles?.[show.artist]?.at(-1);
   const riderText = cond.rider || '';
   const riderMode = cond.riderMode || '';
+  const riderNone = riderMode === 'Não utilizar neste Show';
+  const camText = cond.camarimRider || '';
+  const camMode = cond.camarimRiderMode || '';
+  const camNone = camMode === 'Não utilizar neste Show';
   const exHasData = hasAnyValue(cond, ['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity']);
   const soundHasData = hasAnyValue(cond, ['soundcheckDate', 'soundcheckTime', 'soundcheck']);
   const rehHasData = hasAnyValue(cond, ['rehearsalDate', 'rehearsalTime', 'rehearsalContext']);
@@ -973,11 +1042,23 @@ function draftConditionCard(show, i, state) {
       <div class="row">
         <div>
           <h3>Rider técnico</h3>
-          <small>${esc(riderText ? (riderMode ? riderMode + ' · ' : '') + riderText : profile?.rider ? 'Padrão do artista disponível: ' + profile.rider : 'Nenhum rider selecionado')}</small>
+          <small>${esc(riderNone ? 'Não utilizar neste Show' : riderText ? (riderMode ? riderMode + ' · ' : '') + riderText : profile?.rider ? 'Padrão do artista disponível: ' + profile.rider : 'Nenhum rider selecionado')}</small>
         </div>
         <div class="actions">
-          ${riderText ? `<button type="button" class="button small secondary" data-action="view-rider" data-index="${i}">Visualizar</button>` : ''}
-          <button type="button" class="button small secondary" data-action="open-rider" data-index="${i}">${riderText ? 'Personalizar' : 'Selecionar'}</button>
+          ${riderText && !riderNone ? `<button type="button" class="button small secondary" data-action="view-rider" data-kind="technical" data-index="${i}">Visualizar</button>` : ''}
+          <button type="button" class="button small secondary" data-action="open-rider" data-kind="technical" data-index="${i}">${riderText || riderNone ? 'Personalizar' : 'Selecionar'}</button>
+        </div>
+      </div>
+    </div>
+    <div class="special-box">
+      <div class="row">
+        <div>
+          <h3>Rider de camarim</h3>
+          <small>${esc(camNone ? 'Não utilizar neste Show' : camText ? (camMode ? camMode + ' · ' : '') + camText : profile?.camarimRider ? 'Padrão de camarim disponível: ' + profile.camarimRider : 'Nenhum rider de camarim selecionado')}</small>
+        </div>
+        <div class="actions">
+          ${camText && !camNone ? `<button type="button" class="button small secondary" data-action="view-camarim-rider" data-kind="camarim" data-index="${i}">Visualizar</button>` : ''}
+          <button type="button" class="button small secondary" data-action="open-camarim-rider" data-kind="camarim" data-index="${i}">${camText || camNone ? 'Personalizar' : 'Selecionar'}</button>
         </div>
       </div>
     </div>
@@ -1058,21 +1139,25 @@ export function addPresentationDialog(draft, state) {
   </form>`;
 }
 
-export function riderDialog(show, index, state) {
+export function riderDialog(show, index, state, kind = 'technical') {
+  const isCamarim = kind === 'camarim';
   const cond = show.specialConditions ?? {};
   const profile = state.artistProfiles?.[show.artist]?.at(-1);
-  const currentMode = cond.riderMode || (profile?.rider ? 'Padrão do artista (referência futura)' : 'Personalizado neste acordo');
-  const currentRider = cond.rider || profile?.rider || '';
+  const modeKey = isCamarim ? 'camarimRiderMode' : 'riderMode';
+  const textKey = isCamarim ? 'camarimRider' : 'rider';
+  const defaultText = isCamarim ? (profile?.camarimRider || '') : (profile?.rider || '');
+  const currentMode = cond[modeKey] || (defaultText ? 'Padrão do artista (referência futura)' : 'Personalizado neste acordo');
+  const currentRider = cond[textKey] || (currentMode === 'Não utilizar neste Show' ? '' : defaultText);
   return `<header class="modal-heading">
-    <h2 id="rider-title">Rider técnico</h2>
+    <h2 id="rider-title">${isCamarim ? 'Rider de camarim' : 'Rider técnico'}</h2>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar">${icon('close')}</button>
   </header>
-  <form class="catalog-controls" data-modal-form="rider" data-index="${index}" novalidate>
-    <p class="help">${esc(show.artist || 'Artista a definir')} · referência comercial somente nesta apresentação.</p>
-    ${field('Origem do rider', select('riderMode',
-      option('', 'A definir', currentMode) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo'], currentMode)))}
-    ${field('Referência do rider', '<textarea name="rider" rows="3" placeholder="Ex.: Rider técnico padrão · palco e som">' + esc(currentRider) + '</textarea>')}
-    <p class="help">Armazena a referência combinada para o acordo, sem simular documento jurídico oficial.</p>
+  <form class="catalog-controls" data-modal-form="rider" data-kind="${esc(kind)}" data-index="${index}" novalidate>
+    <p class="help">${esc(show.artist || 'Artista a definir')} · referência independente somente nesta apresentação.</p>
+    ${field(isCamarim ? 'Origem do rider de camarim' : 'Origem do rider', select('riderMode',
+      option('', 'A definir', currentMode) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo', 'Não utilizar neste Show'], currentMode)))}
+    ${field(isCamarim ? 'Referência do rider de camarim' : 'Referência do rider', '<textarea name="rider" rows="4" placeholder="' + (isCamarim ? 'Ex.: Bebidas, alimentação e camarim da equipe' : 'Ex.: Rider técnico padrão · palco e som') + '">' + esc(currentRider) + '</textarea>')}
+    <p class="help">Independente do ${isCamarim ? 'rider técnico' : 'rider de camarim'}. Armazena a referência combinada para o acordo sem alterar Shows anteriores.</p>
     <div class="actions modalfoot">
       <button type="button" class="button secondary" data-action="close-overlay">Cancelar</button>
       <button type="submit" class="button primary">Aplicar</button>
@@ -1080,13 +1165,20 @@ export function riderDialog(show, index, state) {
   </form>`;
 }
 
-export function viewRiderDialog(show, state) {
+export function viewRiderDialog(show, state, kind = 'technical') {
+  const isCamarim = kind === 'camarim';
   const cond = show.specialConditions ?? {};
   const profile = state.artistProfiles?.[show.artist]?.at(-1);
-  const mode = cond.riderMode || (profile?.rider ? 'Padrão do artista (referência futura)' : 'Referência comercial');
-  const text = cond.rider || profile?.rider || 'Nenhuma referência registrada.';
+  const modeKey = isCamarim ? 'camarimRiderMode' : 'riderMode';
+  const textKey = isCamarim ? 'camarimRider' : 'rider';
+  const defaultText = isCamarim ? (profile?.camarimRider || '') : (profile?.rider || '');
+  const mode = cond[modeKey] || (defaultText ? 'Padrão do artista (referência futura)' : 'Referência comercial');
+  const text =
+    mode === 'Não utilizar neste Show'
+      ? 'Não utilizado neste Show.'
+      : cond[textKey] || (isCamarim ? (show.camarimRider || (typeof show.camarimRiderOriginal === 'string' ? show.camarimRiderOriginal : show.camarimRiderOriginal?.name) || defaultText) : defaultText) || 'Nenhuma referência registrada.';
   return `<header class="modal-heading">
-    <h2 id="view-rider-title">Rider técnico · ${esc(show.artist || 'Apresentação')}</h2>
+    <h2 id="view-rider-title">${isCamarim ? 'Rider de camarim' : 'Rider técnico'} · ${esc(show.artist || 'Apresentação')}</h2>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon('close')}</button>
   </header>
   <div class="r5-rider-view">
@@ -1414,8 +1506,12 @@ export const fact = (label, value, large = false) => `<div><dt>${label}</dt><dd$
 function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName, { artist = '', riderIndex = null, showRiderButton = false } = {}) {
   const rider = values.rider || '';
   const riderMode = values.riderMode || '';
+  const riderNone = riderMode === 'Não utilizar neste Show';
+  const camRider = values.camarimRider || '';
+  const camMode = values.camarimRiderMode || '';
+  const camNone = camMode === 'Não utilizar neste Show';
   const nonRiderEntries = Object.entries(SPECIAL_FIELDS)
-    .filter(([key]) => !['rider', 'riderMode'].includes(key) && values[key]);
+    .filter(([key]) => !['rider', 'riderMode', 'camarimRider', 'camarimRiderMode'].includes(key) && values[key]);
   const groups = [
     ['Exclusividade negociada', ['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity']],
     ['Passagem de som', ['soundcheckDate', 'soundcheckTime', 'soundcheck']],
@@ -1427,8 +1523,12 @@ function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName
       <button type="button" class="button secondary small r4-edit" id="${esc(buttonId)}" data-action="r4-edit" data-section="${esc(sectionName)}" aria-label="Editar ${esc(headingTitle.toLowerCase())}">Editar</button>
     </div>
     <div class="h-subtle h-rider-row">
-      <div><strong>Rider técnico</strong><small>${esc(rider ? (riderMode ? riderMode + ' · ' : '') + rider : 'A definir')}</small></div>
-      ${showRiderButton && rider ? `<button type="button" class="button small ghost" data-action="view-detail-rider" data-target="${esc(sectionName)}">Visualizar</button>` : ''}
+      <div><strong>Rider técnico</strong><small>${esc(riderNone ? 'Não utilizado neste Show' : rider ? (riderMode ? riderMode + ' · ' : '') + rider : 'A definir')}</small></div>
+      ${showRiderButton && rider && !riderNone ? `<button type="button" class="button small ghost" data-action="view-detail-rider" data-kind="technical" data-target="${esc(sectionName)}">Visualizar</button>` : ''}
+    </div>
+    <div class="h-subtle h-rider-row">
+      <div><strong>Rider de camarim</strong><small>${esc(camNone ? 'Não utilizado neste Show' : camRider ? (camMode ? camMode + ' · ' : '') + camRider : 'Não informado')}</small></div>
+      ${showRiderButton && camRider && !camNone ? `<button type="button" class="button small ghost" data-action="view-detail-rider" data-kind="camarim" data-target="${esc(sectionName)}">Visualizar</button>` : ''}
     </div>
     ${nonRiderEntries.length
       ? `<dl class="facts h-cond-facts">${nonRiderEntries.map(([key, label]) => fact(label, isDate(values[key]) ? formatDate(values[key]) : esc(values[key]))).join('')}</dl>`
@@ -1636,8 +1736,12 @@ export function conditionsModalDialog(deal, show, target = 'conditions') {
     <form class="h-modal-form" data-form="${isDeal ? 'deal-conditions' : 'conditions'}" novalidate>
       <div class="h-modalbody">
         <div class="two">
-          ${field('Origem do rider', select('riderMode', option('', 'A definir', values.riderMode) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo'], values.riderMode)))}
-          ${field('Referência do rider', input('rider', values.rider ?? '', 'placeholder="Ex.: Rider técnico padrão"'))}
+          ${field('Origem do rider técnico', select('riderMode', option('', 'A definir', values.riderMode) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo', 'Não utilizar neste Show'], values.riderMode)))}
+          ${field('Referência do rider técnico', input('rider', values.rider ?? '', 'placeholder="Ex.: Rider técnico padrão"'))}
+        </div>
+        <div class="two">
+          ${field('Origem do rider de camarim', select('camarimRiderMode', option('', 'A definir', values.camarimRiderMode) + options(['Padrão do artista (referência futura)', 'Personalizado neste acordo', 'Não utilizar neste Show'], values.camarimRiderMode)))}
+          ${field('Referência do rider de camarim', input('camarimRider', values.camarimRider ?? '', 'placeholder="Ex.: Camarim padrão do artista"'))}
         </div>
         <div class="h-condition">
           ${check('exclusiveOn', exOn, 'Exclusividade negociada', 'data-modal-cond="exclusive"')}

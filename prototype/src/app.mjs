@@ -1,5 +1,5 @@
 import {
-  DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
+  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canRead,
   canSee, canSell, changePhase, clientsFor, commercialValue, configureEnvironment, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
@@ -28,6 +28,34 @@ import { economicDialog, shareFields } from './settlement-views.mjs';
 import { economicCommand, previewTerms } from './settlement-commands.mjs';
 import { auditClosedChanges, reviewImportedClosures, statement } from './settlement.mjs';
 import { artistPdf } from './artist-pdf.mjs';
+import {
+  NINE_TEAM_ID,
+  activeLoginAccounts,
+  actorWithContext,
+  canAccessTeam,
+  canEditShowOperational,
+  canManagePeople,
+  canOpenArtistProfile,
+  canSeeShow,
+  canSellInContext,
+  resolveActor,
+  teamName,
+} from './teams.mjs';
+import {
+  deriveNotifications,
+  homeView,
+  loginView,
+  myShowsView,
+  notificationsView,
+  openUx3Dialog,
+  peopleIndexView,
+  personDetailView,
+  readNoticeKey,
+  teamDetailView,
+  teamsIndexView,
+  unreadNoticeCount,
+  uxIco,
+} from './ux03b-views.mjs';
 
 const IS_HO05 = Boolean(RUNTIME.isDemo);
 const DEMO_META = RUNTIME.demoMeta;
@@ -41,7 +69,7 @@ const CONTRACT_TEXT = [
   'Este arquivo representa um contrato assinado exclusivamente no laboratório.',
   'Sem partes reais, assinatura autêntica ou efeito jurídico.',
 ].join('\n');
-const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeMode:'', financeTab: 'receipts' };
+const operationFilters = { operationQuery: '', operationArtist: '', operationStatus: '', financeMode:'', financeTab: 'receipts', financeIndexTab: 'fechamentos', teamFeeQuery: '', teamFeeStatus: '' };
 const operationDrafts = new Map();
 const commercialFilters = { query: '', commercialDate:'', commercialGroup: 'active', commercialStatus: '', commercialArtist: '', commercialOwner: '' };
 const app = document.querySelector('#app');
@@ -105,15 +133,36 @@ state ??= seed();
 let storageMessage = incompatible ? 'O navegador tem dados de teste incompatíveis. O conteúdo original foi preservado.' : '';
 const staleMessage = 'As informações foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.';
 const initialRole = RUNTIME.priorRoleKey ? (stored(ROLE_KEY) ?? stored(RUNTIME.priorRoleKey)) : stored(ROLE_KEY);
+const validInitialRole = (r) =>
+  Boolean(r) &&
+  (Object.hasOwn(ROLES, r) ||
+    activeLoginAccounts(state).some((p) => p.id === r || p.roleKey === r));
 const ui = {
-  role: Object.hasOwn(ROLES, initialRole)
+  role: validInitialRole(initialRole)
     ? initialRole
     : document.documentElement.hasAttribute('data-offline')
       ? RUNTIME.defaultOfflineRole
       : RUNTIME.defaultDevRole,
+  ctx: stored(ROLE_KEY + '-ctx') || null,
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
-  ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, draft: null, flash: '',
+  ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false,
+  ux3Query: '', noticeFilter: 'all', teamTab: 'shows', loginChoice: '', readNotices: {}, noticePrefs: { inApp: true, email: false, whatsapp: false },
+  draft: null, flash: '',
 };
+
+function currentActor() {
+  const ctxInfo = state?.people ? resolveActor(state, actorWithContext(ui.role, ui.ctx)) : null;
+  if (ctxInfo?.active) {
+    if (ui.ctx !== ctxInfo.ctx) ui.ctx = ctxInfo.ctx;
+    return actorWithContext(ui.role, ctxInfo.ctx);
+  }
+  const fallback = state?.people ? resolveActor(state, ui.role) : null;
+  if (fallback?.active) {
+    ui.ctx = fallback.ctx;
+    return actorWithContext(ui.role, fallback.ctx);
+  }
+  return actorWithContext(ui.role, ui.ctx);
+}
 
 function sameSnapshot(first, second) {
   return first.key === second.key && first.raw === second.raw;
@@ -179,10 +228,15 @@ window.addEventListener('storage', event => {
 
 function route() {
   const [area = '', id = ''] = location.hash.slice(1).split('/');
-  return { area: ['agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro', 'artistas'].includes(area) ? area : 'agenda', id };
+  const allowed = ['login', 'inicio', 'agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro', 'artistas', 'equipes', 'equipe', 'pessoas', 'pessoa', 'meus-shows', 'notificacoes'];
+  if (!area) return { area: IS_HO05 ? 'inicio' : 'agenda', id: '' };
+  return { area: allowed.includes(area) ? area : (IS_HO05 ? 'inicio' : 'agenda'), id };
 }
 
-const visibleShows = () => allShows(state).filter(show => canSee(ui.role, show));
+const visibleShows = () => {
+  const actor = currentActor();
+  return allShows(state).filter(show => (state.people ? canSeeShow(state, actor, show) : canSee(ui.role, show)));
+};
 const currentShow = () => findShow(state, route().id);
 
 function makeDraftShow(overrides = {}) {
@@ -248,18 +302,50 @@ function ensureDraftShape(draft) {
 
 function render(focus = '') {
   const { area, id } = route();
+  const actor = currentActor();
+  const actorCtx = state.people ? resolveActor(state, actor) : null;
+  document.body.classList.toggle('ux3-login-mode', area === 'login');
+  if (area === 'login') {
+    app.innerHTML = '<main id="main" class="wrap" tabindex="-1">' + loginView(state, ui) + '</main>';
+    document.body.classList.add('r1-shell');
+    document.body.classList.remove('r4-shell');
+    app.querySelector('h1')?.setAttribute('tabindex', '-1');
+    if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
+    return;
+  }
   const visible = visibleShows();
   const found = id && findShow(state, id);
+  const canSellNow = state.people ? canSellInContext(state, actor) : canSell(ui.role);
+  const canArtistNow = state.people
+    ? ARTISTS.some(a => canOpenArtistProfile(state, actor, a))
+    : (financeAccess(ui.role) || ui.role === 'manager' || ROLES[ui.role]?.artist);
   let content;
-  if (area === 'artistas' && (financeAccess(ui.role) || ui.role === 'manager' || ROLES[ui.role]?.artist)) {
-    content = artistIndex(state,ui.role,id);
+  if (area === 'inicio') {
+    content = homeView(state, ui, actor);
+  } else if (area === 'equipes') {
+    content = teamsIndexView(state, ui, actor);
+  } else if (area === 'equipe') {
+    content = teamDetailView(state, ui, actor, id);
+  } else if (area === 'pessoas') {
+    content = peopleIndexView(state, ui, actor);
+  } else if (area === 'pessoa') {
+    content = personDetailView(state, ui, actor, id);
+  } else if (area === 'meus-shows') {
+    content = myShowsView(state, ui, actor);
+  } else if (area === 'notificacoes') {
+    content = notificationsView(state, ui, actor);
+  } else if (area === 'artistas' && canArtistNow) {
+    content = artistIndex(state, actor, id);
   } else if (area === 'resumo') {
-    content = summaryView(state, ui, summary(state, id, ui.role), found?.deal, visible);
+    content = summaryView(state, ui, summary(state, id, actor), found?.deal, visible);
+    if (found && canEditShowOperational(state, actor, found.show)) {
+      content += '<div class="r1-settings" style="margin-top:12px"><button type="button" class="button small secondary" data-action="ux3-dialog" data-kind="edit-show-op" data-id="' + esc(found.show.id) + '">Editar horário ou local</button></div>';
+    }
   } else if (area === 'show') {
-    content = found && canRead(ui.role, found.deal)
-      ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, ui.role))
+    content = found && canRead(actor, found.deal, state)
+      ? detailView(state, found.deal, found.show, visible, ui.role, minimumNoticeHtml(state, found.show, actor))
       : deniedView('A ficha comercial está disponível para o vendedor responsável e ADMIN.', 'agenda');
-  } else if (area === 'novo' && canSell(ui.role)) {
+  } else if (area === 'novo' && canSellNow) {
     if (!ui.draft) {
       try { ui.draft = ensureDraftShape(JSON.parse(sessionStorage.getItem(ROLE_KEY + '-draft-' + ui.role))); } catch {}
       if (!ui.draft?.shows?.length) ui.draft = makeDraft(id);
@@ -267,15 +353,18 @@ function render(focus = '') {
       ensureDraftShape(ui.draft);
     }
     content = newView(state, ui, visible);
-  } else if (area === 'comercial' && canSell(ui.role)) {
+  } else if (area === 'comercial' && canSellNow) {
     content = commercialView(state, ui, visible);
   } else if (['producao', 'financeiro'].includes(area)) {
     const finance = area === 'financeiro';
-    const allowed = finance ? financeAccess(ui.role) : productionAccess(ui.role);
+    const allowed = finance ? financeAccess(actor, state) : productionAccess(actor, state);
     const canOpen = finance ? canOpenFinance : canOpenProduction;
-    if (finance && id && canOpen(ui.role,found?.show)) content = financeShow(state,ui,found.show);
-    else if (finance && !id && allowed) content = financeIndex(state,ui);
-    else if (id && canOpen(ui.role, found?.show)) content = operationDetail(state, ui, area, found.deal, found.show);
+    if (finance && id === 'taxas' && allowed) {
+      ui.financeIndexTab = 'taxas';
+      content = financeIndex(state, ui);
+    } else if (finance && id && canOpen(actor, found?.show, state)) content = financeShow(state, ui, found.show);
+    else if (finance && !id && allowed) content = financeIndex(state, ui);
+    else if (id && canOpen(actor, found?.show, state)) content = operationDetail(state, ui, area, found.deal, found.show);
     else if (!id && allowed) content = operationList(state, ui, area);
     else content = deniedView('Esta área ou apresentação está fora do escopo deste perfil.', allowed ? area : 'agenda');
   } else if (area === 'agenda') {
@@ -284,26 +373,43 @@ function render(focus = '') {
     content = deniedView('Este perfil tem acesso à sua visão da Agenda.', 'agenda');
   }
   pendingOverlay = null;
-  const ux = area==='artistas' && (financeAccess(ui.role)||ui.role==='manager'||ROLES[ui.role]?.artist) ||
-    area==='financeiro' && financeAccess(ui.role) ||
-    area==='producao' && productionAccess(ui.role);
+  const ux3Area = ['inicio', 'equipes', 'equipe', 'pessoas', 'pessoa', 'meus-shows', 'notificacoes'].includes(area);
+  const ux = ux3Area ||
+    (area==='artistas' && canArtistNow) ||
+    (area==='financeiro' && financeAccess(actor, state)) ||
+    (area==='producao' && productionAccess(actor, state));
   if (found) {
-    if(area==='show' && canRead(ui.role,found.deal)) {
-      content += showSettings(state,found.show,ui.role,area);
-    } else if ((isAdmin(ui.role) || ui.role==='manager') &&
-        (area==='producao' && canOpenProduction(ui.role,found.show) || area==='financeiro' && canOpenFinance(ui.role,found.show) ||
-        area==='resumo' && visible.some(s=>s.id===id))) content+=showSettings(state,found.show,ui.role,area);
+    if(area==='show' && canRead(actor, found.deal, state)) {
+      content += showSettings(state, found.show, actor, area);
+    } else if ((actorCtx?.isNineAdmin || ui.role==='manager') &&
+        (area==='producao' && canOpenProduction(actor, found.show, state) || area==='financeiro' && canOpenFinance(actor, found.show, state) ||
+        area==='resumo' && visible.some(s=>s.id===id))) content += showSettings(state, found.show, actor, area);
   }
   const r4 = ['agenda','comercial','novo','show','resumo'].includes(area);
+  const availCtxs = actorCtx?.availableContexts || [];
+  const ctxBarHtml = actorCtx?.active
+    ? '<div class="contextbar">' +
+      uxIco('building', 15) +
+      (availCtxs.length > 1
+        ? '<select aria-label="Ambiente de trabalho" data-action-change="switch-ctx">' +
+          availCtxs.map(c => '<option value="' + esc(c.org) + '"' + (c.org === actorCtx.ctx ? ' selected' : '') + '>' + esc(c.name + (c.transversalAdmin ? ' (ADMIN)' : '')) + '</option>').join('') +
+          '</select>'
+        : '<b>' + esc(teamName(state, actorCtx.ctx || NINE_TEAM_ID)) + '</b>') +
+      '</div>'
+    : '';
   if (IS_HO05) {
     const label = 'Demonstração interna — dados de ensaio · HO05 · armazenamento isolado';
     content = (ux
-      ? '<div class="lab"><span>' + label + '</span><button class="small ghost" data-action="reset">Reiniciar demonstração</button></div>'
-      : '<div class="r4-lab"><span>' + label + '</span><button class="button quiet" aria-label="Reiniciar demonstração" data-action="reset">Reiniciar demonstração</button></div>') + content;
-  } else if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
-  else if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="small ghost" data-action="reset">Reiniciar teste</button></div>'+content;
-  else content = '<div class="r4-lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><button class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div>'+content;
-  app.innerHTML = shell(content, area, ui.role, ui.flash, DEMO_META ? { ...DEMO_META, banner: null } : null);
+      ? '<div class="lab"><span>' + label + '</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="small ghost" data-action="r1-link" data-hash="#login">Trocar usuário</button><button type="button" class="small ghost" data-action="reset">Reiniciar demonstração</button></div></div>'
+      : '<div class="r4-lab"><span>' + label + '</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar demonstração" data-action="reset">Reiniciar demonstração</button></div></div>') + content;
+  } else if (r4) content = '<div class="r4-lab"><span>UX-02A-R5.2 · dados fictícios · armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div></div>'+content;
+  else if (ux) content = '<div class="lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="small ghost" data-action="reset">Reiniciar teste</button></div></div>'+content;
+  else content = '<div class="r4-lab"><span>Laboratório P03-R1 · dados fictícios · armazenamento local</span><div class="contextbar">' + ctxBarHtml + '<button type="button" class="button quiet" aria-label="Reiniciar laboratório" data-action="reset">Reiniciar</button></div></div>'+content;
+  app.innerHTML = shell(content, area, ui.role, ui.flash, DEMO_META ? { ...DEMO_META, banner: null } : null, {
+    state,
+    actor,
+    unreadCount: unreadNoticeCount(state, actor, ui),
+  });
   document.body.classList.add('r1-shell');
   document.body.classList.toggle('r4-shell',r4);
   app.querySelector('.laboratory')?.remove();
@@ -1690,8 +1796,17 @@ function openCatalog(trigger) {
 }
 
 function defaultArtistConditions(artist) {
-  const rider = state.artistProfiles?.[artist]?.at(-1)?.rider || '';
-  return rider ? { riderMode: 'Padrão do artista (referência futura)', rider } : {};
+  const profile = state.artistProfiles?.[artist]?.at(-1) ?? {};
+  const out = {};
+  if (profile.rider) {
+    out.riderMode = 'Padrão do artista (referência futura)';
+    out.rider = profile.rider;
+  }
+  if (profile.camarimRider) {
+    out.camarimRiderMode = 'Padrão do artista (referência futura)';
+    out.camarimRider = profile.camarimRider;
+  }
+  return out;
 }
 
 function hasAnyPriceInput(show) {
@@ -1816,30 +1931,34 @@ function openAddPresentationModal(trigger) {
   });
 }
 
-function openRiderModal(trigger, index) {
+function openRiderModal(trigger, index, kind = 'technical') {
   if (!ui.draft?.shows[index]) return;
   syncDraft();
+  const isCamarim = kind === 'camarim';
   const show = ui.draft.shows[index];
-  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'rider-title', riderDialog(show, index, state));
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'rider-title', riderDialog(show, index, state, kind));
   const form = dialog.querySelector('form');
   form?.elements.namedItem('rider')?.focus();
   form?.addEventListener('submit', event => {
     event.preventDefault();
-    const riderMode = form.elements.namedItem('riderMode')?.value || '';
-    const rider = (form.elements.namedItem('rider')?.value || '').trim();
-    show.specialConditions = { ...(show.specialConditions ?? {}), riderMode, rider };
+    const modeVal = form.elements.namedItem('riderMode')?.value || '';
+    const textVal = modeVal === 'Não utilizar neste Show' ? '' : (form.elements.namedItem('rider')?.value || '').trim();
+    const patch = isCamarim
+      ? { camarimRiderMode: modeVal, camarimRider: textVal }
+      : { riderMode: modeVal, rider: textVal };
+    show.specialConditions = { ...(show.specialConditions ?? {}), ...patch };
     persistDraft();
     dialog.close();
-    ui.flash = 'Rider atualizado nesta apresentação.';
-    render('[data-action="open-rider"][data-index="' + index + '"]');
+    ui.flash = isCamarim ? 'Rider de camarim atualizado nesta apresentação.' : 'Rider técnico atualizado nesta apresentação.';
+    render('[data-action="' + (isCamarim ? 'open-camarim-rider' : 'open-rider') + '"][data-index="' + index + '"]');
   });
 }
 
-function openViewRiderModal(trigger, index) {
+function openViewRiderModal(trigger, index, kind = 'technical') {
   if (!ui.draft?.shows[index]) return;
   syncDraft();
   const show = ui.draft.shows[index];
-  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'view-rider-title', viewRiderDialog(show, state));
+  const dialog = openOverlay(trigger, 'catalog-modal r5-modal', 'view-rider-title', viewRiderDialog(show, state, kind));
   dialog.querySelector('[data-action="close-overlay"]')?.focus();
 }
 
@@ -1861,7 +1980,9 @@ function activeSpecialConditions(show) {
   const flags = show.conditionFlags ?? {};
   const out = {};
   if (cond.riderMode) out.riderMode = cond.riderMode;
-  if (cond.rider) out.rider = cond.rider;
+  if (cond.rider && cond.riderMode !== 'Não utilizar neste Show') out.rider = cond.rider;
+  if (cond.camarimRiderMode) out.camarimRiderMode = cond.camarimRiderMode;
+  if (cond.camarimRider && cond.camarimRiderMode !== 'Não utilizar neste Show') out.camarimRider = cond.camarimRider;
   if (flags.exclusive) {
     for (const k of ['exclusivityScope', 'exclusivityStart', 'exclusivityEnd', 'exclusivity']) {
       if (cond[k]) out[k] = cond[k];
@@ -1982,7 +2103,7 @@ app.addEventListener('input', event => {
     syncR2PaymentToggles(r2Form);
   }
   rememberOperationDraft(field.form);
-  if (['query', 'operationQuery', 'commercialDate'].includes(field.name)) {
+  if (['query', 'operationQuery', 'commercialDate', 'teamFeeQuery', 'ux3Query'].includes(field.name)) {
     if (field.matches('[data-mask]')) maskDateOrTime(field);
     filter(field);
     return;
@@ -2192,14 +2313,18 @@ app.addEventListener('change', event => {
     if (field.value === 'nine') {
       if (form.elements.book) form.elements.book.value = 'internal';
       if (form.elements.holder) form.elements.holder.value = primary;
+      if (form.elements.holderTeamId) form.elements.holderTeamId.value = NINE_TEAM_ID;
       if (splitBox) splitBox.hidden = true;
       if (details) {
         details.open = false;
         if (details.dataset.hideUnlessOther === '1') details.hidden = true;
       }
-    } else if (field.value === 'external') {
+    } else if (field.value === 'external' || field.value.startsWith('ext:')) {
       if (form.elements.book) form.elements.book.value = 'external';
       if (form.elements.holder) form.elements.holder.value = '';
+      if (form.elements.holderTeamId) {
+        form.elements.holderTeamId.value = field.dataset.teamId || (field.value.startsWith('ext:') ? field.value.slice(4) : '');
+      }
       if (splitBox) splitBox.hidden = true;
       if (details) {
         details.open = false;
@@ -2208,6 +2333,7 @@ app.addEventListener('change', event => {
     } else if (field.value === 'unknown') {
       if (form.elements.book) form.elements.book.value = 'unknown';
       if (form.elements.holder) form.elements.holder.value = '';
+      if (form.elements.holderTeamId) form.elements.holderTeamId.value = '';
       if (splitBox) splitBox.hidden = true;
       if (details) {
         details.open = false;
@@ -2219,7 +2345,7 @@ app.addEventListener('change', event => {
         details.open = false;
         if (details.dataset.hideUnlessOther === '1') details.hidden = true;
       }
-      form.elements.splitNine?.focus();
+      (form.elements.splitNine || splitBox?.querySelector('input'))?.focus();
     } else if (field.value === 'other') {
       if (splitBox) splitBox.hidden = true;
       if (details) {
@@ -2307,11 +2433,36 @@ app.addEventListener('change', event => {
   }
   if (field.id === 'role') {
     ui.role = field.value;
+    ui.ctx = null;
     ui.draft = null;
     operationDrafts.clear();
-    Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false });
-    try { localStorage.setItem(ROLE_KEY, ui.role); } catch { /* Sessão em memória */ }
-    go('#agenda', 'Perfil de teste: ' + ROLES[ui.role].label + '.');
+    Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ux3Query: '', noticeFilter: 'all' });
+    const resolved = state.people ? resolveActor(state, ui.role) : null;
+    if (resolved?.active) ui.ctx = resolved.ctx;
+    try {
+      localStorage.setItem(ROLE_KEY, ui.role);
+      if (ui.ctx) localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx);
+      else localStorage.removeItem(ROLE_KEY + '-ctx');
+    } catch { /* Sessão em memória */ }
+    const roleLabel = ROLES[ui.role]?.label || resolved?.name || ui.role;
+    go('#agenda', 'Perfil de teste: ' + roleLabel + '.');
+  } else if (field.dataset.actionChange === 'switch-ctx') {
+    const targetCtx = field.value;
+    const resolved = state.people ? resolveActor(state, actorWithContext(ui.role, targetCtx)) : null;
+    if (resolved?.active) {
+      ui.ctx = resolved.ctx;
+      ui.draft = null;
+      operationDrafts.clear();
+      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '' });
+      try { localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx); } catch {}
+      go('#inicio', 'Ambiente alterado para ' + teamName(state, ui.ctx) + '.');
+    }
+  } else if (field.dataset.actionChange === 'login-choice') {
+    ui.loginChoice = field.value;
+    render('#login-account');
+  } else if (field.matches('[data-ux3-filter]')) {
+    ui[field.name] = field.value;
+    render('[name="' + CSS.escape(field.name) + '"]');
   } else if (field.matches('[data-initial-artist]') && field.closest('#new-form') && ui.draft) {
     syncDraft();
     const chosen = field.value;
@@ -2539,7 +2690,7 @@ async function contextAction(action, button, found) {
     const isDeal = button.dataset.target === 'deal-conditions' || deal.shows.length === 1;
     const conds = (isDeal ? deal.specialConditions : show.specialConditions) ?? {};
     const label = isDeal && deal.shows.length > 1 ? deal.shows.map(s => s.artist).join(' · ') : show.artist;
-    openOverlay(button, 'catalog-modal r5-modal', 'view-rider-title', viewRiderDialog({ artist: label, specialConditions: conds }, state));
+    openOverlay(button, 'catalog-modal r5-modal', 'view-rider-title', viewRiderDialog({ artist: label, specialConditions: conds, camarimRider: show.camarimRider, camarimRiderOriginal: show.camarimRiderOriginal }, state, button.dataset.kind || 'technical'));
     return;
   }
   if (action === 'jump-confirm') {
@@ -2636,7 +2787,7 @@ function showOperation(trigger, selection = trigger.dataset) {
     openEconomicDialog(trigger, { command: 'attribute', id: route().id, item: selection.id });
     return;
   }
-  const [title, body] = operationDialog(state, currentShow(), ui.role, route().area, selection.command, selection.id, selection.item) ?? [];
+  const [title, body] = operationDialog(state, currentShow(), currentActor(), route().area, selection.command, selection.id, selection.item) ?? [];
   if (!title) return;
   const menu = trigger.closest('[popover]');
   const anchor = menu ? menu.parentElement.querySelector('[data-action="row-menu"]') : trigger;
@@ -2659,7 +2810,8 @@ function showOperation(trigger, selection = trigger.dataset) {
 
 function openEconomicDialog(trigger, selection = trigger.dataset) {
   const { command, id, item } = selection;
-  const [title,body] = economicDialog(state,ui.role,command,id,item);
+  const actor = currentActor();
+  const [title,body] = economicDialog(state, actor, command, id, item);
   if (!title) return;
   const parent = trigger.closest('dialog');
   const anchor = parent ? (pendingOverlay?.trigger || trigger) :
@@ -2687,7 +2839,7 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
   }
   const out = dialog.querySelector('[data-terms-preview]');
   if (out) {
-    const preview = () => { out.textContent = previewTerms(state,ui.role,out.closest('form')); };
+    const preview = () => { out.textContent = previewTerms(state, currentActor(), out.closest('form')); };
     dialog.addEventListener('input',preview);
     preview();
   }
@@ -2744,7 +2896,7 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
 function replaceOperationPane(trigger) {
   const dialog = trigger.closest('dialog');
   const { command, id, item } = trigger.dataset;
-  const [title, body] = operationDialog(state, currentShow(), ui.role, route().area, command, id, item) ?? [];
+  const [title, body] = operationDialog(state, currentShow(), currentActor(), route().area, command, id, item) ?? [];
   if (!title || !dialog) return;
   dialog.innerHTML = operationMarkup(title, body, command === 'payments-history' ? '' : id);
   hydrateOperation(dialog);
@@ -2776,6 +2928,7 @@ async function copyDestination(button) {
 async function markDirect(button, payment) {
   const { area, id } = route();
   const role = ui.role;
+  const actor = currentActor();
   if (area !== 'financeiro' || button.disabled) return;
   const { id: item, quote, request } = button.dataset;
   const day = localToday();
@@ -2789,7 +2942,7 @@ async function markDirect(button, payment) {
     const input = { entryId: item, installmentId: item, quote, requestId: request, date: day };
     const identified = !payment && context?.querySelector('[data-intake-holder]:checked');
     if (identified) Object.assign(input,{holder:identified.dataset.intakeHolder,book:'internal'});
-    await saveChange(next => button.dataset.action === 'p03-paid' ? payAgreed(next,id,role,{...input,line:item,direct:true}) : payment ? markPaid(next, id, role, input) : markReceived(next, id, role, input),
+    await saveChange(next => button.dataset.action === 'p03-paid' ? payAgreed(next,id,actor,{...input,line:item,direct:true}) : payment ? markPaid(next, id, actor, input) : markReceived(next, id, actor, input),
       { valid: () => button.isConnected && route().id === id && route().area === area && ui.role === role });
     update(payment ? 'Pagamento registrado.' : 'Recebimento registrado.');
     window.scrollTo(0, scroll);
@@ -2867,17 +3020,80 @@ app.addEventListener('click', async event => {
     Object.assign(ui,commercialFilters,{commercialGroup:group});
     render('[name="query"]');
   } else if (action === 'r1-link') {
-    if (button.dataset.hash.startsWith('#financeiro/')) ui.financeTab='receipts';
+    if (button.dataset.hash.startsWith('#financeiro/') && button.dataset.hash !== '#financeiro/taxas') ui.financeTab='receipts';
+    if (button.dataset.hash === '#financeiro') ui.financeIndexTab = 'fechamentos';
+    if (button.dataset.hash === '#financeiro/taxas') ui.financeIndexTab = 'taxas';
     go(button.dataset.hash);
+  } else if (action === 'finance-index-tab') {
+    ui.financeIndexTab = button.dataset.tab === 'taxas' ? 'taxas' : 'fechamentos';
+    ui.flash = '';
+    if (route().id === 'taxas' && ui.financeIndexTab === 'fechamentos') {
+      history.replaceState(null, '', '#financeiro');
+    }
+    render('[data-action="finance-index-tab"][data-tab="' + ui.financeIndexTab + '"]');
+  } else if (action === 'ux3-dialog') {
+    openUx3Dialog(button, state, currentActor(), ui, saveChange, update);
+  } else if (action === 'ux3-toggle-pass') {
+    const pass = app.querySelector('#demoPass');
+    if (pass) pass.type = pass.type === 'password' ? 'text' : 'password';
+  } else if (action === 'ux3-enter') {
+    const selectedId = app.querySelector('#login-account')?.value || button.dataset.id;
+    const resolved = state.people ? resolveActor(state, selectedId) : null;
+    if (!resolved?.active) {
+      ui.flash = 'Este cadastro não possui acesso ativo no sistema.';
+      render();
+      return;
+    }
+    ui.role = resolved.id;
+    ui.ctx = resolved.ctx;
+    ui.loginChoice = resolved.id;
+    ui.draft = null;
+    operationDrafts.clear();
+    Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', noticeFilter: 'all' });
+    try {
+      localStorage.setItem(ROLE_KEY, ui.role);
+      if (ui.ctx) localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx);
+    } catch {}
+    go('#inicio', 'Bem-vindo, ' + resolved.name + '.');
+  } else if (action === 'ux3-switch-ctx') {
+    const targetCtx = button.dataset.id;
+    const resolved = state.people ? resolveActor(state, actorWithContext(ui.role, targetCtx)) : null;
+    if (resolved?.active) {
+      ui.ctx = resolved.ctx;
+      ui.draft = null;
+      operationDrafts.clear();
+      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '' });
+      try { localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx); } catch {}
+      go('#inicio', 'Ambiente alterado para ' + teamName(state, ui.ctx) + '.');
+    }
+  } else if (action === 'ux3-team-tab') {
+    ui.teamTab = button.dataset.tab;
+    render('[data-action="ux3-team-tab"][data-tab="' + ui.teamTab + '"]');
+  } else if (action === 'ux3-open-notice') {
+    const actor = currentActor();
+    ui.readNotices[readNoticeKey(actor, button.dataset.id)] = true;
+    const targetHash = button.dataset.hash || '#inicio';
+    if (targetHash === '#financeiro/taxas') ui.financeIndexTab = 'taxas';
+    go(targetHash);
+  } else if (action === 'ux3-read-one') {
+    const actor = currentActor();
+    ui.readNotices[readNoticeKey(actor, button.dataset.id)] = true;
+    render();
+  } else if (action === 'ux3-read-all') {
+    const actor = currentActor();
+    for (const n of deriveNotifications(state, actor)) {
+      ui.readNotices[readNoticeKey(actor, n.id)] = true;
+    }
+    update('Avisos marcados como lidos (pendências operacionais permanecem até resolução real).');
   } else if(action==='r1-profile') {
-    openProfileDialog(button,state,ui.role,saveChange,update);
+    openProfileDialog(button, state, currentActor(), saveChange, update);
   } else if (action === 'p03-dialog') {
     openEconomicDialog(button);
   } else if (action === 'p03-add') {
     button.form.querySelector('[data-members]').insertAdjacentHTML('beforeend',shareFields(state));
     button.form.querySelector('[data-members] .p03-share:last-child select').focus();
   } else if (action === 'p03-pdf') {
-    const doc = statement(state,button.dataset.id,ui.role,button.dataset.item);
+    const doc = statement(state, button.dataset.id, currentActor(), button.dataset.item);
     const url = URL.createObjectURL(new Blob([artistPdf(doc)],{type:'application/pdf'}));
     const link = document.createElement('a');
     link.href = url;
@@ -2888,12 +3104,12 @@ app.addEventListener('click', async event => {
     await markDirect(button,true);
   } else if (action === 'p03-distribute') {
     const targetId = button.dataset.id;
-    const role = ui.role;
+    const actor = currentActor();
     if (!targetId) return;
     const fd = new FormData();
     fd.set('target', targetId);
     try {
-      await saveChange(next => economicCommand(next, role, 'distribute-receipts', fd));
+      await saveChange(next => economicCommand(next, actor, 'distribute-receipts', fd));
       ui.flash = 'Recebimentos distribuídos entre as apresentações.';
       render('[data-tab="' + ui.financeTab + '"]');
     } catch (error) {
@@ -2902,12 +3118,12 @@ app.addEventListener('click', async event => {
     }
   } else if (action === 'p03-all-fee') {
     const targetId = button.dataset.id;
-    const role = ui.role;
+    const actor = currentActor();
     if (!targetId) return;
     const fd = new FormData();
     fd.set('target', targetId);
     try {
-      await saveChange(next => economicCommand(next, role, 'composition-all-fee', fd));
+      await saveChange(next => economicCommand(next, actor, 'composition-all-fee', fd));
       ui.flash = 'Composição confirmada: valor integral como cachê.';
       render('[data-tab="' + ui.financeTab + '"]');
     } catch (error) {
@@ -3001,12 +3217,12 @@ app.addEventListener('click', async event => {
     openDatePicker(button);
   } else if (action === 'agreement-overview') {
     const deal = state.deals.find(item => item.id === button.dataset.deal);
-    if (!deal || !canRead(ui.role, deal)) return;
+    if (!deal || !canRead(currentActor(), deal, state)) return;
     openOverlay(button, 'quick-modal r5-overview-modal', 'agreement-overview-title', agreementOverviewDialog(state, ui, deal));
   } else if (action === 'quick-summary') {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const id = button.hash.split('/')[1];
-    const show = summary(state, id, ui.role);
+    const show = summary(state, id, currentActor());
     if (!show) return;
     event.preventDefault();
     openOverlay(button, 'quick-modal', 'quick-summary-title', quickSummary(state, ui, show, findShow(state, id).deal, visibleShows()));
@@ -3039,11 +3255,13 @@ app.addEventListener('click', async event => {
       try {
         await saveChange(() => {}, { reset: true, valid: () => dialog.isConnected });
         operationDrafts.clear();
-        Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ...commercialFilters, ...operationFilters });
+        ui.ctx = null;
+        try { localStorage.removeItem(ROLE_KEY + '-ctx'); } catch {}
+        Object.assign(ui, { day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month', draft: null, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ux3Query: '', noticeFilter: 'all', readNotices: {}, ...commercialFilters, ...operationFilters });
         for (const role of Object.keys(ROLES)) {
           try { sessionStorage.removeItem(ROLE_KEY + '-draft-' + role); } catch {}
         }
-        go('#agenda', IS_HO05 ? 'Demonstração interna restaurada.' : 'Cenários sintéticos restaurados.');
+        go(IS_HO05 ? '#inicio' : '#agenda', IS_HO05 ? 'Demonstração interna restaurada.' : 'Cenários sintéticos restaurados.');
       } catch (error) {
         storageMessage = error.message;
         storageNotice();
@@ -3055,9 +3273,13 @@ app.addEventListener('click', async event => {
   } else if (action === 'open-add-presentation') {
     openAddPresentationModal(button);
   } else if (action === 'open-rider') {
-    openRiderModal(button, Number(button.dataset.index));
+    openRiderModal(button, Number(button.dataset.index), 'technical');
+  } else if (action === 'open-camarim-rider') {
+    openRiderModal(button, Number(button.dataset.index), 'camarim');
   } else if (action === 'view-rider') {
-    openViewRiderModal(button, Number(button.dataset.index));
+    openViewRiderModal(button, Number(button.dataset.index), 'technical');
+  } else if (action === 'view-camarim-rider') {
+    openViewRiderModal(button, Number(button.dataset.index), 'camarim');
   } else if (action === 'discard-draft') {
     openDiscardDraftModal(button);
   } else if (action === 'toggle-package-details') {
@@ -3100,6 +3322,10 @@ app.addEventListener('click', async event => {
       if (ui.draft.shows[0].specialConditions.riderMode === 'Padrão do artista (referência futura)') {
         ui.draft.shows[0].specialConditions.rider = '';
         ui.draft.shows[0].specialConditions.riderMode = '';
+      }
+      if (ui.draft.shows[0].specialConditions.camarimRiderMode === 'Padrão do artista (referência futura)') {
+        ui.draft.shows[0].specialConditions.camarimRider = '';
+        ui.draft.shows[0].specialConditions.camarimRiderMode = '';
       }
       persistDraft();
       render('[name="s0-artist"]');
@@ -3160,10 +3386,11 @@ async function submitOperation(form, submitter = null) {
   app.querySelector('.flash')?.remove();
   const operation = form.dataset.operation;
   const role = ui.role;
+  const actor = currentActor();
   const draftKey = operationDraftKey(form);
   const data = submitter ? new FormData(form, submitter) : new FormData(form);
   if (operation.startsWith('p03-')) {
-    await saveChange(next => economicCommand(next,role,operation.slice(4),data),
+    await saveChange(next => economicCommand(next, actor, operation.slice(4), data),
       {valid: () => form.isConnected && ui.role === role && route().area === area && route().id === id});
     operationDrafts.delete(draftKey);
     update('Registro financeiro salvo.',area === 'financeiro' ? '#p03-heading' : 'h1');
@@ -3178,7 +3405,19 @@ async function submitOperation(form, submitter = null) {
       throw new Error('Escolha onde o dinheiro entrou antes de confirmar.');
     }
   }
+  const splitTeamEntries = [...data.entries()]
+    .filter(([k, v]) => k.startsWith('splitTeam:') && String(v ?? '').trim() !== '')
+    .map(([k, v]) => {
+      const tId = k.slice('splitTeam:'.length);
+      return {
+        amount: v,
+        book: tId === NINE_TEAM_ID ? 'internal' : 'external',
+        holder: tId === NINE_TEAM_ID ? 'nine-organization' : null,
+        holderTeamId: tId,
+      };
+    });
   const values = { ...Object.fromEntries(data), date: parseLocalDate(data.get('date') ?? ''),
+    ...(splitTeamEntries.length ? { splitParts: splitTeamEntries } : {}),
     entries: data.getAll('entry'), receiptIds: data.getAll('batchIds'),
     copyAmounts: data.has('copyAmounts'), already: data.get('already') === '1', partial: data.get('partial') === '1',
     originOnly: data.get('originOnly') === '1', autoAttribute: data.get('autoAttribute') === '1',
@@ -3192,18 +3431,18 @@ async function submitOperation(form, submitter = null) {
     } : {}) };
   const costSection = area === 'financeiro' ? 'payments' : values.kind;
   const operations = {
-    assignment: [next => assignProduction(next, id, role, values.assignment), 'Responsabilidade salva.', 'context'],
-    entry: [next => saveEntry(next, id, role, area, values), 'Lançamento salvo.', costSection],
-    remove: [next => removeEntry(next, id, role, area, values.entryId, values.note), 'Lançamento excluído com histórico.', 'context'],
-    import: [next => importTeam(next, id, role, values), 'Pessoas adicionadas à equipe.', 'team'],
-    delivery: [next => deliver(next, id, role), 'Prestação entregue ao Financeiro.', 'delivery'],
-    payment: [next => savePayment(next, id, role, values), 'Pagamento registrado.', 'payments'],
-    'payment-undo': [next => undoPayment(next, id, role, values), 'Anotação desfeita. Confira o saldo do item.', 'payments'],
-    receipt: [next => saveReceipt(next, id, role, values), 'Recebimento registrado.', 'receipts'],
-    'receipt-origin-batch': [next => confirmReceiptOriginsBatch(next, id, role, values), 'Destino confirmado para os recebimentos selecionados.', 'receipts'],
-    'receipt-undo': [next => undoReceipt(next, id, role, values), 'Anotação desfeita. Confira o recebimento.', 'receipts'],
-    'receipt-link': [next => reviseReceiptLink(next,id,role,values), 'Vínculo atualizado.', 'receipts'],
-    'signal-review': [next => reviewSignal(next, id, role, values), 'Conferência do sinal registrada.', 'receipts'],
+    assignment: [next => assignProduction(next, id, actor, values.assignment), 'Responsabilidade salva.', 'context'],
+    entry: [next => saveEntry(next, id, actor, area, values), 'Lançamento salvo.', costSection],
+    remove: [next => removeEntry(next, id, actor, area, values.entryId, values.note), 'Lançamento excluído com histórico.', 'context'],
+    import: [next => importTeam(next, id, actor, values), 'Pessoas adicionadas à equipe.', 'team'],
+    delivery: [next => deliver(next, id, actor), 'Prestação entregue ao Financeiro.', 'delivery'],
+    payment: [next => savePayment(next, id, actor, values), 'Pagamento registrado.', 'payments'],
+    'payment-undo': [next => undoPayment(next, id, actor, values), 'Anotação desfeita. Confira o saldo do item.', 'payments'],
+    receipt: [next => saveReceipt(next, id, actor, values), 'Recebimento registrado.', 'receipts'],
+    'receipt-origin-batch': [next => confirmReceiptOriginsBatch(next, id, actor, values), 'Destino confirmado para os recebimentos selecionados.', 'receipts'],
+    'receipt-undo': [next => undoReceipt(next, id, actor, values), 'Anotação desfeita. Confira o recebimento.', 'receipts'],
+    'receipt-link': [next => reviseReceiptLink(next, id, actor, values), 'Vínculo atualizado.', 'receipts'],
+    'signal-review': [next => reviewSignal(next, id, actor, values), 'Conferência do sinal registrada.', 'receipts'],
   };
   if (!Object.hasOwn(operations, operation)) return;
   if (operation === 'entry') values.proof = data.has('sampleProof') ? sampleProof : await operationProof(data.get('receiptFile'));
@@ -3259,7 +3498,9 @@ function editCommercial(state, id, role, form, data) {
     const raw = readConditions(form);
     const cleaned = {
       riderMode: raw.riderMode || '',
-      rider: raw.rider || '',
+      rider: raw.riderMode === 'Não utilizar neste Show' ? '' : (raw.rider || ''),
+      camarimRiderMode: raw.camarimRiderMode || '',
+      camarimRider: raw.camarimRiderMode === 'Não utilizar neste Show' ? '' : (raw.camarimRider || ''),
       exclusivityScope: form.elements.exclusiveOn?.checked ? (raw.exclusivityScope || '') : '',
       exclusivityStart: form.elements.exclusiveOn?.checked ? (raw.exclusivityStart || '') : '',
       exclusivityEnd: form.elements.exclusiveOn?.checked ? (raw.exclusivityEnd || '') : '',
@@ -3357,6 +3598,7 @@ app.addEventListener('submit', async event => {
       finalizeTime(field);
     }
     const role = ui.role;
+    const actor = currentActor();
     const { id } = route();
     const valid = () => form.isConnected && ui.role === role && route().id === id;
     if (form.id === 'new-form') {
@@ -3399,16 +3641,16 @@ app.addEventListener('submit', async event => {
           }
         }
       }
-      const deal = await saveChange(next => addDeal(next, role, draft), { valid });
+      const deal = await saveChange(next => addDeal(next, actor, draft), { valid });
       ui.draft = null;
       persistDraft();
       go('#show/' + deal.shows[0].id, 'Negociação salva.');
       if (['signal', 'contract'].includes(intent)) openEvidence(intent);
       return;
     }
-    if (!currentShow() || !canRead(role, currentShow().deal)) return;
+    if (!currentShow() || !canRead(actor, currentShow().deal, state)) return;
     const data = new FormData(form);
-    const result = await saveChange(next => editCommercial(next, id, role, form, data), { valid });
+    const result = await saveChange(next => editCommercial(next, id, actor, form, data), { valid });
     if (result.destination) {go('#show/'+result.destination,result.message); return;}
     const modal=form.closest('.r4-editor');
     const anchor=modal?.dataset.returnTo;
@@ -3483,5 +3725,5 @@ window.addEventListener('hashchange', () => {
 
 window.addEventListener('pagehide',()=>rememberPage(document.activeElement));
 if (history.state?.ninePage?.role===ui.role) Object.assign(ui,history.state.ninePage.values);
-if (!location.hash && ui.role==='finance') history.replaceState(null,'','#financeiro');
+if (!location.hash && ui.role==='finance' && !IS_HO05) history.replaceState(null,'','#financeiro');
 render();

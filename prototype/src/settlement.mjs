@@ -1667,9 +1667,10 @@ export function statement(state, id, role, version, teamId = null) {
       : actorTeamId(state, role));
   const closures = showClosuresForTeam(show, resolvedTeam);
   const snap = closures.find((s) => s.version === Number(version));
+  const rKey = typeof role === 'object' && role ? (role.role || role.id || '') : String(role ?? '').split('@')[0];
   const allowed = state?.people
     ? canViewStatement(state, role, show, snap)
-    : Boolean(snap && (financeAccess(role) || (ROLES[role]?.artist === snap.artist && show.artist === snap.artist)));
+    : Boolean(snap && (financeAccess(role) || (ROLES[rKey]?.artist === snap.artist && show.artist === snap.artist)));
   requireValue(allowed, 'Demonstrativo fora do seu escopo.');
   const own = snap.rows.filter((r) => r.kind === 'share' && r.personId === snap.artistPayee);
   return {

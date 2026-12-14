@@ -1,6 +1,6 @@
 import { agreedQuote, closeAgreed, payAgreed, recognizePaymentAgreement, reviseSection } from './r1-agreement.mjs';
 import { ARTISTS, amountInput, findShow, money, parseLocalDate } from './domain.mjs';
-import { classify, economic, individual, requireValue, saveParty, savePrices, saveVersion, termsOf } from './economics.mjs';
+import { actorTeamId, classify, economic, individual, requireValue, saveParty, savePrices, saveVersion, termsOf } from './economics.mjs';
 import { balance, directPaymentQuote, person, productionRecord, receiver, savePayment } from './production.mjs';
 import {
   attributeReceipt,
@@ -13,6 +13,15 @@ import {
   saveTeamTransfer,
   undoTeamTransfer,
 } from './settlement.mjs';
+import {
+  confirmTeamFeePayment,
+  correctTeamFeeEntry,
+  declareTeamFeePayment,
+  overrideShowTeamFee,
+  recordDirectTeamFeeReceipt,
+  syncShowTeamFee,
+  undoTeamFeeEntry,
+} from './team-fees.mjs';
 import { installExamples } from './settlement-demo.mjs';
 
 export function economicCommand(state, role, cmd, data) {
@@ -38,13 +47,19 @@ export function economicCommand(state, role, cmd, data) {
     case 'rate':
     case 'terms':
     case 'sale':
-    case 'holders':
-      return reviseSection(state, id, role, cmd, {
+    case 'holders': {
+      const res = reviseSection(state, id, role, cmd, {
         ...input,
         agreed: data.has('agreed'),
         specific: data.has('externalRate') ? data.has('specific') : null,
         alignCanonicalCreditor: data.has('alignCanonicalCreditor'),
       });
+      if (cmd === 'terms') {
+        const found = findShow(state, id);
+        if (found) syncShowTeamFee(state, found.deal, found.show);
+      }
+      return res;
+    }
     case 'classify':
       return classify(state, id, role, input);
     case 'rights':
@@ -63,6 +78,7 @@ export function economicCommand(state, role, cmd, data) {
       );
       if (cmd === 'prices') {
         savePrices(state, id, role, input);
+        for (const s of deal.shows) syncShowTeamFee(state, deal, s);
         // PF-I11: quando o acordo já está pago e os valores individuais são salvos pela UI,
         // distribuir automaticamente se inequívoco (evita atribuir depósito por depósito).
         if (canAutoDistributeDeal(state, deal)) {
@@ -76,14 +92,17 @@ export function economicCommand(state, role, cmd, data) {
     }
     case 'composition-all-fee': {
       const { deal, show } = findShow(state, id);
+      const viewTeamId = actorTeamId(state, role);
       const gross = individual(deal, show);
       requireValue(gross != null && gross > 0, 'Defina primeiro o valor individual desta apresentação.');
-      return reviseSection(state, id, role, 'terms', {
-        termsId: termsOf(show, state, deal).id ?? '',
+      reviseSection(state, id, role, 'terms', {
+        termsId: termsOf(show, state, deal, viewTeamId).id ?? '',
         mode: 'fee',
         base: amountInput(gross),
         reason: 'Composição confirmada: valor integral como cachê',
       });
+      syncShowTeamFee(state, deal, show);
+      return;
     }
     case 'team-transfer':
     case 'team-transfer-edit': {
@@ -91,6 +110,7 @@ export function economicCommand(state, role, cmd, data) {
         ...input,
         transferId: cmd === 'team-transfer-edit' ? input.item : '',
         date: input.paidDate || input.date,
+        allowDivergentHolder: data.has('allowDivergentHolder'),
       });
     }
     case 'team-transfer-undo': {
@@ -100,6 +120,36 @@ export function economicCommand(state, role, cmd, data) {
         reason: input.reason,
       });
     }
+    case 'team-fee-override':
+      return overrideShowTeamFee(state, id, role, input);
+    case 'team-fee-declare':
+      return declareTeamFeePayment(state, id, role, {
+        ...input,
+        date: input.paidDate || input.date,
+      });
+    case 'team-fee-confirm':
+      return confirmTeamFeePayment(state, id, role, {
+        ...input,
+        entryId: input.entryId || input.item,
+        date: input.paidDate || input.date,
+      });
+    case 'team-fee-direct':
+      return recordDirectTeamFeeReceipt(state, id, role, {
+        ...input,
+        date: input.paidDate || input.date,
+      });
+    case 'team-fee-correct':
+      return correctTeamFeeEntry(state, id, role, {
+        ...input,
+        entryId: input.entryId || input.item,
+        date: input.paidDate || input.date,
+      });
+    case 'team-fee-undo':
+      return undoTeamFeeEntry(state, id, role, {
+        entryId: input.entryId || input.item,
+        onlyWrongRecord: data.has('onlyWrongRecord'),
+        reason: input.reason,
+      });
     case 'quick-pix': {
       const dest = String(input.destination ?? '').trim();
       const destType = input.destinationType === 'other' ? 'other' : 'pix';
@@ -145,7 +195,8 @@ export function economicCommand(state, role, cmd, data) {
         return;
       }
       const line = input.item;
-      const beforePos = position(state, id);
+      const viewTeamId = actorTeamId(state, role);
+      const beforePos = position(state, id, { viewTeamId });
       const targetRow = beforePos.rows.find((r) => r.line === line);
       requireValue(targetRow && targetRow.payee && !targetRow.ownFee, 'Beneficiário indisponível.');
       saveParty(state, role, {
@@ -154,7 +205,7 @@ export function economicCommand(state, role, cmd, data) {
         destinationType: destType,
       });
       if (intent === 'save-and-pay') {
-        const afterPos = position(state, id);
+        const afterPos = position(state, id, { viewTeamId });
         const freshRow = afterPos.rows.find((r) => r.line === line);
         requireValue(freshRow, 'Beneficiário indisponível.');
         if (freshRow.right && freshRow.quote) {
@@ -182,8 +233,9 @@ export function economicCommand(state, role, cmd, data) {
     case 'payment':
     case 'undo': {
       const [line, paymentId] = input.item.split('|');
+      const viewTeamId = actorTeamId(state, role);
       if (cmd === 'payment' && !paymentId && data.has('occurred')) {
-        const p = position(state, id);
+        const p = position(state, id, { viewTeamId });
         const row = p.rows.find((r) => r.line === line);
         if (row && !row.right && agreedQuote(p, row)) recognizePaymentAgreement(state, id, role, p, row);
       }
@@ -208,7 +260,8 @@ export function previewTerms(state, role, form) {
   try {
     const copy = structuredClone(state);
     economicCommand(copy, role, 'terms', data);
-    const p = economic(copy, data.get('target'));
+    const viewTeamId = actorTeamId(copy, role);
+    const p = economic(copy, data.get('target'), { viewTeamId });
     return (
       'Prévia · ' +
       (p.result == null ? 'composição a definir' : money(p.result)) +
