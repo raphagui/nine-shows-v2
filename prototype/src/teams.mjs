@@ -344,16 +344,19 @@ export function showFinanceTeamId(state, show) {
   const scope = recordedTerms?.scope ?? show.confirmedEconomicSnapshot?.scope ?? show.financeScope ?? 'unknown';
   if (scope === 'internal') return NINE_TEAM_ID;
   if (scope === 'none' || scope === 'unknown') return null;
-  if (recordedTerms?.financeTeamId && teamById(state, recordedTerms.financeTeamId)) {
+  if (recordedTerms?.financeTeamId && recordedTerms.financeTeamId !== NINE_TEAM_ID && teamById(state, recordedTerms.financeTeamId)) {
     return recordedTerms.financeTeamId;
   }
-  if (show.financeTeamId && teamById(state, show.financeTeamId)) {
+  if (show.financeTeamId && show.financeTeamId !== NINE_TEAM_ID && teamById(state, show.financeTeamId)) {
     return show.financeTeamId;
   }
   const byArtist = artistTeamId(state, show.artist);
   if (byArtist && byArtist !== NINE_TEAM_ID) return byArtist;
   const extTeam = teamsOf(state).find((t) => t.kind === 'external' && (t.artists ?? []).includes(show.artist));
   if (extTeam) return extTeam.id;
+  // R04: quando o modelo de equipes está ativo e não há evidência válida de equipe externa,
+  // preservar identidade indeterminada (null) sem inventar equipe nem cair em Nine!
+  if (Array.isArray(state?.teams) && state.teams.length > 0) return null;
   return 'team-ext-' + slug(show.artist || 'externa');
 }
 

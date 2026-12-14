@@ -5,6 +5,7 @@ import { dealTeamPosition, isOwnFeeFact, position, receiptAllocation, suggestRec
 import {
   TEAM_FEE_MODES,
   formatTeamFeeRule,
+  isAuthorizedNineFeeHolder,
   teamFeeSummary,
 } from './team-fees.mjs';
 import { NINE_TEAM_ID, resolveActor, showClosuresForTeam, teamName } from './teams.mjs';
@@ -594,8 +595,10 @@ export function economicDialog(state, role, cmd, id, item) {
         'category',
         [
           ['own', 'Despesa do Show · deduz do resultado da carreira'],
-          ['logistics', 'Logística do Show · entra na verba logística e deduz da carreira'],
-          ['external', 'Pago diretamente pelo contratante · não entra como custo da Nine'],
+          ['logistics', 'Logística do Show · deduz do resultado da carreira'],
+          ...(chosen?.explicitCategory === 'external'
+            ? [['external', 'Registro histórico · pago diretamente pelo contratante']]
+            : []),
         ],
         chosen?.category && chosen.category !== 'unknown' ? chosen.category : 'own',
       ) +
@@ -800,8 +803,9 @@ export function economicDialog(state, role, cmd, id, item) {
       amountField('Valor efetivamente recebido (R$)', 'amount', entry.amount) +
       dateField('Data do recebimento', 'paidDate', entry.date) +
       people(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
+      check('allowDivergentHolder', false, 'Registrar em titular divergente da Nine (mantém saldo pendente até conciliação)') +
       textField('Observação da conferência (opcional)', 'note', entry.note || '') +
-      textField('Motivo (obrigatório somente se ajustar valor ou data)', 'reason', '');
+      textField('Motivo (obrigatório se ajustar valor, data ou titular divergente)', 'reason', '');
   } else if (cmd === 'team-fee-direct') {
     if (!show || actorCtx.isExternalCtx) return [];
     const fee = teamFeeSummary(state, d, show);
@@ -817,18 +821,25 @@ export function economicDialog(state, role, cmd, id, item) {
       amountField('Valor recebido (R$)', 'amount', fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) +
       dateField('Data do recebimento', 'paidDate', localToday()) +
       people(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
-      textField('Observação (opcional)', 'note', '', 'placeholder="Ex.: Recebido via Pix"');
+      check('allowDivergentHolder', false, 'Registrar em titular divergente da Nine (mantém saldo pendente até conciliação)') +
+      textField('Observação (opcional)', 'note', '', 'placeholder="Ex.: Recebido via Pix"') +
+      textField('Motivo (obrigatório somente em titular divergente)', 'reason', '');
   } else if (cmd === 'team-fee-correct') {
     if (!show) return [];
     const fee = teamFeeSummary(state, d, show);
     const entry = fee.activeEntries.find((e) => e.id === item);
     if (!entry) return [];
+    const isNineOp = !actorCtx.isExternalCtx && (actorCtx.isNineAdmin || actorCtx.isFinance);
     title = 'Corrigir lançamento de Taxa Nine Shows';
     submit = 'Salvar correção';
     body =
       hidden('entryId', entry.id) +
       amountField('Valor (R$)', 'amount', entry.amount) +
       dateField('Data', 'paidDate', entry.date) +
+      (isNineOp && entry.status === 'confirmed'
+        ? people(state, 'Conta recebedora Nine', 'holder', entry.holder || 'nine-organization') +
+          check('allowDivergentHolder', Boolean(entry.holderDivergent || !isAuthorizedNineFeeHolder(state, entry.holder)), 'Manter em titular divergente da Nine (mantém saldo pendente até conciliação)')
+        : '') +
       textField('Observação', 'note', entry.note || '') +
       note('Motivo da correção');
   } else if (cmd === 'team-fee-undo') {

@@ -19,6 +19,7 @@ import {
   showFinanceTeamId,
   teamById,
 } from './teams.mjs';
+import { teamFeeSummary } from './team-fees.mjs';
 
 export const requireValue = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -399,19 +400,23 @@ export function economic(state, id, options = {}) {
       (['mixed', 'global'].includes(comp.mode) &&
         comp.logistics != null &&
         sum([base, comp.logistics]) === BigInt(gross)));
-  const hasLogisticsBudget = Boolean(known && comp.mode === 'breakdown' && (comp.logistics ?? 0) > 0);
+  // H07 (retificação aceita 14/12/2026 D04/D06): custos assumidos pela equipe deduzem uma vez sem classificação
+  // obrigatória nem trava por ausência de categoria; custos históricos já marcados 'external' permanecem excluídos.
   const costs = activeEntries(productionRecord(state, id), viewTeamId).map((entry) => {
     const explicitCategory = categoryOf(entry);
-    const unclassified = explicitCategory == null || explicitCategory === 'unknown';
-    const category = unclassified ? (hasLogisticsBudget ? explicitCategory : 'own') : explicitCategory;
-    const needsClassification = Boolean(hasLogisticsBudget && unclassified);
+    const category =
+      explicitCategory === 'external'
+        ? 'external'
+        : explicitCategory === 'logistics'
+          ? 'logistics'
+          : 'own';
     return {
       id: entry.id,
       name: entryName(state, entry),
       amount: entry.amount,
       category,
       explicitCategory,
-      needsClassification,
+      needsClassification: false,
       entry,
     };
   });
@@ -431,7 +436,6 @@ export function economic(state, id, options = {}) {
   if (!known) issues.push('Concilie cachê e logística com o valor individual acordado.');
   const priceIssue = priceDependency(deal,show);
   if (deal.shows.length > 1 && priceIssue) issues.push(priceIssue);
-  if (costs.some((c) => c.needsClassification)) issues.push('Classifique a finalidade dos custos na ficha.');
   if (relevant.some((c) => c.amount == null)) issues.push('Há custo com valor a definir.');
   if (legacyShared(state, id).length) issues.push('Custo compartilhado histórico exige conciliação específica.');
   const lines = [];
@@ -447,10 +451,20 @@ export function economic(state, id, options = {}) {
     if (deductions[key] > 0n && rule.personId)
       lines.push({ key, kind: key, personId: rule.personId, units: rule.units, amount: deductions[key] });
   }
+  const teamFee = viewTeamId !== NINE_TEAM_ID ? teamFeeSummary(state, deal, show) : null;
+  const hasTeamFee = Boolean(teamFee && teamFee.applicable && teamFee.debtorTeamId === viewTeamId && teamFee.mode !== 'exempt');
+  const teamFeeDue = hasTeamFee ? teamFee.due : 0n;
+  if (hasTeamFee && teamFeeDue == null) {
+    issues.push('Defina a composição de cachê para apurar a Taxa Nine Shows.');
+  }
   const result =
-    terms.scope !== 'internal' || relevant.some(c=>c.amount==null) || deductions.fee == null || deductions.commission == null
+    terms.scope !== 'internal' ||
+    relevant.some(c => c.amount == null) ||
+    deductions.fee == null ||
+    deductions.commission == null ||
+    teamFeeDue == null
       ? null
-      : checkedAmount(gross) - cost - deductions.fee - deductions.commission;
+      : checkedAmount(gross) - cost - deductions.fee - deductions.commission - teamFeeDue;
   const complete = !!version && sum(version.shares.map((s) => s.units)) === scale;
   if (!complete) issues.push('Participações da carreira pendentes de 100%.');
   if (result != null && result < 0n) issues.push('RF-04 · cobertura do déficit sem resolução registrada.');
@@ -470,6 +484,15 @@ export function economic(state, id, options = {}) {
     cost,
     travel,
     deductions,
+    teamFee,
+    teamFeeDue,
+    teamFeePaid: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.confirmedPaid : 0n,
+    teamFeeConfirmed: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.confirmedPaid : 0n,
+    teamFeeDeclared: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.declaredPending : 0n,
+    teamFeeDivergent: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.divergentConfirmed : 0n,
+    teamFeeBalance: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.balance : 0n,
+    teamFeeRemainingToInform: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.remainingToInform : 0n,
+    teamFeeExcess: teamFee?.applicable && teamFee.debtorTeamId === viewTeamId ? teamFee.excess : 0n,
     result,
     lines,
     issues,

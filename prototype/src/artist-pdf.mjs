@@ -96,6 +96,7 @@ export function artistPdf(doc) {
     ['Custos efetivos quitados', doc.cost],
     ['Fee Nine Shows', doc.fee],
     ['Comissão', doc.commission],
+    ['Taxa Nine Shows', Number(doc.teamFeeDue) > 0 ? doc.teamFeeDue : null],
     ['Resultado da carreira', doc.result],
   ]) {
     if (value != null) amountRow(name, value, name === 'Resultado da carreira');

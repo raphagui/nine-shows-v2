@@ -397,9 +397,9 @@ test('PF-C09 & PF-C11 · Show novo DJ Keevin (HO05) herda configuração vigente
     const html = financeShow(state, { role: 'bruno', financeTab: 'payments' }, show);
     assert.match(html, /Logística R\$ 0,00/);
 
-    // Baile Horizonte (mode='breakdown' com logística > 0) continua exigindo classificação para despesa sem classe
+    // H07 (retificação aceita 14/12): Baile Horizonte (mode='breakdown' com logística > 0) NÃO exige mais classificação obrigatória
     const bhCalc = economic(state, 'ho05-aimi-noite');
-    assert.equal(bhCalc.costs.some((c) => c.needsClassification), true);
+    assert.equal(bhCalc.costs.some((c) => c.needsClassification), false);
 
     // Receber 500 + 1000, quitar custos e repasses, fechar
     saveReceipt(state, 'c09-keevin', 'bruno', { requestId: 'r1', amount: '500,00', date: '2026-08-01', book: 'internal', holder: 'nine-organization' });

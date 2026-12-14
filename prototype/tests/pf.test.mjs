@@ -174,7 +174,8 @@ test('TPF04 · branco vs zero, centavos, preservação de classificação e entr
   assert.equal(blank.amount, null);
   assert.equal(zero.amount, 0);
   assert.equal(exact.amount, 12345);
-  assert.equal(categoryOf(exact), 'unknown');
+  // H07: despesa nova em Produção não recebe categoria especulativa 'unknown'
+  assert.equal(categoryOf(exact), null);
 
   // Financeiro classifica como logistics; edição posterior em Produção preserva classificação
   classify(state, 'aurora', 'finance', { entryId: exact.id, category: 'logistics', reason: 'Definido pelo Financeiro' });

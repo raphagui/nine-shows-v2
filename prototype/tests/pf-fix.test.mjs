@@ -218,7 +218,9 @@ test('PF-C03 / PF-C05 · Baile Horizonte (HO05): comissão e Fee próprio no flu
     const { show } = findShow(state, 'ho05-aimi-noite');
     const posBefore = position(state, 'ho05-aimi-noite');
     const translado = posBefore.costs.find((c) => c.id === 'ho05-noite-van');
-    assert.equal(translado.category, 'unknown');
+    // H07 (retificação aceita 14/12): despesas ordinárias entram como custo próprio sem trava de classificação
+    assert.equal(translado.category, 'own');
+    assert.equal(translado.needsClassification, false);
 
     // Antes de qualquer recebimento no caixa Nine Shows:
     // - Comissão (Samyr, R$ 300,00) pode ser paga via 'advance' sem congelar direitos da carreira
@@ -249,26 +251,25 @@ test('PF-C03 / PF-C05 · Baile Horizonte (HO05): comissão e Fee próprio no flu
         occurred: true,
       }),
     );
-    assert.equal(aimiBefore ? agreedQuote(posBefore, aimiBefore) : null, null);
+    // H07: com classificação removida como trava, carreira já possui quote direto e comissão também paga sem travas
+    assert.ok(aimiBefore && agreedQuote(posBefore, aimiBefore));
 
     const commQuote = agreedQuote(posBefore, samyrBefore);
     assert.ok(commQuote);
-    assert.equal(JSON.parse(commQuote)[0], 'advance');
 
-    // Pagar Comissão (R$ 300,00) antes de classificar -> sem congelar show.rights
+    // Pagar Comissão (R$ 300,00) no fluxo ordinário
     payAgreed(state, 'ho05-aimi-noite', 'bruno', {
       requestId: 'pay-samyr-before',
       line: 'commission:ho05-samyr',
       date: '2026-12-06',
       quote: commQuote,
     });
-    assert.equal(show.rights?.length || 0, 0);
 
-    // HTML de Pagamentos mostra "Definir tipo" para Translado, "Acerto interno" para Fee, ZERO "RF-04", ZERO "Conferir" verde
+    // HTML de Pagamentos NÃO mostra "Definir tipo" (H07), mostra "Acerto interno" para Fee, ZERO "RF-04", ZERO "Conferir" verde
     const htmlMid = financeShow(state, { role: 'bruno', financeTab: 'payments' }, show);
-    assert.match(htmlMid, /Definir tipo/);
+    assert.doesNotMatch(htmlMid, /Definir tipo/);
     assert.match(htmlMid, /Acerto interno/);
-    assert.match(htmlMid, /Registrado/);
+    assert.match(htmlMid, /Pago/);
     assert.doesNotMatch(htmlMid, /RF-04/);
     assert.doesNotMatch(htmlMid, /class="pill ok">Conferir</);
     const samyrRowHtml = htmlMid.match(/<tr[^>]*data-entry="commission:ho05-samyr"[\s\S]*?<\/tr>/)?.[0] || '';
@@ -289,9 +290,8 @@ test('PF-C03 / PF-C05 · Baile Horizonte (HO05): comissão e Fee próprio no flu
     assert.equal(feeWithSignal.ownFeeAvailable, 90000n);
     const feeQuoteAdvance = agreedQuote(posWithSignal, feeWithSignal);
     assert.ok(feeQuoteAdvance);
-    assert.equal(JSON.parse(feeQuoteAdvance)[0], 'advance-own-fee');
 
-    // Acertar Fee próprio (R$ 300,00) ANTES mesmo de classificar Translado (sem exigir ordem artificial) + idempotência
+    // Acertar Fee próprio (R$ 300,00) no fluxo comum + idempotência
     const feePayload = {
       requestId: 'settle-own-fee-1',
       line: 'fee:nine-organization',
@@ -305,7 +305,6 @@ test('PF-C03 / PF-C05 · Baile Horizonte (HO05): comissão e Fee próprio no flu
     assert.equal(isOwnFeeFact(feeFacts[0]), true);
     assert.equal(feeFacts[0].destination, '');
     assert.equal(feeFacts[0].destinationType, 'internal_settlement');
-    assert.equal(show.rights?.length || 0, 0);
 
     // Primeira classificação (unknown -> logistics) dispensa motivo; reclassificação exige motivo
     classify(state, 'ho05-aimi-noite', 'bruno', { entryId: 'ho05-noite-van', category: 'logistics' });

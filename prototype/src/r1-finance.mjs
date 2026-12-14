@@ -76,15 +76,21 @@ function balances(p) {
         ? difference(r.forecast?.amount, r.paid)
         : null,
   );
+  const hasTeamFee = Boolean(p.teamFee?.applicable && p.teamFee.debtorTeamId === p.viewTeamId);
+  const teamFeeUnknown = hasTeamFee && p.teamFee.due == null;
+  const teamFeeDue = hasTeamFee && p.teamFee.balance != null && p.teamFee.balance > 0n ? p.teamFee.balance : 0n;
+  const teamFeePaid = hasTeamFee ? p.teamFee.confirmedPaid : 0n;
   const unknown =
+    teamFeeUnknown ||
     costs.some((c) => c.amount == null) ||
     repasses.some((x) => x == null) ||
     (!external(p) && ((!p.terms.agreed && !p.rights) || p.agreementIssues.length));
   return {
-    due: unknown ? null : sum([...costDue, ...repasses].map((x) => (x > 0n ? x : 0))),
+    due: unknown ? null : sum([...costDue, ...repasses, teamFeeDue].map((x) => (x > 0n ? x : 0))),
     paid: sum([
       ...costs.map((c) => paid(c.entry) + BigInt(knownPreviouslyPaid(c.entry) ?? 0)),
       ...p.rows.map((r) => r.externalPaid ?? r.paid),
+      teamFeePaid,
     ]),
     ownSettled: sum(p.rows.map((r) => r.ownSettled ?? 0n)),
   };
@@ -353,9 +359,16 @@ export function financeIndex(state, ui) {
   );
 }
 function composition(p) {
-  const vals = [p.cost, p.deductions.fee, p.deductions.commission, p.result];
-  const colors = ['#8c9d91', '#9f94bd', '#c6ac79', '#b8d879'];
-  const labels = ['Custos', 'Fee', 'Comissão', 'Carreira'];
+  const showTeamFeeSeg = Boolean(p.teamFee?.applicable && p.teamFee.debtorTeamId === p.viewTeamId && (p.teamFee.mode !== 'exempt' || p.teamFeeDue > 0n));
+  const vals = showTeamFeeSeg
+    ? [p.cost, p.deductions.fee, p.deductions.commission, p.teamFeeDue, p.result]
+    : [p.cost, p.deductions.fee, p.deductions.commission, p.result];
+  const colors = showTeamFeeSeg
+    ? ['#8c9d91', '#9f94bd', '#c6ac79', '#5d8a66', '#b8d879']
+    : ['#8c9d91', '#9f94bd', '#c6ac79', '#b8d879'];
+  const labels = showTeamFeeSeg
+    ? ['Custos', 'Fee', 'Comissão', 'Taxa Nine', 'Carreira']
+    : ['Custos', 'Fee', 'Comissão', 'Carreira'];
   const total = sum(vals.map((v) => (v > 0n ? v : 0)));
   const compMode = (p.terms.composition ?? p.show.composition)?.mode;
   const logisticsLine =
@@ -530,6 +543,7 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
   });
   for (const key of ['fee', 'commission']) {
     if (external(p) || p.rows.some((r) => r.kind === key)) continue;
+    if (viewTeamId !== NINE_TEAM_ID && p.terms[key]?.units === 0) continue;
     const creditorId = p.terms[key]?.personId || canonicalCreditor(state, p.deal, key);
     const creditor = creditorId ? person(state, creditorId) : null;
     rows.push({
@@ -616,9 +630,7 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
     const whyText = e.kind === 'team'
       ? [e.description || 'Equipe', distinctReceiver ? 'Profissional: ' + profName : ''].filter(Boolean).join(' · ')
       : e.description;
-    const needsClass = Boolean(c.needsClassification);
-    const classifyBtn =
-      editable && needsClass ? modal('classify', 'Definir tipo', id, c.id, 'p03-dialog', 'small') : '';
+    const classifyBtn = '';
     const isNinePayee = payee?.id === 'nine-organization' || payee?.name?.toLocaleLowerCase('pt-BR') === 'nine shows';
     const costMissingPix = Boolean(
       editable &&
@@ -644,13 +656,13 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
       id: c.id,
       name: payee?.name || c.name,
       why: whyText,
-      note: needsClass ? 'Defina o tipo de custo para liberar carreira e fechamento' : '',
+      note: '',
       value: e.amount,
       paid: paid(e),
       left: balance(e),
       payee,
       payInfo,
-      needsClass,
+      needsClass: false,
       warn: e.payments.some((f) => f.divergence && !f.voided),
       external: c.category === 'external',
       pay: classifyBtn + payAction,
@@ -1165,27 +1177,15 @@ export function financeShow(state, ui, show) {
     '</p></div>' +
     profile +
     '</div>';
-  const unclassified = p.costs.filter((c) => c.needsClassification);
-  const onlyUnclassifiedBlocksRights =
-    !p.rights &&
-    p.terms.agreed &&
-    p.agreementIssues.length > 0 &&
-    p.agreementIssues.every((t) => /Classifique a finalidade/.test(t));
   const rawIssues = (
     isExternal
       ? p.issues.filter((t) => t.includes('escopo confirmado') || t.includes('titular efetivo') || t.includes('excedem o recebimento efetivo'))
       : p.issues
   ).filter((t) => {
     if (p.terms.agreed && !p.rights && !p.agreementIssues.length && /condições acordadas|prévia, direito/.test(t)) return false;
-    if (onlyUnclassifiedBlocksRights && /condições acordadas|prévia, direito/.test(t)) return false;
     return true;
   });
-  const issues = rawIssues.map((t) => {
-    if (t === 'Classifique a finalidade dos custos na ficha.' && unclassified.length) {
-      return 'Definir tipo de custo para liberar carreira e fechamento: ' + unclassified.map((c) => c.name).join(', ') + '.';
-    }
-    return t.replace(/^RF-04\s*·\s*/i, '');
-  });
+  const issues = rawIssues.map((t) => t.replace(/^RF-04\s*·\s*/i, ''));
   const controls = editable
     ? modal('terms', 'Conferir composição', id) +
       modal('holders', 'Titulares do acordo', id) +
@@ -1280,13 +1280,6 @@ export function financeShow(state, ui, show) {
     if (p.gross != null && p.base == null) {
       groupedIssues.push('Defina o cachê e a logística deste Show.');
     }
-    if (unclassified.length) {
-      groupedIssues.push(
-        'Defina o tipo de custo para liberar carreira e fechamento: ' +
-          unclassified.map((c) => c.name).join(', ') +
-          '.',
-      );
-    }
     if (p.pendingAssignment || p.disputed) {
       groupedIssues.push('Distribua os recebimentos do pacote entre as apresentações.');
     }
@@ -1365,9 +1358,6 @@ export function financeShow(state, ui, show) {
       if (!p.terms.holder || !p.terms.payer || p.terms.holder !== p.terms.payer) {
         closingActions.push(modal('holders', 'Revisar titulares do acordo', id, '', 'p03-dialog', 'small'));
       }
-    }
-    for (const c of unclassified) {
-      closingActions.push(modal('classify', 'Definir tipo · ' + c.name, id, c.id, 'p03-dialog', 'small'));
     }
     if (acc.shared && issues.some((t) => /atribui|escopo confirmado|excedem o recebimento|recebimento efetivo/i.test(t))) {
       const pendingDist = acc.entries.filter((item) => !item.voided && (receiptAllocation(item, p.deal).difference !== 0n || !item.attributions?.length));

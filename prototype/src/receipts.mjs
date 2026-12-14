@@ -245,6 +245,23 @@ function originPatch(state, deal, input, prior = {}) {
   return patch;
 }
 
+const AUTO_ATTR_REASONS = new Set([
+  'Recebimento confirmado na Nine Shows',
+  'Recebimento confirmado na equipe externa',
+  'Recebimento na Nine com parcela de terceiros em trânsito',
+  'Recebimento na equipe externa com parte pertencente a outra equipe',
+  'Distribuição complementar conforme valores individuais e titularidade do acordo',
+  'Quitação integral da equipe distribuída conforme valores individuais acordados',
+  'Quitação integral do acordo distribuída conforme valores individuais acordados',
+]);
+
+export function isAutoAttribution(att) {
+  if (!att) return false;
+  if (att.auto === true) return true;
+  if (att.auto === false) return false;
+  return AUTO_ATTR_REASONS.has(String(att.reason || '').trim());
+}
+
 function showIndividualPrice(deal, show) {
   const recorded = deal.showPrices?.at(-1)?.values?.[show.id];
   if (recorded != null) return recorded;
@@ -341,7 +358,169 @@ function autoAttributeEntry(deal, entry, role, state = null) {
     const reason = custodianTeam === NINE_TEAM_ID
       ? (hasOtherTeam ? 'Recebimento na Nine com parcela de terceiros em trânsito' : 'Recebimento confirmado na Nine Shows')
       : (hasOtherTeam ? 'Recebimento na equipe externa com parte pertencente a outra equipe' : 'Recebimento confirmado na equipe externa');
-    entry.attributions = [{ id: uid(), values, reason, ...stamp(role) }];
+    entry.attributions = [{ id: uid(), values, reason, auto: true, ...stamp(role) }];
+  }
+}
+
+/**
+ * H08: Recalcula APENAS atribuições automáticas (nunca atribuições manuais/explícitas, nem acordos já fechados
+ * ou com repasses ativos registrados) em duas fases: primeiro os Shows da própria equipe custodiante, depois
+ * sobras para outras equipes. Elimina repasses cruzados artificiais após edição de destino/valor/estorno.
+ */
+export function refreshAutoAttributions(deal, role, state = null) {
+  if (!deal || deal.shows.length <= 1) return;
+  const hasClosedShow = deal.shows.some(
+    (s) => (s.closures?.length ?? 0) > 0 || Object.values(s.teamClosures ?? {}).some((l) => l?.length > 0),
+  );
+  const hasActiveTransfer = (deal.teamTransfers ?? []).some((t) => !t.voided);
+  if (hasClosedShow || hasActiveTransfer) return;
+
+  const entries = active(deal);
+  const manualEntries = [];
+  const autoEntries = [];
+  for (const e of entries) {
+    const link = receiptLink(deal, e);
+    if (link.issue) {
+      manualEntries.push(e);
+      continue;
+    }
+    const latest = e.attributions?.at(-1);
+    if (!latest || isAutoAttribution(latest)) autoEntries.push(e);
+    else manualEntries.push(e);
+  }
+  if (!autoEntries.length) return;
+
+  const activeShows = deal.shows.filter((s) => s.phase !== 'canceled');
+  const needByShow = new Map();
+  let allPricesKnown = true;
+  for (const s of activeShows) {
+    const gross = showIndividualPrice(deal, s);
+    if (gross == null) {
+      allPricesKnown = false;
+      continue;
+    }
+    const manualCredit = manualEntries.reduce((acc, e) => {
+      const vals = receiptAssignments(e, deal);
+      const tot = Object.values(vals).reduce((n, v) => n + BigInt(v ?? 0), 0n);
+      if (tot > BigInt(e.amount)) return acc;
+      return acc + BigInt(vals[s.id] ?? 0);
+    }, 0n);
+    const left = BigInt(gross) - manualCredit;
+    if (left > 0n) needByShow.set(s.id, left);
+  }
+
+  const assigned = new Map(autoEntries.map((e) => [e, {}]));
+  const remaining = new Map(autoEntries.map((e) => [e, BigInt(e.amount)]));
+  const scopeOf = new Map(autoEntries.map((e) => [e, receiptLink(deal, e).scope]));
+  const custOf = new Map(autoEntries.map((e) => [e, receiptCustodianTeamId(state, deal, e)]));
+
+  // Fase 1: cada equipe custodiante cobre PRIMEIRO os seus próprios Shows!
+  const custodianTeams = [...new Set([...custOf.values()].filter(Boolean))];
+  for (const teamId of custodianTeams) {
+    const teamReceipts = autoEntries.filter((e) => custOf.get(e) === teamId && remaining.get(e) > 0n);
+    const ownShows = activeShows.filter((s) => showFinanceTeamId(state, s) === teamId);
+    if (!ownShows.length || !ownShows.every((s) => showIndividualPrice(deal, s) != null)) continue;
+    const ownNeeds = ownShows.filter((s) => (needByShow.get(s.id) ?? 0n) > 0n);
+    if (!ownNeeds.length) continue;
+
+    if (ownNeeds.length === 1) {
+      const s = ownNeeds[0];
+      for (const e of teamReceipts) {
+        if (!scopeOf.get(e).includes(s.id)) continue;
+        const need = needByShow.get(s.id) ?? 0n;
+        const pool = remaining.get(e);
+        const take = pool < need ? pool : need;
+        if (take > 0n) {
+          assigned.get(e)[s.id] = Number(BigInt(assigned.get(e)[s.id] ?? 0) + take);
+          needByShow.set(s.id, need - take);
+          remaining.set(e, pool - take);
+        }
+      }
+    } else {
+      const totalOwnNeed = ownNeeds.reduce((acc, s) => acc + (needByShow.get(s.id) ?? 0n), 0n);
+      const covering = teamReceipts.filter((e) => ownNeeds.every((s) => scopeOf.get(e).includes(s.id)));
+      const totalPool = covering.reduce((acc, e) => acc + remaining.get(e), 0n);
+      if (totalPool >= totalOwnNeed) {
+        for (const e of covering) {
+          let pool = remaining.get(e);
+          for (const s of ownNeeds) {
+            const need = needByShow.get(s.id) ?? 0n;
+            if (pool <= 0n || need <= 0n) continue;
+            const take = pool < need ? pool : need;
+            assigned.get(e)[s.id] = Number(BigInt(assigned.get(e)[s.id] ?? 0) + take);
+            needByShow.set(s.id, need - take);
+            pool -= take;
+          }
+          remaining.set(e, pool);
+        }
+      }
+    }
+  }
+
+  // Fase 2: sobras de custodiantes cuja equipe própria já foi integralmente coberta fluem para demais equipes
+  if (allPricesKnown) {
+    const leftoverEntries = autoEntries.filter((e) => remaining.get(e) > 0n && custOf.get(e));
+    const totalLeftPool = leftoverEntries.reduce((acc, e) => acc + remaining.get(e), 0n);
+    const openOtherShows = activeShows.filter((s) => (needByShow.get(s.id) ?? 0n) > 0n);
+    const totalLeftNeed = openOtherShows.reduce((acc, s) => acc + (needByShow.get(s.id) ?? 0n), 0n);
+
+    for (const e of leftoverEntries) {
+      const cust = custOf.get(e);
+      const sc = scopeOf.get(e);
+      const ownLeft = activeShows.some((s) => showFinanceTeamId(state, s) === cust && sc.includes(s.id) && (needByShow.get(s.id) ?? 0n) > 0n);
+      if (ownLeft) continue;
+      const otherInScope = activeShows.filter((s) => showFinanceTeamId(state, s) !== cust && sc.includes(s.id) && (needByShow.get(s.id) ?? 0n) > 0n);
+      let pool = remaining.get(e);
+      if (otherInScope.length === 1) {
+        const s = otherInScope[0];
+        const need = needByShow.get(s.id) ?? 0n;
+        if (pool <= need) {
+          assigned.get(e)[s.id] = Number(BigInt(assigned.get(e)[s.id] ?? 0) + pool);
+          needByShow.set(s.id, need - pool);
+          remaining.set(e, 0n);
+        }
+      } else if (otherInScope.length > 1) {
+        const otherNeedSum = otherInScope.reduce((acc, s) => acc + (needByShow.get(s.id) ?? 0n), 0n);
+        if (pool === otherNeedSum || (totalLeftPool === totalLeftNeed && otherInScope.every((s) => openOtherShows.includes(s)))) {
+          for (const s of otherInScope) {
+            const need = needByShow.get(s.id) ?? 0n;
+            if (pool <= 0n || need <= 0n) continue;
+            const take = pool < need ? pool : need;
+            assigned.get(e)[s.id] = Number(BigInt(assigned.get(e)[s.id] ?? 0) + take);
+            needByShow.set(s.id, need - take);
+            pool -= take;
+          }
+          remaining.set(e, pool);
+        }
+      }
+    }
+  }
+
+  for (const e of autoEntries) {
+    const vals = assigned.get(e);
+    const rem = remaining.get(e);
+    const cust = custOf.get(e);
+    const prevVals = e.attributions?.at(-1)?.values ?? {};
+    if (rem === 0n && Object.keys(vals).length > 0) {
+      if (JSON.stringify(prevVals) !== JSON.stringify(vals)) {
+        const hasOtherTeam = Object.keys(vals).some((sid) => {
+          const s = deal.shows.find((x) => x.id === sid);
+          return cust && showFinanceTeamId(state, s) !== cust;
+        });
+        const reason =
+          cust === NINE_TEAM_ID
+            ? hasOtherTeam
+              ? 'Recebimento na Nine com parcela de terceiros em trânsito'
+              : 'Recebimento confirmado na Nine Shows'
+            : hasOtherTeam
+              ? 'Recebimento na equipe externa com parte pertencente a outra equipe'
+              : 'Recebimento confirmado na equipe externa';
+        e.attributions = [{ id: uid(), values: vals, reason, auto: true, ...stamp(role) }];
+      }
+    } else if (e.attributions?.length && isAutoAttribution(e.attributions.at(-1))) {
+      // Se a atribuição automática ficou incompleta/obsoleta após mudança de origem/valor, limpar para evitar cruzamento fantasma
+      e.attributions = [];
+    }
   }
 }
 
@@ -385,8 +564,18 @@ export function saveReceipt(state, showId, role, input) {
   const reason = text(input.reason) || (simpleComplement ? 'Origem e titular conferidos' : '');
   const entry = { ...prior, id, ...fields, ...origin, ...stamp(role),
     ...(prior ? { previous: prior, reason } : {}) };
-  if (input.autoAttribute) autoAttributeEntry(deal, entry, role, state);
   deal.receipts = prior ? all(deal).map(item => item === prior ? entry : item) : [...all(deal), entry];
+  const originOrAmountChanged = Boolean(
+    prior &&
+    (entry.book !== prior.book ||
+      (entry.holderTeamId ?? null) !== (prior.holderTeamId ?? null) ||
+      entry.amount !== prior.amount),
+  );
+  if (originOrAmountChanged) {
+    refreshAutoAttributions(deal, role, state);
+  } else if (input.autoAttribute) {
+    autoAttributeEntry(deal, entry, role, state);
+  }
 }
 
 export function saveSplitReceipt(state, showId, role, input) {
@@ -515,9 +704,9 @@ export function confirmReceiptOriginsBatch(state, showId, role, input) {
       reason: 'Destino confirmado em conferência agrupada',
       ...ev,
     };
-    if (input.autoAttribute !== false) autoAttributeEntry(wDeal, updated, role, working);
     wDeal.receipts = all(wDeal).map(item => item === prior ? updated : item);
   }
+  if (input.autoAttribute !== false) refreshAutoAttributions(wDeal, role, working);
   deal.receipts = wDeal.receipts;
 }
 
@@ -547,6 +736,7 @@ export function undoReceipt(state, showId, role, input) {
   if (entry.signalId) {
     deal.receiptReviews = [...(deal.receiptReviews ?? []), { ...event, signalId: entry.signalId, status: 'pending' }];
   }
+  refreshAutoAttributions(deal, role, state);
 }
 
 export function receiptAssignments(entry, deal) {

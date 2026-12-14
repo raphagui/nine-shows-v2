@@ -77,25 +77,20 @@ test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: jornada ordinári
     const feeRow = page.locator('tr.line[data-entry="fee:nine-organization"]');
     const vanRow = page.locator('tr.line').filter({ hasText: 'Translado equipe (ensaio)' });
 
-    assert.match(await vanRow.innerText(), /A classificar/);
-    assert.equal(await vanRow.getByRole('button', { name: 'Definir tipo', exact: true }).isVisible(), true);
+    // H07 (retificação aceita 14/12): Translado entra sem exigir "Definir tipo" nem "A classificar"
+    assert.doesNotMatch(await vanRow.innerText(), /A classificar/);
+    assert.equal(await vanRow.getByRole('button', { name: 'Definir tipo', exact: true }).count(), 0);
     assert.match(await feeRow.innerText(), /Acerto interno/);
     assert.equal(await feeRow.getByRole('button', { name: 'Marcar pago', exact: true }).isVisible(), true);
     assert.equal((await page.locator('main').innerText()).includes('RF-04'), false);
 
-    // Pagar Samyr e acertar Fee Nine Shows ANTES da classificação -> viram "Registrado" (sem ordem artificial, sem modal especial)
+    // Pagar Samyr e acertar Fee Nine Shows no fluxo comum (sem modal especial, sem rito de classificação)
     await samyrRow.getByRole('button', { name: 'Marcar pago', exact: true }).click();
-    await samyrRow.locator('.pill', { hasText: 'Registrado' }).waitFor();
+    await samyrRow.locator('.pill.ok', { hasText: 'Pago' }).waitFor();
     await feeRow.getByRole('button', { name: 'Marcar pago', exact: true }).click();
-    await feeRow.locator('.pill', { hasText: 'Registrado' }).waitFor();
+    await feeRow.locator('.pill.ok', { hasText: 'Acertado' }).waitFor();
     assert.equal(await samyrRow.locator('.pill.ok', { hasText: 'Conferir' }).count(), 0);
     assert.equal(await feeRow.locator('.pill.ok', { hasText: 'Conferir' }).count(), 0);
-
-    // 3) Classificar Translado diretamente na linha, sem exigir motivo obrigatório na primeira classificação
-    await vanRow.getByRole('button', { name: 'Definir tipo', exact: true }).click();
-    const clsDlg = activeDialog(page);
-    await clsDlg.getByRole('button', { name: 'Confirmar tipo', exact: true }).click();
-    await clsDlg.waitFor({ state: 'hidden' });
 
     // 4) Pagar todos os 6 itens restantes (Pizza 400, Lourenço 350, Translado 280, DJ Aimi 1.422, Bruno 474, Nine Music 474)
     const payBtns = page.locator('[data-action="mark-paid"],[data-action="p03-paid"]');

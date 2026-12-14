@@ -236,12 +236,24 @@ export function upgradeHo05State(state) {
           !show.economicPayments?.length,
       ),
     );
+  const resolveExternalEvidenceTeamId = (srcState, show) => {
+    const prof = srcState.artistProfiles?.[show.artist]?.at(-1);
+    if (prof?.teamId && prof.teamId !== 'team-nine' && prof.finance === 'external') {
+      return prof.teamId;
+    }
+    if (prof?.finance === 'internal') return null;
+    const extTeams = (srcState.teams ?? []).filter(
+      (t) => t.id !== 'team-nine' && (t.artists ?? []).includes(show.artist),
+    );
+    return extTeams.length === 1 ? extTeams[0].id : null;
+  };
   const needsTeamIds = state.deals.some((deal) =>
-    deal.shows.some(
-      (show) =>
-        (show.financeScope === 'internal' || show.financeScope === 'external') &&
-        !show.financeTeamId,
-    ),
+    deal.shows.some((show) => {
+      if (show.financeTeamId) return false;
+      if (show.financeScope === 'internal') return true;
+      if (show.financeScope === 'external') return Boolean(resolveExternalEvidenceTeamId(state, show));
+      return false;
+    }),
   );
   if (
     !needsReceiver &&
@@ -297,7 +309,7 @@ export function upgradeHo05State(state) {
         const profileVersions = next.artistProfiles?.[show.artist] ?? [];
         const contempProfile =
           profileVersions
-            .filter((v) => v?.at && ((evAt && v.at <= evAt) || (sold && v.at.slice(0, 10) <= sold)))
+            .filter((v) => v?.at && (evAt ? v.at <= evAt : Boolean(sold && v.at.slice(0, 10) <= sold)))
             .sort((a, b) => String(a.at).localeCompare(String(b.at)))
             .at(-1) ?? {};
         const hadContempFee = contempProfile.defaultFee != null && String(contempProfile.defaultFee).trim() !== '';
@@ -325,9 +337,10 @@ export function upgradeHo05State(state) {
       const ev = deal.evidence?.find((e) => e.id === show.confirmedWith);
       const sold = (ev?.type === 'signal' ? ev.paidAt : ev?.at?.slice(0, 10)) || null;
       if (scope !== 'internal') {
+        const evidenceTeam = scope === 'external' ? (show.financeTeamId || resolveExternalEvidenceTeamId(next, show)) : null;
         show.confirmedEconomicSnapshot = {
           scope,
-          financeTeamId: show.financeTeamId || (show.artist === 'DJ Alexia' ? 'team-alexia' : null),
+          financeTeamId: evidenceTeam && evidenceTeam !== 'team-nine' ? evidenceTeam : null,
           sold,
           versionId: null,
           explicitVersion: false,
@@ -416,18 +429,24 @@ export function upgradeHo05State(state) {
     next.people = ho05DefaultPeople();
   }
   next.accessLog ??= [];
-  // Completar financeTeamId / productionTeamId ausentes sem alterar fatos financeiros históricos
+  // Completar financeTeamId / productionTeamId ausentes SOMENTE com evidência válida (R04: nunca fallback externo->Nine!)
   for (const deal of next.deals) {
     for (const show of deal.shows) {
       if (!show.financeTeamId) {
         if (show.financeScope === 'internal') show.financeTeamId = 'team-nine';
         else if (show.financeScope === 'external') {
-          show.financeTeamId = show.artist === 'DJ Alexia' ? 'team-alexia' : 'team-nine';
+          const evTeam = resolveExternalEvidenceTeamId(next, show);
+          if (evTeam && evTeam !== 'team-nine') show.financeTeamId = evTeam;
         }
+      } else if (show.financeScope === 'external' && show.financeTeamId === 'team-nine') {
+        // R04: limpar fallback histórico indevido para team-nine em Show de escopo externo
+        const evTeam = resolveExternalEvidenceTeamId(next, show);
+        show.financeTeamId = evTeam && evTeam !== 'team-nine' ? evTeam : null;
       }
       if (!show.productionTeamId) {
         if (show.productionAssignment === 'external') {
-          show.productionTeamId = show.artist === 'DJ Alexia' ? 'team-alexia' : null;
+          const evTeam = resolveExternalEvidenceTeamId(next, show);
+          show.productionTeamId = evTeam && evTeam !== 'team-nine' ? evTeam : null;
         } else if (show.productionAssignment && show.productionAssignment !== 'unassigned' && show.productionAssignment !== 'none') {
           show.productionTeamId = 'team-nine';
         }

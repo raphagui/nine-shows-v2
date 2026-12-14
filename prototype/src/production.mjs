@@ -442,7 +442,11 @@ export function saveEntry(state, id, role, area, input) {
   if (old?.shared && (kind !== 'expense' || amount !== old.amount)) {
     fail('Este custo tem divisão histórica. Preserve o valor para conciliação.');
   }
-  const category = input.costCategory ? input.costCategory : (!old && area === 'producao' && kind === 'expense' ? 'unknown' : null);
+  // H07: despesas ordinárias não recebem categoria especulativa nem permitem novo lançamento de custo de terceiro pago pelo contratante.
+  const category = input.costCategory ? input.costCategory : null;
+  if (category === 'external' && old?.classifications?.at(-1)?.category !== 'external') {
+    fail('Custos pagos diretamente pelo contratante não devem ser lançados como despesa da equipe.');
+  }
   if (area !== 'financeiro' && category === 'external') fail('Finalidade financeira fora do escopo da Produção.');
   if (category && !['own', 'logistics', 'unknown', 'external'].includes(category)) fail('Finalidade inválida.');
   if (category === 'external' && (old && activePayments(old).length || ['nine', 'refund'].includes(funding))) {

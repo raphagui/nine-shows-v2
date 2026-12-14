@@ -25,6 +25,7 @@ import {
   teamById,
   teamName,
 } from './teams.mjs';
+import { teamFeeSummary } from './team-fees.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function receiptAllocation(entry, deal) {
@@ -78,7 +79,7 @@ export function attributeReceipt(state, id, role, input) {
     'Atribuição excede o valor individual conhecido.',
   );
   const before = deal.shows.map((s) => receiptPosition(deal, s, state));
-  entry.attributions = [...(entry.attributions ?? []), { id: uid(), values, reason, ...stamp(role) }];
+  entry.attributions = [...(entry.attributions ?? []), { id: uid(), values, reason, auto: Boolean(input.auto), ...stamp(role) }];
   deal.shows.forEach((s, i) => {
     if (!closed(s)) return;
     const current = receiptPosition(deal, s, state);
@@ -235,28 +236,7 @@ export function distributeDealReceipts(state, id, role) {
   const wDeal = findShow(working, id).deal;
   let applied = 0;
 
-  // 1) Resolve entradas inequivocamente distribuíveis em rodadas
-  for (let pass = 0; pass < 6; pass++) {
-    let passApplied = 0;
-    for (const entry of (wDeal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, wDeal).difference > 0n)) {
-      const existing = receiptAssignments(entry, wDeal);
-      const beforeSum = sum(Object.values(existing).map((v) => v ?? 0));
-      const suggested = suggestReceiptDistribution(working, wDeal, entry);
-      const afterSum = sum(Object.values(suggested).map((v) => v ?? 0));
-      if (afterSum <= beforeSum) continue;
-      const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
-      attributeReceipt(working, id, role, {
-        receiptId: receiptKey(entry),
-        values,
-        reason: 'Distribuição complementar conforme valores individuais e titularidade do acordo',
-      });
-      passApplied++;
-      applied++;
-    }
-    if (!passApplied) break;
-  }
-
-  // 2) Quitação exata por equipe custodiante (generalizado para N equipes)
+  // 1) Fase própria por equipe custodiante ANTES de qualquer sobra cruzada (H08: impede cruzamento por ordem de depósitos)
   {
     const activeReceipts = (wDeal.receipts ?? []).filter((e) => !e.voided);
     const custodianTeams = [...new Set(activeReceipts.map((e) => receiptCustodianTeamId(working, wDeal, e)).filter(Boolean))];
@@ -278,11 +258,12 @@ export function distributeDealReceipts(state, id, role) {
         const { scope } = receiptLink(wDeal, e);
         return [...needs.keys()].every((sid) => scope.includes(sid));
       });
-      if (totalNeed > 0n && totalUnassigned === totalNeed && allCoverScope) {
+      if (totalNeed > 0n && (teamShows.length === 1 || totalUnassigned >= totalNeed) && allCoverScope) {
         for (const entry of teamPending) {
           const existing = { ...receiptAssignments(entry, wDeal) };
           let pool = receiptAllocation(entry, wDeal).difference;
           const merged = { ...existing };
+          let added = 0n;
           for (const [sid, need] of needs.entries()) {
             if (pool <= 0n) break;
             if (need <= 0n) continue;
@@ -290,17 +271,43 @@ export function distributeDealReceipts(state, id, role) {
             merged[sid] = Number(BigInt(merged[sid] ?? 0) + take);
             needs.set(sid, need - take);
             pool -= take;
+            added += take;
           }
-          const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, merged[s.id] ? amountInput(merged[s.id]) : '']));
-          attributeReceipt(working, id, role, {
-            receiptId: receiptKey(entry),
-            values,
-            reason: 'Quitação integral da equipe distribuída conforme valores individuais acordados',
-          });
-          applied++;
+          if (added > 0n) {
+            const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, merged[s.id] ? amountInput(merged[s.id]) : '']));
+            attributeReceipt(working, id, role, {
+              receiptId: receiptKey(entry),
+              values,
+              reason: 'Quitação integral da equipe distribuída conforme valores individuais acordados',
+              auto: true,
+            });
+            applied++;
+          }
         }
       }
     }
+  }
+
+  // 2) Resolve sobras/entradas inequivocamente distribuíveis em rodadas
+  for (let pass = 0; pass < 6; pass++) {
+    let passApplied = 0;
+    for (const entry of (wDeal.receipts ?? []).filter((e) => !e.voided && receiptAllocation(e, wDeal).difference > 0n)) {
+      const existing = receiptAssignments(entry, wDeal);
+      const beforeSum = sum(Object.values(existing).map((v) => v ?? 0));
+      const suggested = suggestReceiptDistribution(working, wDeal, entry);
+      const afterSum = sum(Object.values(suggested).map((v) => v ?? 0));
+      if (afterSum <= beforeSum) continue;
+      const values = Object.fromEntries(wDeal.shows.map((s) => [s.id, suggested[s.id] ? amountInput(suggested[s.id]) : '']));
+      attributeReceipt(working, id, role, {
+        receiptId: receiptKey(entry),
+        values,
+        reason: 'Distribuição complementar conforme valores individuais e titularidade do acordo',
+        auto: true,
+      });
+      passApplied++;
+      applied++;
+    }
+    if (!passApplied) break;
   }
 
   // 3) Cobertura integral inequívoca do acordo (N equipes)
@@ -352,6 +359,7 @@ export function distributeDealReceipts(state, id, role) {
             receiptId: receiptKey(entry),
             values,
             reason: 'Quitação integral do acordo distribuída conforme valores individuais acordados',
+            auto: true,
           });
           applied++;
         }
@@ -1323,6 +1331,20 @@ export function position(state, id, options = {}) {
     else if (row.remaining > 0n && !isSelfPayBlocked)
       issues.push((row.ownFee ? 'Falta acertar · ' : 'Falta pagar · ') + row.payee.name);
   }
+  // R01 / D05.5: obrigação compartilhada Taxa Nine Shows na apuração e fechamento da equipe externa
+  if (viewTeamId !== NINE_TEAM_ID && calc.teamFee?.applicable && calc.teamFee.debtorTeamId === viewTeamId) {
+    const tf = calc.teamFee;
+    if (tf.excess > 0n) {
+      issues.push('Conferir excedente na Taxa Nine Shows (' + money(tf.excess) + ').');
+    }
+    if (tf.divergentConfirmed > 0n) {
+      issues.push('Conferir titular divergente no recebimento da Taxa Nine Shows (' + money(tf.divergentConfirmed) + ').');
+    }
+    if (tf.due != null && tf.due > 0n && tf.remainingToInform != null && tf.remainingToInform > 0n) {
+      issues.push('Falta pagar · Taxa Nine Shows (' + money(tf.remainingToInform) + ').');
+    }
+  }
+  const dedupedIssues = [...new Set(issues)];
   return {
     ...calc,
     agreementIssues: calc.issues,
@@ -1333,8 +1355,16 @@ export function position(state, id, options = {}) {
     externalPaidTotal: costsExternalPaid + ledgerExternalPaid,
     ownSettledTotal: ledgerOwnSettled,
     availableOwnFeeCash: availableForNextOwnFee,
+    teamFeeAwaitingNineConfirmation: Boolean(
+      viewTeamId !== NINE_TEAM_ID &&
+        calc.teamFee?.applicable &&
+        calc.teamFee.debtorTeamId === viewTeamId &&
+        calc.teamFee.declaredPending > 0n &&
+        calc.teamFee.balance > 0n,
+    ),
+    closeable: dedupedIssues.length === 0,
     ...intake,
-    issues: [...new Set(issues)],
+    issues: dedupedIssues,
   };
 }
 export function recordRights(state, id, role, input) {
@@ -1558,6 +1588,11 @@ export function closeAccount(state, id, role) {
     cost: String(p.cost),
     fee: String(p.deductions.fee),
     commission: String(p.deductions.commission),
+    teamFeeDue: String(p.teamFeeDue ?? 0n),
+    teamFeePaid: String(p.teamFeeConfirmed ?? 0n),
+    teamFeeDeclared: String(p.teamFeeDeclared ?? 0n),
+    teamFeeRule: p.teamFee?.applicable ? p.teamFee.ruleLabel : null,
+    teamFeeStatus: p.teamFee?.applicable ? p.teamFee.status : 'none',
     result: String(p.result),
     received: String(p.received),
     externalPaid: String(p.externalPaidTotal),
@@ -1687,6 +1722,11 @@ export function statement(state, id, role, version, teamId = null) {
     budget: snap.budget,
     fee: snap.fee,
     commission: snap.commission,
+    teamFeeDue: snap.teamFeeDue ?? '0',
+    teamFeePaid: snap.teamFeePaid ?? '0',
+    teamFeeDeclared: snap.teamFeeDeclared ?? '0',
+    teamFeeRule: snap.teamFeeRule ?? null,
+    teamFeeStatus: snap.teamFeeStatus ?? 'none',
     result: snap.result,
     received: snap.received,
     externalPaid: snap.externalPaid ?? null,
@@ -1713,6 +1753,7 @@ export function financialContextMetrics(state, actor) {
   let thirdPartyTransit = 0n;
   let pendingInboundTransfers = 0n;
   let ownFeeRevenue = 0n;
+  let teamFeesConfirmed = 0n;
   let openClosingsCount = 0;
 
   for (const s of authorizedShows) {
@@ -1754,13 +1795,10 @@ export function financialContextMetrics(state, actor) {
         if (feeRow) ownFeeRevenue += feeRow.paid;
       }
     } else if (viewTeamId === NINE_TEAM_ID && show.teamFeeObligation) {
-      // Receita própria Nine efetivamente confirmada de Taxa Nine Shows (T03)
-      const confirmedFee = sum(
-        (show.teamFeeObligation.entries ?? [])
-          .filter((e) => !e.voided && e.status === 'confirmed')
-          .map((e) => e.amount),
-      );
-      ownFeeRevenue += confirmedFee;
+      // Receita própria Nine efetivamente confirmada de Taxa Nine Shows (T03/R02: apenas titular Nine válido!)
+      const feeSummary = teamFeeSummary(state, deal, show);
+      teamFeesConfirmed += feeSummary.confirmedPaid;
+      ownFeeRevenue += feeSummary.confirmedPaid;
     }
   }
 
@@ -1773,6 +1811,7 @@ export function financialContextMetrics(state, actor) {
     thirdPartyTransit,
     pendingInboundTransfers,
     ownFeeRevenue,
+    teamFeesConfirmed,
     showsCount: authorizedShows.length,
     openClosingsCount,
   };

@@ -344,15 +344,8 @@ function costForm(state, kind, entry = {}, external = false, financial = false) 
       <div data-other-box ${otherChecked ? '' : 'hidden'}>${receiverPickerHtml}</div>`
     : receiverPickerHtml;
 
-  const categoryBlock = !team && financial
-    ? `<div><label for="${catId}">Finalidade no Show</label>
-        <select id="${catId}" name="costCategory">${[
-          ['own', 'Despesa do Show'],
-          ['logistics', 'Logística do Show'],
-          ['unknown', 'A conferir'],
-          ['external', 'Pago diretamente pelo contratante'],
-        ].map(([value, label]) => option(value, label, entry.classifications?.at(-1)?.category ?? (entry.id ? 'unknown' : 'own'))).join('')}</select></div>`
-    : '';
+  // H07 (retificação aceita 14/12): sem classificação obrigatória ou opção de custo pago diretamente pelo contratante
+  const categoryBlock = '';
 
   const proofBlock = team
     ? ''

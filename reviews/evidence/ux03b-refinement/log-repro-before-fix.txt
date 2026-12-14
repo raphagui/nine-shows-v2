@@ -1,0 +1,158 @@
+﻿TAP version 13
+# Subtest: A1 R01 · Taxa Nine deduz UMA VEZ do resultado da carreira externa (10.000 -> taxa 1.000 -> carreira 9.000 -> 5.400 / 3.600) e integra fechamento/snapshot/PDF
+not ok 1 - A1 R01 · Taxa Nine deduz UMA VEZ do resultado da carreira externa (10.000 -> taxa 1.000 -> carreira 9.000 -> 5.400 / 3.600) e integra fechamento/snapshot/PDF
+  ---
+  duration_ms: 20.7717
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-refinement-a.test.mjs:117:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Taxa Nine devida deve compor a posição externa
+    + actual - expected
+    
+    + undefined
+    - 100000n
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 100000n
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-refinement-a.test.mjs:134:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: A1 R01 · Registro direto pela Nine também mantém carreira 9.000 (sem dedução dupla) e funciona sem fechamento externo
+not ok 2 - A1 R01 · Registro direto pela Nine também mantém carreira 9.000 (sem dedução dupla) e funciona sem fechamento externo
+  ---
+  duration_ms: 2.5973
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-refinement-a.test.mjs:192:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Registro direto Nine mantém carreira 9.000 sem dedução dupla
+    + actual - expected
+    
+    + 1000000n
+    - 900000n
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 900000n
+  actual: 1000000n
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-refinement-a.test.mjs:209:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: A2 R02 · Titular externo ou inválido NÃO quita Taxa Nine nem entra na receita confirmada Nine (comandos diretos, confirmação e correção)
+not ok 3 - A2 R02 · Titular externo ou inválido NÃO quita Taxa Nine nem entra na receita confirmada Nine (comandos diretos, confirmação e correção)
+  ---
+  duration_ms: 1.4819
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-refinement-a.test.mjs:214:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-refinement-a.test.mjs:219:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: A3 R04 · upgradeHo05State NÃO pode atribuir financeTeamId=team-nine a Show externo histórico não-Alexia sem evidência
+not ok 4 - A3 R04 · upgradeHo05State NÃO pode atribuir financeTeamId=team-nine a Show externo histórico não-Alexia sem evidência
+  ---
+  duration_ms: 7.8265
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-refinement-a.test.mjs:292:1'
+  failureType: 'testCodeFailure'
+  error: 'R04: Show histórico externo não-Alexia JAMAIS pode receber fallback financeTeamId=team-nine'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'team-nine'
+  actual: 'team-nine'
+  operator: 'notStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-refinement-a.test.mjs:310:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: A4 H07 · Show 5.000 (4.000 cachê + 1.000 logística) com custos 2.692,56 fecha sem Definir tipo e com carreira 1.507,44 (904,46 / 602,98)
+not ok 5 - A4 H07 · Show 5.000 (4.000 cachê + 1.000 logística) com custos 2.692,56 fecha sem Definir tipo e com carreira 1.507,44 (904,46 / 602,98)
+  ---
+  duration_ms: 3.7257
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-refinement-a.test.mjs:326:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    H07: nenhuma despesa deve exigir Definir tipo
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-refinement-a.test.mjs:365:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: A5 H08 · Pacote 20k (Jhow 5k Nine / Alexia 15k Externa) com correção de destino de 5k (Externa->Nine) NÃO gera repasses cruzados 5k/5k
+not ok 6 - A5 H08 · Pacote 20k (Jhow 5k Nine / Alexia 15k Externa) com correção de destino de 5k (Externa->Nine) NÃO gera repasses cruzados 5k/5k
+  ---
+  duration_ms: 16.6247
+  type: 'test'
+  location: 'C:\\Users\\rapha\\NineShowsV2-Discovery\\nine-shows-v2\\prototype\\tests\\ux03b-refinement-a.test.mjs:391:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    H08: não deve pedir entrada de 5k quando cada equipe recebeu exatamente sua parte
+    
+    500000n !== 0n
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0n
+  actual: 500000n
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/rapha/NineShowsV2-Discovery/nine-shows-v2/prototype/tests/ux03b-refinement-a.test.mjs:457:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 0
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 227.3498

@@ -132,17 +132,20 @@ export function economicCommand(state, role, cmd, data) {
         ...input,
         entryId: input.entryId || input.item,
         date: input.paidDate || input.date,
+        allowDivergentHolder: data.has('allowDivergentHolder'),
       });
     case 'team-fee-direct':
       return recordDirectTeamFeeReceipt(state, id, role, {
         ...input,
         date: input.paidDate || input.date,
+        allowDivergentHolder: data.has('allowDivergentHolder'),
       });
     case 'team-fee-correct':
       return correctTeamFeeEntry(state, id, role, {
         ...input,
         entryId: input.entryId || input.item,
         date: input.paidDate || input.date,
+        allowDivergentHolder: data.has('allowDivergentHolder'),
       });
     case 'team-fee-undo':
       return undoTeamFeeEntry(state, id, role, {
