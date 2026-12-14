@@ -83,6 +83,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Entrega integrada UX-03B](https://github.com/raphagui/nine-shows-v2/blob/e5e88dee23b77577ec5cbd35881fedfea44c3bed/reviews/PROTOTYPE_UX_03B_INTEGRATION_REPORT.md) | T01–06 publicados; revisão independente e U3B-R01–04 no registro UX-03, avaliação humana pendente |
 | [Missão corretiva UX-03B](../reviews/PROTOTYPE_UX_03B_REFINEMENT_MISSION.md) | R01–04/H06–12, aceites 14/12, execução experimental autorizada, dois checkpoints e testes; sem promoção E5 |
 | [Missão de integridade UX-03B](../reviews/PROTOTYPE_UX_03B_INTEGRITY_MISSION.md) | R05–13/H13; escopo preparado, execução condicionada a autorização; preserva Refinement |
+| [UX-04 R1 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R1.html) | Rastreabilidade de indicadores, Fee separado, composição e origem clicáveis; estudo sintético em avaliação |
 | [UX-04 R0 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R0.html) | Estudo navegável sintético, D07, avaliação visual e catálogo pendentes; não integração |
 | [Registro UX-03](../reviews/PROTOTYPE_UX_03_STUDY.md) | Recorte, cenários, provas, aceite visual e autorização experimental T01–06 |
 | [Briefing UX-02 / UX-03](../reviews/PROTOTYPE_UX_02_BRIEF.md) | Pedido pós-R1: estudos navegáveis Agenda/Comercial/Novo Show/Produção e cenários externos/multiartistas; próximo recorte e limites |
