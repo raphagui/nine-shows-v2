@@ -134,7 +134,8 @@ function legacyPersonFromRole(roleKey) {
       {
         org: NINE_TEAM_ID,
         roles,
-        artists: entry.artist ? [entry.artist] : null,
+        artists: entry.artist ? [entry.artist] : [],
+        artistScopeMode: entry.artist ? 'selected' : 'all',
         ...(roles.includes('admin') ? { canReceiveNineFees: true } : {}),
         active: roles.length > 0,
       },
@@ -190,6 +191,36 @@ export function activeLoginAccounts(state) {
 }
 
 /**
+ * R11: Resolve explicitamente o escopo artístico de um vínculo sem expandir lista vazia [] para todos os artistas!
+ */
+export function resolveLinkArtistScope(team, link) {
+  if (!link) return { mode: 'selected', artists: [] };
+  if (link.transversalAdmin || link.artistScopeMode === 'all') {
+    return { mode: 'all', artists: [...(team?.artists ?? [])] };
+  }
+  if (link.artistScopeMode === 'selected' || Array.isArray(link.artists)) {
+    return { mode: 'selected', artists: Array.isArray(link.artists) ? [...link.artists] : [] };
+  }
+  // Legado anterior a R11 com artists === null/undefined apenas no ambiente institucional Nine com papel amplo
+  if (
+    link.org === NINE_TEAM_ID &&
+    link.active &&
+    (link.roles ?? []).some((r) => ['admin', 'seller', 'finance', 'manager'].includes(r))
+  ) {
+    return { mode: 'all', artists: [...(team?.artists ?? [])] };
+  }
+  return { mode: 'selected', artists: [] };
+}
+
+export function actorArtistAuthorized(ctx, artist) {
+  if (!ctx?.active || !artist) return false;
+  if (ctx.isNineAdmin) return true;
+  if (ctx.isArtist) return ctx.artistName === artist;
+  if (ctx.artistScopeMode === 'all') return true;
+  return (ctx.scopedArtists ?? []).includes(artist);
+}
+
+/**
  * Centralized actor context resolver.
  * Never elevates role or context; revoked access immediately yields `grant: null` and zero permissions.
  */
@@ -222,6 +253,7 @@ export function resolveActor(state, actor) {
             org: targetTeam.id,
             roles: ['admin', 'manager', 'producer', 'finance'],
             artists: targetTeam.artists ?? [],
+            artistScopeMode: 'all',
             active: true,
             transversalAdmin: true,
           };
@@ -241,11 +273,9 @@ export function resolveActor(state, actor) {
     const isProducer = roles.includes('producer');
     const isFinance = roles.includes('finance');
     const isArtist = roles.includes('artist') && Boolean(p.artist);
-    const scopedArtists = grant
-      ? Array.isArray(grant.artists) && grant.artists.length
-        ? grant.artists
-        : team?.artists ?? []
-      : [];
+    const resolvedScope = resolveLinkArtistScope(team, grant);
+    const artistScopeMode = grant ? resolvedScope.mode : 'selected';
+    const scopedArtists = grant ? resolvedScope.artists : [];
 
     // Contexts this person can switch into
     const availableContexts = hasNineAdmin
@@ -286,6 +316,7 @@ export function resolveActor(state, actor) {
       isFinance,
       isArtist,
       artistName: p.artist || null,
+      artistScopeMode,
       scopedArtists,
     };
   }
@@ -315,6 +346,7 @@ export function resolveActor(state, actor) {
     isFinance: false,
     isArtist: false,
     artistName: null,
+    artistScopeMode: 'selected',
     scopedArtists: [],
   };
 }
@@ -351,6 +383,8 @@ export function showFinanceTeamId(state, show) {
   if (show.financeTeamId && show.financeTeamId !== NINE_TEAM_ID && teamById(state, show.financeTeamId)) {
     return show.financeTeamId;
   }
+  // R09 / R12: se financeTeamId foi explicitamente normalizado para null (desconhecido), não inferir outra equipe!
+  if (Object.hasOwn(show, 'financeTeamId') && show.financeTeamId === null) return null;
   const byArtist = artistTeamId(state, show.artist);
   if (byArtist && byArtist !== NINE_TEAM_ID) return byArtist;
   const extTeam = teamsOf(state).find((t) => t.kind === 'external' && (t.artists ?? []).includes(show.artist));
@@ -394,9 +428,36 @@ export function isShowParticipating(state, show) {
   if (finTeam && teamById(state, finTeam)?.participating === false) return false;
   const prodTeam = showProductionTeamId(state, show);
   if (prodTeam && teamById(state, prodTeam)?.participating === false) return false;
-  const artTeam = artistTeamId(state, show.artist);
-  if (artTeam && teamById(state, artTeam)?.participating === false) return false;
+  if (!finTeam && !prodTeam) {
+    const artTeam = artistTeamId(state, show.artist);
+    if (artTeam && teamById(state, artTeam)?.participating === false) return false;
+  }
   return true;
+}
+
+/**
+ * R12 / R13: Determina se uma apresentação pertence à responsabilidade histórica ou corrente de uma equipe externa.
+ * Separa pertencimento artístico atual da responsabilidade registrada por apresentação:
+ * se o Show possui responsabilidade registrada para outra(s) equipe(s), não vaza para a equipe corrente do artista!
+ */
+export function showBelongsToExternalTeam(state, show, deal, teamId) {
+  if (!show || !teamId || teamId === NINE_TEAM_ID) return false;
+  if (!isShowParticipating(state, show)) return false;
+  const team = teamById(state, teamId);
+  if (!team || team.participating === false) return false;
+
+  const finTeam = showFinanceTeamId(state, show);
+  const prodTeam = showProductionTeamId(state, show);
+  const originTeam = deal?.originTeamId || show.commercialTeamId || null;
+  const feeDebtor = show.teamFeeObligation?.debtorTeamId || null;
+  const closureTeams = Object.keys(show.teamClosures ?? {}).filter((k) => show.teamClosures[k]?.length > 0);
+  const explicitTeams = Array.isArray(show.authorizedTeams) ? show.authorizedTeams : [];
+
+  const recordedTeams = new Set([finTeam, prodTeam, originTeam, feeDebtor, ...closureTeams, ...explicitTeams].filter(Boolean));
+  if (recordedTeams.has(teamId)) return true;
+  if (recordedTeams.size > 0) return false;
+  // Apenas quando o Show legado/negociação ainda não possui nenhuma equipe registrada em nenhum eixo
+  return (team.artists ?? []).includes(show.artist);
 }
 
 // =========================================================================
@@ -460,14 +521,7 @@ export function canSeeShow(state, actor, show, deal = null) {
   if (ctx.isNineAdmin) {
     if (!isShowParticipating(state, show)) return false;
     if (!ctx.isExternalCtx) return true;
-    const team = ctx.team;
-    const finTeam = showFinanceTeamId(state, show);
-    const prodTeam = showProductionTeamId(state, show);
-    return (
-      (team?.artists ?? []).includes(show.artist) ||
-      finTeam === ctx.ctx ||
-      prodTeam === ctx.ctx
-    );
+    return showBelongsToExternalTeam(state, show, showDeal, ctx.ctx);
   }
 
   if (ctx.isArtist) {
@@ -480,22 +534,15 @@ export function canSeeShow(state, actor, show, deal = null) {
     if (ctx.isSeller || ctx.isFinance || ctx.isManager) return true;
     if (ctx.isProducer) {
       const assigned = show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId;
-      const inScopedArtists = ctx.scopedArtists.length ? ctx.scopedArtists.includes(show.artist) : true;
+      const inScopedArtists = actorArtistAuthorized(ctx, show.artist);
       return (assigned && inScopedArtists) || (ctx.isSeller && owner === ctx.id);
     }
     return false;
   }
 
-  // External team context: strictly scoped to team's linked artists and responsibilities!
-  const finTeam = showFinanceTeamId(state, show);
-  const prodTeam = showProductionTeamId(state, show);
-  const artistAuthorized = ctx.scopedArtists.includes(show.artist);
-  if (!artistAuthorized) return false;
-  if (ctx.isManager) return true;
-  if (ctx.isProducer && prodTeam === ctx.ctx) return true;
-  if (ctx.isFinance && finTeam === ctx.ctx) return true;
-  // External team member sees Agenda of their linked artist(s) per U3-H04
-  return artistAuthorized;
+  // R12 / R13: Contexto externo exige responsabilidade efetiva da equipe E artista autorizado pelo escopo!
+  if (!showBelongsToExternalTeam(state, show, showDeal, ctx.ctx)) return false;
+  return actorArtistAuthorized(ctx, show.artist);
 }
 
 export function canAccessCommercialArea(state, actor) {
@@ -515,14 +562,8 @@ export function canReadShowCommercial(state, actor, show, deal = null) {
   if (!isShowParticipating(state, show)) return false;
   if (ctx.isExternalCtx) {
     if (!(ctx.isNineAdmin || ctx.isManager || (ctx.roles ?? []).includes('admin'))) return false;
-    const finTeam = showFinanceTeamId(state, show);
-    const prodTeam = showProductionTeamId(state, show);
-    const teamArtists = ctx.isNineAdmin ? (ctx.team?.artists ?? []) : ctx.scopedArtists;
-    return Boolean(
-      teamArtists.includes(show.artist) ||
-      finTeam === ctx.ctx ||
-      prodTeam === ctx.ctx,
-    );
+    if (!showBelongsToExternalTeam(state, show, targetDeal, ctx.ctx)) return false;
+    return ctx.isNineAdmin || actorArtistAuthorized(ctx, show.artist);
   }
   if (ctx.isNineAdmin) {
     return (targetDeal.shows ?? []).every((s) => isShowParticipating(state, s));
@@ -561,7 +602,7 @@ export function canOpenShowProduction(state, actor, show) {
   const prodTeam = showProductionTeamId(state, show);
   if (ctx.isNineAdmin) {
     if (!ctx.isExternalCtx) return true;
-    return prodTeam === ctx.ctx || (ctx.team?.artists ?? []).includes(show.artist);
+    return prodTeam === ctx.ctx;
   }
   if (ctx.isArtist) {
     return Boolean(show.confirmedWith && show.artist === ctx.artistName);
@@ -580,7 +621,7 @@ export function canOpenShowProduction(state, actor, show) {
     show.confirmedWith &&
       (ctx.isManager || ctx.isProducer) &&
       prodTeam === ctx.ctx &&
-      ctx.scopedArtists.includes(show.artist),
+      actorArtistAuthorized(ctx, show.artist),
   );
 }
 
@@ -630,7 +671,7 @@ export function canOpenShowFinance(state, actor, show) {
   if (!ctx.isExternalCtx) {
     return ctx.isFinance;
   }
-  return Boolean(finTeam === ctx.ctx && ctx.scopedArtists.includes(show.artist));
+  return Boolean(finTeam === ctx.ctx && actorArtistAuthorized(ctx, show.artist));
 }
 
 export function canEditShowFinance(state, actor, show) {
@@ -658,7 +699,7 @@ export function canOpenArtistProfile(state, actor, artist) {
     if (t?.participating === false) return false;
     return ctx.isFinance || ctx.isManager;
   }
-  return (ctx.isManager || ctx.isFinance) && ctx.scopedArtists.includes(artist);
+  return (ctx.isManager || ctx.isFinance) && (ctx.team?.artists ?? []).includes(artist) && actorArtistAuthorized(ctx, artist);
 }
 
 export function canEditShowOperational(state, actor, show) {
@@ -714,8 +755,27 @@ function logAccess(state, actor, action, detail, org, personId = null) {
   });
 }
 
+function assertNoArtistOwnershipConflict(state, artists, excludeTeamId = null) {
+  for (const artist of artists) {
+    const owner = (state.teams ?? []).find(
+      (t) => t.id !== excludeTeamId && (t.artists ?? []).includes(artist),
+    );
+    if (owner) {
+      fail(
+        'O artista ' +
+          artist +
+          ' já pertence à equipe ' +
+          owner.name +
+          '. Remova-o da equipe anterior ou realize uma transferência autorizada de gestão.',
+        'artists',
+      );
+    }
+  }
+}
+
 /**
  * Create a new independent team. Works with ZERO users, ZERO managers, ZERO logins!
+ * R12: Impede duplicidade conflitante de pertencimento artístico primário; nunca transfere Shows históricos.
  */
 export function createTeam(state, actor, input) {
   ensureTeamsModel(state);
@@ -732,6 +792,7 @@ export function createTeam(state, actor, input) {
     fail('Identificador de equipe já utilizado.', 'id');
   }
   const artists = [...new Set((input.artists ?? []).filter((a) => ARTISTS.includes(a)))];
+  assertNoArtistOwnershipConflict(state, artists, null);
   const holderId = String(input.holderId ?? '').trim() || null;
   const team = {
     id,
@@ -759,7 +820,7 @@ export function createTeam(state, actor, input) {
     }
     team.holderId = orgReceiverId;
   }
-  // Link selected external artists' profile teamId without overwriting financial terms
+  // Link selected external artists' profile teamId without overwriting historical Shows or financial terms
   for (const artist of artists) {
     const list = state.artistProfiles?.[artist];
     const latest = list?.at(-1);
@@ -783,11 +844,17 @@ export function updateTeam(state, actor, teamId, input) {
   if (state.teams.some((t) => t.id !== teamId && norm(t.name) === norm(name))) {
     fail('Já existe outra equipe com esse nome.', 'name');
   }
+  const nextArtists = Array.isArray(input.artists)
+    ? [...new Set(input.artists.filter((a) => ARTISTS.includes(a)))]
+    : null;
+  if (nextArtists) {
+    assertNoArtistOwnershipConflict(state, nextArtists, teamId);
+  }
   const beforeName = team.name;
   team.name = name;
   if (input.description != null) team.description = String(input.description).trim();
-  if (Array.isArray(input.artists)) {
-    team.artists = [...new Set(input.artists.filter((a) => ARTISTS.includes(a)))];
+  if (nextArtists) {
+    team.artists = nextArtists;
     if (team.kind === 'external') {
       for (const artist of team.artists) {
         const latest = state.artistProfiles?.[artist]?.at(-1);
@@ -803,7 +870,74 @@ export function updateTeam(state, actor, teamId, input) {
 }
 
 /**
+ * R12: Mudança autorizada de gestão futura de um artista entre equipes (ADMIN Nine ONLY).
+ * Remove do roster anterior, adiciona ao novo, versiona perfil futuro e registra histórico.
+ * NUNCA altera Shows históricos, contratos, titularidades, pagamentos, repasses, obrigações ou fechamentos/PDFs!
+ */
+export function transferArtistTeam(state, actor, artist, toTeamId, input = {}) {
+  ensureTeamsModel(state);
+  if (!canManageTeam(state, actor, toTeamId)) {
+    fail('Mudança de gestão do artista entre equipes exige ADMIN Nine.');
+  }
+  if (!ARTISTS.includes(artist)) fail('Artista inválido.');
+  const targetTeam = teamById(state, toTeamId);
+  if (!targetTeam || targetTeam.participating === false) fail('Equipe de destino indisponível.');
+  const reason = String(input.reason ?? '').trim();
+  if (!reason) fail('Informe o motivo da mudança de gestão do artista.', 'reason');
+
+  const prevTeams = state.teams.filter((t) => t.id !== toTeamId && (t.artists ?? []).includes(artist));
+  const fromTeamIds = prevTeams.map((t) => t.id);
+  const fromNames = prevTeams.map((t) => t.name).join(', ') || 'Sem equipe';
+  for (const prev of prevTeams) {
+    prev.artists = (prev.artists ?? []).filter((a) => a !== artist);
+  }
+  if (!(targetTeam.artists ?? []).includes(artist)) {
+    targetTeam.artists = [...(targetTeam.artists ?? []), artist];
+  }
+
+  // Versiona perfil futuro do artista sem reescrever nenhum Show histórico
+  if (input.updateProfile !== false) {
+    const prior = state.artistProfiles?.[artist]?.at(-1) ?? {};
+    const targetScope =
+      input.scope || (targetTeam.id === NINE_TEAM_ID ? 'internal' : 'external');
+    state.artistProfiles ??= {};
+    (state.artistProfiles[artist] ??= []).push({
+      ...prior,
+      teamId: targetTeam.id,
+      finance: input.finance ?? targetScope,
+      production: input.production ?? targetScope,
+      ...(targetScope === 'external' && !Object.hasOwn(prior, 'externalFeeMode')
+        ? { externalFeeMode: 'exempt', externalFeeEffective: new Date().toISOString().slice(0, 10) }
+        : {}),
+      version: (prior.version ?? 0) + 1,
+      ...stamp(actorHandle(actor), resolveActor(state, actor).name),
+    });
+  }
+
+  const ev = stamp(actorHandle(actor), resolveActor(state, actor).name);
+  state.managementHistory ??= [];
+  const record = {
+    id: uid(),
+    artist,
+    fromTeamIds,
+    toTeamId: targetTeam.id,
+    reason,
+    ...ev,
+  };
+  state.managementHistory.unshift(record);
+  logAccess(
+    state,
+    actor,
+    'Gestão de artista transferida',
+    artist + ' · ' + fromNames + ' → ' + targetTeam.name + ' · ' + reason,
+    targetTeam.id,
+  );
+  return record;
+}
+
+/**
  * Register a new person (without login!) or add/update a link for an existing person across teams/artists.
+ * R10: Separa vínculo profissional (sem login) do escopo de acesso ativo; gestor local nunca amplia acesso próprio ou alheio!
  */
 export function registerOrLinkPerson(state, actor, input) {
   ensureTeamsModel(state);
@@ -811,15 +945,29 @@ export function registerOrLinkPerson(state, actor, input) {
   if (!canAccessTeam(state, actor, teamId)) {
     fail('Equipe fora do seu escopo de gestão.');
   }
+  const actorCtx = resolveActor(state, actor);
   const team = teamById(state, teamId);
   const existingId = String(input.personId ?? '').trim();
   const artists = [...new Set((input.artists ?? []).filter((a) => (team.artists ?? []).includes(a)))];
+
+  // R10: Gestor local só pode vincular artistas dentro do próprio escopo autorizado!
+  if (!actorCtx.isNineAdmin && actorCtx.artistScopeMode !== 'all') {
+    const unauthorizedArtist = artists.find((a) => !actorArtistAuthorized(actorCtx, a));
+    if (unauthorizedArtist) {
+      fail('Você só pode vincular profissionais aos artistas do seu próprio escopo autorizado.', 'artists');
+    }
+  }
+
   let target;
   if (existingId) {
     target = state.people.find((p) => p.id === existingId);
     if (!target) fail('Pessoa não encontrada.');
-    if (!canSeePerson(state, actor, target) && !resolveActor(state, actor).isNineAdmin) {
+    if (!canSeePerson(state, actor, target) && !actorCtx.isNineAdmin) {
       fail('Pessoa fora do seu escopo.');
+    }
+    const existingLink = target.links.find((l) => l.org === teamId);
+    if (existingLink && existingLink.active && existingLink.roles?.length && !actorCtx.isNineAdmin) {
+      fail('Ampliar ou alterar o escopo de acesso de um usuário ativo exige ADMIN Nine.');
     }
   } else {
     const name = String(input.name ?? '').trim();
@@ -851,13 +999,21 @@ export function registerOrLinkPerson(state, actor, input) {
     state.people.push(target);
   }
   const link = target.links.find((l) => l.org === teamId);
+  const requestedMode =
+    actorCtx.isNineAdmin && input.artistScopeMode === 'all' ? 'all' : 'selected';
   if (link) {
     link.artists = [...new Set([...(link.artists ?? []), ...artists])];
+    if (actorCtx.isNineAdmin && input.artistScopeMode) {
+      link.artistScopeMode = requestedMode;
+    } else if (!link.artistScopeMode) {
+      link.artistScopeMode = 'selected';
+    }
   } else {
     target.links.push({
       org: teamId,
       roles: [],
       artists,
+      artistScopeMode: requestedMode,
       active: false,
     });
   }
@@ -865,7 +1021,10 @@ export function registerOrLinkPerson(state, actor, input) {
     state,
     actor,
     'Vínculo registrado',
-    target.name + ' · ' + team.name + (artists.length ? ' (' + artists.join(', ') + ')' : ''),
+    target.name +
+      ' · ' +
+      team.name +
+      (requestedMode === 'all' ? ' (todos os artistas da equipe)' : artists.length ? ' (' + artists.join(', ') + ')' : ' (sem artistas)'),
     teamId,
     target.id,
   );
@@ -895,20 +1054,45 @@ export function editPersonIdentity(state, actor, personId, input) {
   return target;
 }
 
-export function updatePersonArtists(state, actor, personId, teamId, artists) {
+export function updatePersonArtists(state, actor, personId, teamId, artists, options = {}) {
   ensureTeamsModel(state);
   if (!canAccessTeam(state, actor, teamId)) fail('Equipe fora do seu escopo.');
+  const actorCtx = resolveActor(state, actor);
   const team = teamById(state, teamId);
   const target = state.people.find((p) => p.id === personId);
   const link = target?.links.find((l) => l.org === teamId);
   if (!target || !link) fail('Vínculo indisponível.');
+
+  // R10: Escopo de acesso ativo (próprio ou de terceiros) só pode ser alterado por ADMIN Nine!
+  if (!actorCtx.isNineAdmin && link.active && Array.isArray(link.roles) && link.roles.length > 0) {
+    fail('Alterar o escopo de artistas de um usuário com acesso ativo exige ADMIN Nine.');
+  }
+  if (!actorCtx.isNineAdmin && options.artistScopeMode === 'all') {
+    fail('Conceder escopo total de artistas da equipe exige ADMIN Nine.');
+  }
+
   const next = [...new Set((artists ?? []).filter((a) => (team.artists ?? []).includes(a)))];
-  link.artists = next;
+  if (!actorCtx.isNineAdmin && actorCtx.artistScopeMode !== 'all') {
+    const unauthorizedArtist = next.find((a) => !actorArtistAuthorized(actorCtx, a));
+    if (unauthorizedArtist) {
+      fail('Você só pode vincular profissionais aos artistas do seu próprio escopo autorizado.', 'artists');
+    }
+  }
+
+  // R11: Lista vazia [] grava explicitamente artistScopeMode='selected' (ZERO artistas, nunca todos!)
+  const nextMode = actorCtx.isNineAdmin && options.artistScopeMode === 'all' ? 'all' : 'selected';
+  link.artistScopeMode = nextMode;
+  link.artists = nextMode === 'all' ? [...(team.artists ?? [])] : next;
   logAccess(
     state,
     actor,
     'Vínculos atualizados',
-    target.name + ' · ' + team.name + ' (' + (next.join(', ') || 'sem artistas') + ')',
+    target.name +
+      ' · ' +
+      team.name +
+      ' (' +
+      (nextMode === 'all' ? 'todos os artistas da equipe' : next.join(', ') || 'nenhum artista') +
+      ')',
     teamId,
     target.id,
   );
@@ -958,12 +1142,33 @@ export function updatePersonAccess(state, actor, personId, teamId, input) {
 
   link.roles = nextRoles;
   link.active = nextActive;
+  if (input.artistScopeMode === 'all') {
+    link.artistScopeMode = 'all';
+    link.artists = [...(team.artists ?? [])];
+  } else if (input.artistScopeMode === 'selected') {
+    link.artistScopeMode = 'selected';
+    if (Array.isArray(input.artists)) {
+      link.artists = [...new Set(input.artists.filter((a) => (team.artists ?? []).includes(a)))];
+    }
+  } else if (Array.isArray(input.artists)) {
+    link.artistScopeMode = 'selected';
+    link.artists = [...new Set(input.artists.filter((a) => (team.artists ?? []).includes(a)))];
+  } else if (!link.artistScopeMode) {
+    link.artistScopeMode = 'selected';
+  }
   if (nextActive && target.professional) target.professional = false;
   logAccess(
     state,
     actor,
     nextActive ? 'Acesso concedido/ajustado' : 'Acesso revogado',
-    target.name + ' · ' + team.name + ' · ' + (nextRoles.map((r) => ROLE_LABELS[r] || r).join(' + ') || 'sem funções'),
+    target.name +
+      ' · ' +
+      team.name +
+      ' · ' +
+      (nextRoles.map((r) => ROLE_LABELS[r] || r).join(' + ') || 'sem funções') +
+      (nextActive
+        ? ' · escopo: ' + (link.artistScopeMode === 'all' ? 'todos da equipe' : (link.artists ?? []).join(', ') || 'nenhum artista')
+        : ''),
     teamId,
     target.id,
   );

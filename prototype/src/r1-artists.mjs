@@ -17,6 +17,7 @@ import {
   NINE_TEAM_ID,
   artistTeamId,
   canOpenArtistProfile,
+  canSeeShow,
   resolveActor,
   showClosuresForTeam,
   teamName,
@@ -130,7 +131,9 @@ export function artistIndex(state, role, id) {
     v = current(state, artist);
   const canEditProfile = Boolean(finance || ctx?.isManager || isNineAdmin);
   const btn = (key, text, cls) => (canEditProfile ? command(key, text, id, cls) : '');
-  const shows = state.deals.flatMap((d) => d.shows).filter((s) => s.artist === artist && s.confirmedWith);
+  const shows = state.deals
+    .flatMap((d) => d.shows)
+    .filter((s) => s.artist === artist && s.confirmedWith && (!state?.people || canSeeShow(state, role, s)));
   const scope = (v) => scopes[v] || 'A definir';
   const assignedTeamId = p.teamId || artistTeamId(state, artist);
   return (

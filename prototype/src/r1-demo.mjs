@@ -70,6 +70,7 @@ export function r1Seed() {
             org: 'team-nine',
             roles,
             artists: entry.artist ? [entry.artist] : [...ARTISTS],
+            artistScopeMode: entry.artist ? 'selected' : 'all',
             ...(roles.includes('admin') ? { canReceiveNineFees: true } : {}),
             active: roles.length > 0,
           },
@@ -84,7 +85,7 @@ export function r1Seed() {
       receiverId: 'org-team-mare',
       artist: null,
       professional: true,
-      links: [{ org: 'team-mare', roles: [], artists: ['Duo Maré'], active: false }],
+      links: [{ org: 'team-mare', roles: [], artists: ['Duo Maré'], artistScopeMode: 'selected', active: false }],
     },
   ];
   state.accessLog = [];

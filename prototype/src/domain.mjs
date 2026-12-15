@@ -42,7 +42,7 @@ function activePersonLink(state, actor) {
     link = activeLinks.find(l => l.org === ctx) || null;
     if (!link && hasNineAdmin) {
       const target = (state.teams ?? []).find(t => t.id === ctx && t.participating !== false);
-      if (target) link = { org: target.id, roles: ['admin', 'manager', 'producer', 'finance'], artists: target.artists ?? [], active: true, transversalAdmin: true };
+      if (target) link = { org: target.id, roles: ['admin', 'manager', 'producer', 'finance'], artists: target.artists ?? [], artistScopeMode: 'all', active: true, transversalAdmin: true };
     }
   } else {
     link = activeLinks.find(l => l.org === 'team-nine') ?? activeLinks[0] ?? null;
@@ -76,30 +76,85 @@ function isShowNonParticipating(state, show) {
   const nonPartTeams = (state?.teams ?? []).filter(t => t.participating === false);
   if (!nonPartTeams.length) return false;
   const nonPartIds = new Set(nonPartTeams.map(t => t.id));
-  const nonPartArtists = new Set(nonPartTeams.flatMap(t => t.artists ?? []));
-  return nonPartArtists.has(show.artist) || nonPartIds.has(show.financeTeamId) || nonPartIds.has(show.productionTeamId);
+  if (nonPartIds.has(show.financeTeamId) || nonPartIds.has(show.productionTeamId)) return true;
+  if (!show.financeTeamId && !show.productionTeamId) {
+    const nonPartArtists = new Set(nonPartTeams.flatMap(t => t.artists ?? []));
+    return nonPartArtists.has(show.artist);
+  }
+  return false;
 }
-function showBelongsToTeamInfo(state, show, info) {
+function domainShowFinanceTeam(state, show) {
+  if (!show) return null;
+  const recorded = show.economicTerms?.at(-1);
+  const scope = recorded?.scope ?? show.confirmedEconomicSnapshot?.scope ?? show.financeScope ?? 'unknown';
+  if (scope === 'internal') return 'team-nine';
+  if (scope === 'none' || scope === 'unknown') return null;
+  const hasTeam = (id) => Boolean(id && (state.teams ?? []).some(t => t.id === id));
+  if (recorded?.financeTeamId && recorded.financeTeamId !== 'team-nine' && hasTeam(recorded.financeTeamId)) return recorded.financeTeamId;
+  if (show.financeTeamId && show.financeTeamId !== 'team-nine' && hasTeam(show.financeTeamId)) return show.financeTeamId;
+  if (Object.hasOwn(show, 'financeTeamId') && show.financeTeamId === null) return null;
+  const prof = state.artistProfiles?.[show.artist]?.at(-1);
+  if (prof?.teamId && prof.teamId !== 'team-nine' && hasTeam(prof.teamId)) return prof.teamId;
+  const ext = (state.teams ?? []).find(t => t.kind === 'external' && (t.artists ?? []).includes(show.artist));
+  return ext?.id ?? null;
+}
+function domainShowProductionTeam(state, show) {
+  if (!show) return null;
+  const assignment = show.productionAssignment;
+  if (!assignment || assignment === 'unassigned' || assignment === 'none') return null;
+  const hasTeam = (id) => Boolean(id && (state.teams ?? []).some(t => t.id === id));
+  if (show.productionTeamId && hasTeam(show.productionTeamId)) return show.productionTeamId;
+  if (assignment === 'external') {
+    const prof = state.artistProfiles?.[show.artist]?.at(-1);
+    if (prof?.teamId && prof.teamId !== 'team-nine' && hasTeam(prof.teamId)) return prof.teamId;
+    const ext = (state.teams ?? []).find(t => t.kind === 'external' && (t.artists ?? []).includes(show.artist));
+    return ext?.id ?? null;
+  }
+  const assignedPerson = (state.people ?? []).find(p => p.id === assignment || p.roleKey === assignment);
+  if (assignedPerson) {
+    const nineProd = (assignedPerson.links ?? []).some(l => l.org === 'team-nine' && (l.roles ?? []).includes('producer'));
+    if (nineProd || ROLES[assignment]?.producer) return 'team-nine';
+    const extProd = (assignedPerson.links ?? []).find(l => l.org !== 'team-nine' && ((l.roles ?? []).includes('producer') || (l.roles ?? []).includes('manager')));
+    if (extProd) return extProd.org;
+  }
+  return 'team-nine';
+}
+function domainLinkArtistAuthorized(info, team, artist) {
+  if (!info?.active || !artist) return false;
+  if (info.isNineAdmin) return true;
+  const link = info.link;
+  if (!link) return false;
+  if (link.transversalAdmin || link.artistScopeMode === 'all') return true;
+  // R11: lista vazia [] nunca expande para todos os artistas da equipe!
+  if (link.artistScopeMode === 'selected' || Array.isArray(link.artists)) {
+    return Array.isArray(link.artists) && link.artists.includes(artist);
+  }
+  return false;
+}
+function showBelongsToTeamInfo(state, show, info, deal = null) {
   if (!show || !info?.ctx || info.ctx === 'team-nine') return false;
   if (isShowNonParticipating(state, show)) return false;
   const team = (state.teams ?? []).find(t => t.id === info.ctx);
-  if (team?.participating === false) return false;
-  const teamArtists = team?.artists ?? [];
-  const scopedArtists = info.isNineAdmin
-    ? teamArtists
-    : (info.link?.artists?.length ? info.link.artists : teamArtists);
-  if (info.isNineAdmin) {
-    return Boolean(
-      teamArtists.includes(show.artist) ||
-      show.financeTeamId === info.ctx ||
-      show.productionTeamId === info.ctx,
-    );
-  }
-  return Boolean(
-    scopedArtists.includes(show.artist) ||
-    show.financeTeamId === info.ctx ||
-    show.productionTeamId === info.ctx,
-  );
+  if (!team || team.participating === false) return false;
+
+  // R12: responsabilidade histórica/registrada da equipe (separada do roster atual do artista!)
+  const finTeam = domainShowFinanceTeam(state, show);
+  const prodTeam = domainShowProductionTeam(state, show);
+  const originTeam = deal?.originTeamId || show.commercialTeamId || null;
+  const feeDebtor = show.teamFeeObligation?.debtorTeamId || null;
+  const closureTeams = Object.keys(show.teamClosures ?? {}).filter(k => show.teamClosures[k]?.length > 0);
+  const explicitTeams = Array.isArray(show.authorizedTeams) ? show.authorizedTeams : [];
+  const recorded = new Set([finTeam, prodTeam, originTeam, feeDebtor, ...closureTeams, ...explicitTeams].filter(Boolean));
+
+  const belongsToTeam = recorded.has(info.ctx)
+    ? true
+    : recorded.size > 0
+      ? false
+      : (team.artists ?? []).includes(show.artist);
+  if (!belongsToTeam) return false;
+
+  // R13: política unificada AND — exige responsabilidade da equipe E artista autorizado pelo escopo!
+  return info.isNineAdmin || domainLinkArtistAuthorized(info, team, show.artist);
 }
 export const canAccessCommercial = (role, state = null) => {
   const { role: key, ctx } = actorParts(role);
@@ -124,7 +179,7 @@ export const canRead = (role, deal, state = null) => {
     const roles = info.link?.roles ?? [];
     if (info.ctx && info.ctx !== 'team-nine') {
       if (!(info.isNineAdmin || roles.includes('manager') || roles.includes('admin'))) return false;
-      return (deal.shows ?? []).some(s => showBelongsToTeamInfo(state, s, info));
+      return (deal.shows ?? []).some(s => showBelongsToTeamInfo(state, s, info, deal));
     }
     if (info.isNineAdmin) {
       return !(deal.shows ?? []).some(s => isShowNonParticipating(state, s));
@@ -139,7 +194,7 @@ export const canReadShow = (role, deal, show, state = null) => {
     const info = activePersonLink(state, role);
     if (!info.active) return false;
     if (info.ctx && info.ctx !== 'team-nine') {
-      return showBelongsToTeamInfo(state, show, info);
+      return showBelongsToTeamInfo(state, show, info, deal);
     }
   }
   return true;
@@ -157,7 +212,7 @@ export const canManageAgreement = (role, deal, state = null) => {
         deal.externalSale &&
         deal.originTeamId === info.ctx &&
         (deal.shows ?? []).length > 0 &&
-        (deal.shows ?? []).every(s => showBelongsToTeamInfo(state, s, info)),
+        (deal.shows ?? []).every(s => showBelongsToTeamInfo(state, s, info, deal)),
       );
     }
   }
@@ -173,7 +228,7 @@ export const canEditShowLocal = (role, deal, show, state = null) => {
       const roles = info.link?.roles ?? [];
       return Boolean(
         (info.isNineAdmin || roles.includes('manager') || roles.includes('admin')) &&
-        showBelongsToTeamInfo(state, show, info),
+        showBelongsToTeamInfo(state, show, info, deal),
       );
     }
   }
@@ -186,23 +241,22 @@ export const canSee = (role, show, state = null) => {
     if (!info.active || !show) return false;
     const roles = info.link?.roles ?? [];
     if (info.isNineAdmin) {
-      const nonPart = new Set((state.teams ?? []).filter(t => t.participating === false).flatMap(t => t.artists ?? []));
-      if (nonPart.has(show.artist)) return false;
+      if (isShowNonParticipating(state, show)) return false;
       if (info.ctx === 'team-nine') return true;
-      const team = (state.teams ?? []).find(t => t.id === info.ctx);
-      return Boolean((team?.artists ?? []).includes(show.artist) || show.financeTeamId === info.ctx || show.productionTeamId === info.ctx);
+      const d = findShow(state, show.id)?.deal || null;
+      return showBelongsToTeamInfo(state, show, info, d);
     }
     if (roles.includes('artist') && info.person?.artist) return show.artist === info.person.artist;
     if (info.ctx && info.ctx !== 'team-nine') {
-      const team = (state.teams ?? []).find(t => t.id === info.ctx);
-      const scoped = info.link?.artists?.length ? info.link.artists : (team?.artists ?? []);
-      return scoped.includes(show.artist);
+      const d = findShow(state, show.id)?.deal || null;
+      return showBelongsToTeamInfo(state, show, info, d);
     }
-    const nonPart = new Set((state.teams ?? []).filter(t => t.participating === false).flatMap(t => t.artists ?? []));
-    if (nonPart.has(show.artist)) return false;
+    if (isShowNonParticipating(state, show)) return false;
     if (roles.includes('seller') || roles.includes('finance') || roles.includes('manager')) return true;
     if (roles.includes('producer')) {
-      return show.productionAssignment === info.role || show.productionAssignment === info.person?.id || (roles.includes('seller') && show.owner === info.role);
+      const nineTeam = (state.teams ?? []).find(t => t.id === 'team-nine');
+      const assigned = show.productionAssignment === info.role || show.productionAssignment === info.person?.id;
+      return (assigned && domainLinkArtistAuthorized(info, nineTeam, show.artist)) || (roles.includes('seller') && show.owner === info.role);
     }
     return false;
   }

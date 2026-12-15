@@ -45,7 +45,10 @@ import {
   peopleOf,
   registerOrLinkPerson,
   resolveActor,
+  showBelongsToExternalTeam,
   showClosuresForTeam,
+  showFinanceTeamId,
+  showProductionTeamId,
   teamById,
   teamName,
   teamsOf,
@@ -775,11 +778,16 @@ export function teamDetailView(state, ui, actor, teamId) {
   const team = teamById(state, teamId);
   const ps = peopleOf(state).filter((p) => (p.links ?? []).some((l) => l.org === teamId));
   const activeUsers = ps.filter((p) => p.links.some((l) => l.org === teamId && l.active && l.roles?.length));
-  const teamShows = allShows(state).filter(
-    (s) =>
-      canSeeShow(state, actor, s) &&
-      ((team.artists ?? []).includes(s.artist) || s.financeTeamId === teamId || s.productionTeamId === teamId),
-  );
+  const teamShows = allShows(state).filter((s) => {
+    if (!canSeeShow(state, actor, s)) return false;
+    if (teamId === NINE_TEAM_ID) {
+      const fin = showFinanceTeamId(state, s);
+      const prod = showProductionTeamId(state, s);
+      return fin === NINE_TEAM_ID || prod === NINE_TEAM_ID || (!fin && !prod && (team.artists ?? []).includes(s.artist));
+    }
+    const deal = findShow(state, s.id)?.deal || null;
+    return showBelongsToExternalTeam(state, s, deal, teamId);
+  });
   const tab = ['shows', 'people', 'access'].includes(ui.teamTab) ? ui.teamTab : 'shows';
   const canSwitchHere = ctx.availableContexts.some((c) => c.org === teamId) && ctx.ctx !== teamId;
 
@@ -994,21 +1002,32 @@ export function personDetailView(state, ui, actor, personId) {
     ls
       .map((l) => {
         const team = teamById(state, l.org);
+        const hasActiveLogin = Boolean(l.active && l.roles?.length);
+        const canEditLinkArtists = ctx.isNineAdmin || (canAccessTeam(state, actor, l.org) && !hasActiveLogin);
+        const scopeChips =
+          l.artistScopeMode === 'all'
+            ? pill('Todos os artistas da equipe', 'ok') +
+              ((team?.artists ?? []).length ? (team.artists ?? []).map((a) => pill(a)).join('') : '')
+            : (l.artists ?? []).length
+              ? l.artists.map((a) => pill(a)).join('')
+              : '<small class="muted">Nenhum artista vinculado</small>';
         return (
           '<section class="panel pad"><div class="row"><h2>' +
           esc(team?.name || l.org) +
           '</h2>' +
-          pill(linkStatus(l), l.active && l.roles.length ? 'ok' : '') +
-          '</div><div class="item"><div><b>Artistas vinculados</b><div class="ux3-chips" style="margin-top:6px">' +
-          ((l.artists?.length ? l.artists : team?.artists ?? []).map((a) => pill(a)).join('') || '<small class="muted">Nenhum artista</small>') +
+          pill(linkStatus(l), hasActiveLogin ? 'ok' : '') +
+          '</div><div class="item"><div><b>' +
+          (hasActiveLogin ? 'Escopo de artistas do acesso' : 'Artistas vinculados (profissional)') +
+          '</b><div class="ux3-chips" style="margin-top:6px">' +
+          scopeChips +
           '</div></div>' +
-          (canAccessTeam(state, actor, l.org)
+          (canEditLinkArtists
             ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-links" data-id="' +
               esc(target.id) +
               '" data-org="' +
               esc(l.org) +
               '">Editar vínculos</button>'
-            : '') +
+            : '<small class="muted">Escopo gerido por ADMIN Nine</small>') +
           '</div><div class="item"><div><b>Funções de acesso</b><div class="ux3-chips" style="margin-top:6px">' +
           (l.roles.length ? l.roles.map((r) => pill(ROLE_LABELS[r] || r)).join('') : '<small class="muted">Sem login concedido</small>') +
           '</div></div>' +
@@ -1018,7 +1037,7 @@ export function personDetailView(state, ui, actor, personId) {
               '" data-org="' +
               esc(l.org) +
               '">' +
-              (l.active && l.roles.length ? 'Gerenciar acesso' : 'Conceder acesso') +
+              (hasActiveLogin ? 'Gerenciar acesso' : 'Conceder acesso') +
               '</button>'
             : '') +
           '</div></section>'
@@ -1249,24 +1268,35 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
       '<label>Nome da equipe<input name="name" value="' + esc(existing?.name || '') + '" required placeholder="Ex.: Equipe Sol Nascente"></label>' +
       '<label>Descrição (opcional)<input name="description" value="' + esc(existing?.description || '') + '" placeholder="Ex.: Equipe externa participante"></label>' +
       '<fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Artistas vinculados (opcional)</legend><div class="ux3-checks">' +
-      ARTISTS.map(
-        (a) =>
+      ARTISTS.map((a) => {
+        const otherOwner = teamsOf(state).find((t) => t.id !== existing?.id && (t.artists ?? []).includes(a));
+        return (
           '<label><input type="checkbox" name="artists" value="' +
           esc(a) +
           '"' +
           ((existing?.artists ?? []).includes(a) ? ' checked' : '') +
+          (otherOwner ? ' disabled' : '') +
           '> ' +
-          esc(a) +
-          '</label>',
-      ).join('') +
+          esc(a + (otherOwner ? ' (em ' + otherOwner.name + ')' : '')) +
+          '</label>'
+        );
+      }).join('') +
       '</div></fieldset>' +
-      '<p class="note">Não exige gestor, convite ou usuário externo para existir. Acessos podem ser concedidos posteriormente sem duplicar Shows.</p>';
+      '<p class="note">Não exige gestor, convite ou usuário externo para existir. Alterar equipe não transfere Shows ou históricos anteriores.</p>';
     submitLabel = existing ? 'Salvar equipe' : 'Criar equipe';
   } else if (kind === 'link-person') {
     const allowedTeams = teamsOf(state).filter((t) => canAccessTeam(state, actor, t.id));
     const defaultTeamId = allowedTeams.some((t) => t.id === id) ? id : allowedTeams[0]?.id || NINE_TEAM_ID;
     const defaultTeam = teamById(state, defaultTeamId);
-    const existingPeople = peopleOf(state).filter((p) => canSeePerson(state, actor, p));
+    const existingPeople = peopleOf(state).filter((p) => {
+      if (!canSeePerson(state, actor, p)) return false;
+      if (ctx.isNineAdmin) return true;
+      const activeInTeam = (p.links ?? []).some((l) => l.org === defaultTeamId && l.active && l.roles?.length);
+      return !activeInTeam;
+    });
+    const selectableArtists = ctx.isNineAdmin || ctx.artistScopeMode === 'all'
+      ? (defaultTeam?.artists?.length ? defaultTeam.artists : [])
+      : (defaultTeam?.artists ?? []).filter((a) => (ctx.scopedArtists ?? []).includes(a));
     title = personArg ? 'Vincular pessoa a outra equipe' : 'Cadastrar pessoa ou vincular existente';
     body =
       '<label>Equipe<select name="teamId">' +
@@ -1282,12 +1312,14 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
       '</select></label>' +
       '<label>Nome da nova pessoa (se nova)<input name="name" placeholder="Nome completo"></label>' +
       '<label>Chave Pix (opcional, para pagamentos)<input name="destination" placeholder="Ex.: PIX-EXEMPLO"></label>' +
-      '<fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Artistas do vínculo</legend><div class="ux3-checks">' +
-      (defaultTeam?.artists?.length ? defaultTeam.artists : ARTISTS)
-        .map((a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '" checked> ' + esc(a) + '</label>')
-        .join('') +
+      '<fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Artistas do vínculo profissional</legend><div class="ux3-checks">' +
+      (selectableArtists.length
+        ? selectableArtists
+            .map((a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '" checked> ' + esc(a) + '</label>')
+            .join('')
+        : '<small class="muted">Nenhum artista disponível no seu escopo para esta equipe.</small>') +
       '</div></fieldset>' +
-      '<p class="note">O vínculo nasce sem login automático. Para liberar acesso ao sistema, use "Gerenciar acesso" (ADMIN Nine).</p>';
+      '<p class="note">O vínculo nasce sem login automático e respeita o escopo autorizado. Para liberar acesso ao sistema, use "Gerenciar acesso" (ADMIN Nine).</p>';
     submitLabel = 'Salvar vínculo';
   } else if (kind === 'edit-person') {
     const target = findPerson(state, id);
@@ -1299,11 +1331,20 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
     const team = teamById(state, org);
     const link = target?.links?.find((l) => l.org === org);
     if (!target || !team || !link) return;
+    if (!ctx.isNineAdmin && link.active && link.roles?.length) return;
+    const allowedArtistList = ctx.isNineAdmin || ctx.artistScopeMode === 'all'
+      ? (team.artists ?? [])
+      : (team.artists ?? []).filter((a) => (ctx.scopedArtists ?? []).includes(a));
     title = 'Artistas vinculados · ' + target.name;
     body =
       '<p class="subtitle">Equipe: <strong>' + esc(team.name) + '</strong></p>' +
+      (ctx.isNineAdmin
+        ? '<div class="ux3-checks" style="margin-bottom:10px"><label><input type="checkbox" name="allTeamArtists"' +
+          (link.artistScopeMode === 'all' ? ' checked' : '') +
+          '> <strong>Todos os artistas da equipe</strong> (escopo total autorizado)</label></div>'
+        : '') +
       '<div class="ux3-checks">' +
-      (team.artists ?? [])
+      allowedArtistList
         .map(
           (a) =>
             '<label><input type="checkbox" name="artists" value="' +
@@ -1315,7 +1356,8 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
             '</label>',
         )
         .join('') +
-      '</div>';
+      '</div>' +
+      '<p class="note">Desmarcar todos os artistas significa nenhum artista vinculado (não amplia acesso para a equipe inteira).</p>';
   } else if (kind === 'edit-access') {
     const target = findPerson(state, id);
     const team = teamById(state, org);
@@ -1325,6 +1367,7 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
       org === NINE_TEAM_ID
         ? ['admin', 'seller', 'producer', 'finance', ...(target.artist ? ['artist'] : [])]
         : ['manager', 'producer', 'finance', ...(target.artist ? ['artist'] : [])];
+    const isAllMode = link.artistScopeMode === 'all';
     title = 'Acesso ao sistema · ' + target.name;
     body =
       '<p class="subtitle">Equipe: <strong>' + esc(team.name) + '</strong></p>' +
@@ -1345,7 +1388,25 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
         )
         .join('') +
       '</div></fieldset>' +
-      '<p class="note">Desmarcar "Acesso ativo" revoga imediatamente a entrada desta pessoa nesta equipe, preservando todos os Shows e fatos históricos.</p>';
+      '<fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Escopo de artistas autorizado</legend>' +
+      '<div class="ux3-checks">' +
+      '<label><input type="radio" name="artistScopeMode" value="all"' + (isAllMode ? ' checked' : '') + '> Todos os artistas da equipe</label>' +
+      '<label><input type="radio" name="artistScopeMode" value="selected"' + (!isAllMode ? ' checked' : '') + '> Apenas artistas selecionados</label>' +
+      '</div><div class="ux3-checks" style="margin-top:6px;padding-left:14px">' +
+      (team.artists ?? [])
+        .map(
+          (a) =>
+            '<label><input type="checkbox" name="artists" value="' +
+            esc(a) +
+            '"' +
+            ((link.artists ?? []).includes(a) ? ' checked' : '') +
+            '> ' +
+            esc(a) +
+            '</label>',
+        )
+        .join('') +
+      '</div></fieldset>' +
+      '<p class="note">Desmarcar "Acesso ativo" revoga imediatamente a entrada desta pessoa nesta equipe, preservando todos os Shows e fatos históricos. Nenhum artista selecionado significa escopo vazio.</p>';
     submitLabel = 'Salvar acesso';
   } else if (kind === 'edit-show-op') {
     const show = findShow(state, id)?.show;
@@ -1424,11 +1485,15 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
         } else if (kind === 'edit-person') {
           editPersonIdentity(next, actor, id, { name: fd.get('name') });
         } else if (kind === 'edit-links') {
-          updatePersonArtists(next, actor, id, org, fd.getAll('artists'));
+          updatePersonArtists(next, actor, id, org, fd.getAll('artists'), {
+            artistScopeMode: fd.has('allTeamArtists') ? 'all' : 'selected',
+          });
         } else if (kind === 'edit-access') {
           updatePersonAccess(next, actor, id, org, {
             active: fd.has('active'),
             roles: fd.getAll('roles'),
+            artistScopeMode: fd.get('artistScopeMode') === 'all' ? 'all' : 'selected',
+            artists: fd.getAll('artists'),
           });
         } else if (kind === 'edit-show-op') {
           editShowOperational(next, actor, id, {

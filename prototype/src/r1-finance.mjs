@@ -926,11 +926,26 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
     ['Fee e comissão', 'Equipe e despesas', 'Divisão da carreira']
       .map((title, i) => {
         const group = rows.filter((r) => r.group === i);
+        let groupTotalText;
+        let emptyHint = '';
+        if (group.length > 0) {
+          groupTotalText = group.every((r) => r.value != null) ? fmt(sum(group.map((r) => r.value))) : 'A definir';
+        } else if (i === 1) {
+          // H13: grupo vazio Equipe e despesas sem valores indeterminados mostra R$ 0,00 (nunca A definir!)
+          groupTotalText = money(0n);
+          emptyHint = ' <small style="text-transform:none;font-weight:500;letter-spacing:0;margin-left:6px">· Sem despesas registradas</small>';
+        } else if (i === 0) {
+          const feeKnownZero = p.deductions.fee === 0n && p.deductions.commission === 0n;
+          groupTotalText = feeKnownZero ? money(0n) : 'A definir';
+        } else {
+          groupTotalText = p.result === 0n ? money(0n) : 'A definir';
+        }
         return (
           '<tr class="group"><td colspan="7">' +
           title +
+          emptyHint +
           '<b>' +
-          fmt(group.length && group.every((r) => r.value != null) ? sum(group.map((r) => r.value)) : null) +
+          groupTotalText +
           '</b></td></tr>' +
           group.map(row).join('')
         );

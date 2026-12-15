@@ -27,6 +27,7 @@ import {
   ensureTeamsModel,
   createTeam,
   showFinanceTeamId,
+  transferArtistTeam,
 } from '../src/teams.mjs';
 import {
   syncShowTeamFee,
@@ -51,7 +52,8 @@ function setupExternalArtistScenario({
 } = {}) {
   const s = seed();
   ensureTeamsModel(s);
-  const team = createTeam(s, 'admin', { name: 'Equipe Externa Caio', artists: ['Caio Nuvem'], description: 'Teste R01/R02' });
+  const team = createTeam(s, 'admin', { name: 'Equipe Externa Caio', artists: [], description: 'Teste R01/R02' });
+  transferArtistTeam(s, 'admin', 'Caio Nuvem', team.id, { reason: 'Setup cenário externo R01/R02', updateProfile: false });
   saveProfile(s, 'Caio Nuvem', 'admin', 'responsibility', {
     teamId: team.id,
     production: 'external',

@@ -1,0 +1,16 @@
+Deterministic 2x Offline Builds & Isolation Check
+Node: v22.23.5
+npm: 10.9.9
+
+prototype/offline/nine-shows-p03-r1.html
+  size_bytes: 1286015
+  build1_exit: 0  sha256: ACC1B908E1F905E49CEA7F88202EB6347A9487FCFDC1DC76F32231E8E2923545
+  build2_exit: 0  sha256: ACC1B908E1F905E49CEA7F88202EB6347A9487FCFDC1DC76F32231E8E2923545
+  deterministic: True
+  ho05_leakage_terms_found: 0 (ZERO leakage)
+
+prototype/offline/nine-shows-demo-ho05.html
+  size_bytes: 1322300
+  build1_exit: 0  sha256: A23C0BC791025E4FE0F6EE5232812D3B25F1C0097C9BDDF843179A0474E22D78
+  build2_exit: 0  sha256: A23C0BC791025E4FE0F6EE5232812D3B25F1C0097C9BDDF843179A0474E22D78
+  deterministic: True

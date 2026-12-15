@@ -64,7 +64,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-guilherme',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], canReceiveNineFees: true, active: true }],
+      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], artistScopeMode: 'all', canReceiveNineFees: true, active: true }],
     },
     {
       id: 'bruno',
@@ -74,7 +74,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-bruno',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], canReceiveNineFees: true, active: true }],
+      links: [{ org: 'team-nine', roles: ['admin', 'seller', 'finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], artistScopeMode: 'all', canReceiveNineFees: true, active: true }],
     },
     {
       id: 'samyr',
@@ -84,7 +84,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-samyr',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['seller'], artists: ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['seller'], artists: ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'], artistScopeMode: 'all', active: true }],
     },
     {
       id: 'peterson',
@@ -94,7 +94,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-peterson',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['seller'], artists: ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['seller'], artists: ['DJ Aimi', 'DJ Alexia', 'Jhow', 'DJ Keevin'], artistScopeMode: 'all', active: true }],
     },
     {
       id: 'pizza',
@@ -104,7 +104,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-pizza',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Aimi'], active: true }],
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Aimi'], artistScopeMode: 'selected', active: true }],
     },
     {
       id: 'ph',
@@ -114,7 +114,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-ph',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['producer'], artists: ['Jhow'], active: true }],
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['Jhow'], artistScopeMode: 'selected', active: true }],
     },
     {
       id: 'fabio',
@@ -124,7 +124,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-fabio',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Keevin'], artistScopeMode: 'selected', active: true }],
     },
     {
       id: 'lourenco',
@@ -134,7 +134,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-lourenco',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['producer'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], artistScopeMode: 'all', active: true }],
     },
     {
       id: 'gertrudes',
@@ -144,7 +144,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-gertrudes',
       artist: null,
       professional: false,
-      links: [{ org: 'team-nine', roles: ['finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], active: true }],
+      links: [{ org: 'team-nine', roles: ['finance'], artists: ['DJ Aimi', 'Jhow', 'DJ Keevin'], artistScopeMode: 'all', active: true }],
     },
     {
       // Equipe DJ Alexia inicia SEM login externo ativo (T01/HO05); ADMIN pode ativar depois sem duplicar.
@@ -155,7 +155,7 @@ function ho05DefaultPeople() {
       receiverId: 'ho05-matheus',
       artist: null,
       professional: true,
-      links: [{ org: 'team-alexia', roles: [], artists: ['DJ Alexia'], active: false }],
+      links: [{ org: 'team-alexia', roles: [], artists: ['DJ Alexia'], artistScopeMode: 'selected', active: false }],
     },
     {
       id: 'artist-aimi',

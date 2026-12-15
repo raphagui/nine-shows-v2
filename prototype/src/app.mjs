@@ -1768,7 +1768,7 @@ function openCatalog(trigger) {
     const found = currentShow();
     const draft = main === app.querySelector('#new-form') ? ui.draft : null;
     const showId = region.dataset.catalogFor;
-    if (!draft && (!found || !canRead(ui.role, found.deal))) return;
+    if (!draft && (!found || !canReadShow(currentActor(), found.deal, found.show, state))) return;
     if (showId && (draft ? !draft.shows.some(show => show.id === showId) : found.show.id !== showId)) return;
     if (!checkNumericInputs(form)) return;
     const data = Object.fromEntries([...form.querySelectorAll('[data-catalog-key]')].map(input =>
@@ -3458,7 +3458,7 @@ app.addEventListener('click', async event => {
     }
   } else {
     const found = currentShow();
-    if (found && canRead(ui.role, found.deal)) {
+    if (found && canReadShow(currentActor(), found.deal, found.show, state)) {
       try { await contextAction(action, button, found); } catch (error) {
         storageMessage = error.message;
         storageNotice();

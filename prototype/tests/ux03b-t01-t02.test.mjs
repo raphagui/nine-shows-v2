@@ -29,6 +29,7 @@ import {
   registerOrLinkPerson,
   resolveActor,
   showFinanceTeamId,
+  transferArtistTeam,
   updatePersonAccess,
   updatePersonArtists,
 } from '../src/teams.mjs';
@@ -328,7 +329,8 @@ test('T01 · identidade única em múltiplas equipes, funções combináveis, al
 test('T02 · venda conjunta de R$ 30.000 entre 3 equipes (5k Nine / 10k B / 15k C) nos 3 modos de custódia e travas PF-R03', () => {
   function setupThreeTeamDeal() {
     const state = makeFreshState();
-    const teamB = createTeam(state, 'admin', { id: 'team-b', name: 'Equipe Beta', artists: ['Duo Maré'] });
+    const teamB = createTeam(state, 'admin', { id: 'team-b', name: 'Equipe Beta', artists: [] });
+    transferArtistTeam(state, 'admin', 'Duo Maré', teamB.id, { reason: 'Setup 3 equipes T02', updateProfile: false });
     const teamC = createTeam(state, 'admin', { id: 'team-c', name: 'Equipe Gama', artists: ['Caio Nuvem'] });
     saveProfile(state, 'Duo Maré', 'admin', 'responsibility', { production: 'external', finance: 'external', teamId: teamB.id });
     saveProfile(state, 'Caio Nuvem', 'admin', 'responsibility', { production: 'external', finance: 'external', teamId: teamC.id });
@@ -582,7 +584,8 @@ test('T02 · generalização real para 5 equipes distintas num mesmo acordo (sem
 
 test('PF-R01 e PF-R02 · mudança de gestão/cancelamento preserva repasses históricos e titular divergente não quita pendência', () => {
   const state = makeFreshState();
-  const teamB = createTeam(state, 'admin', { id: 'team-r02', name: 'Equipe R02', artists: ['Duo Maré'] });
+  const teamB = createTeam(state, 'admin', { id: 'team-r02', name: 'Equipe R02', artists: [] });
+  transferArtistTeam(state, 'admin', 'Duo Maré', teamB.id, { reason: 'Setup PF-R01/R02', updateProfile: false });
   saveProfile(state, 'Duo Maré', 'admin', 'responsibility', { production: 'external', finance: 'external', teamId: teamB.id });
 
   const deal = addDeal(state, 'ana', {
