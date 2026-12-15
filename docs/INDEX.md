@@ -129,6 +129,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [CONFLICT_MATRIX](CONFLICT_MATRIX.md) | Índice modular C01–C59 (C48 ausente), proposta para discussão |
 | [MIGRATION_STRATEGY](MIGRATION_STRATEGY.md) | Estratégia conceitual de migração gradual, D08 e critérios de transição |
 | [Estudo E6 de viabilidade](../discovery/E6_FEASIBILITY.md) | Pesquisa inicial de infraestrutura, alternativas arquiteturais, evidências e pendências; sem escolha definitiva |
+| [Proposta E6.2 de arquitetura](../discovery/E6_ARCHITECTURE.md) | Fronteiras de domínio, coordenação transacional, UX, alternativas e critérios de prova; não arquitetura aprovada |
 | [LEGACY_REFERENCES](LEGACY_REFERENCES.md) | Referências históricas e triagem de manutenção 1.x, não backlog 2.0 |
 
 GitHub remoto/código/migrations/diff/CI determinam estado técnico. DECISIONS determina decisões de produto aceitas; master detalha requisitos e hipóteses. Evidências futuras em discovery/ e reviews/ com referências no documento responsável; não criar pastas vazias ou duplicar dossiês. Referência histórica: [caderno original](https://github.com/raphagui/nine-music-shows/blob/7adb7796a6542d6b953ae1e59a073c4249676df7/docs/NINE_SHOWS_2_0_CADERNO_MESTRE.md), [issue #826](https://github.com/raphagui/nine-music-shows/issues/826). Não importar histórico integral de 1.x nem tratar regras antigas como especificação.
