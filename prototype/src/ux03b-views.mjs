@@ -18,6 +18,7 @@ import {
 import { accountReceipts } from './receipts.mjs';
 import { dealTeamPosition, financialContextMetrics } from './settlement.mjs';
 import { listTeamFees, teamFeeSummary } from './team-fees.mjs';
+import { canAccessReports } from './reports.mjs';
 import {
   NINE_TEAM_ID,
   ROLE_LABELS,
@@ -76,6 +77,7 @@ const SVG_PATHS = {
   doc: 'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h8',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7 M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
   plus: 'M12 5v14M5 12h14',
+  chart: 'M4 19h16 M7 15v-5 M12 15V7 M17 15v-3',
 };
 
 export const uxIco = (name, size = 18) =>
@@ -573,6 +575,9 @@ export function homeView(state, ui, actor) {
   if (canManagePeople(state, actor)) {
     shortcuts.push(['#equipes', 'Equipes', 'Ambientes e vínculos', 'building']);
     shortcuts.push(['#pessoas', 'Pessoas', 'Identidades e acessos', 'shield']);
+  }
+  if (canAccessReports(state, actor)) {
+    shortcuts.push(['#relatorios', 'Relatórios', 'Indicadores, evolução e exportação', 'chart']);
   }
 
   const showHref = (s) => {

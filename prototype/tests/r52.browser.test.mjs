@@ -399,7 +399,7 @@ test('R5.2 M-06 · responsividade 320/390/1024/1440 sem overflow e todos os 5 li
             const r = a.getBoundingClientRect();
             return { text: a.textContent.trim(), left: r.left, right: r.right, width: r.width };
           }));
-          assert.equal(navLinks.length, 8, `8 links de navegação UX-03B esperados em ${hash}`);
+          assert.equal(navLinks.length, 9, `9 links de navegação UX-03B+UX-04 esperados em ${hash}`);
           for (const link of navLinks) {
             assert.ok(link.left >= 0 && link.right <= 321 && link.width > 20, `Link cortado em 320px (${hash}): ${JSON.stringify(link)}`);
           }

@@ -58,6 +58,14 @@ import {
   unreadNoticeCount,
   uxIco,
 } from './ux03b-views.mjs';
+import {
+  defaultReportUi,
+  exportActiveReportTableCsv,
+  getReportSource,
+  openReportSourceModal,
+  reportsView,
+  setCommercialRankingSharing,
+} from './reports-views.mjs';
 
 const IS_HO05 = Boolean(RUNTIME.isDemo);
 const DEMO_META = RUNTIME.demoMeta;
@@ -148,6 +156,7 @@ const ui = {
   ctx: stored(ROLE_KEY + '-ctx') || null,
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
   ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false,
+  report: defaultReportUi(),
   ux3Query: '', noticeFilter: 'all', teamTab: 'shows', loginChoice: '', readNotices: {}, noticePrefs: { inApp: true, email: false, whatsapp: false },
   draft: null, flash: '',
 };
@@ -230,7 +239,7 @@ window.addEventListener('storage', event => {
 
 function route() {
   const [area = '', id = ''] = location.hash.slice(1).split('/');
-  const allowed = ['login', 'inicio', 'agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro', 'artistas', 'equipes', 'equipe', 'pessoas', 'pessoa', 'meus-shows', 'notificacoes'];
+  const allowed = ['login', 'inicio', 'agenda', 'comercial', 'novo', 'show', 'resumo', 'producao', 'financeiro', 'artistas', 'equipes', 'equipe', 'pessoas', 'pessoa', 'meus-shows', 'notificacoes', 'relatorios'];
   if (!area) return { area: IS_HO05 ? 'inicio' : 'agenda', id: '' };
   return { area: allowed.includes(area) ? area : (IS_HO05 ? 'inicio' : 'agenda'), id };
 }
@@ -337,6 +346,8 @@ function render(focus = '') {
     content = myShowsView(state, ui, actor);
   } else if (area === 'notificacoes') {
     content = notificationsView(state, ui, actor);
+  } else if (area === 'relatorios') {
+    content = reportsView(state, ui, actor);
   } else if (area === 'artistas' && canArtistNow) {
     content = artistIndex(state, actor, id);
   } else if (area === 'resumo') {
@@ -376,7 +387,7 @@ function render(focus = '') {
     content = deniedView('Este perfil tem acesso à sua visão da Agenda.', 'agenda');
   }
   pendingOverlay = null;
-  const ux3Area = ['inicio', 'equipes', 'equipe', 'pessoas', 'pessoa', 'meus-shows', 'notificacoes'].includes(area);
+  const ux3Area = ['inicio', 'equipes', 'equipe', 'pessoas', 'pessoa', 'meus-shows', 'notificacoes', 'relatorios'].includes(area);
   const ux = ux3Area ||
     (area==='artistas' && canArtistNow) ||
     (area==='financeiro' && financeAccess(actor, state)) ||
@@ -2234,7 +2245,7 @@ document.addEventListener('click', event => {
   }
 });
 
-app.addEventListener('change', event => {
+app.addEventListener('change', async event => {
   const field = event.target;
   rememberOperationDraft(field.form);
   if (field.matches('[data-import-source]')) {
@@ -2450,7 +2461,7 @@ app.addEventListener('change', event => {
     ui.ctx = null;
     ui.draft = null;
     operationDrafts.clear();
-    Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ux3Query: '', noticeFilter: 'all' });
+    Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false, ux3Query: '', noticeFilter: 'all', report: defaultReportUi() });
     const resolved = state.people ? resolveActor(state, ui.role) : null;
     if (resolved?.active) ui.ctx = resolved.ctx;
     try {
@@ -2467,10 +2478,41 @@ app.addEventListener('change', event => {
       ui.ctx = resolved.ctx;
       ui.draft = null;
       operationDrafts.clear();
-      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '' });
+      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', report: defaultReportUi() });
       try { localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx); } catch {}
       go('#inicio', 'Ambiente alterado para ' + teamName(state, ui.ctx) + '.');
     }
+  } else if (field.dataset.actionChange === 'report-toggle-ranking-share') {
+    const actor = currentActor();
+    const enabled = field.checked;
+    try {
+      await saveChange((next) => setCommercialRankingSharing(next, actor, enabled));
+      update(enabled ? 'Ranking agregado compartilhado com vendedores (experimental).' : 'Ranking comercial voltou ao modo privado (ADMIN Nine).');
+    } catch (error) {
+      ui.flash = error.message;
+      render();
+    }
+  } else if (field.matches('[data-report-filter]')) {
+    const key = field.dataset.reportFilter;
+    ui.report ??= defaultReportUi();
+    ui.report[key] = field.value;
+    ui.report.page = 0;
+    if (key === 'viewMode') {
+      Object.assign(ui.report, { tab: 'overview', chartKey: '', scope: 'full', artist: 'all', uf: 'all', city: 'all', venue: 'all', seller: 'all', q: '' });
+    } else if (key === 'scope') {
+      Object.assign(ui.report, { artist: 'all', uf: 'all', city: 'all', venue: 'all', seller: 'all', q: '' });
+    } else if (key === 'uf') {
+      ui.report.city = 'all';
+      ui.report.venue = 'all';
+    } else if (key === 'city') {
+      ui.report.venue = 'all';
+    }
+    render('[data-report-filter="' + CSS.escape(key) + '"]');
+  } else if (field.matches('[data-report-search]')) {
+    ui.report ??= defaultReportUi();
+    ui.report.q = field.value;
+    ui.report.page = 0;
+    render('[data-report-search]');
   } else if (field.dataset.actionChange === 'login-choice') {
     ui.loginChoice = field.value;
     render('#login-account');
@@ -3141,7 +3183,7 @@ app.addEventListener('click', async event => {
     ui.loginChoice = resolved.id;
     ui.draft = null;
     operationDrafts.clear();
-    Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', noticeFilter: 'all' });
+    Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', noticeFilter: 'all', report: defaultReportUi() });
     try {
       localStorage.setItem(ROLE_KEY, ui.role);
       if (ui.ctx) localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx);
@@ -3154,10 +3196,58 @@ app.addEventListener('click', async event => {
       ui.ctx = resolved.ctx;
       ui.draft = null;
       operationDrafts.clear();
-      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '' });
+      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', report: defaultReportUi() });
       try { localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx); } catch {}
       go('#inicio', 'Ambiente alterado para ' + teamName(state, ui.ctx) + '.');
     }
+  } else if (action === 'report-tab') {
+    ui.report ??= defaultReportUi();
+    ui.report.tab = button.dataset.tab || 'overview';
+    ui.report.chartKey = '';
+    ui.report.page = 0;
+    render('[data-action="report-tab"][data-tab="' + CSS.escape(ui.report.tab) + '"]');
+  } else if (action === 'report-select-metric') {
+    ui.report ??= defaultReportUi();
+    ui.report.chartKey = button.dataset.key || '';
+    ui.report.page = 0;
+    render('[data-action="report-select-metric"][data-key="' + CSS.escape(ui.report.chartKey) + '"]');
+  } else if (action === 'report-set') {
+    ui.report ??= defaultReportUi();
+    ui.report[button.dataset.key] = button.dataset.value;
+    ui.report.page = 0;
+    render('[data-action="report-set"][data-key="' + CSS.escape(button.dataset.key) + '"][data-value="' + CSS.escape(button.dataset.value) + '"]');
+  } else if (action === 'report-toggle-extra') {
+    ui.report ??= defaultReportUi();
+    ui.report.extra = !ui.report.extra;
+    render('[data-action="report-toggle-extra"]');
+  } else if (action === 'report-clear-extra') {
+    ui.report ??= defaultReportUi();
+    Object.assign(ui.report, { uf: 'all', city: 'all', venue: 'all', seller: 'all', q: '', page: 0 });
+    render('[data-action="report-toggle-extra"]');
+  } else if (action === 'report-apply-custom') {
+    ui.report ??= defaultReportUi();
+    const fromVal = app.querySelector('input[name="reportFrom"]')?.value || '';
+    const toVal = app.querySelector('input[name="reportTo"]')?.value || '';
+    const msg = app.querySelector('[data-report-date-msg]');
+    if (!isDate(fromVal) || !isDate(toVal) || fromVal > toVal) {
+      if (msg) msg.textContent = 'Confira as datas informadas (início até fim).';
+      return;
+    }
+    ui.report.from = fromVal;
+    ui.report.to = toVal;
+    ui.report.page = 0;
+    render('[data-action="report-apply-custom"]');
+  } else if (action === 'report-page') {
+    ui.report ??= defaultReportUi();
+    ui.report.page = Math.max(0, Number(button.dataset.page || 0));
+    render('[data-reports-root]');
+  } else if (action === 'report-open-source') {
+    const src = getReportSource(button.dataset.source);
+    if (src) {
+      openReportSourceModal(button, src, state, currentActor(), ui, (targetHash) => go(targetHash));
+    }
+  } else if (action === 'report-export-table') {
+    exportActiveReportTableCsv();
   } else if (action === 'ux3-team-tab') {
     ui.teamTab = button.dataset.tab;
     render('[data-action="ux3-team-tab"][data-tab="' + ui.teamTab + '"]');
@@ -3807,6 +3897,27 @@ app.addEventListener('submit', async event => {
       errorBox.scrollIntoView({ block: 'center' });
     }
   }
+});
+
+// UX-04 R3: live tooltip & keyboard activation on SVG chart points
+app.addEventListener('mouseover', (event) => {
+  const pt = event.target.closest('[data-report-tip]');
+  if (!pt) return;
+  const liveTip = app.querySelector('[data-report-tip-live]');
+  if (liveTip) liveTip.textContent = pt.dataset.reportTip;
+});
+app.addEventListener('focusin', (event) => {
+  const pt = event.target.closest('[data-report-tip]');
+  if (!pt) return;
+  const liveTip = app.querySelector('[data-report-tip-live]');
+  if (liveTip) liveTip.textContent = pt.dataset.reportTip;
+});
+app.addEventListener('keydown', (event) => {
+  const pt = event.target.closest('.ux04-point[data-action="report-open-source"]');
+  if (!pt || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  const src = getReportSource(pt.dataset.source);
+  if (src) openReportSourceModal(pt, src, state, currentActor(), ui, (targetHash) => go(targetHash));
 });
 
 document.querySelector('.skip').addEventListener('click', event => {

@@ -3036,6 +3036,183 @@ body.r1-shell .tabs.r-segmented-tabs button[aria-pressed="true"]::after {
   }
 }
 
+/* UX-04 R3 · Relatórios integrados ao motor funcional (tokens harmonizados com UX-01/UX-03B) */
+.ux04-wrap{display:grid;gap:16px}
+.ux04-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:4px}
+.ux04-head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ux04-head-right label{margin:0;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
+.ux04-head-right select{width:auto;min-height:36px;font-size:12px;padding:6px 10px}
+.ux04-range-pill{font-size:12px;color:var(--muted);background:#edf0ea;padding:5px 10px;border-radius:7px;font-weight:600;white-space:nowrap}
+
+.ux04-tabs{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:#e6ebe1;width:max-content;max-width:100%;overflow-x:auto}
+.ux04-tabs button{border:1px solid transparent;background:transparent;font-size:13px;font-weight:600;white-space:nowrap;min-height:38px;padding:7px 14px;border-radius:8px;color:var(--muted);cursor:pointer}
+.ux04-tabs button:hover{color:var(--ink);background:#eff3ea}
+.ux04-tabs button.active{background:#fff;border-color:#d7dfd0;box-shadow:0 1px 3px rgba(0,0,0,.06);color:var(--green)}
+
+.ux04-filters{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.ux04-filtergrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
+.ux04-filtergrid label,.ux04-sourcefilters label,.ux04-control label{margin:0;display:block;font-size:12px;font-weight:650;color:#455748}
+.ux04-filtergrid select,.ux04-filtergrid input,.ux04-control select,.ux04-sourcefilters select,.ux04-sourcefilters input{min-height:38px;font-size:12px;padding:7px 10px;display:block;margin-top:4px;width:100%;border:1px solid #cbd3c5;border-radius:8px;background:#fff;color:var(--ink)}
+.ux04-filterfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.ux04-extragrid{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.ux04-wide{grid-column:span 2}
+
+.ux04-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:9px}
+.ux04-kpi{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;min-width:0;transition:border-color .15s,box-shadow .15s}
+.ux04-kpi.is-selected{border-color:#789c67;box-shadow:0 0 0 1px #789c67;background:#f5f9ef}
+.ux04-kpi.is-na{background:#f7f8f4;border-style:dashed}
+.ux04-kpi-main{flex:1;width:100%;border:0;background:transparent;text-align:left;min-height:138px;padding:14px 13px 10px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;border-radius:0;font-weight:400;color:var(--ink);cursor:pointer}
+.ux04-kpi-main:hover:not(:disabled){background:#f0f5e9}
+.ux04-kpi-main:disabled{cursor:default;opacity:.82}
+.ux04-kpi-main strong{display:block;font-size:clamp(16px,1.55vw,23px);letter-spacing:-.6px;line-height:1.25;margin:3px 0;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ux04-kpi.is-na .ux04-kpi-main strong{color:var(--muted);font-size:17px;white-space:normal}
+.ux04-kpi-main small{display:block;font-size:11.5px;line-height:1.38;color:var(--muted)}
+.ux04-sourcehint{color:var(--green);font-size:11px;font-weight:650;margin-top:auto;padding-top:6px}
+.ux04-kpi.is-selected .ux04-sourcehint{font-weight:700;color:#274e34}
+.ux04-kpi-detail{width:100%;border:0;border-top:1px solid #e4e9df;border-radius:0;min-height:34px;padding:6px 13px;text-align:left;font-size:11.5px;font-weight:600;color:#35513a;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+.ux04-kpi-detail:hover:not(:disabled){background:#eaf2e6}
+.ux04-kpi-detail:disabled{color:var(--muted);cursor:not-allowed;opacity:.65}
+
+.ux04-delta{font-size:12px;font-weight:650;display:inline-block;margin-top:2px}
+.ux04-delta.up{color:#1f5e3e}
+.ux04-delta.down{color:#9a352f}
+.ux04-delta.neutral{color:#556053}
+
+.ux04-panel{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;min-width:0}
+.ux04-panel-head{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ux04-panel-head h2{font-size:19px;font-weight:650;letter-spacing:-.4px;margin:0}
+.ux04-panel-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+.ux04-panel-head select{width:auto;min-height:36px;font-size:12px;padding:5px 10px}
+
+.ux04-chart{padding:0 20px 18px}
+.ux04-charttop{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:4px 0 14px;flex-wrap:wrap}
+.ux04-insight{max-width:56%;min-width:0}
+.ux04-insight-text{font-size:18px;font-weight:650;letter-spacing:-.3px;line-height:1.35;color:var(--green);margin:4px 0}
+.ux04-chartcontrols{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.ux04-chartcontrols .ux04-control{max-width:250px}
+.ux04-switch{display:inline-flex;align-items:center;background:#edf0e9;border:1px solid var(--line);padding:3px;border-radius:9px;white-space:nowrap;gap:2px}
+.ux04-switch button{min-height:32px;padding:4px 10px;font-size:12px;font-weight:600;border:1px solid transparent;background:transparent;border-radius:7px;color:var(--muted);cursor:pointer}
+.ux04-switch button.active{background:#fff;border-color:#d9e1d3;box-shadow:0 1px 3px rgba(0,0,0,.06);color:var(--ink)}
+.ux04-switch button:disabled{opacity:.45;cursor:not-allowed}
+.ux04-legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:6px}
+.ux04-legend i{width:9px;height:9px;display:inline-block;border-radius:3px;margin-right:5px}
+.ux04-tip{margin-left:auto;font-size:12px;color:#334a39;font-weight:600}
+.ux04-graphscroll{margin:6px 0;overflow-x:auto}
+.ux04-graphscroll svg{width:100%;min-width:420px;display:block}
+.ux04-point{cursor:pointer}
+.ux04-point:hover,.ux04-point:focus-visible{filter:brightness(1.18);outline:none}
+.ux04-chartactions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid #e6ebe1;padding-top:10px;margin-top:8px}
+
+.ux04-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px}
+.ux04-distcontrols{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.ux04-distbody.withdonut{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:14px}
+.ux04-donut{border-radius:50%;width:116px;height:116px;display:grid;place-items:center;box-shadow:0 0 0 1px #e9ede4;margin:auto}
+.ux04-donut>div{border-radius:50%;width:84px;height:84px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5px}
+.ux04-donut b{font-size:10.5px;overflow-wrap:anywhere;line-height:1.2}
+.ux04-distrow{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto 10px;gap:6px;align-items:center;border:0;border-bottom:1px solid #edf0e9;border-radius:0;text-align:left;font-size:12.5px;font-weight:400;padding:8px 2px;min-height:36px;background:transparent;cursor:pointer;color:var(--ink)}
+.ux04-distrow:hover{background:#f4f7f1}
+.ux04-distrow>span:first-child{overflow-wrap:anywhere}
+.ux04-dot{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:6px}
+.ux04-track{grid-column:1/-1;height:6px;background:#edf1e9;border-radius:9px;overflow:hidden}
+.ux04-track i{display:block;height:100%;border-radius:9px}
+
+.ux04-breakdown{padding:0}
+.ux04-amountrow{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:10px;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;font-size:13px;font-weight:400;padding:12px 20px;background:#fff;cursor:pointer;color:var(--ink)}
+.ux04-amountrow:first-child{border-top:0}
+.ux04-amountrow:hover:not(:disabled){background:#f0f5e9}
+.ux04-amountrow:disabled{opacity:.72;cursor:default}
+.ux04-amountrow b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ux04-amountrow small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.ux04-arrow{color:var(--green);font-size:18px;font-weight:600}
+
+.ux04-own-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 20px;background:#f4f8ee;border-top:1px solid #dce6d2}
+.ux04-own-summary div{min-width:0}
+.ux04-own-summary small{display:block;font-size:11px;color:#465a49}
+.ux04-own-summary b{display:block;font-size:16px;color:var(--green);font-variant-numeric:tabular-nums;margin-top:2px}
+
+.ux04-ranklist{padding:0 20px 10px}
+.ux04-rankline{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:14px;align-items:center;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;padding:13px 0;background:#fff;color:var(--ink)}
+.ux04-rankline:first-child{border-top:0}
+.ux04-rankline.is-clickable{cursor:pointer}
+.ux04-rankline.is-clickable:hover{background:#f4f7f1}
+.ux04-ranktrack{height:8px;background:#e6ebe1;border-radius:4px;margin-top:6px;overflow:hidden}
+.ux04-ranktrack i{display:block;background:#6b9467;height:100%;border-radius:4px}
+.ux04-rankright{text-align:right;white-space:nowrap}
+.ux04-rankright small{display:block;color:var(--muted);font-size:11.5px}
+.ux04-rank-share{display:flex;align-items:center;gap:8px;padding:10px 20px;background:#f6f8f2;border-top:1px solid var(--line);font-size:12px;color:#445546}
+.ux04-rank-share input{width:16px;height:16px;min-height:16px;margin:0}
+
+.ux04-tabletools{padding:0 20px 12px;display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.ux04-tabletools>small{margin-right:auto;color:var(--muted);font-size:12px}
+.ux04-tablehead,.ux04-tablerow{display:grid;grid-template-columns:minmax(0,2fr) repeat(calc(var(--n) - 1),minmax(0,1fr)) 14px;gap:10px;align-items:center;text-align:left;padding:11px 20px;width:100%}
+.ux04-tablehead{background:#f5f7f1;font-size:11px;font-weight:650;color:var(--muted)}
+.ux04-tablerow{border:0;border-top:1px solid var(--line);border-radius:0;background:#fff;font-weight:400;min-height:54px;font-size:13px;cursor:pointer;color:var(--ink)}
+.ux04-tablerow:hover{background:#f7faf3}
+.ux04-tablerow span{overflow-wrap:anywhere}
+.ux04-tablerow span:first-child{font-weight:650}
+.ux04-loc{display:block;font-weight:400;line-height:1.35;font-size:11px;color:var(--muted);margin-top:2px}
+.ux04-pages{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.ux04-pages button{min-width:34px}
+
+.ux04-modal{width:min(760px,calc(100vw - 24px))!important;max-width:760px!important}
+.ux04-source-total{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;background:#edf3e5;border:1px solid #dce4d4;border-radius:12px;margin:14px 0;flex-wrap:wrap}
+.ux04-source-total strong{font-size:24px;display:block;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.ux04-source-total small{display:block;color:#445646}
+.ux04-sourcefilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.ux04-subtotal{padding:10px 12px;background:#f4f6f0;border-radius:9px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ux04-subtotal small{display:block;color:var(--muted)}
+.ux04-sourcerows{margin-top:10px}
+.ux04-sourcerow{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:10px;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;font-weight:400;padding:11px 6px;background:#fff;cursor:pointer;color:var(--ink)}
+.ux04-sourcerow:hover{background:#f0f5e9}
+.ux04-sourcerow small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.ux04-sourcerow b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ux04-origin-detail{border-top:1px solid var(--line);padding:14px 0;display:grid;gap:8px}
+.ux04-origin-detail .row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0e9;padding-bottom:6px;font-size:13px}
+.ux04-conv-box{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px 20px;border-top:1px solid var(--line)}
+.ux04-conv-box div{background:#f6f8f2;border-radius:9px;padding:10px 12px}
+.ux04-conv-box small{display:block;color:var(--muted);font-size:11px}
+.ux04-conv-box strong{display:block;font-size:19px;margin-top:3px;font-variant-numeric:tabular-nums}
+
+@media(max-width:1050px){
+  .ux04-grid{grid-template-columns:1fr}
+  .ux04-filtergrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ux04-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ux04-insight{max-width:100%}
+  .ux04-conv-box{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ux04-own-summary{grid-template-columns:1fr}
+}
+@media(max-width:700px){
+  .ux04-tabs{width:100%}
+  .ux04-tabs button{padding:7px 10px;font-size:12px}
+  .ux04-filters{padding:12px}
+  .ux04-filtergrid{grid-template-columns:1fr 1fr;gap:8px}
+  .ux04-wide{grid-column:1/-1}
+  .ux04-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .ux04-kpi-main{padding:11px 10px 8px;min-height:122px}
+  .ux04-kpi-main strong{font-size:16px}
+  .ux04-kpi-detail{padding:7px 10px;min-height:36px}
+  .ux04-chart{padding:0 12px 14px}
+  .ux04-charttop{display:grid;gap:10px}
+  .ux04-insight-text{font-size:16px}
+  .ux04-tip{margin-left:0;flex-basis:100%}
+  .ux04-distbody.withdonut{grid-template-columns:1fr}
+  .ux04-tablehead{display:none}
+  .ux04-tablerow{grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px}
+  .ux04-tablerow span:first-child{grid-column:1/-1;font-size:13.5px}
+  .ux04-tablerow span:not(:first-child):not(.ux04-arrow):before{content:attr(data-label);display:block;font-size:10px;color:var(--muted);font-weight:600}
+  .ux04-tablerow .ux04-arrow{display:none}
+  .ux04-tabletools,.ux04-pages,.ux04-panel-head,.ux04-ranklist{padding-left:14px;padding-right:14px}
+  .ux04-amountrow{padding:11px 14px}
+  .ux04-sourcefilters{grid-template-columns:1fr 1fr}
+  .ux04-conv-box{grid-template-columns:1fr 1fr;padding:12px 14px}
+}
+@media(max-width:360px){
+  .ux04-summary{grid-template-columns:1fr}
+  .ux04-filtergrid{grid-template-columns:1fr}
+  .ux04-sourcefilters{grid-template-columns:1fr}
+  .ux04-conv-box{grid-template-columns:1fr}
+}
+
 </style>
 </head>
 <body>
@@ -11577,6 +11754,2166 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return closeAccount(state2, id, role);
   }
 
+  // src/reports.mjs
+  var REPORT_TABS = [
+    { id: "overview", label: "Vis\xE3o geral" },
+    { id: "commercial", label: "Comercial" },
+    { id: "artists", label: "Artistas" },
+    { id: "finance", label: "Financeiro" },
+    { id: "costs", label: "Custos e distribui\xE7\xE3o" }
+  ];
+  var VIEW_MODE_LABELS = {
+    institutional: "Vis\xE3o institucional Nine",
+    team: "Vis\xE3o da equipe",
+    seller: "Minha vis\xE3o \xB7 Vendedor",
+    artist: "Minha vis\xE3o \xB7 Artista",
+    producer: "Minha vis\xE3o \xB7 Produtor",
+    finance: "Vis\xE3o operacional \xB7 Financeiro"
+  };
+  var SCOPE_OPTIONS_ADMIN = [
+    ["full", "Artistas full \xB7 Nine"],
+    ["external_intermediated", "Intermedia\xE7\xE3o externa Nine"],
+    ["external_accompanied", "Acompanhamento externo"],
+    ["external", "Todas as externas"],
+    ["all", "Todas as opera\xE7\xF5es"]
+  ];
+  var MONTHS_PT = [
+    "Janeiro",
+    "Fevereiro",
+    "Mar\xE7o",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro"
+  ];
+  var norm2 = (x) => String(x ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+  var isoDate = (d) => d.toISOString().slice(0, 10);
+  var addDaysIso = (d, n) => isoDate(new Date(Date.parse(d + "T00:00:00Z") + n * 864e5));
+  var spanDays = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5) + 1;
+  var endOfMonth = (ym) => isoDate(new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)));
+  var priorYearDate = (d) => {
+    const y = Number(d.slice(0, 4)) - 1;
+    const m = Number(d.slice(5, 7));
+    const dd = Number(d.slice(8, 10));
+    const last2 = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return isoDate(new Date(Date.UTC(y, m - 1, Math.min(dd, last2))));
+  };
+  var bigSum = (list) => list.reduce((acc, v) => acc + BigInt(v ?? 0n), 0n);
+  var toBig = (v) => v == null ? null : typeof v === "bigint" ? v : BigInt(Math.round(Number(v)));
+  function formatMoneyBig(v) {
+    if (v == null) return "Sem base";
+    const b = typeof v === "bigint" ? v : BigInt(Math.round(Number(v)));
+    const sign = b < 0n ? "-" : "";
+    const abs = b < 0n ? -b : b;
+    return sign + money(Number(abs));
+  }
+  function formatPercentTenths(tenths) {
+    if (tenths == null) return "Sem base";
+    return (Number(tenths) / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+  }
+  function formatMonthLabel(ym) {
+    if (!/^\d{4}-\d{2}$/.test(ym || "")) return ym || "";
+    const idx = Number(ym.slice(5, 7)) - 1;
+    return (MONTHS_PT[idx] || ym) + " " + ym.slice(0, 4);
+  }
+  function formatRangeLabel(range) {
+    if (!range || !range[0] || !range[1]) return "Todo o per\xEDodo";
+    if (range[0] === "1900-01-01" && range[1] === "2999-12-31") return "Todo o hist\xF3rico e futuro";
+    return formatDate(range[0]) + " a " + formatDate(range[1]);
+  }
+  function dateSlice(raw) {
+    if (!raw) return null;
+    const s = String(raw).slice(0, 10);
+    return isDate(s) ? s : null;
+  }
+  function resolveObservationDate(state2, overrideCutoff = null) {
+    if (overrideCutoff && isDate(overrideCutoff)) return overrideCutoff;
+    return DEMO_DAY;
+  }
+  function availableViewModes(state2, actor) {
+    const ctx = state2?.people ? resolveActor(state2, actor) : legacyCtx(actor);
+    if (!ctx.active) return [];
+    const modes = [];
+    if (ctx.isNineAdmin) {
+      if (!ctx.isExternalCtx) {
+        modes.push("institutional");
+        if (ctx.isSeller) modes.push("seller");
+        if (ctx.isProducer) modes.push("producer");
+        if (ctx.isArtist) modes.push("artist");
+      } else {
+        modes.push("team");
+      }
+      return modes;
+    }
+    if (ctx.isExternalCtx) {
+      if (ctx.isManager) modes.push("team");
+      if (ctx.isFinance && !ctx.isManager) modes.push("finance");
+      if (ctx.isProducer && !ctx.isManager) modes.push("producer");
+      if (ctx.isArtist) modes.push("artist");
+      return [...new Set(modes)];
+    }
+    if (ctx.isFinance) modes.push("finance");
+    if (ctx.isSeller) modes.push("seller");
+    if (ctx.isProducer) modes.push("producer");
+    if (ctx.isArtist) modes.push("artist");
+    return [...new Set(modes)];
+  }
+  function canAccessReports(state2, actor) {
+    return availableViewModes(state2, actor).length > 0;
+  }
+  function allowedTabsForViewMode(viewMode) {
+    if (viewMode === "seller") {
+      return REPORT_TABS.filter((t) => ["overview", "commercial", "artists"].includes(t.id));
+    }
+    if (viewMode === "artist") {
+      return REPORT_TABS.filter((t) => ["overview", "artists", "finance"].includes(t.id));
+    }
+    if (viewMode === "producer") {
+      return REPORT_TABS.filter((t) => ["overview", "artists", "costs"].includes(t.id));
+    }
+    if (viewMode === "finance") {
+      return REPORT_TABS.filter((t) => ["overview", "finance", "costs"].includes(t.id));
+    }
+    return REPORT_TABS;
+  }
+  function setCommercialRankingSharing(state2, actor, enabled) {
+    const ctx = state2?.people ? resolveActor(state2, actor) : legacyCtx(actor);
+    if (!ctx.active || !ctx.isNineAdmin) {
+      throw new Error("Apenas ADMIN Nine pode alterar o compartilhamento experimental do ranking comercial.");
+    }
+    state2.reportSettings ??= {};
+    state2.reportSettings.shareCommercialRanking = Boolean(enabled);
+    return state2.reportSettings.shareCommercialRanking;
+  }
+  function isCommercialRankingShared(state2) {
+    return Boolean(state2?.reportSettings?.shareCommercialRanking === true);
+  }
+  function legacyCtx(actor) {
+    const raw = typeof actor === "object" && actor ? actor.role || actor.id || "" : String(actor ?? "");
+    const [roleKey, ctxPart] = raw.split("@");
+    const r = ROLES[roleKey];
+    if (!r) return { active: false, roles: [] };
+    const isNineAdmin = Boolean(r.admin);
+    const ctx = ctxPart || NINE_TEAM_ID;
+    const isExternalCtx = ctx !== NINE_TEAM_ID;
+    return {
+      active: true,
+      id: roleKey,
+      personId: roleKey,
+      roleKey,
+      name: r.name,
+      ctx,
+      isExternalCtx,
+      isNineAdmin,
+      isManager: Boolean(r.manager || roleKey === "manager"),
+      isSeller: Boolean(r.seller),
+      isProducer: Boolean(r.producer),
+      isFinance: Boolean(r.finance || roleKey === "finance" || isNineAdmin),
+      isArtist: Boolean(r.artist),
+      artistName: r.artist || null,
+      artistScopeMode: "all",
+      scopedArtists: [...ARTISTS],
+      roles: [
+        ...isNineAdmin ? ["admin"] : [],
+        ...r.seller ? ["seller"] : [],
+        ...r.producer ? ["producer"] : [],
+        ...r.finance ? ["finance"] : [],
+        ...r.artist ? ["artist"] : []
+      ]
+    };
+  }
+  function extractConfirmationDate(deal, show) {
+    if (!show.confirmedWith) return null;
+    const ev = (deal.evidence ?? []).find((e) => e.id === show.confirmedWith);
+    if (ev) {
+      if (ev.type === "signal") return dateSlice(ev.paidAt || ev.date || ev.at);
+      return dateSlice(ev.signedAt || ev.date || ev.at);
+    }
+    const fallback = (deal.evidence ?? []).find(
+      (e) => (e.scope ?? []).includes(show.id) && (e.type === "signal" || e.signed)
+    );
+    if (fallback) {
+      return dateSlice(fallback.paidAt || fallback.signedAt || fallback.date || fallback.at);
+    }
+    return null;
+  }
+  function extractCancellationDate(show) {
+    if (show.phase !== "canceled") return null;
+    if (show.canceledAt) return dateSlice(show.canceledAt);
+    const hist = [...show.history ?? []].reverse().find((h) => /cancelad/i.test(String(h.label || "")));
+    return dateSlice(hist?.at) || null;
+  }
+  function extractOutcomeDate(deal, show) {
+    if (show.confirmedWith) return extractConfirmationDate(deal, show);
+    if (show.phase === "canceled") return extractCancellationDate(show) || dateSlice(show.date);
+    if (show.phase === "expired") {
+      const hist = [...show.history ?? []].reverse().find((h) => /expirad/i.test(String(h.label || "")));
+      return dateSlice(hist?.at) || dateSlice(show.date);
+    }
+    return dateSlice(show.date);
+  }
+  function parseVenueLocation(state2, show) {
+    const venue = (state2.venues ?? []).find((v) => v.id === show.venueId);
+    const venueName = venue?.name || show.venueName || "Local n\xE3o informado";
+    const city = (show.city || venue?.city || "").trim() || "Cidade n\xE3o informada";
+    const uf = (show.uf || venue?.state || venue?.uf || extractUf(city, venue?.address || show.address) || "UF n\xE3o informada").trim();
+    return { venueId: venue?.id || "", venue: venueName, city, uf };
+  }
+  function extractUf(city, address) {
+    const text3 = String(address || "") + " " + String(city || "");
+    const m = text3.match(/(?:^|[\s,/\-])(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/);
+    return m ? m[1] : "";
+  }
+  function personDisplayName(state2, id, fallback = "") {
+    if (!id) return fallback || "N\xE3o informado";
+    const p = findPerson(state2, id);
+    if (p?.name) return p.name;
+    if (state2.receivers?.[id]?.name) return state2.receivers[id].name;
+    if (ROLES[id]?.name) return ROLES[id].name;
+    if (id === "nine-organization") return "Nine Shows";
+    return fallback || id;
+  }
+  function canonicalPersonId(state2, id) {
+    if (!id) return "";
+    const p = findPerson(state2, id);
+    return p?.id || id;
+  }
+  function isShowAuthorizedForMode(state2, actor, ctx, viewMode, deal, show) {
+    if (state2?.people && !isShowParticipating(state2, show)) return false;
+    if (viewMode === "institutional") {
+      return ctx.isNineAdmin && !ctx.isExternalCtx;
+    }
+    if (viewMode === "team") {
+      if (!ctx.isExternalCtx) return false;
+      if (!showBelongsToExternalTeam(state2, show, deal, ctx.ctx)) return false;
+      return ctx.isNineAdmin || actorArtistAuthorized(ctx, show.artist);
+    }
+    if (viewMode === "seller") {
+      if (ctx.isExternalCtx) return false;
+      const isExtSale = Boolean(
+        deal.externalSale || deal.originTeamId && deal.originTeamId !== NINE_TEAM_ID || show.commercialTeamId && show.commercialTeamId !== NINE_TEAM_ID
+      );
+      if (isExtSale) return false;
+      const ownerMatch = deal.owner === ctx.id || deal.owner === ctx.roleKey || deal.owner === ctx.personId;
+      if (!ownerMatch) return false;
+      return ctx.artistScopeMode === "all" || actorArtistAuthorized(ctx, show.artist);
+    }
+    if (viewMode === "artist") {
+      return Boolean(ctx.isArtist && show.artist === ctx.artistName);
+    }
+    if (viewMode === "producer") {
+      return state2?.people ? canOpenShowProduction(state2, actor, show) : canOpenProduction(actor, show, state2);
+    }
+    if (viewMode === "finance") {
+      if (state2?.people) {
+        if (canOpenShowFinance(state2, actor, show)) return true;
+        if (!ctx.isExternalCtx && show.confirmedWith) {
+          const finTeam = showFinanceTeamId(state2, show);
+          if (finTeam !== NINE_TEAM_ID) {
+            const fee = teamFeeSummary(state2, deal, show);
+            if (fee.applicable || fee.exempt) return true;
+          }
+        }
+        return false;
+      }
+      return Boolean(show.confirmedWith);
+    }
+    return false;
+  }
+  function buildReportProjection(state2, actor, options2 = {}) {
+    const ctx = state2?.people ? resolveActor(state2, actor) : legacyCtx(actor);
+    const modes = availableViewModes(state2, actor);
+    if (!ctx.active || !modes.length) {
+      return {
+        authorized: false,
+        ctx,
+        viewMode: null,
+        availableModes: [],
+        cutoff: resolveObservationDate(state2, options2.cutoff),
+        shows: [],
+        deals: [],
+        receipts: [],
+        plans: [],
+        transfers: [],
+        transitPending: [],
+        feesDue: [],
+        feesPaid: [],
+        feesOpen: [],
+        taxesDue: [],
+        taxesDeclared: [],
+        taxesNotLocated: [],
+        taxesPaid: [],
+        taxesExcess: [],
+        taxesOpen: [],
+        commEstimated: [],
+        commDue: [],
+        commPaid: [],
+        expensesPaid: [],
+        expensesDue: [],
+        sharesPaid: [],
+        sharesProvisional: [],
+        sharesClosed: [],
+        refunds: [],
+        closures: [],
+        negotiations: [],
+        rankingFacts: [],
+        canSeeRanking: false,
+        rankingIsAggregatedOnly: false
+      };
+    }
+    const viewMode = modes.includes(options2.viewMode) ? options2.viewMode : modes[0];
+    const cutoff = resolveObservationDate(state2, options2.cutoff);
+    const viewTeamId = viewMode === "team" || ctx.isExternalCtx ? ctx.ctx || actorTeamId(state2, actor) : NINE_TEAM_ID;
+    const allowClients = ["institutional", "team", "seller"].includes(viewMode);
+    const allowFinancials = ["institutional", "team", "finance", "artist"].includes(viewMode);
+    const allowCosts = ["institutional", "team", "finance", "producer"].includes(viewMode);
+    const allowSellers = ["institutional", "seller"].includes(viewMode);
+    const shows = [];
+    const dealsMap = /* @__PURE__ */ new Map();
+    const receipts3 = [];
+    const plans = [];
+    const transfers = [];
+    const transitPending = [];
+    const feesDue = [];
+    const feesPaid = [];
+    const feesOpen = [];
+    const taxesDue = [];
+    const taxesDeclared = [];
+    const taxesNotLocated = [];
+    const taxesPaid = [];
+    const taxesExcess = [];
+    const taxesOpen = [];
+    const commEstimated = [];
+    const commDue = [];
+    const commPaid = [];
+    const expensesPaid = [];
+    const expensesDue = [];
+    const sharesPaid = [];
+    const sharesProvisional = [];
+    const sharesClosed = [];
+    const refunds = [];
+    const closures = [];
+    const negotiations = [];
+    const seenReceipts = /* @__PURE__ */ new Set();
+    const seenTransfers = /* @__PURE__ */ new Set();
+    const seenPlans = /* @__PURE__ */ new Set();
+    const seenDealIds = /* @__PURE__ */ new Set();
+    for (const deal of state2.deals ?? []) {
+      const authShows = (deal.shows ?? []).filter(
+        (s) => isShowAuthorizedForMode(state2, actor, ctx, viewMode, deal, s)
+      );
+      if (!authShows.length) continue;
+      const clientObj = (state2.clients ?? []).find((c) => c.id === deal.clientId);
+      const clientName = allowClients ? clientObj?.name || "Contratante n\xE3o informado" : "";
+      const clientId = allowClients ? clientObj?.id || deal.clientId || "" : "";
+      const dealRecords = [];
+      for (const show of authShows) {
+        const finTeamId = showFinanceTeamId(state2, show);
+        const fallbackTeam = finTeamId || artistTeamId(state2, show.artist) || NINE_TEAM_ID;
+        const isNineManaged = finTeamId === NINE_TEAM_ID || !finTeamId && fallbackTeam === NINE_TEAM_ID;
+        const teamId = finTeamId || fallbackTeam;
+        const tName = teamName(state2, teamId);
+        const isExternalSale = Boolean(
+          deal.externalSale || deal.originTeamId && deal.originTeamId !== NINE_TEAM_ID || show.commercialTeamId && show.commercialTeamId !== NINE_TEAM_ID
+        );
+        const opCategory = isNineManaged ? "full" : isExternalSale ? "external_accompanied" : "external_intermediated";
+        const sellerId = isExternalSale ? "" : deal.owner || "";
+        const sellerName = isExternalSale ? "Equipe externa" : allowSellers ? personDisplayName(state2, deal.owner, deal.owner || "Sem vendedor") : "Autoria registrada";
+        const saleDate = extractConfirmationDate(deal, show);
+        const cancelDate = extractCancellationDate(show);
+        const outcomeDate = extractOutcomeDate(deal, show);
+        const showDate = dateSlice(effectiveDate(show) || show.date);
+        const confirmedEver = Boolean(show.confirmedWith);
+        const canceled = show.phase === "canceled";
+        const expired = show.phase === "expired";
+        const openNeg = show.phase === "active" && !confirmedEver;
+        const postponed = show.phase === "postponed";
+        const loc = parseVenueLocation(state2, show);
+        const indRaw = individual(deal, show);
+        let gross = null;
+        if (deal.shows.length === 1) {
+          const v = indRaw ?? commercialValue(show) ?? deal.total;
+          gross = v != null ? toBig(v) : null;
+        } else if (indRaw != null) {
+          gross = toBig(indRaw);
+        }
+        let pos = null;
+        let econ = null;
+        let feeInfo = null;
+        const relevantTeam = isNineManaged ? NINE_TEAM_ID : teamId;
+        if (confirmedEver) {
+          try {
+            econ = economic(state2, show.id, { viewTeamId: relevantTeam });
+          } catch {
+            econ = null;
+          }
+          if (allowFinancials || viewMode === "seller" || viewMode === "producer") {
+            try {
+              pos = position(state2, show.id, { viewTeamId: relevantTeam });
+            } catch {
+              pos = null;
+            }
+          }
+          feeInfo = teamFeeSummary(state2, deal, show);
+        }
+        const rawCache = econ?.base != null ? econ.base : show.composition?.fee != null ? show.composition.fee : show.economicTerms?.at(-1)?.base ?? null;
+        const cache = rawCache != null ? toBig(rawCache) : null;
+        const teamClosureList = showClosuresForTeam(show, relevantTeam);
+        const closedShow = teamClosureList.length > 0;
+        const latestClosure = teamClosureList.at(-1) || null;
+        const closeDate = dateSlice(latestClosure?.at);
+        const rec = {
+          id: show.id,
+          dealId: deal.id,
+          artist: show.artist,
+          title: show.title,
+          teamId,
+          team: tName,
+          isNineManaged,
+          isExternalSale,
+          opCategory,
+          sellerId,
+          seller: sellerName,
+          clientId,
+          client: clientName,
+          city: loc.city,
+          uf: loc.uf,
+          venueId: loc.venueId,
+          venue: loc.venue,
+          saleDate,
+          showDate,
+          cancelDate,
+          outcomeDate,
+          closeDate,
+          confirmedEver,
+          canceled,
+          expired,
+          openNeg,
+          postponed,
+          phase: show.phase,
+          gross,
+          cache,
+          isPackage: deal.shows.length > 1,
+          closed: closedShow,
+          closureVersion: latestClosure?.version || null,
+          routeHash: viewMode === "producer" ? "#producao/" + show.id : viewMode === "artist" ? "#meus-shows" : viewMode === "finance" ? "#financeiro/" + show.id : "#show/" + show.id,
+          financeHash: "#financeiro/" + show.id,
+          productionHash: "#producao/" + show.id
+        };
+        shows.push(rec);
+        dealRecords.push(rec);
+        negotiations.push({
+          show: rec,
+          outcome: confirmedEver ? "confirmed" : expired || canceled ? "lost" : "open",
+          date: outcomeDate
+        });
+        if (closedShow && closeDate) {
+          closures.push({
+            show: rec,
+            date: closeDate,
+            version: latestClosure.version,
+            teamId: relevantTeam
+          });
+        }
+        if (allowFinancials && viewMode !== "artist" && confirmedEver && isNineManaged && pos && !canceled) {
+          const feeRow = pos.rows.find((r) => r.kind === "fee");
+          if (feeRow) {
+            const dueAmt = feeRow.right?.amount ?? feeRow.forecast?.amount ?? null;
+            feesDue.push({
+              show: rec,
+              amount: dueAmt != null ? toBig(dueAmt) : null,
+              date: saleDate,
+              kind: "Fee Nine devido na coorte",
+              extra: feeRow.rate ? "Fee " + feeRow.rate : "Condi\xE7\xE3o do Show"
+            });
+            const remAmt = feeRow.remaining != null ? toBig(feeRow.remaining) : dueAmt != null ? toBig(dueAmt) - toBig(feeRow.paid ?? 0n) : null;
+            if (remAmt == null || remAmt > 0n) {
+              feesOpen.push({
+                show: rec,
+                amount: remAmt,
+                date: saleDate,
+                kind: "Fee Nine pendente (posi\xE7\xE3o vigente hoje)",
+                extra: "Posi\xE7\xE3o vigente hoje para a coorte"
+              });
+            }
+            for (const pay of feeRow.facts ?? []) {
+              if (pay.voided) continue;
+              feesPaid.push({
+                show: rec,
+                amount: toBig(pay.amount),
+                date: dateSlice(pay.date || pay.paidAt || pay.at) || saleDate,
+                kind: pay.settlementType === "own_fee_settlement" ? "Fee acertado (acerto interno)" : "Fee pago",
+                extra: pay.settlementType === "own_fee_settlement" ? "Acerto interno, n\xE3o entrada banc\xE1ria adicional" : personDisplayName(state2, pay.recipient || pay.payeeId || feeRow.personId, "Nine Shows")
+              });
+            }
+          }
+        }
+        if (allowFinancials && viewMode !== "artist" && confirmedEver && feeInfo?.applicable) {
+          const allowThisFee = viewMode === "institutional" || viewMode === "finance" || viewMode === "team" && feeInfo.debtorTeamId === viewTeamId;
+          if (allowThisFee && !canceled) {
+            taxesDue.push({
+              show: rec,
+              amount: feeInfo.due != null ? toBig(feeInfo.due) : null,
+              date: saleDate,
+              kind: "Taxa Nine devida na coorte",
+              extra: feeInfo.ruleLabel + " \xB7 " + feeInfo.debtorTeamName
+            });
+            if (feeInfo.declaredPending > 0n) {
+              taxesDeclared.push({
+                show: rec,
+                amount: toBig(feeInfo.declaredPending),
+                date: dateSlice(feeInfo.declaredEntries?.[0]?.date) || saleDate,
+                kind: "Taxa informada pela equipe (a conferir pela Nine)",
+                extra: feeInfo.debtorTeamName + " \xB7 n\xE3o conta como receita confirmada Nine"
+              });
+            }
+            if ((feeInfo.notLocatedPending ?? 0n) > 0n) {
+              taxesNotLocated.push({
+                show: rec,
+                amount: toBig(feeInfo.notLocatedPending),
+                date: dateSlice(feeInfo.notLocatedEntries?.[0]?.date) || saleDate,
+                kind: "Taxa sinalizada n\xE3o localizada",
+                extra: feeInfo.notLocatedEntries?.[0]?.notLocatedNote || feeInfo.debtorTeamName
+              });
+            }
+            const totalExcess = toBig(feeInfo.confirmedExcess ?? 0n) + toBig(feeInfo.declaredExcess ?? 0n);
+            if (totalExcess > 0n) {
+              taxesExcess.push({
+                show: rec,
+                amount: totalExcess,
+                date: saleDate,
+                kind: feeInfo.confirmedExcess > 0n ? "Excedente de taxa confirmado" : "Excedente de taxa informado",
+                extra: feeInfo.debtorTeamName
+              });
+            }
+            if (feeInfo.balance == null || feeInfo.balance > 0n) {
+              taxesOpen.push({
+                show: rec,
+                amount: feeInfo.balance != null ? toBig(feeInfo.balance) : null,
+                date: saleDate,
+                kind: "Taxa a receber (posi\xE7\xE3o vigente hoje)",
+                extra: feeInfo.statusLabel + " \xB7 " + feeInfo.debtorTeamName
+              });
+            }
+          }
+          if (allowThisFee) {
+            for (const entry of feeInfo.confirmedEntries ?? []) {
+              taxesPaid.push({
+                show: rec,
+                amount: toBig(entry.amount),
+                date: dateSlice(entry.date || entry.confirmedAt) || saleDate,
+                kind: "Taxa Nine confirmada",
+                extra: feeInfo.debtorTeamName + " \xB7 " + personDisplayName(state2, entry.holderId || entry.holder, "Nine Shows")
+              });
+            }
+          }
+        }
+        if (confirmedEver && pos && !canceled && (viewMode === "institutional" || viewMode === "finance" || viewMode === "seller" || viewMode === "team")) {
+          const commRow = pos.rows.find((r) => r.kind === "commission");
+          if (commRow) {
+            const payeeId = canonicalPersonId(state2, commRow.payee?.id || commRow.personId || deal.owner);
+            const sellerOwnsComm = viewMode !== "seller" || payeeId === ctx.personId || payeeId === ctx.id || deal.owner === ctx.id;
+            if (sellerOwnsComm) {
+              const payeeName = personDisplayName(state2, payeeId, sellerName);
+              const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
+              commEstimated.push({
+                show: rec,
+                amount: estAmt != null ? toBig(estAmt) : null,
+                date: saleDate,
+                kind: commRow.right ? "Comiss\xE3o constitu\xEDda" : "Comiss\xE3o prevista",
+                extra: payeeName,
+                beneficiaryId: payeeId,
+                beneficiaryName: payeeName
+              });
+              const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - toBig(commRow.paid ?? 0n) : null;
+              if (remAmt == null || remAmt > 0n) {
+                commDue.push({
+                  show: rec,
+                  amount: remAmt,
+                  date: saleDate,
+                  kind: "Comiss\xE3o devida (posi\xE7\xE3o vigente hoje)",
+                  extra: payeeName,
+                  beneficiaryId: payeeId,
+                  beneficiaryName: payeeName
+                });
+              }
+              for (const pay of commRow.facts ?? []) {
+                if (pay.voided) continue;
+                const pBenId = canonicalPersonId(state2, pay.recipient || pay.payeeId || payeeId);
+                commPaid.push({
+                  show: rec,
+                  amount: toBig(pay.amount),
+                  date: dateSlice(pay.date || pay.paidAt || pay.at) || saleDate,
+                  kind: "Comiss\xE3o paga",
+                  extra: personDisplayName(state2, pBenId, payeeName),
+                  beneficiaryId: pBenId,
+                  beneficiaryName: personDisplayName(state2, pBenId, payeeName)
+                });
+              }
+            }
+          }
+        }
+        if (allowCosts && confirmedEver) {
+          const prod = productionRecord(state2, show.id);
+          const teamFilter = viewMode === "team" ? viewTeamId : isNineManaged ? NINE_TEAM_ID : null;
+          const entries = activeEntries(prod, teamFilter).filter(
+            (e) => e.classifications?.at(-1)?.category !== "external"
+          );
+          for (const e of entries) {
+            const recObj = receiver(state2, e);
+            const benId = canonicalPersonId(state2, recObj?.id || e.personId || "desc:" + (e.description || e.id));
+            const benName = recObj?.name || entryName(state2, e) || e.description || "Fornecedor avulso";
+            const desc = e.description || (e.kind === "team" ? "Equipe de produ\xE7\xE3o" : "Despesa de produ\xE7\xE3o");
+            for (const pay of activePayments(e)) {
+              expensesPaid.push({
+                show: rec,
+                amount: toBig(pay.amount),
+                date: dateSlice(pay.date || pay.at) || showDate || saleDate,
+                kind: "Despesa paga",
+                extra: benName,
+                description: desc,
+                beneficiaryId: benId,
+                beneficiaryName: benName
+              });
+            }
+            const prevPaid = knownPreviouslyPaid(e);
+            if (prevPaid != null && BigInt(prevPaid) > 0n) {
+              expensesPaid.push({
+                show: rec,
+                amount: toBig(prevPaid),
+                date: dateSlice(e.date || e.at) || showDate || saleDate,
+                kind: "Despesa paga (pr\xE9via)",
+                extra: benName,
+                description: desc,
+                beneficiaryId: benId,
+                beneficiaryName: benName
+              });
+            }
+            if (externalDue(e)) {
+              const bal = balance(e);
+              if (bal == null || bal > 0n) {
+                expensesDue.push({
+                  show: rec,
+                  amount: bal != null ? toBig(bal) : null,
+                  date: showDate || saleDate,
+                  kind: "Despesa a pagar (posi\xE7\xE3o vigente hoje)",
+                  extra: benName,
+                  description: desc,
+                  beneficiaryId: benId,
+                  beneficiaryName: benName
+                });
+              }
+            }
+          }
+        }
+        if (allowFinancials && confirmedEver && pos) {
+          const shareRows = pos.rows.filter((r) => r.kind === "share");
+          for (const sr of shareRows) {
+            const benId = canonicalPersonId(state2, sr.payee?.id || sr.personId);
+            const benName = personDisplayName(state2, benId, sr.name || show.artist);
+            if (viewMode === "artist") {
+              const isArtistSelf = benId === ctx.personId || benId === ctx.person?.receiverId || norm2(benName) === norm2(ctx.artistName);
+              if (!isArtistSelf) continue;
+            }
+            for (const pay of sr.facts ?? []) {
+              if (pay.voided) continue;
+              sharesPaid.push({
+                show: rec,
+                amount: toBig(pay.amount),
+                date: dateSlice(pay.date || pay.paidAt || pay.at) || closeDate || saleDate,
+                kind: "Carreira paga",
+                extra: benName,
+                beneficiaryId: benId,
+                beneficiaryName: benName
+              });
+            }
+            const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
+            if (!canceled) {
+              if (closedShow) {
+                sharesClosed.push({
+                  show: rec,
+                  amount: shareVal != null ? toBig(shareVal) : null,
+                  date: closeDate || saleDate,
+                  kind: "Resultado carreira fechado (v" + latestClosure.version + ")",
+                  extra: benName,
+                  beneficiaryId: benId,
+                  beneficiaryName: benName
+                });
+              } else {
+                sharesProvisional.push({
+                  show: rec,
+                  amount: shareVal != null ? toBig(shareVal) : null,
+                  date: saleDate,
+                  kind: "Resultado carreira provis\xF3rio (em andamento)",
+                  extra: benName,
+                  beneficiaryId: benId,
+                  beneficiaryName: benName
+                });
+              }
+            }
+          }
+        }
+        if (allowFinancials && viewMode !== "artist") {
+          for (const rf of show.refunds ?? []) {
+            if (rf.voided) continue;
+            refunds.push({
+              show: rec,
+              amount: toBig(rf.amount),
+              date: dateSlice(rf.date || rf.at) || cancelDate || saleDate,
+              kind: "Devolu\xE7\xE3o real registrada",
+              extra: rf.note || "Devolu\xE7\xE3o ao contratante"
+            });
+          }
+        }
+      }
+      if (!seenDealIds.has(deal.id)) {
+        seenDealIds.add(deal.id);
+        const repShow = dealRecords[0];
+        const allDealShows = deal.shows ?? [];
+        const activeDealShows = allDealShows.filter((s) => s.phase !== "canceled");
+        const confirmedActiveAuth = dealRecords.filter((r) => r.confirmedEver && !r.canceled);
+        const pg = priceGroups(deal);
+        const agVal = agreementValue(deal);
+        let unattributedGlobal = 0n;
+        if (allDealShows.length > 1 && confirmedActiveAuth.length > 0 && viewMode !== "team") {
+          for (const group of pg) {
+            if (group.total == null) continue;
+            const groupMembers = group.shows.filter((s) => s.phase !== "canceled" && s.confirmedWith);
+            if (!groupMembers.length) continue;
+            const allHaveInd = groupMembers.every((s) => individual(deal, s) != null);
+            if (!allHaveInd) {
+              const sumKnownInd = bigSum(groupMembers.map((s) => individual(deal, s) ?? 0));
+              const diff = BigInt(group.total) - sumKnownInd;
+              if (diff > 0n) unattributedGlobal += diff;
+            }
+          }
+        }
+        dealsMap.set(deal.id, {
+          dealId: deal.id,
+          repShow,
+          shows: dealRecords,
+          agreementTotal: agVal?.total != null ? toBig(agVal.total) : null,
+          unattributedGlobal,
+          allActiveCount: activeDealShows.length
+        });
+        if (allowFinancials && viewMode !== "artist") {
+          for (const rf of deal.refunds ?? []) {
+            if (rf.voided) continue;
+            const targetRec = dealRecords.find((r) => r.id === rf.showId) || repShow;
+            refunds.push({
+              show: targetRec,
+              amount: toBig(rf.amount),
+              date: dateSlice(rf.date || rf.at) || targetRec.cancelDate || targetRec.saleDate,
+              kind: "Devolu\xE7\xE3o real registrada",
+              extra: rf.note || "Devolu\xE7\xE3o ao contratante"
+            });
+          }
+        }
+        if (allowFinancials && viewMode !== "artist") {
+          const acc = accountReceipts(deal, authShows[0], state2);
+          for (const entry of acc.entries ?? []) {
+            if (entry.voided) continue;
+            const rk = deal.id + "::" + receiptKey(entry);
+            if (seenReceipts.has(rk)) continue;
+            seenReceipts.add(rk);
+            const custodian = receiptCustodianTeamId(state2, deal, entry);
+            if (viewMode === "team") {
+              const authIds = new Set(dealRecords.map((r) => r.id));
+              const attrToUs = (entry.attributions ?? []).some((a) => authIds.has(a.showId));
+              const heldByUs = custodian === viewTeamId;
+              if (!heldByUs && !attrToUs) continue;
+            }
+            const targetShow = dealRecords.find((r) => (entry.attributions ?? []).some((a) => a.showId === r.id)) || repShow;
+            const isUnknownOrigin = !entry.book || entry.book === "unknown" || entry.book === "internal" && !entry.holder;
+            const holderTeam = isUnknownOrigin ? null : custodian;
+            const holderLabel = isUnknownOrigin ? "Origem pendente de confer\xEAncia" : holderTeam === NINE_TEAM_ID ? "Nine Shows (" + personDisplayName(state2, entry.holder, "Nine") + ")" : teamName(state2, holderTeam || entry.holderTeamId) + (entry.holder ? " \xB7 " + personDisplayName(state2, entry.holder, "") : "");
+            receipts3.push({
+              id: rk,
+              show: targetShow,
+              dealId: deal.id,
+              amount: toBig(entry.amount),
+              date: dateSlice(entry.date || entry.at) || targetShow.saleDate,
+              custodianTeamId: holderTeam,
+              isNineCustody: holderTeam === NINE_TEAM_ID,
+              isExternalCustody: Boolean(holderTeam && holderTeam !== NINE_TEAM_ID),
+              isUnknownOrigin,
+              kind: isUnknownOrigin ? "Recebimento sem origem confirmada" : "Recebimento de contratante",
+              extra: holderLabel
+            });
+          }
+          if (confirmedActiveAuth.length > 0) {
+            const dealInst = deal.installments ?? [];
+            let datedSum = 0n;
+            for (const inst of dealInst) {
+              if (inst.amount == null || BigInt(inst.amount) <= 0n) continue;
+              const ik = deal.id + "::" + (inst.id || inst.date + ":" + inst.amount);
+              if (seenPlans.has(ik)) continue;
+              seenPlans.add(ik);
+              const dIso = dateSlice(inst.date);
+              if (!dIso) continue;
+              datedSum += toBig(inst.amount);
+              if (viewMode === "team" && deal.shows.length > authShows.length) {
+                continue;
+              }
+              plans.push({
+                id: ik,
+                show: confirmedActiveAuth[0],
+                dealId: deal.id,
+                amount: toBig(inst.amount),
+                date: dIso,
+                kind: "Previs\xE3o negociada",
+                extra: inst.label || "Parcela pactuada"
+              });
+            }
+            dealsMap.get(deal.id).datedPlanSum = datedSum;
+          }
+          for (const tr of deal.teamTransfers ?? []) {
+            if (tr.voided) continue;
+            const tk = deal.id + "::" + tr.id;
+            if (seenTransfers.has(tk)) continue;
+            seenTransfers.add(tk);
+            if (viewMode === "team" && tr.fromTeamId !== viewTeamId && tr.toTeamId !== viewTeamId) {
+              continue;
+            }
+            const targetShow = dealRecords.find((r) => r.teamId === tr.toTeamId || r.teamId === tr.fromTeamId) || repShow;
+            transfers.push({
+              id: tk,
+              show: targetShow,
+              dealId: deal.id,
+              amount: toBig(tr.amount),
+              date: dateSlice(tr.date || tr.at) || targetShow.saleDate,
+              fromTeamId: tr.fromTeamId,
+              toTeamId: tr.toTeamId,
+              kind: viewMode === "team" ? tr.toTeamId === viewTeamId ? "Repasse recebido de outra equipe" : "Repasse enviado a outra equipe" : "Repasse realizado entre equipes",
+              extra: teamName(state2, tr.fromTeamId) + " \u2192 " + teamName(state2, tr.toTeamId)
+            });
+          }
+          try {
+            const tPos = dealTeamPosition(state2, deal);
+            if (tPos?.isMixed && Array.isArray(tPos.obligations)) {
+              for (const ob of tPos.obligations) {
+                if (!ob.pending || ob.pending <= 0n) continue;
+                if (viewMode === "team" && ob.fromTeamId !== viewTeamId && ob.toTeamId !== viewTeamId) {
+                  continue;
+                }
+                const targetShow = dealRecords.find((r) => r.teamId === ob.toTeamId || r.teamId === ob.fromTeamId) || repShow;
+                transitPending.push({
+                  show: targetShow,
+                  dealId: deal.id,
+                  amount: toBig(ob.pending),
+                  date: targetShow.saleDate || cutoff,
+                  fromTeamId: ob.fromTeamId,
+                  toTeamId: ob.toTeamId,
+                  kind: "Saldo de terceiros em tr\xE2nsito (posi\xE7\xE3o vigente hoje)",
+                  extra: teamName(state2, ob.fromTeamId) + " \u2192 " + teamName(state2, ob.toTeamId)
+                });
+              }
+            }
+          } catch {
+          }
+        }
+      }
+    }
+    const rankingShared = isCommercialRankingShared(state2);
+    const canSeeRanking = viewMode === "institutional" || viewMode === "seller" && rankingShared;
+    const rankingIsAggregatedOnly = viewMode === "seller" && rankingShared;
+    let rankingFacts = [];
+    if (canSeeRanking) {
+      for (const deal of state2.deals ?? []) {
+        const isExtSale = Boolean(
+          deal.externalSale || deal.originTeamId && deal.originTeamId !== NINE_TEAM_ID
+        );
+        if (isExtSale || !deal.owner) continue;
+        const sellerName = personDisplayName(state2, deal.owner, deal.owner);
+        for (const s of deal.shows ?? []) {
+          if (state2?.people && !isShowParticipating(state2, s)) continue;
+          if (!s.confirmedWith || s.phase === "canceled") continue;
+          const saleDate = extractConfirmationDate(deal, s);
+          const finTeamId = showFinanceTeamId(state2, s);
+          const fallbackTeam = finTeamId || artistTeamId(state2, s.artist) || NINE_TEAM_ID;
+          const opCategory = finTeamId === NINE_TEAM_ID || !finTeamId && fallbackTeam === NINE_TEAM_ID ? "full" : "external_intermediated";
+          const indRaw = individual(deal, s);
+          const gross = deal.shows.length === 1 ? toBig(indRaw ?? commercialValue(s) ?? deal.total) : indRaw != null ? toBig(indRaw) : null;
+          rankingFacts.push({
+            sellerId: deal.owner,
+            seller: sellerName,
+            saleDate,
+            opCategory,
+            gross,
+            showId: rankingIsAggregatedOnly ? "" : s.id,
+            dealId: rankingIsAggregatedOnly ? "" : deal.id,
+            artist: rankingIsAggregatedOnly ? "" : s.artist
+          });
+        }
+        const confirmedActive = (deal.shows ?? []).filter((s) => s.confirmedWith && s.phase !== "canceled");
+        if (deal.shows.length > 1 && confirmedActive.length > 0) {
+          const pg = priceGroups(deal);
+          let unattr = 0n;
+          for (const group of pg) {
+            if (group.total == null) continue;
+            const mems = group.shows.filter((s) => s.confirmedWith && s.phase !== "canceled");
+            if (!mems.length) continue;
+            if (!mems.every((s) => individual(deal, s) != null)) {
+              const known = bigSum(mems.map((s) => individual(deal, s) ?? 0));
+              if (BigInt(group.total) - known > 0n) unattr += BigInt(group.total) - known;
+            }
+          }
+          if (unattr > 0n) {
+            const s0 = confirmedActive[0];
+            const finTeamId = showFinanceTeamId(state2, s0);
+            rankingFacts.push({
+              sellerId: deal.owner,
+              seller: sellerName,
+              saleDate: extractConfirmationDate(deal, s0),
+              opCategory: finTeamId === NINE_TEAM_ID ? "full" : "external_intermediated",
+              gross: unattr,
+              isGlobalRemainder: true,
+              showId: rankingIsAggregatedOnly ? "" : s0.id,
+              dealId: rankingIsAggregatedOnly ? "" : deal.id,
+              artist: rankingIsAggregatedOnly ? "" : s0.artist
+            });
+          }
+        }
+      }
+    }
+    return {
+      authorized: true,
+      ctx,
+      viewMode,
+      viewTeamId,
+      availableModes: modes,
+      cutoff,
+      shows,
+      deals: [...dealsMap.values()],
+      receipts: receipts3,
+      plans,
+      transfers,
+      transitPending,
+      feesDue,
+      feesPaid,
+      feesOpen,
+      taxesDue,
+      taxesDeclared,
+      taxesNotLocated,
+      taxesPaid,
+      taxesExcess,
+      taxesOpen,
+      commEstimated,
+      commDue,
+      commPaid,
+      expensesPaid,
+      expensesDue,
+      sharesPaid,
+      sharesProvisional,
+      sharesClosed,
+      refunds,
+      closures,
+      negotiations,
+      rankingFacts,
+      canSeeRanking,
+      rankingIsAggregatedOnly
+    };
+  }
+  function resolvePeriodRange(period, cutoff = DEMO_DAY, custom = {}) {
+    if (!period || period === "all") return ["1900-01-01", "2999-12-31"];
+    if (period.includes("|")) {
+      const [a, b] = period.split("|");
+      return [a, b];
+    }
+    if (period === "custom") {
+      const a = isDate(custom.from) ? custom.from : cutoff.slice(0, 4) + "-01-01";
+      const b = isDate(custom.to) ? custom.to : cutoff;
+      return a <= b ? [a, b] : [b, a];
+    }
+    if (/^\d{4}-\d{2}$/.test(period)) {
+      return [period + "-01", endOfMonth(period)];
+    }
+    if (/^y\d{4}$/.test(period)) {
+      const yr = period.slice(1);
+      const curYr = cutoff.slice(0, 4);
+      return yr === curYr ? [yr + "-01-01", cutoff] : [yr + "-01-01", yr + "-12-31"];
+    }
+    if (/^y\d{4}_full$/.test(period)) {
+      const yr = period.slice(1, 5);
+      return [yr + "-01-01", yr + "-12-31"];
+    }
+    if (period === "last7") return [addDaysIso(cutoff, -6), cutoff];
+    if (period === "last30") return [addDaysIso(cutoff, -29), cutoff];
+    if (period === "last90") return [addDaysIso(cutoff, -89), cutoff];
+    if (period === "last365") return [addDaysIso(cutoff, -364), cutoff];
+    if (period === "next30") return [cutoff, addDaysIso(cutoff, 30)];
+    if (period === "next90") return [cutoff, addDaysIso(cutoff, 90)];
+    if (period === "next365") return [cutoff, addDaysIso(cutoff, 365)];
+    return ["1900-01-01", "2999-12-31"];
+  }
+  function resolveComparisonRange(period, compareMode, cutoff = DEMO_DAY, custom = {}) {
+    if (!compareMode || compareMode === "none" || period === "all") return null;
+    const [a, b] = resolvePeriodRange(period, cutoff, custom);
+    if (a === "1900-01-01" || b === "2999-12-31") return null;
+    if (compareMode === "year") {
+      return [priorYearDate(a), priorYearDate(b)];
+    }
+    if (compareMode === "prev") {
+      const len = spanDays(a, b);
+      return [addDaysIso(a, -len), addDaysIso(a, -1)];
+    }
+    return null;
+  }
+  var inRange = (d, range) => Boolean(d && range && d >= range[0] && d <= range[1]);
+  function matchesScope(show, scope, viewMode) {
+    if (viewMode !== "institutional") return true;
+    if (!scope || scope === "all") return true;
+    if (scope === "full") return show.opCategory === "full";
+    if (scope === "external") return !show.isNineManaged;
+    if (scope === "external_intermediated") return show.opCategory === "external_intermediated";
+    if (scope === "external_accompanied") return show.opCategory === "external_accompanied";
+    return true;
+  }
+  function matchesFilters(show, filters = {}, viewMode = "institutional") {
+    if (!matchesScope(show, filters.scope, viewMode)) return false;
+    if (filters.artist && filters.artist !== "all" && show.artist !== filters.artist) return false;
+    if (filters.uf && filters.uf !== "all" && show.uf !== filters.uf) return false;
+    if (filters.city && filters.city !== "all" && show.city !== filters.city) return false;
+    if (filters.venue && filters.venue !== "all" && show.venue !== filters.venue) return false;
+    if (filters.seller && filters.seller !== "all" && show.seller !== filters.seller) return false;
+    if (filters.q) {
+      const q = norm2(filters.q);
+      const hay = norm2([show.title, show.artist, show.city, show.uf, show.venue, show.seller, show.team, show.client].join(" "));
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+  function buildFilterOptions(projection, filters = {}) {
+    const scopedShows = projection.shows.filter(
+      (s) => matchesScope(s, filters.scope, projection.viewMode)
+    );
+    const uniqSorted = (list) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const byUf = filters.uf && filters.uf !== "all" ? scopedShows.filter((s) => s.uf === filters.uf) : scopedShows;
+    const byCity = filters.city && filters.city !== "all" ? byUf.filter((s) => s.city === filters.city) : byUf;
+    return {
+      artists: uniqSorted(scopedShows.map((s) => s.artist)),
+      ufs: uniqSorted(scopedShows.map((s) => s.uf)),
+      cities: uniqSorted(byUf.map((s) => s.city)),
+      venues: uniqSorted(byCity.map((s) => s.venue)),
+      sellers: projection.viewMode === "institutional" ? uniqSorted(scopedShows.map((s) => s.seller)) : []
+    };
+  }
+  function makeSpec({
+    key,
+    title,
+    entries = [],
+    rule = "",
+    type = "sum",
+    // 'sum' | 'count' | 'distinct' | 'avg' | 'pct'
+    applicable = true,
+    naReason = "",
+    coverage = "",
+    totalUniverseCount = null,
+    knownCount = null,
+    numerator = null,
+    denominator = null,
+    extraMeta = null,
+    period = null,
+    neutralDelta = false
+  }) {
+    let value = null;
+    let status2 = "ok";
+    if (!applicable) {
+      status2 = "na";
+      value = null;
+    } else if (type === "count") {
+      value = BigInt(entries.length);
+    } else if (type === "distinct") {
+      value = BigInt(new Set(entries.map((e) => e.distinctKey ?? e.extra)).size);
+    } else if (type === "pct") {
+      const num = Number(numerator ?? 0);
+      const den = Number(denominator ?? 0);
+      if (den <= 0) {
+        status2 = "unknown";
+        value = null;
+      } else {
+        value = BigInt(Math.round(num * 1e3 / den));
+      }
+    } else if (type === "avg") {
+      const known = entries.filter((e) => e.v != null);
+      const totalN = totalUniverseCount ?? entries.length;
+      const knownN = knownCount ?? known.length;
+      if (knownN === 0) {
+        status2 = "unknown";
+        value = null;
+      } else {
+        const sumKnown = bigSum(known.map((e) => e.v));
+        const den = BigInt(knownN);
+        const sign = sumKnown < 0n ? -1n : 1n;
+        const abs = sumKnown < 0n ? -sumKnown : sumKnown;
+        value = sign * ((abs + den / 2n) / den);
+        status2 = knownN < totalN ? "partial" : "ok";
+      }
+    } else {
+      const known = entries.filter((e) => e.v != null);
+      const missing = entries.length - known.length;
+      if (entries.length > 0 && known.length === 0) {
+        status2 = "unknown";
+        value = null;
+      } else {
+        value = bigSum(known.map((e) => e.v));
+        if (missing > 0) status2 = "partial";
+      }
+    }
+    return {
+      key,
+      title,
+      entries,
+      rule,
+      type,
+      applicable,
+      naReason,
+      status: status2,
+      value,
+      coverage,
+      numerator: numerator ?? (type === "avg" ? bigSum(entries.filter((e) => e.v != null).map((e) => e.v)) : null),
+      denominator: denominator ?? (type === "avg" ? entries.filter((e) => e.v != null).length : null),
+      totalUniverseCount: totalUniverseCount ?? entries.length,
+      knownCount: knownCount ?? entries.filter((e) => e.v != null).length,
+      extraMeta,
+      period,
+      neutralDelta
+    };
+  }
+  function formatMetricValue(spec) {
+    if (!spec) return "Sem base";
+    if (!spec.applicable || spec.status === "na") return "N\xE3o se aplica";
+    if (spec.value == null || spec.status === "unknown") return "Sem base";
+    if (spec.type === "count" || spec.type === "distinct") {
+      return Number(spec.value).toLocaleString("pt-BR");
+    }
+    if (spec.type === "pct") {
+      return formatPercentTenths(spec.value);
+    }
+    return formatMoneyBig(spec.value);
+  }
+  function evaluateReportModel(projection, filters = {}, rangeOverride = null) {
+    const vm = projection.viewMode;
+    const scope = vm === "institutional" ? filters.scope || "full" : "all";
+    const effectiveFilters = { ...filters, scope };
+    const range = rangeOverride || resolvePeriodRange(filters.period || "all", projection.cutoff, {
+      from: filters.from,
+      to: filters.to
+    });
+    const periodStr = range[0] + "|" + range[1];
+    const authShows = projection.shows.filter((s) => matchesFilters(s, effectiveFilters, vm));
+    const authShowSet = new Set(authShows.map((s) => s.id));
+    const showById = new Map(authShows.map((s) => [s.id, s]));
+    const soldActive = authShows.filter((s) => s.confirmedEver && !s.canceled && inRange(s.saleDate, range));
+    const soldOwn = soldActive.filter((s) => !s.isExternalSale);
+    const soldExtAcc = soldActive.filter((s) => s.isExternalSale);
+    const soldCanceledCohort = authShows.filter((s) => s.confirmedEver && s.canceled && inRange(s.saleDate, range));
+    const canceledEvents = authShows.filter((s) => s.confirmedEver && s.canceled && inRange(s.cancelDate, range));
+    const unattrEntriesFor = (showSubset, kindLabel) => {
+      const subIds = new Set(showSubset.map((s) => s.id));
+      const list = [];
+      for (const d of projection.deals) {
+        if (!d.unattributedGlobal || d.unattributedGlobal <= 0n) continue;
+        const matched = d.shows.filter((s) => subIds.has(s.id));
+        if (!matched.length) continue;
+        const rep = matched[0];
+        list.push({
+          s: rep,
+          v: d.unattributedGlobal,
+          d: rep.saleDate,
+          kind: kindLabel + " (valor global do pacote)",
+          extra: rep.seller + " \xB7 " + matched.length + " apresenta\xE7\xF5es sem pre\xE7o individual"
+        });
+      }
+      return list;
+    };
+    const toSaleEntries = (subset, kindLabel) => [
+      ...subset.filter((s) => s.gross != null).map((s) => ({
+        s,
+        v: s.gross,
+        d: s.saleDate,
+        kind: kindLabel,
+        extra: s.seller
+      })),
+      ...unattrEntriesFor(subset, kindLabel)
+    ];
+    const feeApplicable = vm === "institutional" && (scope === "full" || scope === "all") || vm === "finance" && !projection.ctx.isExternalCtx;
+    const taxApplicable = vm === "institutional" && scope !== "full" || vm === "team" || vm === "finance";
+    const soldOwnApplicable = !(vm === "institutional" && scope === "external_accompanied") && vm !== "producer";
+    const extAccApplicable = vm === "institutional" && (scope === "external_accompanied" || scope === "external" || scope === "all");
+    const nineReceiptsApplicable = vm === "institutional" && scope !== "external_accompanied" || vm === "finance" && !projection.ctx.isExternalCtx;
+    const extReceiptsApplicable = vm === "institutional" && scope !== "full" || vm === "team" || vm === "finance";
+    const financeSectionApplicable = ["institutional", "team", "finance"].includes(vm);
+    const costsApplicable = ["institutional", "team", "finance", "producer"].includes(vm);
+    const commApplicable = ["institutional", "team", "finance", "seller"].includes(vm);
+    const conversionApplicable = ["institutional", "team", "seller"].includes(vm);
+    const soldBaseShows = vm === "team" || vm === "artist" ? soldActive : soldOwn;
+    const soldEntries = toSaleEntries(soldBaseShows, "Venda vigente");
+    const volumeEntries = toSaleEntries(soldActive, "Volume acompanhado vigente");
+    const extEntries = toSaleEntries(soldExtAcc, "Venda externa acompanhada");
+    const cancelCohortEntries = toSaleEntries(soldCanceledCohort, "Cancelamento (coorte de venda)");
+    const cancelEventEntries = toSaleEntries(canceledEvents, "Cancelamento ocorrido no per\xEDodo");
+    const origShows = [...soldBaseShows, ...soldCanceledCohort.filter((s) => vm === "team" || vm === "artist" || !s.isExternalSale)];
+    const origEntries = toSaleEntries(origShows, "Volume originalmente vendido");
+    const cacheEntries = soldActive.map((s) => ({
+      s,
+      v: s.cache,
+      d: s.saleDate,
+      kind: "Cach\xEA original",
+      extra: s.cache == null ? "Base de cach\xEA desconhecida (fora do denominador)" : s.artist
+    }));
+    const knownCacheCount = cacheEntries.filter((e) => e.v != null).length;
+    const brutoEntries = soldActive.map((s) => ({
+      s,
+      v: s.gross,
+      d: s.saleDate,
+      kind: "Valor bruto individual",
+      extra: s.gross == null ? "Pacote sem valor individual (fora do denominador)" : s.artist
+    }));
+    const knownBrutoCount = brutoEntries.filter((e) => e.v != null).length;
+    const countEntries = soldActive.map((s) => ({
+      s,
+      v: 1n,
+      d: s.saleDate,
+      kind: "Apresenta\xE7\xE3o confirmada vigente",
+      extra: s.artist
+    }));
+    const countOwnEntries = soldOwn.map((s) => ({
+      s,
+      v: 1n,
+      d: s.saleDate,
+      kind: "Apresenta\xE7\xE3o vendida pela Nine",
+      extra: s.seller
+    }));
+    const artistsEntries = soldActive.map((s) => ({
+      s,
+      v: 1n,
+      d: s.saleDate,
+      kind: "Artista com venda vigente",
+      extra: s.artist,
+      distinctKey: s.artist
+    }));
+    const scheduledShows = authShows.filter((s) => s.confirmedEver && !s.canceled && inRange(s.showDate, range));
+    const scheduledEntries = scheduledShows.map((s) => ({
+      s,
+      v: 1n,
+      d: s.showDate,
+      kind: "Show programado na data",
+      extra: s.artist + " \xB7 " + s.city
+    }));
+    const closedInPeriod = projection.closures.filter(
+      (c) => authShowSet.has(c.show.id) && inRange(c.date, range)
+    );
+    const closedEntries = closedInPeriod.map((c) => ({
+      s: c.show,
+      v: 1n,
+      d: c.date,
+      kind: "Fechamento conclu\xEDdo v" + c.version,
+      extra: c.show.artist
+    }));
+    const negFiltered = projection.negotiations.filter((n) => authShowSet.has(n.show.id));
+    const convConfirmed = negFiltered.filter((n) => n.outcome === "confirmed" && inRange(n.date, range));
+    const convLost = negFiltered.filter((n) => n.outcome === "lost" && inRange(n.date, range));
+    const convOpen = negFiltered.filter((n) => n.outcome === "open");
+    const convDen = convConfirmed.length + convLost.length;
+    const convEntries = [
+      ...convConfirmed.map((n) => ({
+        s: n.show,
+        v: 1n,
+        d: n.date,
+        kind: n.show.canceled ? "Confirmada (cancelada posteriormente)" : "Negocia\xE7\xE3o confirmada",
+        extra: n.show.seller
+      })),
+      ...convLost.map((n) => ({
+        s: n.show,
+        v: 0n,
+        d: n.date,
+        kind: n.show.expired ? "Negocia\xE7\xE3o expirada sem confirma\xE7\xE3o" : "Negocia\xE7\xE3o cancelada antes da confirma\xE7\xE3o",
+        extra: n.show.seller
+      }))
+    ];
+    const openNegEntries = convOpen.map((n) => ({
+      s: n.show,
+      v: 1n,
+      d: n.show.showDate || n.date,
+      kind: "Negocia\xE7\xE3o em aberto (fora do denominador da convers\xE3o)",
+      extra: n.show.seller
+    }));
+    const inAuthFact = (f) => authShowSet.has(f.show.id);
+    const periodReceipts = projection.receipts.filter((r) => inAuthFact(r) && inRange(r.date, range));
+    const nineRecEntries = periodReceipts.filter((r) => r.isNineCustody).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    const extRecEntries = periodReceipts.filter((r) => r.isExternalCustody && (vm !== "team" || r.custodianTeamId === projection.viewTeamId)).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    const unknownRecEntries = periodReceipts.filter((r) => r.isUnknownOrigin).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    const allClientRecEntries = periodReceipts.filter((r) => vm !== "team" || r.custodianTeamId === projection.viewTeamId).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    const periodRefunds = projection.refunds.filter((rf) => inAuthFact(rf) && inRange(rf.date, range)).map((rf) => ({ s: rf.show, v: rf.amount, d: rf.date, kind: rf.kind, extra: rf.extra }));
+    const periodPlanEntries = projection.plans.filter((pl) => inAuthFact(pl) && inRange(pl.date, range)).map((pl) => ({ s: pl.show, v: pl.amount, d: pl.date, kind: pl.kind, extra: pl.extra }));
+    const futurePlanEntries = projection.plans.filter((pl) => inAuthFact(pl) && pl.date >= projection.cutoff).map((pl) => ({ s: pl.show, v: pl.amount, d: pl.date, kind: "Previs\xE3o negociada futura", extra: pl.extra }));
+    const soldDealIds = new Set(soldActive.map((s) => s.dealId));
+    const unknownPlanEntries = [];
+    for (const d of projection.deals) {
+      if (!soldDealIds.has(d.dealId)) continue;
+      const matchedShows = d.shows.filter((s) => soldActive.some((a) => a.id === s.id));
+      if (!matchedShows.length) continue;
+      const dealContracted = vm === "team" ? bigSum(matchedShows.map((s) => s.gross ?? 0n)) : d.agreementTotal ?? bigSum(matchedShows.map((s) => s.gross ?? 0n));
+      const dated = d.datedPlanSum ?? 0n;
+      const uncovered = dealContracted - dated;
+      if (uncovered > 0n) {
+        unknownPlanEntries.push({
+          s: matchedShows[0],
+          v: uncovered,
+          d: matchedShows[0].saleDate,
+          kind: "Saldo contratado sem previs\xE3o datada (coorte)",
+          extra: "Condi\xE7\xE3o comercial sem datas de parcela"
+        });
+      }
+    }
+    const periodTransferEntries = projection.transfers.filter((tr) => inAuthFact(tr) && inRange(tr.date, range)).map((tr) => ({ s: tr.show, v: tr.amount, d: tr.date, kind: tr.kind, extra: tr.extra }));
+    const currentTransitEntries = projection.transitPending.filter((tp) => inAuthFact(tp)).map((tp) => ({ s: tp.show, v: tp.amount, d: tp.date, kind: tp.kind, extra: tp.extra }));
+    const mapFact = (arr, filterFn) => arr.filter((x) => inAuthFact(x) && filterFn(x)).map((x) => ({
+      s: x.show,
+      v: x.amount,
+      d: x.date,
+      kind: x.kind,
+      extra: x.extra,
+      description: x.description || "",
+      beneficiaryId: x.beneficiaryId || "",
+      beneficiaryName: x.beneficiaryName || ""
+    }));
+    const feeDueEntries = mapFact(projection.feesDue, (x) => inRange(x.date, range));
+    const feePaidEntries = mapFact(projection.feesPaid, (x) => inRange(x.date, range));
+    const feeOpenEntries = mapFact(projection.feesOpen, (x) => inRange(x.date, range));
+    const taxDueEntries = mapFact(projection.taxesDue, (x) => inRange(x.date, range));
+    const taxDeclaredEntries = mapFact(projection.taxesDeclared, (x) => inRange(x.show.saleDate || x.date, range));
+    const taxNotLocEntries = mapFact(projection.taxesNotLocated, (x) => inRange(x.show.saleDate || x.date, range));
+    const taxPaidEntries = mapFact(projection.taxesPaid, (x) => inRange(x.date, range));
+    const taxExcessEntries = mapFact(projection.taxesExcess, (x) => inRange(x.show.saleDate || x.date, range));
+    const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRange(x.date, range));
+    let nineOwnSummary = null;
+    if (vm === "institutional") {
+      const allFullFeesPaid = projection.feesPaid.filter((x) => inRange(x.date, range)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
+      const allExtTaxesPaid = projection.taxesPaid.filter((x) => inRange(x.date, range)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
+      const allFullFeesDue = projection.feesDue.filter((x) => inRange(x.date, range) && x.amount != null).reduce((acc, x) => acc + BigInt(x.amount), 0n);
+      const allExtTaxesDue = projection.taxesDue.filter((x) => inRange(x.date, range) && x.amount != null).reduce((acc, x) => acc + BigInt(x.amount), 0n);
+      nineOwnSummary = {
+        feePaidFull: allFullFeesPaid,
+        taxPaidExternal: allExtTaxesPaid,
+        totalOwnRealized: allFullFeesPaid + allExtTaxesPaid,
+        feeDueFull: allFullFeesDue,
+        taxDueExternal: allExtTaxesDue,
+        totalOwnDue: allFullFeesDue + allExtTaxesDue
+      };
+    }
+    const commEstEntries = mapFact(projection.commEstimated, (x) => inRange(x.date, range));
+    const commDueEntries = mapFact(projection.commDue, (x) => inRange(x.date, range));
+    const commPaidEntries = mapFact(projection.commPaid, (x) => inRange(x.date, range));
+    const expPaidEntries = mapFact(projection.expensesPaid, (x) => inRange(x.date, range));
+    const expDueEntries = mapFact(projection.expensesDue, (x) => inRange(x.show.saleDate || x.date, range));
+    const sharesPaidEntries = mapFact(projection.sharesPaid, (x) => inRange(x.date, range));
+    const sharesProvEntries = mapFact(projection.sharesProvisional, (x) => inRange(x.date, range));
+    const sharesClosedEntries = mapFact(projection.sharesClosed, (x) => inRange(x.date, range));
+    const benPaidAll = [...expPaidEntries, ...commPaidEntries, ...sharesPaidEntries];
+    const benDueAll = [...expDueEntries, ...commDueEntries];
+    const benMap = /* @__PURE__ */ new Map();
+    for (const e of [...benPaidAll, ...benDueAll]) {
+      const id = e.beneficiaryId || e.extra || "sem-id";
+      const name = e.beneficiaryName || e.extra || "N\xE3o informado";
+      if (!benMap.has(id)) {
+        benMap.set(id, {
+          id,
+          name,
+          expensesPaid: 0n,
+          commissionsPaid: 0n,
+          sharesPaid: 0n,
+          totalPaid: 0n,
+          totalDue: 0n,
+          entries: []
+        });
+      }
+      const row = benMap.get(id);
+      row.entries.push(e);
+      const amt = e.v ?? 0n;
+      if (e.kind.startsWith("Despesa paga")) {
+        row.expensesPaid += amt;
+        row.totalPaid += amt;
+      } else if (e.kind === "Comiss\xE3o paga") {
+        row.commissionsPaid += amt;
+        row.totalPaid += amt;
+      } else if (e.kind === "Carreira paga") {
+        row.sharesPaid += amt;
+        row.totalPaid += amt;
+      } else {
+        row.totalDue += amt;
+      }
+    }
+    const beneficiaryRows = [...benMap.values()].sort(
+      (a, b) => b.totalPaid > a.totalPaid ? 1 : b.totalPaid < a.totalPaid ? -1 : a.name.localeCompare(b.name, "pt-BR")
+    );
+    const beneficiariesEntries = benPaidAll.map((e) => ({
+      ...e,
+      distinctKey: e.beneficiaryId || e.extra
+    }));
+    const buildRecurrence = (list, keyField, labelField) => {
+      const map = /* @__PURE__ */ new Map();
+      let totalVol = 0n;
+      for (const s of list) {
+        const k = s[keyField] || s[labelField];
+        if (!k || /não informado/i.test(s[labelField] || "")) continue;
+        if (!map.has(k)) map.set(k, { id: k, name: s[labelField], count: 0, volume: 0n, shows: [] });
+        const g = map.get(k);
+        g.count += 1;
+        g.volume += s.gross ?? 0n;
+        g.shows.push(s);
+        totalVol += s.gross ?? 0n;
+      }
+      const items = [...map.values()].sort(
+        (a, b) => b.count !== a.count ? b.count - a.count : b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : a.name.localeCompare(b.name, "pt-BR")
+      );
+      const recurring = items.filter((i) => i.count >= 2);
+      const top3Vol = bigSum(
+        [...items].sort((a, b) => b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0).slice(0, 3).map((i) => i.volume)
+      );
+      const top3Pct = totalVol > 0n ? BigInt(Math.round(Number(top3Vol) * 1e3 / Number(totalVol))) : null;
+      return { totalDistinct: items.length, recurringCount: recurring.length, top3Pct, items };
+    };
+    const clientRecurrence = ["institutional", "team", "seller"].includes(vm) ? buildRecurrence(soldActive, "clientId", "client") : { totalDistinct: 0, recurringCount: 0, top3Pct: null, items: [] };
+    const venueRecurrence = buildRecurrence(soldActive, "venueId", "venue");
+    let rankingByValue = [];
+    let rankingByCount = [];
+    if (projection.canSeeRanking) {
+      const rMap = /* @__PURE__ */ new Map();
+      for (const f of projection.rankingFacts) {
+        if (!inRange(f.saleDate, range)) continue;
+        if (vm === "institutional" && scope !== "all") {
+          if (scope === "full" && f.opCategory !== "full") continue;
+          if (scope === "external_intermediated" && f.opCategory !== "external_intermediated") continue;
+          if (scope === "external" && f.opCategory !== "external_intermediated") continue;
+          if (scope === "external_accompanied") continue;
+        }
+        if (!rMap.has(f.sellerId)) {
+          rMap.set(f.sellerId, {
+            sellerId: f.sellerId,
+            seller: f.seller,
+            volume: 0n,
+            count: 0,
+            fullVolume: 0n,
+            extVolume: 0n,
+            showIds: /* @__PURE__ */ new Set()
+          });
+        }
+        const g = rMap.get(f.sellerId);
+        if (f.gross != null) {
+          g.volume += f.gross;
+          if (f.opCategory === "full") g.fullVolume += f.gross;
+          else g.extVolume += f.gross;
+        }
+        if (!f.isGlobalRemainder) {
+          g.count += 1;
+          if (f.showId) g.showIds.add(f.showId);
+        }
+      }
+      const allRank = [...rMap.values()];
+      rankingByValue = [...allRank].sort(
+        (a, b) => b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : a.seller.localeCompare(b.seller, "pt-BR")
+      );
+      rankingByCount = [...allRank].sort(
+        (a, b) => b.count !== a.count ? b.count - a.count : b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : a.seller.localeCompare(b.seller, "pt-BR")
+      );
+    }
+    const metrics = {
+      sold: makeSpec({
+        key: "sold",
+        title: vm === "team" ? "Volume vendido da equipe" : vm === "artist" ? "Volume dos meus Shows" : vm === "seller" ? "Minhas vendas vigentes" : "Vendido pela Nine",
+        entries: soldEntries,
+        rule: "Volume vigente por data de confirma\xE7\xE3o comercial (D07.2). Exclui cancelamentos efetivos e conta pacote global 1\xD7 sem duplica\xE7\xE3o.",
+        applicable: soldOwnApplicable,
+        naReason: vm === "producer" ? "Vis\xE3o de Produ\xE7\xE3o foca Shows e custos do seu escopo." : "Vendas apenas acompanhadas n\xE3o integram autoria comercial Nine.",
+        period: periodStr
+      }),
+      soldOriginal: makeSpec({
+        key: "soldOriginal",
+        title: "Volume originalmente vendido",
+        entries: origEntries,
+        rule: "Volume original da coorte comercial no per\xEDodo, incluindo apresenta\xE7\xF5es canceladas posteriormente (D07.3).",
+        applicable: soldOwnApplicable,
+        naReason: "Fora do recorte comercial.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      volume: makeSpec({
+        key: "volume",
+        title: "Volume acompanhado",
+        entries: volumeEntries,
+        rule: "Total vigente no recorte autorizado, incluindo vendas full, intermedia\xE7\xE3o externa e acompanhamento externo.",
+        applicable: vm === "institutional",
+        naReason: "Indicador institucional Nine.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      external: makeSpec({
+        key: "external",
+        title: "Vendas externas acompanhadas",
+        entries: extEntries,
+        rule: "Apresenta\xE7\xF5es vigentes sem autoria comercial Nine, apenas acompanhadas no per\xEDodo.",
+        applicable: extAccApplicable,
+        naReason: "Fora do recorte selecionado.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      count: makeSpec({
+        key: "count",
+        title: "Apresenta\xE7\xF5es confirmadas",
+        entries: countEntries,
+        type: "count",
+        rule: "Quantidade de apresenta\xE7\xF5es vigentes pela data de confirma\xE7\xE3o comercial (inclui membros de pacote global, ADV-05).",
+        period: periodStr
+      }),
+      countOwn: makeSpec({
+        key: "countOwn",
+        title: "Apresenta\xE7\xF5es vendidas pela Nine",
+        entries: countOwnEntries,
+        type: "count",
+        applicable: vm === "institutional" && scope !== "external_accompanied",
+        naReason: "Autoria comercial Nine fora deste recorte.",
+        rule: "Apresenta\xE7\xF5es vigentes com autoria comercial Nine no per\xEDodo.",
+        period: periodStr
+      }),
+      artists: makeSpec({
+        key: "artists",
+        title: "Artistas com vendas",
+        entries: artistsEntries,
+        type: "distinct",
+        rule: "Artistas distintos com apresenta\xE7\xE3o vigente confirmada no per\xEDodo (n\xE3o aditivo).",
+        period: periodStr
+      }),
+      scheduled: makeSpec({
+        key: "scheduled",
+        title: "Shows programados",
+        entries: scheduledEntries,
+        type: "count",
+        rule: "Apresenta\xE7\xF5es vigentes pela data do Show (programa\xE7\xE3o; realiza\xE7\xE3o factual requer fechamento/confirma\xE7\xE3o).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      closedShows: makeSpec({
+        key: "closedShows",
+        title: "Shows fechados",
+        entries: closedEntries,
+        type: "count",
+        applicable: ["institutional", "team", "finance", "artist"].includes(vm),
+        naReason: "Fechamento financeiro fora deste papel.",
+        rule: "Apresenta\xE7\xF5es com fechamento financeiro conclu\xEDdo na data de conclus\xE3o.",
+        period: periodStr
+      }),
+      cache: makeSpec({
+        key: "cache",
+        title: "Ticket m\xE9dio de cach\xEA",
+        entries: cacheEntries,
+        type: "avg",
+        totalUniverseCount: soldActive.length,
+        knownCount: knownCacheCount,
+        coverage: knownCacheCount + " de " + soldActive.length + " apresenta\xE7\xF5es com base conhecida",
+        rule: "M\xE9dia aritm\xE9tica do cach\xEA original por apresenta\xE7\xE3o com base conhecida (D07.4). Sem imputa\xE7\xE3o de zero nem rateio de pacote.",
+        period: periodStr
+      }),
+      bruto: makeSpec({
+        key: "bruto",
+        title: "Ticket m\xE9dio bruto",
+        entries: brutoEntries,
+        type: "avg",
+        totalUniverseCount: soldActive.length,
+        knownCount: knownBrutoCount,
+        coverage: knownBrutoCount + " de " + soldActive.length + " apresenta\xE7\xF5es com pre\xE7o individual conhecido",
+        rule: "M\xE9dia aritm\xE9tica do valor bruto por apresenta\xE7\xE3o com pre\xE7o individual conhecido (D07.4).",
+        period: periodStr
+      }),
+      cancel: makeSpec({
+        key: "cancel",
+        title: "Cancelamentos da coorte",
+        entries: cancelCohortEntries,
+        rule: "Apresenta\xE7\xF5es vendidas no per\xEDodo e posteriormente canceladas (data do cancelamento preservada separadamente, D07.3).",
+        applicable: vm !== "producer",
+        naReason: "Indicador comercial fora da vis\xE3o de Produ\xE7\xE3o.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      cancelEvents: makeSpec({
+        key: "cancelEvents",
+        title: "Cancelamentos ocorridos",
+        entries: cancelEventEntries,
+        rule: "Apresenta\xE7\xF5es cujo evento de cancelamento ocorreu dentro do per\xEDodo, independentemente do m\xEAs da venda (D07.3).",
+        applicable: vm !== "producer",
+        naReason: "Indicador comercial fora da vis\xE3o de Produ\xE7\xE3o.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      conversion: makeSpec({
+        key: "conversion",
+        title: "Convers\xE3o de negocia\xE7\xF5es",
+        entries: convEntries,
+        type: "pct",
+        applicable: conversionApplicable,
+        naReason: "Convers\xE3o comercial dispon\xEDvel apenas em vis\xF5es comerciais/gest\xE3o.",
+        numerator: convConfirmed.length,
+        denominator: convDen,
+        coverage: convDen > 0 ? convConfirmed.length + " confirmadas de " + convDen + " encerradas (" + convOpen.length + " em aberto \xE0 parte)" : "Sem negocia\xE7\xF5es encerradas no per\xEDodo (" + convOpen.length + " em aberto \xE0 parte)",
+        rule: "Confirmadas alguma vez \xF7 (confirmadas + expiradas/perdidas nunca confirmadas), conforme D07.5. Negocia\xE7\xF5es abertas ficam fora do denominador.",
+        extraMeta: { confirmed: convConfirmed.length, lost: convLost.length, open: convOpen.length },
+        period: periodStr
+      }),
+      openNegotiations: makeSpec({
+        key: "openNegotiations",
+        title: "Negocia\xE7\xF5es em aberto",
+        entries: openNegEntries,
+        type: "count",
+        applicable: conversionApplicable,
+        naReason: "Fora desta vis\xE3o.",
+        rule: "Negocia\xE7\xF5es cadastradas ainda ativas sem confirma\xE7\xE3o comercial (exibidas separadamente da convers\xE3o).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      nineReceipts: makeSpec({
+        key: "nineReceipts",
+        title: "Recebido do contratante \xB7 Nine",
+        entries: nineRecEntries,
+        applicable: nineReceiptsApplicable,
+        naReason: "Caixa sob cust\xF3dia Nine fora deste contexto/escopo.",
+        rule: "Entradas efetivas de contratantes na cust\xF3dia Nine (inclui valores de terceiros em tr\xE2nsito; n\xE3o \xE9 receita pr\xF3pria Nine).",
+        period: periodStr
+      }),
+      extReceipts: makeSpec({
+        key: "extReceipts",
+        title: "Recebido \xB7 Equipe externa",
+        entries: extRecEntries,
+        applicable: extReceiptsApplicable,
+        naReason: "Recebimentos de equipes externas fora do recorte Full.",
+        rule: "Entradas efetivas de contratantes sob cust\xF3dia direta de equipe externa.",
+        period: periodStr
+      }),
+      clientReceipts: makeSpec({
+        key: "clientReceipts",
+        title: vm === "team" ? "Recebido dos contratantes" : "Recebido \xB7 todos titulares",
+        entries: allClientRecEntries,
+        applicable: financeSectionApplicable,
+        naReason: "Fluxo de recebimentos dispon\xEDvel para gest\xE3o e financeiro.",
+        coverage: unknownRecEntries.length > 0 ? unknownRecEntries.length + " lan\xE7amento(s) com origem pendente de confer\xEAncia" : "",
+        rule: "Entradas reais de contratantes deduplicadas por dep\xF3sito, sem somar repasses entre equipes.",
+        period: periodStr
+      }),
+      refunds: makeSpec({
+        key: "refunds",
+        title: "Devolu\xE7\xF5es registradas",
+        entries: periodRefunds,
+        applicable: financeSectionApplicable,
+        naReason: "Dispon\xEDvel nas vis\xF5es financeiras.",
+        rule: "Sa\xEDdas efetivas de devolu\xE7\xE3o em Shows cancelados, registradas em sua data real (D07.3).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      plan: makeSpec({
+        key: "plan",
+        title: "Previs\xE3o negociada",
+        entries: periodPlanEntries,
+        applicable: financeSectionApplicable,
+        naReason: "Previs\xE3o financeira dispon\xEDvel para gest\xE3o e financeiro.",
+        rule: "Parcelas pactuadas datadas no per\xEDodo (horizonte futuro pr\xF3prio, UX4-Q04; n\xE3o equivale a dinheiro recebido).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      planFuture: makeSpec({
+        key: "planFuture",
+        title: "Previs\xE3o futura total",
+        entries: futurePlanEntries,
+        applicable: financeSectionApplicable,
+        naReason: "Previs\xE3o financeira dispon\xEDvel para gest\xE3o e financeiro.",
+        rule: "Todas as parcelas negociadas com vencimento a partir da data de observa\xE7\xE3o (" + formatDate(projection.cutoff) + "), sem corte retroativo (UX4-Q04).",
+        period: projection.cutoff + "|2999-12-31",
+        neutralDelta: true
+      }),
+      unknownPlan: makeSpec({
+        key: "unknownPlan",
+        title: "Saldo contratado sem previs\xE3o datada",
+        entries: unknownPlanEntries,
+        applicable: financeSectionApplicable,
+        naReason: "Dispon\xEDvel nas vis\xF5es financeiras.",
+        rule: "Parcela do volume contratado vigente da coorte ainda sem data pactuada (nunca inventa m\xEAs; posi\xE7\xE3o vigente hoje).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      rep: makeSpec({
+        key: "rep",
+        title: vm === "team" ? "Repasses entre equipes" : "Repasses realizados",
+        entries: periodTransferEntries,
+        applicable: financeSectionApplicable,
+        naReason: "Dispon\xEDvel nas vis\xF5es financeiras.",
+        rule: "Transfer\xEAncias efetivas entre equipes na data realizada (n\xE3o s\xE3o novas vendas nem novos recebimentos).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      transitPending: makeSpec({
+        key: "transitPending",
+        title: "Terceiros em tr\xE2nsito (pendente)",
+        entries: currentTransitEntries,
+        applicable: financeSectionApplicable,
+        naReason: "Dispon\xEDvel nas vis\xF5es financeiras.",
+        rule: "Posi\xE7\xE3o vigente hoje das obriga\xE7\xF5es de repasse entre equipes ainda em aberto.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      feeDue: makeSpec({
+        key: "feeDue",
+        title: "Fee Nine devido (coorte)",
+        entries: feeDueEntries,
+        applicable: feeApplicable,
+        naReason: "Fee pr\xF3prio Nine fora deste recorte externo.",
+        coverage: feeDueEntries.length ? feeDueEntries.filter((e) => e.v != null).length + " de " + feeDueEntries.length + " com base conhecida" : "",
+        rule: "Fee Nine sobre cach\xEA original das vendas do per\xEDodo (posi\xE7\xE3o vigente hoje para a coorte; n\xE3o \xE9 caixa).",
+        period: periodStr
+      }),
+      feePaid: makeSpec({
+        key: "feePaid",
+        title: "Fee Nine acertado",
+        entries: feePaidEntries,
+        applicable: feeApplicable,
+        naReason: "Fee pr\xF3prio Nine fora deste recorte externo.",
+        rule: "Fee efetivamente acertado pela data do acerto interno (n\xE3o equivale a entrada banc\xE1ria adicional).",
+        period: periodStr
+      }),
+      feeOpen: makeSpec({
+        key: "feeOpen",
+        title: "Fee Nine pendente (coorte)",
+        entries: feeOpenEntries,
+        applicable: feeApplicable,
+        naReason: "Fee pr\xF3prio Nine fora deste recorte externo.",
+        rule: "Saldo vigente hoje de Fee Nine da coorte de venda selecionada.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      taxDue: makeSpec({
+        key: "taxDue",
+        title: "Taxas de equipes devidas",
+        entries: taxDueEntries,
+        applicable: taxApplicable,
+        naReason: "Taxas de equipes externas fora do recorte Full.",
+        rule: "Obriga\xE7\xF5es ativas de Taxa Nine Shows na coorte de venda (isentos n\xE3o geram cobran\xE7a R$ 0).",
+        period: periodStr
+      }),
+      taxDeclared: makeSpec({
+        key: "taxDeclared",
+        title: "Taxas informadas (a conferir)",
+        entries: taxDeclaredEntries,
+        applicable: taxApplicable,
+        naReason: "Taxas de equipes externas fora do recorte Full.",
+        rule: "Pagamentos informados pela equipe externa aguardando confer\xEAncia Nine (nunca contam como receita confirmada Nine, D05.5).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      taxNotLocated: makeSpec({
+        key: "taxNotLocated",
+        title: "Taxas n\xE3o localizadas",
+        entries: taxNotLocEntries,
+        applicable: taxApplicable,
+        naReason: "Taxas de equipes externas fora do recorte Full.",
+        rule: "Pagamentos informados que a Nine sinalizou como n\xE3o localizados no extrato (aguardando complementa\xE7\xE3o/confer\xEAncia).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      taxPaid: makeSpec({
+        key: "taxPaid",
+        title: vm === "team" ? "Taxa Nine confirmada" : "Taxas de equipes recebidas",
+        entries: taxPaidEntries,
+        applicable: taxApplicable,
+        naReason: "Taxas de equipes externas fora do recorte Full.",
+        rule: "Recebimentos efetivamente confirmados pela Nine em titular autorizado (D05.5 / R05\u2013R06).",
+        period: periodStr
+      }),
+      taxExcess: makeSpec({
+        key: "taxExcess",
+        title: "Excedente em taxas",
+        entries: taxExcessEntries,
+        applicable: taxApplicable,
+        naReason: "Taxas de equipes externas fora do recorte Full.",
+        rule: "Valores pagos ou informados acima da Taxa Nine devida (mantidos explicitamente para regulariza\xE7\xE3o, R07).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      taxOpen: makeSpec({
+        key: "taxOpen",
+        title: "Taxas a receber (coorte)",
+        entries: taxOpenEntries,
+        applicable: taxApplicable,
+        naReason: "Taxas de equipes externas fora do recorte Full.",
+        rule: "Saldo vigente hoje das Taxas Nine da coorte de venda selecionada.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      commEstimated: makeSpec({
+        key: "commEstimated",
+        title: vm === "seller" ? "Minhas comiss\xF5es previstas" : "Comiss\xF5es previstas",
+        entries: commEstEntries,
+        applicable: commApplicable,
+        naReason: "Comiss\xF5es fora desta vis\xE3o.",
+        rule: "Comiss\xF5es previstas/constitu\xEDdas das vendas confirmadas no per\xEDodo (posi\xE7\xE3o vigente hoje para a coorte).",
+        period: periodStr
+      }),
+      commDue: makeSpec({
+        key: "commDue",
+        title: vm === "seller" ? "Minhas comiss\xF5es a receber" : "Comiss\xF5es devidas",
+        entries: commDueEntries,
+        applicable: commApplicable,
+        naReason: "Comiss\xF5es fora desta vis\xE3o.",
+        rule: "Saldo vigente hoje de comiss\xF5es ainda n\xE3o pagas da coorte.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      commPaid: makeSpec({
+        key: "commPaid",
+        title: vm === "seller" ? "Minhas comiss\xF5es pagas" : "Comiss\xF5es pagas",
+        entries: commPaidEntries,
+        applicable: commApplicable,
+        naReason: "Comiss\xF5es fora desta vis\xE3o.",
+        rule: "Comiss\xF5es efetivamente pagas na data real do pagamento.",
+        period: periodStr
+      }),
+      expensesPaid: makeSpec({
+        key: "expensesPaid",
+        title: "Despesas pagas conhecidas",
+        entries: expPaidEntries,
+        applicable: costsApplicable,
+        naReason: "Custos de produ\xE7\xE3o fora desta vis\xE3o.",
+        coverage: vm === "institutional" && scope !== "full" ? "Cobertura externa parcial (custos de equipes externas sem gest\xE3o Nine podem estar indispon\xEDveis)" : "",
+        rule: "Despesas e pagamentos de equipe efetivamente pagos na data real; aus\xEAncia externa nunca equivale a zero.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      expensesDue: makeSpec({
+        key: "expensesDue",
+        title: "Despesas a pagar (vigente)",
+        entries: expDueEntries,
+        applicable: costsApplicable,
+        naReason: "Custos de produ\xE7\xE3o fora desta vis\xE3o.",
+        rule: "Saldo vigente hoje das despesas registradas ainda pendentes de pagamento.",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      sharesPaid: makeSpec({
+        key: "sharesPaid",
+        title: vm === "artist" ? "Meus repasses de carreira pagos" : "Carreira paga conhecida",
+        entries: sharesPaidEntries,
+        applicable: ["institutional", "team", "finance", "artist"].includes(vm),
+        naReason: "Participa\xE7\xF5es de carreira fora desta vis\xE3o.",
+        rule: "Participa\xE7\xF5es efetivamente pagas na data real do pagamento.",
+        period: periodStr
+      }),
+      sharesProvisional: makeSpec({
+        key: "sharesProvisional",
+        title: vm === "artist" ? "Carreira provis\xF3ria (Shows abertos)" : "Carreira provis\xF3ria (em andamento)",
+        entries: sharesProvEntries,
+        applicable: ["institutional", "team", "finance", "artist"].includes(vm),
+        naReason: "Fora desta vis\xE3o.",
+        rule: "Estimativa em andamento de Shows ainda n\xE3o fechados (N\xC3O equivale a demonstrativo definitivo, C24).",
+        period: periodStr,
+        neutralDelta: true
+      }),
+      sharesClosed: makeSpec({
+        key: "sharesClosed",
+        title: vm === "artist" ? "Carreira fechada (demonstrativos)" : "Resultado carreira fechado",
+        entries: sharesClosedEntries,
+        applicable: ["institutional", "team", "finance", "artist"].includes(vm),
+        naReason: "Fora desta vis\xE3o.",
+        rule: "Participa\xE7\xF5es consolidadas em fechamentos financeiros conclu\xEDdos na data de conclus\xE3o.",
+        period: periodStr
+      }),
+      beneficiaries: makeSpec({
+        key: "beneficiaries",
+        title: "Benefici\xE1rios pagos",
+        entries: beneficiariesEntries,
+        type: "distinct",
+        applicable: ["institutional", "team", "finance"].includes(vm),
+        naReason: "Presta\xE7\xE3o por benefici\xE1rio dispon\xEDvel para gest\xE3o e financeiro.",
+        rule: "Pessoas/empresas distintas que receberam pagamentos efetivos (despesas, comiss\xF5es ou carreira) sem duplicar multipapel.",
+        period: periodStr,
+        neutralDelta: true
+      })
+    };
+    return {
+      range,
+      periodStr,
+      scope,
+      viewMode: vm,
+      shows: authShows,
+      soldActive,
+      soldOwn,
+      soldExtAcc,
+      soldCanceledCohort,
+      canceledEvents,
+      metrics,
+      nineOwnSummary,
+      beneficiaryRows,
+      clientRecurrence,
+      venueRecurrence,
+      rankingByValue,
+      rankingByCount,
+      canSeeRanking: projection.canSeeRanking && !(vm === "institutional" && scope === "external_accompanied"),
+      rankingIsAggregatedOnly: projection.rankingIsAggregatedOnly,
+      unknownReceiptsCount: unknownRecEntries.length
+    };
+  }
+  function tabMetricKeys(tabId, model) {
+    const vm = model.viewMode;
+    const overviewByRole = vm === "finance" ? ["clientReceipts", "planFuture", "feePaid", "taxPaid", "expensesPaid", "nineReceipts", "extReceipts", "rep", "commPaid", "sharesClosed", "sharesPaid", "sold", "count"] : vm === "artist" ? ["scheduled", "sharesClosed", "sharesPaid", "sharesProvisional", "closedShows", "cache", "bruto", "sold", "count"] : vm === "producer" ? ["scheduled", "count", "artists", "expensesPaid", "expensesDue"] : [
+      "sold",
+      "count",
+      "cache",
+      "feePaid",
+      "taxPaid",
+      "clientReceipts",
+      "commPaid",
+      "expensesPaid",
+      "sharesClosed",
+      "sharesPaid",
+      "conversion",
+      "volume",
+      "external",
+      "countOwn",
+      "bruto",
+      "cancelEvents",
+      "scheduled"
+    ];
+    const map = {
+      overview: overviewByRole,
+      commercial: [
+        "sold",
+        "soldOriginal",
+        "conversion",
+        "openNegotiations",
+        "countOwn",
+        "count",
+        "external",
+        "bruto",
+        "cache",
+        "cancel",
+        "cancelEvents",
+        "volume"
+      ],
+      artists: ["artists", "scheduled", "closedShows", "cache", "bruto", "sold", "count"],
+      finance: [
+        "clientReceipts",
+        "nineReceipts",
+        "extReceipts",
+        "plan",
+        "planFuture",
+        "rep",
+        "transitPending",
+        "feePaid",
+        "feeDue",
+        "taxPaid",
+        "taxDeclared",
+        "commPaid",
+        "sharesClosed",
+        "sharesProvisional",
+        "refunds"
+      ],
+      costs: ["expensesPaid", "expensesDue", "sharesPaid", "commPaid", "beneficiaries"]
+    };
+    const candidates = map[tabId] || map.overview;
+    return candidates.filter((k) => model.metrics[k]?.applicable);
+  }
+  function resolveActiveMetricKey(tabId, model, requestedKey) {
+    const allowed = tabMetricKeys(tabId, model);
+    if (requestedKey && allowed.includes(requestedKey) && model.metrics[requestedKey]?.applicable) {
+      return requestedKey;
+    }
+    return allowed[0] || "count";
+  }
+  function buildTimeBuckets(range) {
+    const [a, b] = range;
+    if (!a || !b || a === "1900-01-01" || b === "2999-12-31") return [];
+    const n = spanDays(a, b);
+    const out = [];
+    let d = a;
+    let guard = 0;
+    while (d <= b && guard++ < 400) {
+      let e = n <= 35 ? d : n <= 110 ? addDaysIso(d, 6) : endOfMonth(d.slice(0, 7));
+      if (e > b) e = b;
+      out.push({
+        a: d,
+        b: e,
+        label: n <= 110 ? d.slice(8, 10) + "/" + d.slice(5, 7) : d.slice(5, 7) + "/" + d.slice(2, 4)
+      });
+      d = addDaysIso(e, 1);
+    }
+    return out;
+  }
+  function computeComparisonDelta(currentSpec, priorSpec) {
+    if (!currentSpec || !currentSpec.applicable || currentSpec.value == null) {
+      return { text: "Sem base", cls: "neutral", pct: null };
+    }
+    if (!priorSpec || !priorSpec.applicable || priorSpec.value == null) {
+      return { text: "Sem base anterior", cls: "neutral", pct: null };
+    }
+    const cur = currentSpec.value;
+    const prev = priorSpec.value;
+    if (prev === 0n) {
+      if (cur === 0n) return { text: "Sem varia\xE7\xE3o", cls: "neutral", pct: 0 };
+      return { text: "Sem base percentual", cls: "neutral", pct: null };
+    }
+    const diff = cur - prev;
+    const pct = Number(diff) / Math.abs(Number(prev)) * 100;
+    const formatted = (pct > 0 ? "\u2191 +" : pct < 0 ? "\u2193 " : "") + pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+    const cls = currentSpec.neutralDelta ? "neutral" : pct > 0 ? "up" : pct < 0 ? "down" : "neutral";
+    return { text: formatted, cls, pct };
+  }
+  function buildShortInsight(currentSpec, priorSpec) {
+    if (!currentSpec || !currentSpec.applicable) {
+      return currentSpec?.naReason || "Indicador n\xE3o aplic\xE1vel a este recorte.";
+    }
+    if (currentSpec.value == null || currentSpec.status === "unknown") {
+      return "Ainda n\xE3o h\xE1 base conhecida suficiente para calcular este indicador neste recorte.";
+    }
+    if (!priorSpec || priorSpec.value == null) {
+      return "Total do recorte: " + formatMetricValue(currentSpec) + (currentSpec.coverage ? " \xB7 " + currentSpec.coverage + "." : ".");
+    }
+    const cur = currentSpec.value;
+    const prev = priorSpec.value;
+    if (prev === 0n && cur !== 0n) {
+      return "H\xE1 resultado neste per\xEDodo (" + formatMetricValue(currentSpec) + "), sem base percentual no per\xEDodo comparado.";
+    }
+    if (cur === prev) {
+      return "O indicador permaneceu est\xE1vel em " + formatMetricValue(currentSpec) + " frente ao per\xEDodo comparado.";
+    }
+    const absDiff = cur > prev ? cur - prev : prev - cur;
+    const diffText = currentSpec.type === "count" || currentSpec.type === "distinct" ? Number(absDiff).toLocaleString("pt-BR") : currentSpec.type === "pct" ? (Number(absDiff) / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " p.p." : formatMoneyBig(absDiff);
+    return diffText + (cur > prev ? " a mais" : " a menos") + " que no per\xEDodo comparado.";
+  }
+  function buildTimeSeries(projection, filters, metricKey, range, compareRange = null, compareMode = "none") {
+    let chartRange = range;
+    if (range[0] === "1900-01-01" || range[1] === "2999-12-31") {
+      const allDates = [
+        ...projection.shows.map((s) => s.saleDate),
+        ...projection.shows.map((s) => s.showDate),
+        ...projection.receipts.map((r) => r.date),
+        ...projection.plans.map((p) => p.date)
+      ].filter(Boolean).sort();
+      if (!allDates.length) return [];
+      chartRange = [allDates[0].slice(0, 7) + "-01", endOfMonth(allDates.at(-1).slice(0, 7))];
+    }
+    const buckets = buildTimeBuckets(chartRange);
+    const [a] = chartRange;
+    const [pa] = compareRange || [a];
+    return buckets.map((b) => {
+      const curModel = evaluateReportModel(projection, filters, [b.a, b.b]);
+      const current2 = curModel.metrics[metricKey];
+      let prior = null;
+      if (compareRange && compareMode !== "none") {
+        const pRange = compareMode === "year" ? [priorYearDate(b.a), priorYearDate(b.b)] : [addDaysIso(pa, spanDays(a, b.a) - 1), addDaysIso(pa, spanDays(a, b.b) - 1)];
+        prior = evaluateReportModel(projection, filters, pRange).metrics[metricKey];
+      }
+      return {
+        ...b,
+        current: current2,
+        prior,
+        v: current2?.applicable ? current2.value : null,
+        pv: prior?.applicable ? prior.value : null
+      };
+    });
+  }
+  function groupMetricSpec(spec, groupBy) {
+    if (!spec || !spec.applicable) return [];
+    const map = /* @__PURE__ */ new Map();
+    for (const e of spec.entries) {
+      const key = groupBy === "beneficiary" ? e.beneficiaryName || e.extra || "Sem informa\xE7\xE3o" : e.s?.[groupBy] || "Sem informa\xE7\xE3o";
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(e);
+    }
+    return [...map.entries()].map(([name, entries]) => {
+      let sp;
+      if (spec.type === "pct") {
+        const conf = entries.filter((e) => e.v === 1n).length;
+        const den = entries.length;
+        sp = makeSpec({
+          key: spec.key,
+          title: name + " \xB7 " + spec.title,
+          entries,
+          type: "pct",
+          numerator: conf,
+          denominator: den,
+          coverage: conf + " de " + den + " encerradas",
+          rule: spec.rule,
+          period: spec.period
+        });
+      } else {
+        const known = entries.filter((e) => e.v != null).length;
+        sp = makeSpec({
+          key: spec.key,
+          title: name + " \xB7 " + spec.title,
+          entries,
+          type: spec.type,
+          totalUniverseCount: entries.length,
+          knownCount: known,
+          coverage: spec.type === "avg" ? known + " de " + entries.length + " com base conhecida" : "",
+          rule: spec.rule,
+          period: spec.period
+        });
+      }
+      return { name, spec: sp };
+    }).sort((x, y) => {
+      const xv = x.spec.value ?? -999999999999n;
+      const yv = y.spec.value ?? -999999999999n;
+      if (yv > xv) return 1;
+      if (yv < xv) return -1;
+      return x.name.localeCompare(y.name, "pt-BR");
+    });
+  }
+  function sanitizeCsvCell(raw) {
+    const str = String(raw ?? "");
+    const dangerous = /^[\t\r]*[=+@]/.test(str) || /^[\t\r]+/.test(str) || /^[\t\r]*-/.test(str) && !/^-\d+(?:[.,]\d+)?$/.test(str.trim());
+    const safe = dangerous ? "'" + str : str;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  }
+  function buildCsvContent(headers, rows) {
+    const lines = [headers, ...rows].map((row) => row.map(sanitizeCsvCell).join(";"));
+    return "\uFEFF" + lines.join("\r\n");
+  }
+  function buildMetricCompositionCsv(spec, scopeText, includeAgreementIds = true) {
+    const headers = [
+      "Indicador",
+      "Recorte",
+      "Estado / Cobertura",
+      ...includeAgreementIds ? ["ID apresenta\xE7\xE3o", "ID acordo"] : [],
+      "Artista",
+      "Show",
+      "Cidade",
+      "UF",
+      "Estabelecimento",
+      "Data pertinente",
+      "Natureza",
+      "Informa\xE7\xE3o",
+      "Valor contribui\xE7\xE3o"
+    ];
+    const stateCol = !spec.applicable ? "N\xE3o se aplica" : spec.status === "unknown" ? "Sem base" : spec.coverage || "Completo";
+    const rows = (spec.entries ?? []).map((e) => [
+      spec.title,
+      scopeText,
+      stateCol,
+      ...includeAgreementIds ? [e.s?.id || "", e.s?.dealId || ""] : [],
+      e.s?.artist || "",
+      e.s?.title || "",
+      e.s?.city || "",
+      e.s?.uf || "",
+      e.s?.venue || "",
+      e.d ? formatDate(e.d) : "Sem data",
+      e.kind || "",
+      e.extra || "",
+      spec.type === "count" || spec.type === "distinct" ? "1" : spec.type === "pct" ? e.v === 1n ? "Confirmada" : "N\xE3o confirmada" : e.v == null ? "Sem base" : (Number(e.v) / 100).toFixed(2).replace(".", ",")
+    ]);
+    return buildCsvContent(headers, rows);
+  }
+
   // src/views.mjs
   var paths = {
     home: '<path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/>',
@@ -11604,7 +13941,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     check: '<path d="m5 12 4 4L19 6"/>',
     vial: '<path d="M9 3h6m-5 0v7l-5 7a2 2 0 0 0 2 4h10a2 2 0 0 0 2-4l-5-7V3M8 15h8"/>',
     edit: '<path d="m15 5 4 4m1-1-9 9-5 1 1-5 9-9a2.8 2.8 0 0 1 4 4Z"/>',
-    file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h6"/>'
+    file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h6"/>',
+    reports: '<path d="M4 19h16M7 15v-5M12 15V7M17 15v-3"/>'
   };
   function icon(name, size = 18) {
     return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + "</svg>";
@@ -11656,7 +13994,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const allowArtists = state2?.people ? ARTISTS.some((a) => canOpenArtistProfile(state2, actor, a)) : financeAccess(role) || role === "manager" || ROLES[role]?.artist;
     const allowTeams = state2?.people ? canManagePeople(state2, actor) : isAdmin(role);
     const allowArtistHome = Boolean(ctx?.isArtist);
-    const links = link2("inicio", "In\xEDcio", "home") + link2("agenda", "Agenda", "calendar") + (allowCommercial ? link2("comercial", "Comercial", "case") : "") + (allowProd ? link2("producao", "Produ\xE7\xE3o", "production") : "") + (allowFin ? link2("financeiro", "Financeiro", "finance") : "") + (allowArtistHome ? link2("meus-shows", "Meus Shows", "file") : "") + (allowArtists ? link2("artistas", "Artistas", "artist") : "") + (allowTeams ? link2("equipes", "Equipes", "building") + link2("pessoas", "Pessoas", "shield") : "");
+    const allowReports = state2 ? canAccessReports(state2, actor) : Boolean(ROLES[role]);
+    const links = link2("inicio", "In\xEDcio", "home") + link2("agenda", "Agenda", "calendar") + (allowCommercial ? link2("comercial", "Comercial", "case") : "") + (allowProd ? link2("producao", "Produ\xE7\xE3o", "production") : "") + (allowFin ? link2("financeiro", "Financeiro", "finance") : "") + (allowArtistHome ? link2("meus-shows", "Meus Shows", "file") : "") + (allowArtists ? link2("artistas", "Artistas", "artist") : "") + (allowTeams ? link2("equipes", "Equipes", "building") + link2("pessoas", "Pessoas", "shield") : "") + (allowReports ? link2("relatorios", "Relat\xF3rios", "reports") : "");
     const resetLabel = demoMeta?.resetLabel || "Reiniciar dados sint\xE9ticos";
     const footerLeft = demoMeta?.footerLeft || "NINE / Laborat\xF3rio P03";
     const footerRight = demoMeta?.footerRight || "Dados sint\xE9ticos \xB7 perfis simulados";
@@ -17345,12 +19684,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     building: "M3 21V7h8v14 M11 21V3h10v18 M7 10v2 M7 15v2 M15 7v2 M17 12v2 M17 17v2",
     doc: "M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h8",
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7 M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
-    plus: "M12 5v14M5 12h14"
+    plus: "M12 5v14M5 12h14",
+    chart: "M4 19h16 M7 15v-5 M12 15V7 M17 15v-3"
   };
   var uxIco = (name, size = 18) => '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + (SVG_PATHS[name] || SVG_PATHS.arrow) + '"/></svg>';
   var pill2 = (text3, kind = "") => '<span class="pill' + (kind ? " " + kind : "") + '">' + esc(text3) + "</span>";
   var av = (name) => '<span class="avatar" aria-hidden="true">' + esc(initialsOf(name)) + "</span>";
-  var norm2 = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+  var norm3 = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   var MONTHS_SHORT = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
   function dateParts(iso) {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { day: "\u2014", month: "DATA" };
@@ -17673,6 +20013,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       shortcuts.push(["#equipes", "Equipes", "Ambientes e v\xEDnculos", "building"]);
       shortcuts.push(["#pessoas", "Pessoas", "Identidades e acessos", "shield"]);
     }
+    if (canAccessReports(state2, actor)) {
+      shortcuts.push(["#relatorios", "Relat\xF3rios", "Indicadores, evolu\xE7\xE3o e exporta\xE7\xE3o", "chart"]);
+    }
     const showHref = (s) => {
       if (ctx.isArtist) return "#meus-shows";
       return "#resumo/" + s.id;
@@ -17755,7 +20098,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!canManagePeople(state2, actor)) {
       return '<div class="panel pad"><h1>Pessoas indispon\xEDveis</h1><p class="subtitle">Esta vis\xE3o est\xE1 dispon\xEDvel para ADMIN Nine e Gestores.</p></div>';
     }
-    const q = norm2(ui2.ux3Query || "");
+    const q = norm3(ui2.ux3Query || "");
     const restrictedManager = !ctx.isNineAdmin && ctx.artistScopeMode !== "all";
     const list = peopleOf(state2).filter((p) => canSeePerson(state2, actor, p)).filter((p) => {
       if (!q) return true;
@@ -17763,7 +20106,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const visibleArtists = restrictedManager ? (l.artists ?? []).filter((a) => actorArtistAuthorized(ctx, a)) : l.artists ?? [];
         return teamName(state2, l.org) + " " + visibleArtists.join(" ");
       }).join(" ");
-      return norm2(text3).includes(q);
+      return norm3(text3).includes(q);
     });
     return '<div class="head"><div><div class="eyebrow">Gest\xE3o</div><h1>Pessoas e v\xEDnculos</h1><p class="subtitle">Cadastre uma vez. Vincule a v\xE1rias equipes e artistas sem duplicar a identidade.</p></div><button type="button" class="primary" data-action="ux3-dialog" data-kind="link-person" data-id="' + esc(ctx.ctx || NINE_TEAM_ID) + '">' + uxIco("plus", 16) + ' Pessoa ou v\xEDnculo</button></div><div class="filter"><input type="search" name="ux3Query" value="' + esc(ui2.ux3Query || "") + '" placeholder="Buscar pessoa, equipe ou artista" aria-label="Buscar pessoa, equipe ou artista" data-ux3-search></div><section class="panel"><div class="sectionhead"><div><h2>Pessoas</h2><p class="muted">' + list.length + " registros no escopo autorizado</p></div></div>" + (list.length ? list.map((p) => personRowHtml(state2, actor, p)).join("") : '<p class="empty">Nenhuma pessoa encontrada.</p>') + "</section>";
   }
@@ -17817,12 +20160,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const unread = notices.filter((n) => !isRead(n)).length;
     const pending = notices.filter((n) => n.kind === "task" && !n.done).length;
     const f = ui2.noticeFilter || "all";
-    const q = norm2(ui2.ux3Query || "");
+    const q = norm3(ui2.ux3Query || "");
     const filtered = notices.filter((n) => {
       if (f === "unread" && isRead(n)) return false;
       if (f === "pending" && !(n.kind === "task" && !n.done)) return false;
       if (f === "resolved" && !n.done) return false;
-      if (q && !norm2(n.title + " " + n.body).includes(q)) return false;
+      if (q && !norm3(n.title + " " + n.body).includes(q)) return false;
       return true;
     });
     return '<div class="head"><div><div class="eyebrow">Comunica\xE7\xF5es</div><h1>Notifica\xE7\xF5es</h1><p class="subtitle">Avisos derivados dos fatos reais do seu ambiente. Marcar como lida n\xE3o resolve uma pend\xEAncia operacional.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="prefs">Prefer\xEAncias de avisos</button></div><div class="filter"><input type="search" name="ux3Query" value="' + esc(ui2.ux3Query || "") + '" placeholder="Buscar aviso, evento ou artista" aria-label="Buscar aviso, evento ou artista" data-ux3-search><select aria-label="Filtrar notifica\xE7\xF5es" name="noticeFilter" data-ux3-filter>' + [
@@ -18041,6 +20384,924 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     };
   }
 
+  // src/reports-views.mjs
+  var CHART_COLORS = [
+    "#44775c",
+    "#91ad73",
+    "#a79dc4",
+    "#c5a477",
+    "#6b9da3",
+    "#b2b87c",
+    "#8692b0",
+    "#b3b9ac"
+  ];
+  var GROUP_NAMES = {
+    artist: "Artista",
+    city: "Cidade",
+    uf: "Estado",
+    venue: "Estabelecimento",
+    seller: "Vendedor",
+    team: "Equipe"
+  };
+  var ORDER_OPTIONS = [
+    ["desc", "Maior valor"],
+    ["asc", "Menor valor"],
+    ["recent", "Mais recente"],
+    ["old", "Mais antigo"],
+    ["artist", "Artista A\u2013Z"],
+    ["city", "Cidade A\u2013Z"],
+    ["venue", "Estabelecimento A\u2013Z"],
+    ["alpha", "Nome A\u2013Z"]
+  ];
+  var norm4 = (x) => String(x ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+  function defaultReportUi() {
+    return {
+      tab: "overview",
+      viewMode: "",
+      period: "all",
+      scope: "full",
+      artist: "all",
+      compare: "none",
+      graph: "line",
+      chartKey: "",
+      group: "artist",
+      distribution: "bars",
+      rank: "value",
+      uf: "all",
+      city: "all",
+      venue: "all",
+      seller: "all",
+      q: "",
+      extra: false,
+      order: "desc",
+      page: 0,
+      from: "2026-01-01",
+      to: "2026-12-31"
+    };
+  }
+  var activeRegistry = {
+    sources: [],
+    tableTitle: "",
+    tableHeaders: [],
+    tableRows: [],
+    scopeText: "",
+    viewMode: "",
+    allowAgreementIds: true
+  };
+  function getReportSource(index) {
+    return activeRegistry.sources[Number(index)] || null;
+  }
+  function getReportTableExport() {
+    return {
+      title: activeRegistry.tableTitle,
+      headers: activeRegistry.tableHeaders,
+      rows: activeRegistry.tableRows
+    };
+  }
+  function addSource(spec) {
+    activeRegistry.sources.push(spec);
+    return activeRegistry.sources.length - 1;
+  }
+  function optsHtml(entries, current2) {
+    return entries.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === current2 ? " selected" : "") + ">" + esc(l) + "</option>").join("");
+  }
+  function selectCtrl(label2, name, entries, current2, attrs = "") {
+    return '<div class="ux04-control"><label>' + esc(label2) + '<select data-report-filter="' + esc(name) + '" name="' + esc(name) + '" ' + attrs + ">" + optsHtml(entries, current2) + "</select></label></div>";
+  }
+  function availablePeriodOptions(projection) {
+    const ymSet = /* @__PURE__ */ new Set();
+    for (const s of projection.shows) {
+      if (s.saleDate) ymSet.add(s.saleDate.slice(0, 7));
+      if (s.showDate) ymSet.add(s.showDate.slice(0, 7));
+    }
+    for (const pl of projection.plans) {
+      if (pl.date) ymSet.add(pl.date.slice(0, 7));
+    }
+    const months = [...ymSet].sort().reverse().slice(0, 18);
+    const yr = projection.cutoff.slice(0, 4);
+    const prevYr = String(Number(yr) - 1);
+    return [
+      ["all", "Todo o hist\xF3rico e futuro"],
+      ["y" + yr, yr + " \xB7 at\xE9 " + formatDate(projection.cutoff)],
+      ["y" + yr + "_full", yr + " \xB7 ano inteiro (incl. futuro)"],
+      ["y" + prevYr, prevYr + " \xB7 ano completo"],
+      ["last30", "\xDAltimos 30 dias"],
+      ["last90", "\xDAltimos 90 dias"],
+      ["last365", "\xDAltimos 365 dias"],
+      ["next30", "Pr\xF3ximos 30 dias (previs\xE3o)"],
+      ["next90", "Pr\xF3ximos 90 dias (previs\xE3o)"],
+      ["next365", "Pr\xF3ximos 12 meses (previs\xE3o)"],
+      ...months.map((m) => [m, formatMonthLabel(m)]),
+      ["custom", "Personalizado"]
+    ];
+  }
+  function buildScopeSummaryText(repUi, projection, range) {
+    const vm = projection.viewMode;
+    const scopeLabel2 = vm === "institutional" ? SCOPE_OPTIONS_ADMIN.find(([k]) => k === (repUi.scope || "full"))?.[1] || "Artistas full \xB7 Nine" : VIEW_MODE_LABELS[vm] || vm;
+    const parts = [
+      formatRangeLabel(range),
+      scopeLabel2,
+      repUi.artist && repUi.artist !== "all" ? repUi.artist : "Todos os artistas"
+    ];
+    for (const k of ["uf", "city", "venue", "seller"]) {
+      if (repUi[k] && repUi[k] !== "all") parts.push(repUi[k]);
+    }
+    if (repUi.q) parts.push("Busca: " + repUi.q);
+    return parts.join(" \xB7 ");
+  }
+  function deltaBadgeHtml(currentSpec, priorSpec) {
+    const d = computeComparisonDelta(currentSpec, priorSpec);
+    return '<span class="ux04-delta ' + d.cls + '">' + esc(d.text) + "</span>";
+  }
+  function formatAxisLabel(valBig, type) {
+    const v = Number(valBig ?? 0n);
+    if (type === "count" || type === "distinct") return String(Math.round(v));
+    if (type === "pct") return (v / 10).toFixed(0) + "%";
+    if (Math.abs(v) >= 1e8) return (v / 1e8).toFixed(1) + " mi";
+    if (Math.abs(v) >= 1e5) return (v / 1e5).toFixed(0) + " mil";
+    return String(Math.round(v / 100));
+  }
+  function sortRecords(items, order) {
+    return [...items].sort((a, b) => {
+      if (order === "desc" || order === "asc") {
+        if (a.v == null) return b.v == null ? 0 : 1;
+        if (b.v == null) return -1;
+        const diff = a.v > b.v ? 1 : a.v < b.v ? -1 : 0;
+        return order === "desc" ? -diff : diff;
+      }
+      if (order === "recent" || order === "old") {
+        const cmp = String(a.d || "").localeCompare(String(b.d || ""));
+        return order === "recent" ? -cmp : cmp;
+      }
+      if (order === "alpha") {
+        return String(a.name || a.s?.title || "").localeCompare(String(b.name || b.s?.title || ""), "pt-BR");
+      }
+      return String(a.s?.[order] || a.name || "").localeCompare(String(b.s?.[order] || b.name || ""), "pt-BR");
+    });
+  }
+  function renderPanel(title, subtitle, body, headExtra = "") {
+    return '<section class="ux04-panel"><div class="ux04-panel-head"><div><h2>' + esc(title) + "</h2><p>" + esc(subtitle) + "</p></div>" + headExtra + "</div>" + body + "</section>";
+  }
+  function renderKpiCard(spec, sub, activeKey, priorSpec, compareRange, allowSelect) {
+    const applicable = Boolean(spec.applicable);
+    const selected2 = applicable && spec.key === activeKey;
+    const srcId = addSource(spec);
+    const valStr = formatMetricValue(spec);
+    const selectable = applicable && allowSelect;
+    return '<div class="ux04-kpi' + (selected2 ? " is-selected" : "") + (!applicable ? " is-na" : "") + '" data-report-kpi="' + esc(spec.key) + '" data-kpi-status="' + esc(spec.status) + '"><button type="button" class="ux04-kpi-main" ' + (selectable ? 'data-action="report-select-metric" data-key="' + esc(spec.key) + '" aria-pressed="' + selected2 + '"' : 'disabled aria-disabled="true"') + ' aria-label="' + esc((selectable ? "Analisar " : "") + spec.title + ": " + valStr) + '"><small>' + esc(spec.title) + '</small><strong title="' + esc(valStr) + '">' + esc(valStr) + "</strong>" + (applicable ? priorSpec && compareRange ? deltaBadgeHtml(spec, priorSpec) + "<small>vs. " + esc(formatRangeLabel(compareRange)) + "</small>" : "<small>" + esc(sub || spec.coverage || "No recorte") + "</small>" : "<small>" + esc(spec.naReason || "Fora deste recorte") + "</small>") + (applicable && spec.coverage && priorSpec && compareRange ? "<small>" + esc(spec.coverage) + "</small>" : "") + '<span class="ux04-sourcehint">' + (!applicable ? "Indispon\xEDvel neste recorte" : selected2 ? "\u25CF Em an\xE1lise" : selectable ? "Analisar evolu\xE7\xE3o \u203A" : "Ver registros \u203A") + '</span></button><button type="button" class="ux04-kpi-detail" ' + (!applicable ? "disabled " : "") + 'data-action="report-open-source" data-source="' + srcId + '" aria-label="' + esc("Ver registros: " + spec.title) + '">Ver registros <span aria-hidden="true">\u203A</span></button></div>';
+  }
+  function renderBreakdown(specs) {
+    return '<div class="ux04-breakdown">' + specs.map((sp) => {
+      const srcId = addSource(sp);
+      return '<button type="button" class="ux04-amountrow" ' + (!sp.applicable ? "disabled " : "") + 'data-action="report-open-source" data-source="' + srcId + '"><span>' + esc(sp.title) + (sp.coverage ? "<small>" + esc(sp.coverage) + "</small>" : !sp.applicable && sp.naReason ? "<small>" + esc(sp.naReason) + "</small>" : "") + "</span><b>" + esc(formatMetricValue(sp)) + '</b><span class="ux04-arrow" aria-hidden="true">\u203A</span></button>';
+    }).join("") + "</div>";
+  }
+  function renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) {
+    const spec = model.metrics[activeKey];
+    if (!spec || !spec.applicable) {
+      return renderPanel(
+        "Evolu\xE7\xE3o no per\xEDodo",
+        "Nenhum indicador aplic\xE1vel para gerar s\xE9rie temporal neste recorte.",
+        '<p class="empty">Altere o escopo ou per\xEDodo para consultar a evolu\xE7\xE3o.</p>'
+      );
+    }
+    const priorSpec = priorModel?.metrics[activeKey] || null;
+    const series = buildTimeSeries(
+      projection,
+      repUi,
+      activeKey,
+      model.range,
+      compareRange,
+      repUi.compare
+    );
+    const availKeys = tabMetricKeys(repUi.tab, model);
+    const W = 880, H = 248, L = 66, R = 22, T = 16, B = 38;
+    const ih = H - T - B;
+    const step = (W - L - R) / Math.max(1, series.length);
+    const nums = series.flatMap((pt) => [Number(pt.v ?? 0n), Number(pt.pv ?? 0n)]);
+    const maxVal = Math.max(1, ...nums);
+    const x = (i) => L + step * (i + 0.5);
+    const y = (n) => T + ih - Math.max(0, Number(n ?? 0)) / maxVal * ih;
+    const cols = ["#3b7756", "#a399c4"];
+    let svg = "";
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const yy = y(maxVal * t);
+      svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#e2e8df"/><text x="' + (L - 8) + '" y="' + (yy + 4) + '" text-anchor="end" fill="#637365" font-size="11">' + esc(formatAxisLabel(BigInt(Math.round(maxVal * t)), spec.type)) + "</text>";
+    }
+    if (repUi.graph === "line" && series.length) {
+      for (const isOld of [true, false]) {
+        if (isOld && !priorSpec) continue;
+        let path = "";
+        let fresh = true;
+        series.forEach((pt, i) => {
+          const val = isOld ? pt.pv : pt.v;
+          if (val == null) {
+            fresh = true;
+            return;
+          }
+          path += (fresh ? "M" : "L") + x(i).toFixed(1) + " " + y(Number(val)).toFixed(1) + " ";
+          fresh = false;
+        });
+        if (path) {
+          svg += '<path d="' + path + '" fill="none" stroke="' + cols[isOld ? 1 : 0] + '" stroke-width="2.5" ' + (isOld ? 'stroke-dasharray="5 4"' : "") + "/>";
+        }
+      }
+    }
+    const labelEvery = Math.max(1, Math.ceil(series.length / 12));
+    series.forEach((pt, i) => {
+      if (i % labelEvery === 0) {
+        svg += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" fill="#637365" font-size="11">' + esc(pt.label) + "</text>";
+      }
+      for (const isOld of [true, false]) {
+        const val = isOld ? pt.pv : pt.v;
+        const bucketSpec = isOld ? pt.prior : pt.current;
+        if (val == null || !bucketSpec) continue;
+        const srcId = addSource(bucketSpec);
+        const tip = formatRangeLabel(bucketSpec.period ? bucketSpec.period.split("|") : [pt.a, pt.b]) + " \xB7 " + formatMetricValue(bucketSpec);
+        const bw = Math.min(32, step * (priorSpec ? 0.3 : 0.55));
+        const px = x(i) + (isOld ? bw * 0.55 : priorSpec ? -bw * 0.55 : 0);
+        const col = cols[isOld ? 1 : 0];
+        const py = y(Number(val));
+        svg += '<g class="ux04-point" tabindex="0" role="button" aria-label="' + esc(tip) + '" data-action="report-open-source" data-source="' + srcId + '" data-report-tip="' + esc(tip) + '"><title>' + esc(tip) + "</title>" + (repUi.graph === "bars" ? '<rect x="' + (px - bw / 2).toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, T + ih - py).toFixed(1) + '" fill="' + col + '" rx="3"/>' : '<circle cx="' + x(i).toFixed(1) + '" cy="' + py.toFixed(1) + '" r="5" fill="' + col + '" stroke="#fff" stroke-width="1.5"/><circle cx="' + x(i).toFixed(1) + '" cy="' + py.toFixed(1) + '" r="12" fill="transparent"/>') + "</g>";
+      }
+    });
+    const mainSrcId = addSource(spec);
+    const priorSrcId = priorSpec ? addSource(priorSpec) : null;
+    const body = '<div class="ux04-chart" data-report-chart="' + esc(activeKey) + '"><div class="ux04-charttop"><div class="ux04-insight"><small class="eyebrow" style="margin:0">LEITURA DO PER\xCDODO</small><div class="ux04-insight-text">' + esc(buildShortInsight(spec, priorSpec)) + "</div>" + (priorSpec && compareRange ? deltaBadgeHtml(spec, priorSpec) + " <small>vs. " + esc(formatRangeLabel(compareRange)) + " \xB7 " + esc(formatMetricValue(priorSpec)) + "</small>" : repUi.compare !== "none" ? '<small>Compara\xE7\xE3o indispon\xEDvel para "Todo o hist\xF3rico".</small>' : "") + '</div><div class="ux04-chartcontrols">' + selectCtrl("Indicador", "chartKey", availKeys.map((k) => [k, model.metrics[k].title]), activeKey) + '<div class="ux04-switch" role="group" aria-label="Tipo de gr\xE1fico"><button type="button" data-action="report-set" data-key="graph" data-value="line" aria-pressed="' + (repUi.graph === "line") + '" class="' + (repUi.graph === "line" ? "active" : "") + '">Linhas</button><button type="button" data-action="report-set" data-key="graph" data-value="bars" aria-pressed="' + (repUi.graph === "bars") + '" class="' + (repUi.graph === "bars" ? "active" : "") + '">Barras</button></div></div></div><div class="ux04-legend"><span><i style="background:#3b7756"></i>Selecionado</span>' + (priorSpec ? '<span><i style="background:#a399c4"></i>Compara\xE7\xE3o</span>' : "") + '<span class="ux04-tip" data-report-tip-live role="status">Passe ou foque um ponto para conferir o valor.</span></div>' + (series.length ? '<div class="ux04-graphscroll"><svg viewBox="0 0 ' + W + " " + H + '" role="group" aria-label="Evolu\xE7\xE3o de ' + esc(spec.title) + '">' + svg + "</svg></div>" : '<p class="empty">Nenhum dado datado para tra\xE7ar evolu\xE7\xE3o neste recorte.</p>') + '<div class="ux04-chartactions"><button type="button" class="small" data-action="report-open-source" data-source="' + mainSrcId + '">Ver registros do indicador \u203A</button>' + (priorSrcId != null ? '<button type="button" class="small" data-action="report-open-source" data-source="' + priorSrcId + '">Ver registros da compara\xE7\xE3o \u203A</button>' : "") + "</div></div>";
+    return renderPanel(
+      "Evolu\xE7\xE3o \xB7 " + spec.title,
+      "O indicador selecionado atualiza os gr\xE1ficos. Clique em um ponto para consultar os registros.",
+      body
+    );
+  }
+  function renderDistribution(projection, repUi, model, activeKey) {
+    const spec = model.metrics[activeKey];
+    if (!spec || !spec.applicable) {
+      return renderPanel("Distribui\xE7\xE3o", "Indicador n\xE3o aplic\xE1vel neste recorte.", '<p class="empty">Sem distribui\xE7\xE3o aplic\xE1vel.</p>');
+    }
+    const allowedGroups = Object.entries(GROUP_NAMES).filter(([k]) => {
+      if (k === "seller" && projection.viewMode !== "institutional") return false;
+      if (k === "team" && projection.viewMode === "team") return false;
+      return true;
+    });
+    const groupKey = allowedGroups.some(([k]) => k === repUi.group) ? repUi.group : allowedGroups[0][0];
+    const allGroups = groupMetricSpec(spec, groupKey);
+    const top = allGroups.slice(0, 7);
+    const rest = allGroups.slice(7);
+    if (rest.length) {
+      const restEntries = rest.flatMap((g) => g.spec.entries);
+      const restSpec = {
+        ...spec,
+        title: "Outros (" + rest.length + ") \xB7 " + spec.title,
+        entries: restEntries,
+        value: ["sum", "count"].includes(spec.type) ? rest.reduce((acc, g) => acc + BigInt(g.spec.value ?? 0n), 0n) : null
+      };
+      top.push({ name: "Outros (" + rest.length + ")", spec: restSpec });
+    }
+    const additive = ["sum", "count"].includes(spec.type);
+    const donut = additive && repUi.distribution === "donut";
+    const totalNum = Number(spec.value ?? 0n);
+    const maxNum = Math.max(1, ...top.map((g) => Math.max(0, Number(g.spec.value ?? 0n))));
+    let cursor = 0;
+    const grad = top.map((g, i) => {
+      const v = Math.max(0, Number(g.spec.value ?? 0n));
+      const start2 = cursor;
+      cursor += totalNum > 0 ? 100 * v / totalNum : 0;
+      return CHART_COLORS[i % CHART_COLORS.length] + " " + start2.toFixed(1) + "% " + cursor.toFixed(1) + "%";
+    }).join(",");
+    const rowsHtml = top.length ? top.map((g, i) => {
+      const val = g.spec.value;
+      const pct = additive && totalNum > 0 && val != null ? 100 * Number(val) / totalNum : null;
+      const srcId = addSource(g.spec);
+      const color = CHART_COLORS[i % CHART_COLORS.length];
+      return '<button type="button" class="ux04-distrow" data-action="report-open-source" data-source="' + srcId + '"><span><i class="ux04-dot" style="background:' + color + '"></i>' + esc(g.name) + "</span><b>" + esc(formatMetricValue(g.spec)) + "</b><small>" + (pct == null ? "" : pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%") + '</small><span class="ux04-arrow" aria-hidden="true">\u203A</span>' + (!donut ? '<span class="ux04-track"><i style="background:' + color + ";width:" + Math.min(100, Math.max(0, Number(val ?? 0n)) * 100 / maxNum).toFixed(1) + '%"></i></span>' : "") + "</button>";
+    }).join("") : '<p class="empty">Nenhum registro neste recorte.</p>';
+    const body = '<div class="ux04-chart" data-report-dist><div class="ux04-distcontrols">' + selectCtrl("Agrupar por", "group", allowedGroups, groupKey) + '<div class="ux04-switch" role="group" aria-label="Formato de distribui\xE7\xE3o"><button type="button" data-action="report-set" data-key="distribution" data-value="bars" aria-pressed="' + !donut + '" class="' + (!donut ? "active" : "") + '">Barras</button><button type="button" data-action="report-set" data-key="distribution" data-value="donut" ' + (!additive ? "disabled " : "") + 'aria-pressed="' + donut + '" class="' + (donut ? "active" : "") + '">Rosca</button></div></div><div class="ux04-distbody' + (donut && totalNum > 0 ? " withdonut" : "") + '">' + (donut && totalNum > 0 ? '<div class="ux04-donut" style="background:conic-gradient(' + grad + ')"><div><small>Total</small><b>' + esc(formatMetricValue(spec)) + "</b></div></div>" : "") + "<div>" + rowsHtml + '</div></div><small class="muted" style="display:block;margin-top:8px">' + (additive ? "Percentuais calculados sobre o total do recorte." : "M\xE9dias, taxas percentuais e contagens distintas n\xE3o s\xE3o fatias de um total (rosca desativada).") + "</small></div>";
+    return renderPanel(
+      "Distribui\xE7\xE3o \xB7 " + spec.title,
+      "Agrupe o mesmo indicador; clique em uma categoria para conferir os registros.",
+      body
+    );
+  }
+  function renderPaginatedTable(repUi, title, headers, rowItems, isMainExport = true) {
+    const sorted = sortRecords(rowItems, repUi.order || "desc");
+    const total = sorted.length;
+    const pageSize = 15;
+    const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+    const page = Math.min(Math.max(0, Number(repUi.page || 0)), maxPage);
+    const visible = sorted.slice(page * pageSize, (page + 1) * pageSize);
+    if (isMainExport) {
+      activeRegistry.tableTitle = title;
+      activeRegistry.tableHeaders = headers;
+      activeRegistry.tableRows = sorted.map((r) => r.cells);
+    }
+    const tools = '<div class="ux04-tabletools"><small>' + total + " registros no recorte</small>" + selectCtrl("Ordenar", "order", ORDER_OPTIONS, repUi.order || "desc") + (isMainExport ? '<button type="button" class="small" data-action="report-export-table">Exportar CSV</button>' : "") + "</div>";
+    const listHtml = visible.length ? '<div class="ux04-tablehead" style="--n:' + headers.length + '">' + headers.map((h) => "<span>" + esc(h) + "</span>").join("") + "</div>" + visible.map((r) => {
+      const srcId = addSource(r.source);
+      return '<button type="button" class="ux04-tablerow" style="--n:' + headers.length + '" data-action="report-open-source" data-source="' + srcId + '">' + r.cells.map(
+        (v, idx) => '<span data-label="' + esc(headers[idx]) + '">' + esc(v) + (idx === 0 && r.sub ? '<small class="ux04-loc">' + esc(r.sub) + "</small>" : "") + "</span>"
+      ).join("") + '<span class="ux04-arrow" aria-hidden="true">\u203A</span></button>';
+    }).join("") : '<p class="empty">Nenhum registro neste recorte.</p>';
+    const pager = '<div class="ux04-pages"><small>' + (total ? page * pageSize + 1 : 0) + "\u2013" + Math.min(total, (page + 1) * pageSize) + " de " + total + '</small><div><button type="button" class="small" ' + (page === 0 ? "disabled " : "") + 'data-action="report-page" data-page="' + (page - 1) + '" aria-label="P\xE1gina anterior">\u2039</button> <small>P\xE1gina ' + (page + 1) + " de " + Math.max(1, Math.ceil(total / pageSize)) + '</small> <button type="button" class="small" ' + ((page + 1) * pageSize >= total ? "disabled " : "") + 'data-action="report-page" data-page="' + (page + 1) + '" aria-label="Pr\xF3xima p\xE1gina">\u203A</button></div></div>';
+    return renderPanel(title, "Ordene os registros e clique para consultar a composi\xE7\xE3o e abrir a ficha autorizada.", tools + listHtml + pager);
+  }
+  function renderActiveMetricTable(repUi, model, activeKey) {
+    const spec = model.metrics[activeKey];
+    if (!spec || !spec.applicable) return "";
+    const isCount = spec.type === "count" || spec.type === "distinct";
+    const rows = spec.entries.map((e) => ({
+      v: e.v,
+      d: e.d,
+      s: e.s,
+      name: (e.s?.artist || "") + " \xB7 " + (e.s?.title || ""),
+      sub: [e.s?.city, e.s?.venue].filter(Boolean).join(" \xB7 "),
+      cells: [
+        (e.s?.artist || "") + " \xB7 " + (e.s?.title || ""),
+        e.d ? formatDate(e.d) : "Sem data",
+        e.kind,
+        isCount ? "1 registro" : spec.type === "pct" ? e.v === 1n ? "Confirmada" : "N\xE3o confirmada" : formatMoneyBig(e.v)
+      ],
+      source: {
+        ...spec,
+        title: (e.s?.artist || "") + " \xB7 " + (e.s?.title || ""),
+        entries: [e]
+      }
+    }));
+    return renderPaginatedTable(repUi, "Registros \xB7 " + spec.title, ["Show / artista", "Data pertinente", "Natureza", "Contribui\xE7\xE3o"], rows, true);
+  }
+  function renderRankingPanel(state2, projection, repUi, model) {
+    if (!model.canSeeRanking) return "";
+    const byValue = repUi.rank !== "count";
+    const list = byValue ? model.rankingByValue : model.rankingByCount;
+    const maxVal = byValue ? Math.max(1, ...list.map((r) => Number(r.volume))) : Math.max(1, ...list.map((r) => r.count));
+    const shared = isCommercialRankingShared(state2);
+    const isAdminView = projection.viewMode === "institutional";
+    const headExtra = '<select aria-label="Ordenar ranking" data-report-filter="rank">' + optsHtml(
+      [
+        ["value", "Volume vigente"],
+        ["count", "Quantidade confirmada"]
+      ],
+      byValue ? "value" : "count"
+    ) + "</select>";
+    const rowsHtml = list.length ? '<div class="ux04-ranklist">' + list.map((r, i) => {
+      const widthPct = byValue ? Number(r.volume) * 100 / maxVal : r.count * 100 / maxVal;
+      const detailLine = (r.fullVolume > 0n ? "Full: " + formatMoneyBig(r.fullVolume) : "") + (r.fullVolume > 0n && r.extVolume > 0n ? " \xB7 " : "") + (r.extVolume > 0n ? "Interm. externa: " + formatMoneyBig(r.extVolume) : "");
+      if (model.rankingIsAggregatedOnly) {
+        return '<div class="ux04-rankline" data-rank-row="' + esc(r.sellerId) + '"><b>' + String(i + 1).padStart(2, "0") + "</b><div><strong>" + esc(r.seller) + "</strong>" + (detailLine ? '<small class="muted" style="display:block">' + esc(detailLine) + "</small>" : "") + '<div class="ux04-ranktrack"><i style="width:' + widthPct.toFixed(1) + '%"></i></div></div><div class="ux04-rankright"><b>' + esc(byValue ? formatMoneyBig(r.volume) : r.count + " apres.") + "</b><small>" + esc(byValue ? r.count + " apresenta\xE7\xF5es" : formatMoneyBig(r.volume)) + "</small></div></div>";
+      }
+      const sellerShows = model.soldOwn.filter((s) => s.sellerId === r.sellerId);
+      const sellerSpec = {
+        ...model.metrics.sold,
+        title: r.seller + " \xB7 " + (byValue ? "Volume vigente" : "Apresenta\xE7\xF5es confirmadas"),
+        type: byValue ? "sum" : "count",
+        value: byValue ? r.volume : BigInt(r.count),
+        entries: sellerShows.map((s) => ({
+          s,
+          v: byValue ? s.gross : 1n,
+          d: s.saleDate,
+          kind: "Venda confirmada vigente",
+          extra: s.seller
+        }))
+      };
+      const srcId = addSource(sellerSpec);
+      return '<button type="button" class="ux04-rankline is-clickable" data-action="report-open-source" data-source="' + srcId + '"><b>' + String(i + 1).padStart(2, "0") + "</b><div><strong>" + esc(r.seller) + "</strong>" + (detailLine ? '<small class="muted" style="display:block">' + esc(detailLine) + "</small>" : "") + '<div class="ux04-ranktrack"><i style="width:' + widthPct.toFixed(1) + '%"></i></div></div><div class="ux04-rankright"><b>' + esc(byValue ? formatMoneyBig(r.volume) : r.count + " apres.") + "</b><small>" + esc(byValue ? r.count + " apresenta\xE7\xF5es \u203A" : formatMoneyBig(r.volume) + " \u203A") + "</small></div></button>";
+    }).join("") + "</div>" : '<p class="empty">Nenhuma venda confirmada para ranking neste recorte.</p>';
+    const shareToggle = isAdminView ? '<label class="ux04-rank-share"><input type="checkbox" data-action-change="report-toggle-ranking-share"' + (shared ? " checked" : "") + "><span>Compartilhar ranking estritamente agregado com vendedores (experimental \xB7 privado por padr\xE3o; nunca exp\xF5e carteira, comiss\xF5es ou fichas alheias)</span></label>" : '<p class="note" style="margin:10px 20px 14px">Ranking agregado compartilhado por autoriza\xE7\xE3o do ADMIN Nine. Carteiras, clientes, comiss\xF5es e fichas de colegas permanecem privados.</p>';
+    return renderPanel(
+      "Ranking comercial",
+      model.rankingIsAggregatedOnly ? "Posi\xE7\xE3o agregada por autoria real \xB7 sem acesso a fichas ou carteira de colegas." : "ADMIN Nine \xB7 autoria real de venda (volume vigente e quantidade separados).",
+      rowsHtml + shareToggle,
+      headExtra
+    );
+  }
+  function reportsView(state2, ui2, actor) {
+    if (!canAccessReports(state2, actor)) {
+      return '<div class="panel pad"><h1>Relat\xF3rios indispon\xEDveis</h1><p class="subtitle">Este cadastro n\xE3o possui acesso ativo autorizado para consultar relat\xF3rios.</p></div>';
+    }
+    ui2.report ??= defaultReportUi();
+    const repUi = ui2.report;
+    const projection = buildReportProjection(state2, actor, { viewMode: repUi.viewMode || void 0 });
+    if (!projection.authorized) {
+      return '<div class="panel pad"><h1>Relat\xF3rios indispon\xEDveis</h1><p class="subtitle">Sem escopo autorizado no ambiente atual.</p></div>';
+    }
+    repUi.viewMode = projection.viewMode;
+    const vm = projection.viewMode;
+    const tabs = allowedTabsForViewMode(vm);
+    if (!tabs.some((t) => t.id === repUi.tab)) repUi.tab = tabs[0].id;
+    if (vm !== "institutional") repUi.scope = "all";
+    else if (!SCOPE_OPTIONS_ADMIN.some(([k]) => k === repUi.scope)) repUi.scope = "full";
+    const filterOpts = buildFilterOptions(projection, repUi);
+    if (repUi.artist !== "all" && !filterOpts.artists.includes(repUi.artist)) repUi.artist = "all";
+    if (repUi.uf !== "all" && !filterOpts.ufs.includes(repUi.uf)) {
+      repUi.uf = "all";
+      repUi.city = "all";
+      repUi.venue = "all";
+    }
+    if (repUi.city !== "all" && !filterOpts.cities.includes(repUi.city)) {
+      repUi.city = "all";
+      repUi.venue = "all";
+    }
+    if (repUi.venue !== "all" && !filterOpts.venues.includes(repUi.venue)) repUi.venue = "all";
+    if (repUi.seller !== "all" && !filterOpts.sellers.includes(repUi.seller)) repUi.seller = "all";
+    const range = resolvePeriodRange(repUi.period, projection.cutoff, { from: repUi.from, to: repUi.to });
+    const compareRange = resolveComparisonRange(repUi.period, repUi.compare, projection.cutoff, {
+      from: repUi.from,
+      to: repUi.to
+    });
+    activeRegistry = {
+      sources: [],
+      tableTitle: "",
+      tableHeaders: [],
+      tableRows: [],
+      scopeText: buildScopeSummaryText(repUi, projection, range),
+      viewMode: vm,
+      allowAgreementIds: vm !== "artist"
+    };
+    const model = evaluateReportModel(projection, repUi, range);
+    const priorModel = compareRange ? evaluateReportModel(projection, repUi, compareRange) : null;
+    const activeKey = resolveActiveMetricKey(repUi.tab, model, repUi.chartKey);
+    repUi.chartKey = activeKey;
+    const availKeys = tabMetricKeys(repUi.tab, model);
+    const modeSwitchHtml = projection.availableModes.length > 1 ? '<label>Vis\xE3o<select data-report-filter="viewMode" aria-label="Alternar vis\xE3o de relat\xF3rios">' + optsHtml(
+      projection.availableModes.map((m2) => [m2, VIEW_MODE_LABELS[m2] || m2]),
+      vm
+    ) + "</select></label>" : "";
+    const headHtml = '<div class="ux04-head"><div><div class="eyebrow">GEST\xC3O E DESEMPENHO</div><h1>Relat\xF3rios</h1><p class="subtitle">Selecione um indicador para acompanhar sua opera\xE7\xE3o sem misturar vendas, caixa e receita pr\xF3pria.</p></div><div class="ux04-head-right">' + modeSwitchHtml + '<span class="ux04-range-pill">' + esc(formatRangeLabel(range)) + "</span></div></div>";
+    const tabsHtml = '<nav class="ux04-tabs" role="tablist" aria-label="Se\xE7\xF5es de Relat\xF3rios">' + tabs.map(
+      (t) => '<button type="button" role="tab" aria-selected="' + (t.id === repUi.tab) + '" class="' + (t.id === repUi.tab ? "active" : "") + '" data-action="report-tab" data-tab="' + t.id + '">' + esc(t.label) + "</button>"
+    ).join("") + "</nav>";
+    const periodOpts = availablePeriodOptions(projection);
+    const scopeCtrl = vm === "institutional" ? selectCtrl("Opera\xE7\xE3o", "scope", SCOPE_OPTIONS_ADMIN, repUi.scope) : '<div class="ux04-control"><label>Escopo autorizado<select disabled aria-label="Escopo autorizado"><option>' + esc(VIEW_MODE_LABELS[vm] || vm) + "</option></select></label></div>";
+    const filtersHtml = '<div class="ux04-filters" data-report-filters><div class="ux04-filtergrid">' + selectCtrl("Per\xEDodo", "period", periodOpts, repUi.period) + scopeCtrl + selectCtrl(
+      "Artista",
+      "artist",
+      [["all", "Todos os artistas"], ...filterOpts.artists.map((a) => [a, a])],
+      repUi.artist
+    ) + selectCtrl(
+      "Compara\xE7\xE3o",
+      "compare",
+      [
+        ["none", "Sem compara\xE7\xE3o"],
+        ["year", "Mesmo per\xEDodo do ano anterior"],
+        ["prev", "Per\xEDodo anterior equivalente"]
+      ],
+      repUi.compare
+    ) + "</div>" + (repUi.period === "custom" ? '<div class="ux04-filtergrid ux04-extragrid"><label>De<input type="date" name="reportFrom" value="' + esc(repUi.from) + '"></label><label>At\xE9<input type="date" name="reportTo" value="' + esc(repUi.to) + '"></label><button type="button" class="primary small" data-action="report-apply-custom">Aplicar datas</button><small data-report-date-msg role="status"></small></div>' : "") + '<div class="ux04-filterfoot"><small>' + esc(activeRegistry.scopeText + " \xB7 observa\xE7\xE3o " + formatDate(projection.cutoff)) + '</small><button type="button" class="small" data-action="report-toggle-extra" aria-expanded="' + Boolean(repUi.extra) + '">Mais filtros ' + (repUi.extra ? "\u2212" : "+") + "</button></div>" + (repUi.extra ? '<div class="ux04-filtergrid ux04-extragrid">' + selectCtrl("Estado", "uf", [["all", "Todos os estados"], ...filterOpts.ufs.map((u) => [u, u])], repUi.uf) + selectCtrl("Cidade", "city", [["all", "Todas as cidades"], ...filterOpts.cities.map((c) => [c, c])], repUi.city) + selectCtrl("Estabelecimento", "venue", [["all", "Todos os estabelecimentos"], ...filterOpts.venues.map((v) => [v, v])], repUi.venue) + (vm === "institutional" ? selectCtrl("Vendedor", "seller", [["all", "Todos os vendedores"], ...filterOpts.sellers.map((s) => [s, s])], repUi.seller) : "") + '<label class="ux04-wide">Buscar Show ou local<input type="search" data-report-search name="reportQuery" value="' + esc(repUi.q || "") + '" placeholder="Show, artista, cidade\u2026"></label><button type="button" class="small" data-action="report-clear-extra">Limpar adicionais</button></div>' : "") + "</div>";
+    const m = model.metrics;
+    const pm = priorModel?.metrics || {};
+    const kpiList = (items) => '<div class="ux04-summary">' + items.map(
+      ([spec, sub]) => renderKpiCard(spec, sub, activeKey, pm[spec.key] || null, compareRange, availKeys.includes(spec.key))
+    ).join("") + "</div>";
+    let bodyHtml = "";
+    if (repUi.tab === "overview") {
+      const topKpis = vm === "institutional" ? [
+        [m.sold, "Vendas vigentes"],
+        [m.count, "Por data da venda"],
+        [m.cache, m.cache.coverage],
+        [m.feePaid, "Acertos internos"],
+        [m.taxPaid, "Confirmadas pela Nine"],
+        [m.clientReceipts, "Todos os titulares"]
+      ] : vm === "team" ? [
+        [m.sold, "Vendas da equipe"],
+        [m.count, "Por data da venda"],
+        [m.cache, m.cache.coverage],
+        [m.taxPaid, "Confirmada pela Nine"],
+        [m.clientReceipts, "Recebimentos da equipe"]
+      ] : vm === "seller" ? [
+        [m.sold, "Minha autoria vigente"],
+        [m.count, "Apresenta\xE7\xF5es vendidas"],
+        [m.conversion, m.conversion.coverage],
+        [m.commEstimated, "Comiss\xF5es da coorte"],
+        [m.commPaid, "Comiss\xF5es recebidas"]
+      ] : vm === "artist" ? [
+        [m.count, "Meus Shows confirmados"],
+        [m.scheduled, "Shows na data"],
+        [m.cache, m.cache.coverage],
+        [m.sharesClosed, "Fechamentos definitivos"],
+        [m.sharesPaid, "Repasses recebidos"]
+      ] : vm === "producer" ? [
+        [m.scheduled, "Shows sob minha produ\xE7\xE3o"],
+        [m.count, "Confirmados na coorte"],
+        [m.expensesPaid, "Custos pagos conhecidos"],
+        [m.expensesDue, "Custos a pagar"]
+      ] : [
+        [m.clientReceipts, "Entradas de clientes"],
+        [m.planFuture, "Horizonte futuro"],
+        [m.feePaid, "Fee acertado"],
+        [m.taxPaid, "Taxas confirmadas"],
+        [m.expensesPaid, "Despesas pagas"]
+      ];
+      const others = vm === "institutional" ? [m.volume, m.external, m.nineReceipts, m.extReceipts, m.rep, m.transitPending, m.feeDue, m.feeOpen, m.taxDue, m.taxDeclared, m.taxOpen, m.commPaid, m.cancelEvents] : vm === "team" ? [m.extReceipts, m.rep, m.transitPending, m.taxDue, m.taxDeclared, m.taxOpen, m.expensesPaid, m.sharesClosed, m.cancel] : vm === "seller" ? [m.soldOriginal, m.bruto, m.openNegotiations, m.commDue, m.cancel, m.cancelEvents] : vm === "artist" ? [m.sold, m.bruto, m.closedShows, m.sharesProvisional] : vm === "producer" ? [m.artists, m.expensesPaid, m.expensesDue] : [m.nineReceipts, m.extReceipts, m.rep, m.plan, m.unknownPlan, m.feeDue, m.taxDue, m.commDue, m.sharesClosed, m.sharesProvisional];
+      const nineOwnPanel = vm === "institutional" && model.nineOwnSummary ? '<div class="ux04-own-summary" data-nine-own-summary><div><small>Fee Nine acertado (Full)</small><b>' + esc(formatMoneyBig(model.nineOwnSummary.feePaidFull)) + "</b></div><div><small>Taxas de equipes confirmadas (Externas)</small><b>" + esc(formatMoneyBig(model.nineOwnSummary.taxPaidExternal)) + "</b></div><div><small>Remunera\xE7\xE3o pr\xF3pria Nine (separada de caixa)</small><b>" + esc(formatMoneyBig(model.nineOwnSummary.totalOwnRealized)) + "</b></div></div>" : "";
+      bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + '<div class="ux04-grid">' + renderDistribution(projection, repUi, model, activeKey) + renderPanel(
+        "Outros indicadores",
+        "Valores complementares com escopo expl\xEDcito \xB7 clique para conferir a origem.",
+        nineOwnPanel + renderBreakdown(others)
+      ) + "</div>" + renderActiveMetricTable(repUi, model, activeKey);
+    } else if (repUi.tab === "commercial") {
+      const topKpis = vm === "institutional" ? [
+        [m.sold, "Vendas vigentes Nine"],
+        [m.external, "Externas acompanhadas"],
+        [m.conversion, m.conversion.coverage],
+        [m.cancel, "Da coorte de venda"]
+      ] : [
+        [m.sold, "Vendas vigentes"],
+        [m.count, "Apresenta\xE7\xF5es"],
+        [m.conversion, m.conversion.coverage],
+        [m.cancel, "Cancelamentos"]
+      ];
+      const convMeta = m.conversion.extraMeta || { confirmed: 0, lost: 0, open: 0 };
+      const convPanel = renderPanel(
+        "Convers\xE3o de negocia\xE7\xF5es (D07.5)",
+        "Baseada somente em negocia\xE7\xF5es cadastradas com desfecho \u2014 sem exigir sondagens ou CRM.",
+        '<div class="ux04-conv-box" data-conversion-summary><div><small>Taxa de convers\xE3o</small><strong>' + esc(formatMetricValue(m.conversion)) + "</strong></div><div><small>Confirmadas (numerador)</small><strong>" + convMeta.confirmed + "</strong></div><div><small>Expiradas / perdidas</small><strong>" + convMeta.lost + "</strong></div><div><small>Em aberto (\xE0 parte)</small><strong>" + convMeta.open + "</strong></div></div>" + renderBreakdown([m.conversion, m.openNegotiations])
+      );
+      const recItems = [
+        ...model.clientRecurrence.items.length ? [
+          {
+            title: "Clientes recorrentes (\u2265 2 Shows)",
+            val: model.clientRecurrence.recurringCount + " de " + model.clientRecurrence.totalDistinct + " clientes",
+            sub: "Concentra\xE7\xE3o Top 3: " + formatPercentTenths(model.clientRecurrence.top3Pct)
+          }
+        ] : [],
+        {
+          title: "Locais recorrentes (\u2265 2 Shows)",
+          val: model.venueRecurrence.recurringCount + " de " + model.venueRecurrence.totalDistinct + " locais",
+          sub: "Concentra\xE7\xE3o Top 3: " + formatPercentTenths(model.venueRecurrence.top3Pct)
+        }
+      ];
+      const recPanel = renderPanel(
+        "Recorr\xEAncia e concentra\xE7\xE3o (no recorte autorizado)",
+        "Clientes vis\xEDveis apenas na carteira autorizada; nunca exp\xF5e carteira de colegas.",
+        '<div class="ux04-breakdown">' + recItems.map(
+          (it) => '<div class="ux04-amountrow" style="cursor:default"><span>' + esc(it.title) + "<small>" + esc(it.sub) + "</small></span><b>" + esc(it.val) + "</b><span></span></div>"
+        ).join("") + "</div>"
+      );
+      const salesRows = model.soldActive.map((s) => ({
+        v: s.gross,
+        d: s.saleDate,
+        s,
+        name: s.artist + " \xB7 " + s.title,
+        sub: [s.city, s.venue].filter(Boolean).join(" \xB7 "),
+        cells: [
+          s.artist + " \xB7 " + s.title,
+          s.saleDate ? formatDate(s.saleDate) : "Sem data",
+          s.seller,
+          formatMoneyBig(s.gross),
+          formatMoneyBig(s.cache)
+        ],
+        source: {
+          ...m.sold,
+          title: s.artist + " \xB7 " + s.title,
+          entries: [{ s, v: s.gross, d: s.saleDate, kind: "Venda vigente", extra: s.seller }]
+        }
+      }));
+      bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + renderRankingPanel(state2, projection, repUi, model) + '<div class="ux04-grid">' + convPanel + renderPanel(
+        "Cancelamentos e volume original (D07.3)",
+        "M\xEAs da venda original e m\xEAs do evento de cancelamento permanecem separados.",
+        renderBreakdown([m.soldOriginal, m.sold, m.cancel, m.cancelEvents])
+      ) + "</div>" + recPanel + renderPaginatedTable(repUi, "Vendas vigentes", ["Show", "Venda", "Vendedor", "Bruto", "Cach\xEA"], salesRows, true);
+    } else if (repUi.tab === "artists") {
+      const topKpis = [
+        [m.artists, "Com venda no recorte"],
+        [m.scheduled, "Pela data do Show"],
+        [m.cache, m.cache.coverage],
+        [m.bruto, m.bruto.coverage]
+      ];
+      const byArtist = /* @__PURE__ */ new Map();
+      for (const s of model.soldActive) {
+        if (!byArtist.has(s.artist)) byArtist.set(s.artist, []);
+        byArtist.get(s.artist).push(s);
+      }
+      const artistRows = [...byArtist.entries()].map(([artist, ss]) => {
+        const kCache = ss.filter((s) => s.cache != null);
+        const kGross = ss.filter((s) => s.gross != null);
+        const vol = kGross.reduce((acc, s) => acc + s.gross, 0n);
+        const avgCache = kCache.length ? kCache.reduce((a, s) => a + s.cache, 0n) / BigInt(kCache.length) : null;
+        const avgGross = kGross.length ? vol / BigInt(kGross.length) : null;
+        const closedN = ss.filter((s) => s.closed).length;
+        return {
+          v: vol,
+          d: ss[0]?.saleDate,
+          s: ss[0],
+          name: artist,
+          cells: [
+            artist,
+            String(ss.length) + " (" + closedN + " fech.)",
+            formatMoneyBig(kGross.length ? vol : null),
+            formatMoneyBig(avgCache) + " \xB7 " + kCache.length + "/" + ss.length,
+            formatMoneyBig(avgGross) + " \xB7 " + kGross.length + "/" + ss.length
+          ],
+          source: {
+            ...m.sold,
+            title: artist + " \xB7 Apresenta\xE7\xF5es vigentes",
+            entries: ss.map((s) => ({ s, v: s.gross, d: s.saleDate, kind: "Apresenta\xE7\xE3o vigente", extra: s.team }))
+          }
+        };
+      });
+      bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + renderPaginatedTable(
+        repUi,
+        "Desempenho por artista",
+        ["Artista", "Shows (fechados)", "Volume atribu\xEDdo", "Ticket cach\xEA", "Ticket bruto"],
+        artistRows,
+        true
+      ) + renderPanel(
+        "Bases de c\xE1lculo e cobertura",
+        "M\xE9dias nunca somam m\xE9dias nem imputam zero para valores desconhecidos.",
+        renderBreakdown([m.cache, m.bruto, m.scheduled, m.closedShows])
+      );
+    } else if (repUi.tab === "finance") {
+      const topKpis = vm === "artist" ? [
+        [m.sharesClosed, "Demonstrativos fechados"],
+        [m.sharesPaid, "Repasses recebidos"],
+        [m.sharesProvisional, "Shows em andamento (provis\xF3rio)"],
+        [m.closedShows, "Shows fechados"]
+      ] : vm === "team" ? [
+        [m.extReceipts, "Entradas na equipe"],
+        [m.rep, "Repasses entre equipes"],
+        [m.planFuture, "Horizonte futuro"],
+        [m.taxPaid, "Taxa confirmada Nine"]
+      ] : [
+        [m.nineReceipts, "Cust\xF3dia Nine (n\xE3o \xE9 receita pr\xF3pria)"],
+        [m.rep, "Repasses realizados"],
+        [m.feePaid, "Fee acertado"],
+        [m.taxPaid, "Taxas recebidas"],
+        [m.planFuture, "Previs\xE3o futura total"]
+      ];
+      const receiptRows = m.clientReceipts.entries.map((e) => ({
+        v: e.v,
+        d: e.d,
+        s: e.s,
+        name: (e.s?.artist || "") + " \xB7 " + (e.s?.title || ""),
+        sub: e.extra,
+        cells: [
+          (e.s?.artist || "") + " \xB7 " + (e.s?.title || ""),
+          e.d ? formatDate(e.d) : "Sem data",
+          e.extra,
+          formatMoneyBig(e.v)
+        ],
+        source: { ...m.clientReceipts, title: "Recebimento \xB7 " + (e.s?.title || ""), entries: [e] }
+      }));
+      bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + (vm === "artist" ? renderPanel(
+        "Resultado da carreira (definitivo vs provis\xF3rio)",
+        "Shows em andamento exibem pr\xE9via provis\xF3ria \u2014 somente Shows fechados possuem demonstrativo definitivo.",
+        renderBreakdown([m.sharesClosed, m.sharesPaid, m.sharesProvisional])
+      ) : '<div class="ux04-grid">' + renderPanel(
+        "Fee Nine Shows e Taxas de equipes",
+        "Posi\xE7\xE3o vigente hoje para a coorte comercial e fatos efetivos no per\xEDodo.",
+        renderBreakdown([
+          ...vm !== "team" ? [m.feePaid, m.feeDue, m.feeOpen] : [],
+          m.taxPaid,
+          m.taxDue,
+          m.taxDeclared,
+          m.taxNotLocated,
+          m.taxExcess,
+          m.taxOpen
+        ])
+      ) + renderPanel(
+        "Previs\xE3o futura, recebimentos, comiss\xF5es e repasses",
+        "Horizonte futuro preservado (UX4-Q04) sem misturar previs\xE3o, caixa e repasse.",
+        renderBreakdown([
+          m.plan,
+          m.planFuture,
+          m.unknownPlan,
+          m.clientReceipts,
+          ...vm !== "team" ? [m.nineReceipts] : [],
+          m.extReceipts,
+          m.rep,
+          m.transitPending,
+          m.commEstimated,
+          m.commDue,
+          m.commPaid,
+          m.refunds,
+          m.sharesClosed,
+          m.sharesProvisional
+        ])
+      ) + "</div>" + renderPaginatedTable(repUi, "Recebimentos dos contratantes", ["Show", "Data", "Titular / cust\xF3dia", "Valor"], receiptRows, true)) + '<p class="note">Saldos pendentes refletem a <strong>posi\xE7\xE3o vigente hoje para a coorte selecionada</strong> \u2014 n\xE3o representam saldo banc\xE1rio hist\xF3rico nem lucro empresarial.</p>';
+    } else {
+      const topKpis = [
+        [m.expensesPaid, "Pagamentos reais"],
+        [m.expensesDue, "Saldo a pagar vigente"],
+        [m.sharesPaid, "Carreira paga"],
+        [m.beneficiaries, "Identidades distintas"]
+      ];
+      const benRows = model.beneficiaryRows.map((b) => ({
+        v: b.totalPaid,
+        d: b.entries[0]?.d || "",
+        s: b.entries[0]?.s,
+        name: b.name,
+        cells: [
+          b.name,
+          formatMoneyBig(b.expensesPaid),
+          formatMoneyBig(b.commissionsPaid),
+          formatMoneyBig(b.sharesPaid),
+          formatMoneyBig(b.totalPaid),
+          formatMoneyBig(b.totalDue)
+        ],
+        source: {
+          ...m.expensesPaid,
+          title: b.name + " \xB7 Pagamentos e valores devidos",
+          entries: b.entries,
+          value: b.totalPaid
+        }
+      }));
+      const byDesc = /* @__PURE__ */ new Map();
+      for (const e of m.expensesPaid.entries) {
+        const k = e.description || "Sem descri\xE7\xE3o";
+        if (!byDesc.has(k)) byDesc.set(k, []);
+        byDesc.get(k).push(e);
+      }
+      const descSpecs = [...byDesc.entries()].map(([desc, entries]) => ({
+        ...m.expensesPaid,
+        title: desc,
+        entries,
+        value: entries.reduce((acc, e) => acc + BigInt(e.v ?? 0n), 0n),
+        coverage: entries.length + " lan\xE7amento(s)"
+      })).sort((a, b) => b.value > a.value ? 1 : b.value < a.value ? -1 : 0);
+      bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + renderPaginatedTable(
+        repUi,
+        "Pagamentos por benefici\xE1rio (presta\xE7\xE3o anual / recorte)",
+        ["Benefici\xE1rio", "Despesas", "Comiss\xF5es", "Carreira", "Total pago", "Total devido"],
+        benRows,
+        true
+      ) + renderPanel(
+        "Despesas por descri\xE7\xE3o existente",
+        "Agrupamento das descri\xE7\xF5es j\xE1 registradas, sem exigir nova classifica\xE7\xE3o obrigat\xF3ria (D06.5).",
+        descSpecs.length ? renderBreakdown(descSpecs) : '<p class="empty">Nenhuma despesa paga neste recorte.</p>'
+      ) + '<p class="note">Cobertura externa parcial: despesas de equipes externas sem gest\xE3o Nine podem n\xE3o constar neste ambiente e nunca s\xE3o presumidas como zero.</p>';
+    }
+    return '<div class="ux04-wrap" data-reports-root>' + headHtml + tabsHtml + filtersHtml + bodyHtml + "</div>";
+  }
+  function openReportSourceModal(trigger, sourceSpec, state2, actor, ui2, onNavigateToRecord) {
+    if (!sourceSpec) return;
+    let openedSpec = sourceSpec;
+    const trail = [];
+    let local = { q: "", city: "all", venue: "all", artist: "all", order: "desc", group: "none", page: 0 };
+    let originEntry = null;
+    const dialog = openOverlay(
+      trigger,
+      "r1-modal ux04-modal",
+      "ux04-modal-title",
+      "<div data-ux04-modal-body></div>"
+    );
+    const container = dialog.querySelector("[data-ux04-modal-body]");
+    const filterEntries = (sp) => {
+      const entries = (sp.entries ?? []).filter((e) => {
+        if (local.city !== "all" && e.s?.city !== local.city) return false;
+        if (local.venue !== "all" && e.s?.venue !== local.venue) return false;
+        if (local.artist !== "all" && e.s?.artist !== local.artist) return false;
+        if (local.q) {
+          const q = norm4(local.q);
+          const hay = norm4([e.s?.title, e.s?.artist, e.s?.city, e.s?.venue, e.kind, e.extra].join(" "));
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const known = entries.filter((e) => e.v != null);
+      let val = null;
+      if (sp.type === "count") val = BigInt(entries.length);
+      else if (sp.type === "distinct") val = BigInt(new Set(entries.map((e) => e.distinctKey ?? e.extra)).size);
+      else if (sp.type === "pct") {
+        const conf = entries.filter((e) => e.v === 1n).length;
+        val = entries.length ? BigInt(Math.round(conf * 1e3 / entries.length)) : null;
+      } else if (sp.type === "avg") {
+        val = known.length ? known.reduce((a, e) => a + BigInt(e.v), 0n) / BigInt(known.length) : null;
+      } else {
+        val = entries.length && !known.length ? null : known.reduce((a, e) => a + BigInt(e.v), 0n);
+      }
+      return {
+        ...sp,
+        entries,
+        value: val,
+        status: !sp.applicable ? "na" : val == null ? "unknown" : known.length < entries.length ? "partial" : "ok"
+      };
+    };
+    const triggerDownload = (filename, content) => {
+      const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1e3);
+    };
+    const renderModal = () => {
+      if (originEntry) {
+        const s = originEntry.s;
+        const isCount2 = openedSpec.type === "count" || openedSpec.type === "distinct";
+        container.innerHTML = '<div class="row" style="margin-bottom:10px"><button type="button" class="small" data-modal-action="back-list">\u2039 Voltar \xE0 composi\xE7\xE3o</button><button type="button" class="small" data-action="close-overlay">Fechar</button></div><div class="eyebrow">FICHA DE ORIGEM</div><h2 id="ux04-modal-title">' + esc((s?.artist || "") + " \xB7 " + (s?.title || "")) + '</h2><p class="subtitle">' + esc([s?.team, s?.city, s?.venue].filter(Boolean).join(" \xB7 ")) + '</p><div class="ux04-origin-detail"><div class="row"><span>Data da confirma\xE7\xE3o</span><b>' + esc(s?.saleDate ? formatDate(s.saleDate) : "Sem data") + '</b></div><div class="row"><span>Data do Show</span><b>' + esc(s?.showDate ? formatDate(s.showDate) : "Sem data") + '</b></div><div class="row"><span>Bruto atribu\xEDdo</span><b>' + esc(formatMoneyBig(s?.gross)) + '</b></div><div class="row"><span>Cach\xEA original</span><b>' + esc(formatMoneyBig(s?.cache)) + '</b></div></div><div class="ux04-source-total"><div><small>' + esc(originEntry.kind + " \xB7 " + (originEntry.d ? formatDate(originEntry.d) : "Sem data")) + "</small><strong>" + esc(isCount2 ? "1 registro" : openedSpec.type === "pct" ? originEntry.v === 1n ? "Confirmada" : "N\xE3o confirmada" : formatMoneyBig(originEntry.v)) + "</strong><small>" + esc(originEntry.extra || "") + "</small></div>" + (s?.routeHash ? '<button type="button" class="primary small" data-modal-action="go-origin" data-hash="' + esc(s.routeHash) + '">Abrir ficha can\xF4nica \u203A</button>' : "") + '</div><p class="note">Ao abrir a ficha can\xF4nica e voltar para Relat\xF3rios, seus filtros e indicador selecionado permanecem preservados.</p>';
+        return;
+      }
+      const a = openedSpec;
+      const f = filterEntries(a);
+      const isCount = a.type === "count" || a.type === "distinct";
+      const isAvgOrPct = a.type === "avg" || a.type === "pct";
+      const allShows2 = (a.entries ?? []).map((e) => e.s).filter(Boolean);
+      const uniq = (k) => [...new Set(allShows2.map((s) => s[k]).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt-BR"));
+      const cities = uniq("city");
+      const venues = [...new Set(allShows2.filter((s) => local.city === "all" || s.city === local.city).map((s) => s.venue).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt-BR"));
+      const artists = uniq("artist");
+      const grouped = local.group === "none" ? null : groupMetricSpec(f, local.group);
+      const sorted = grouped ? sortRecords(
+        grouped.map((g) => ({
+          v: g.spec.value,
+          d: g.spec.entries[0]?.d || "",
+          s: g.spec.entries[0]?.s,
+          name: g.name,
+          groupObj: g
+        })),
+        local.order
+      ) : sortRecords(f.entries, local.order);
+      const n = sorted.length;
+      const pageSize = 12;
+      local.page = Math.min(local.page, Math.max(0, Math.ceil(n / pageSize) - 1));
+      const slice = sorted.slice(local.page * pageSize, (local.page + 1) * pageSize);
+      const avgOrPctMeta = a.type === "avg" ? "<small>Numerador: " + esc(formatMoneyBig(a.numerator)) + " \xF7 Denominador: " + esc(String(a.denominator ?? 0)) + " apresenta\xE7\xF5es com base conhecida (m\xE9dia n\xE3o aditiva).</small>" : a.type === "pct" ? "<small>Numerador: " + esc(String(a.numerator ?? 0)) + " confirmadas \xF7 Denominador: " + esc(String(a.denominator ?? 0)) + " negocia\xE7\xF5es encerradas.</small>" : "";
+      const rowsHtml = slice.length ? slice.map((item2, idx) => {
+        if (grouped) {
+          const g = item2.groupObj;
+          return '<button type="button" class="ux04-sourcerow" data-modal-action="drill-group" data-idx="' + (local.page * pageSize + idx) + '"><span><b>' + esc(g.name) + "</b><small>" + g.spec.entries.length + " registros</small></span><b>" + esc(formatMetricValue(g.spec)) + '</b><span class="ux04-arrow" aria-hidden="true">\u203A</span></button>';
+        }
+        const origIdx = a.entries.indexOf(item2);
+        return '<button type="button" class="ux04-sourcerow" data-modal-action="open-origin" data-idx="' + origIdx + '"><span><b>' + esc((item2.s?.artist || "") + " \xB7 " + (item2.s?.title || "")) + "</b><small>" + esc([item2.s?.city, item2.s?.venue].filter(Boolean).join(" \xB7 ")) + "</small><small>" + esc((item2.d ? formatDate(item2.d) : "Sem data") + " \xB7 " + item2.kind + (item2.extra ? " \xB7 " + item2.extra : "")) + "</small></span><b>" + esc(
+          isCount ? "1 registro" : a.type === "pct" ? item2.v === 1n ? "Confirmada" : "N\xE3o confirmada" : formatMoneyBig(item2.v)
+        ) + '</b><span class="ux04-arrow" aria-hidden="true">\u203A</span></button>';
+      }).join("") : '<p class="empty">Nenhum registro com estes filtros locais.</p>';
+      const groupOpts = [
+        ["none", "Por registro"],
+        ...Object.entries(GROUP_NAMES).filter(([k]) => activeRegistry.viewMode === "institutional" || k !== "seller")
+      ];
+      container.innerHTML = '<div class="row"><div><div class="eyebrow">ORIGEM DO INDICADOR</div><h2 id="ux04-modal-title">' + esc(a.title) + '</h2></div><button type="button" class="small" data-action="close-overlay">Fechar</button></div>' + (trail.length ? '<button type="button" class="small" style="margin-top:8px" data-modal-action="back-group">\u2039 Voltar ao agrupamento</button>' : "") + '<p class="subtitle">' + esc(activeRegistry.scopeText) + '</p><div class="ux04-source-total"><div><small>' + (isAvgOrPct ? "Valor calculado do indicador" : "Total original do indicador") + "</small><strong>" + esc(formatMetricValue(a)) + "</strong><small>" + a.entries.length + " registros \xB7 " + a.entries.filter((e) => e.v == null).length + " sem base</small>" + avgOrPctMeta + '</div><button type="button" class="small" data-modal-action="export-all">Exportar composi\xE7\xE3o CSV</button></div><p class="note">' + esc(a.rule + (a.coverage ? " \xB7 " + a.coverage : "")) + '</p><div class="ux04-sourcefilters"><label class="ux04-wide">Buscar na composi\xE7\xE3o<input data-local-filter="q" value="' + esc(local.q) + '" placeholder="Show, artista, cidade, local\u2026"></label><label>Ordenar<select data-local-filter="order">' + optsHtml(ORDER_OPTIONS, local.order) + '</select></label><label>Agrupar<select data-local-filter="group">' + optsHtml(groupOpts, local.group) + '</select></label><label>Cidade<select data-local-filter="city">' + optsHtml([["all", "Todas"], ...cities.map((c) => [c, c])], local.city) + '</select></label><label>Estabelecimento<select data-local-filter="venue">' + optsHtml([["all", "Todos"], ...venues.map((v) => [v, v])], local.venue) + '</select></label><label>Artista<select data-local-filter="artist">' + optsHtml([["all", "Todos"], ...artists.map((ar) => [ar, ar])], local.artist) + '</select></label></div><div class="ux04-subtotal"><div><small>Resultado dos filtros locais</small><b>' + esc(formatMetricValue(f)) + "</b> \xB7 " + f.entries.length + ' registros</div><button type="button" class="small" data-modal-action="export-filtered">Exportar filtrados</button></div><div class="ux04-sourcerows">' + rowsHtml + '</div><div class="ux04-pages"><small>' + (n ? local.page * pageSize + 1 : 0) + "\u2013" + Math.min(n, (local.page + 1) * pageSize) + " de " + n + '</small><div><button type="button" class="small" ' + (local.page === 0 ? "disabled " : "") + 'data-modal-action="page" data-page="' + (local.page - 1) + '">\u2039</button> <small>P\xE1gina ' + (local.page + 1) + " de " + Math.max(1, Math.ceil(n / pageSize)) + '</small> <button type="button" class="small" ' + ((local.page + 1) * pageSize >= n ? "disabled " : "") + 'data-modal-action="page" data-page="' + (local.page + 1) + '">\u203A</button></div></div>';
+      container._sortedGroups = grouped ? sorted : null;
+    };
+    container.addEventListener("change", (ev) => {
+      const el = ev.target.closest("[data-local-filter]");
+      if (!el) return;
+      const key = el.dataset.localFilter;
+      local[key] = el.value;
+      local.page = 0;
+      if (key === "city") local.venue = "all";
+      renderModal();
+    });
+    container.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-modal-action]");
+      if (!btn) return;
+      const act = btn.dataset.modalAction;
+      if (act === "open-origin") {
+        originEntry = openedSpec.entries[Number(btn.dataset.idx)] || null;
+        renderModal();
+      } else if (act === "back-list") {
+        originEntry = null;
+        renderModal();
+      } else if (act === "drill-group") {
+        const g = container._sortedGroups?.[Number(btn.dataset.idx)]?.groupObj;
+        if (g) {
+          trail.push({ openedSpec, local: { ...local } });
+          openedSpec = g.spec;
+          local = { q: "", city: "all", venue: "all", artist: "all", order: local.order, group: "none", page: 0 };
+          renderModal();
+        }
+      } else if (act === "back-group") {
+        const prev = trail.pop();
+        if (prev) {
+          openedSpec = prev.openedSpec;
+          local = prev.local;
+          renderModal();
+        }
+      } else if (act === "page") {
+        local.page = Math.max(0, Number(btn.dataset.page || 0));
+        renderModal();
+      } else if (act === "export-all") {
+        triggerDownload(
+          "nine-relatorios-composicao.csv",
+          buildMetricCompositionCsv(openedSpec, activeRegistry.scopeText, activeRegistry.allowAgreementIds)
+        );
+      } else if (act === "export-filtered") {
+        triggerDownload(
+          "nine-relatorios-filtrados.csv",
+          buildMetricCompositionCsv(filterEntries(openedSpec), activeRegistry.scopeText, activeRegistry.allowAgreementIds)
+        );
+      } else if (act === "go-origin") {
+        const targetHash = btn.dataset.hash;
+        dialog.close();
+        if (targetHash && typeof onNavigateToRecord === "function") {
+          onNavigateToRecord(targetHash);
+        }
+      }
+    });
+    renderModal();
+  }
+  function exportActiveReportTableCsv() {
+    const { headers, rows } = getReportTableExport();
+    if (!headers.length) return;
+    const csv = buildCsvContent(headers, rows);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nine-relatorios-tabela.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1e3);
+  }
+
   // src/app.mjs
   var IS_HO05 = Boolean(RUNTIME.isDemo);
   var DEMO_META = RUNTIME.demoMeta;
@@ -18127,6 +21388,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     agendaStatus: "",
     agendaFiltersOpen: false,
     commercialFiltersOpen: false,
+    report: defaultReportUi(),
     ux3Query: "",
     noticeFilter: "all",
     teamTab: "shows",
@@ -18209,7 +21471,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   });
   function route() {
     const [area = "", id = ""] = location.hash.slice(1).split("/");
-    const allowed = ["login", "inicio", "agenda", "comercial", "novo", "show", "resumo", "producao", "financeiro", "artistas", "equipes", "equipe", "pessoas", "pessoa", "meus-shows", "notificacoes"];
+    const allowed = ["login", "inicio", "agenda", "comercial", "novo", "show", "resumo", "producao", "financeiro", "artistas", "equipes", "equipe", "pessoas", "pessoa", "meus-shows", "notificacoes", "relatorios"];
     if (!area) return { area: IS_HO05 ? "inicio" : "agenda", id: "" };
     return { area: allowed.includes(area) ? area : IS_HO05 ? "inicio" : "agenda", id };
   }
@@ -18316,6 +21578,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       content = myShowsView(state, ui, actor);
     } else if (area === "notificacoes") {
       content = notificationsView(state, ui, actor);
+    } else if (area === "relatorios") {
+      content = reportsView(state, ui, actor);
     } else if (area === "artistas" && canArtistNow) {
       content = artistIndex(state, actor, id);
     } else if (area === "resumo") {
@@ -18356,7 +21620,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       content = deniedView("Este perfil tem acesso \xE0 sua vis\xE3o da Agenda.", "agenda");
     }
     pendingOverlay = null;
-    const ux3Area = ["inicio", "equipes", "equipe", "pessoas", "pessoa", "meus-shows", "notificacoes"].includes(area);
+    const ux3Area = ["inicio", "equipes", "equipe", "pessoas", "pessoa", "meus-shows", "notificacoes", "relatorios"].includes(area);
     const ux = ux3Area || area === "artistas" && canArtistNow || area === "financeiro" && financeAccess(actor, state) || area === "producao" && productionAccess(actor, state);
     if (found) {
       if (area === "show" && canReadShow(actor, found.deal, found.show, state)) {
@@ -20089,7 +23353,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!picker.contains(event2.target)) syncPersonPicker(picker);
     }
   });
-  app.addEventListener("change", (event2) => {
+  app.addEventListener("change", async (event2) => {
     const field3 = event2.target;
     rememberOperationDraft(field3.form);
     if (field3.matches("[data-import-source]")) {
@@ -20298,7 +23562,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ui.ctx = null;
       ui.draft = null;
       operationDrafts.clear();
-      Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: "", agendaStatus: "", agendaFiltersOpen: false, commercialFiltersOpen: false, ux3Query: "", noticeFilter: "all" });
+      Object.assign(ui, commercialFilters, operationFilters, { agendaArtist: "", agendaStatus: "", agendaFiltersOpen: false, commercialFiltersOpen: false, ux3Query: "", noticeFilter: "all", report: defaultReportUi() });
       const resolved = state.people ? resolveActor(state, ui.role) : null;
       if (resolved?.active) ui.ctx = resolved.ctx;
       try {
@@ -20316,13 +23580,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ui.ctx = resolved.ctx;
         ui.draft = null;
         operationDrafts.clear();
-        Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "" });
+        Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "", report: defaultReportUi() });
         try {
           localStorage.setItem(ROLE_KEY + "-ctx", ui.ctx);
         } catch {
         }
         go("#inicio", "Ambiente alterado para " + teamName(state, ui.ctx) + ".");
       }
+    } else if (field3.dataset.actionChange === "report-toggle-ranking-share") {
+      const actor = currentActor();
+      const enabled = field3.checked;
+      try {
+        await saveChange((next) => setCommercialRankingSharing(next, actor, enabled));
+        update(enabled ? "Ranking agregado compartilhado com vendedores (experimental)." : "Ranking comercial voltou ao modo privado (ADMIN Nine).");
+      } catch (error) {
+        ui.flash = error.message;
+        render();
+      }
+    } else if (field3.matches("[data-report-filter]")) {
+      const key = field3.dataset.reportFilter;
+      ui.report ??= defaultReportUi();
+      ui.report[key] = field3.value;
+      ui.report.page = 0;
+      if (key === "viewMode") {
+        Object.assign(ui.report, { tab: "overview", chartKey: "", scope: "full", artist: "all", uf: "all", city: "all", venue: "all", seller: "all", q: "" });
+      } else if (key === "scope") {
+        Object.assign(ui.report, { artist: "all", uf: "all", city: "all", venue: "all", seller: "all", q: "" });
+      } else if (key === "uf") {
+        ui.report.city = "all";
+        ui.report.venue = "all";
+      } else if (key === "city") {
+        ui.report.venue = "all";
+      }
+      render('[data-report-filter="' + CSS.escape(key) + '"]');
+    } else if (field3.matches("[data-report-search]")) {
+      ui.report ??= defaultReportUi();
+      ui.report.q = field3.value;
+      ui.report.page = 0;
+      render("[data-report-search]");
     } else if (field3.dataset.actionChange === "login-choice") {
       ui.loginChoice = field3.value;
       render("#login-account");
@@ -21005,7 +24300,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ui.loginChoice = resolved.id;
       ui.draft = null;
       operationDrafts.clear();
-      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "", noticeFilter: "all" });
+      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "", noticeFilter: "all", report: defaultReportUi() });
       try {
         localStorage.setItem(ROLE_KEY, ui.role);
         if (ui.ctx) localStorage.setItem(ROLE_KEY + "-ctx", ui.ctx);
@@ -21019,13 +24314,61 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ui.ctx = resolved.ctx;
         ui.draft = null;
         operationDrafts.clear();
-        Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "" });
+        Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "", report: defaultReportUi() });
         try {
           localStorage.setItem(ROLE_KEY + "-ctx", ui.ctx);
         } catch {
         }
         go("#inicio", "Ambiente alterado para " + teamName(state, ui.ctx) + ".");
       }
+    } else if (action2 === "report-tab") {
+      ui.report ??= defaultReportUi();
+      ui.report.tab = button2.dataset.tab || "overview";
+      ui.report.chartKey = "";
+      ui.report.page = 0;
+      render('[data-action="report-tab"][data-tab="' + CSS.escape(ui.report.tab) + '"]');
+    } else if (action2 === "report-select-metric") {
+      ui.report ??= defaultReportUi();
+      ui.report.chartKey = button2.dataset.key || "";
+      ui.report.page = 0;
+      render('[data-action="report-select-metric"][data-key="' + CSS.escape(ui.report.chartKey) + '"]');
+    } else if (action2 === "report-set") {
+      ui.report ??= defaultReportUi();
+      ui.report[button2.dataset.key] = button2.dataset.value;
+      ui.report.page = 0;
+      render('[data-action="report-set"][data-key="' + CSS.escape(button2.dataset.key) + '"][data-value="' + CSS.escape(button2.dataset.value) + '"]');
+    } else if (action2 === "report-toggle-extra") {
+      ui.report ??= defaultReportUi();
+      ui.report.extra = !ui.report.extra;
+      render('[data-action="report-toggle-extra"]');
+    } else if (action2 === "report-clear-extra") {
+      ui.report ??= defaultReportUi();
+      Object.assign(ui.report, { uf: "all", city: "all", venue: "all", seller: "all", q: "", page: 0 });
+      render('[data-action="report-toggle-extra"]');
+    } else if (action2 === "report-apply-custom") {
+      ui.report ??= defaultReportUi();
+      const fromVal = app.querySelector('input[name="reportFrom"]')?.value || "";
+      const toVal = app.querySelector('input[name="reportTo"]')?.value || "";
+      const msg = app.querySelector("[data-report-date-msg]");
+      if (!isDate(fromVal) || !isDate(toVal) || fromVal > toVal) {
+        if (msg) msg.textContent = "Confira as datas informadas (in\xEDcio at\xE9 fim).";
+        return;
+      }
+      ui.report.from = fromVal;
+      ui.report.to = toVal;
+      ui.report.page = 0;
+      render('[data-action="report-apply-custom"]');
+    } else if (action2 === "report-page") {
+      ui.report ??= defaultReportUi();
+      ui.report.page = Math.max(0, Number(button2.dataset.page || 0));
+      render("[data-reports-root]");
+    } else if (action2 === "report-open-source") {
+      const src = getReportSource(button2.dataset.source);
+      if (src) {
+        openReportSourceModal(button2, src, state, currentActor(), ui, (targetHash) => go(targetHash));
+      }
+    } else if (action2 === "report-export-table") {
+      exportActiveReportTableCsv();
     } else if (action2 === "ux3-team-tab") {
       ui.teamTab = button2.dataset.tab;
       render('[data-action="ux3-team-tab"][data-tab="' + ui.teamTab + '"]');
@@ -21697,6 +25040,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         errorBox2.scrollIntoView({ block: "center" });
       }
     }
+  });
+  app.addEventListener("mouseover", (event2) => {
+    const pt = event2.target.closest("[data-report-tip]");
+    if (!pt) return;
+    const liveTip = app.querySelector("[data-report-tip-live]");
+    if (liveTip) liveTip.textContent = pt.dataset.reportTip;
+  });
+  app.addEventListener("focusin", (event2) => {
+    const pt = event2.target.closest("[data-report-tip]");
+    if (!pt) return;
+    const liveTip = app.querySelector("[data-report-tip-live]");
+    if (liveTip) liveTip.textContent = pt.dataset.reportTip;
+  });
+  app.addEventListener("keydown", (event2) => {
+    const pt = event2.target.closest('.ux04-point[data-action="report-open-source"]');
+    if (!pt || !["Enter", " "].includes(event2.key)) return;
+    event2.preventDefault();
+    const src = getReportSource(pt.dataset.source);
+    if (src) openReportSourceModal(pt, src, state, currentActor(), ui, (targetHash) => go(targetHash));
   });
   document.querySelector(".skip").addEventListener("click", (event2) => {
     event2.preventDefault();

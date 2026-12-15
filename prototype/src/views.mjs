@@ -3,6 +3,7 @@ import {
   uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, installmentsJointMode, isAdmin, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
+import { canAccessReports } from './reports.mjs';
 import { reusableSignal, signalScope, signalConference, signalLabel } from './signals.mjs';
 import {
   NINE_TEAM_ID,
@@ -44,6 +45,7 @@ const paths = {
   vial: '<path d="M9 3h6m-5 0v7l-5 7a2 2 0 0 0 2 4h10a2 2 0 0 0 2-4l-5-7V3M8 15h8"/>',
   edit: '<path d="m15 5 4 4m1-1-9 9-5 1 1-5 9-9a2.8 2.8 0 0 1 4 4Z"/>',
   file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h6"/>',
+  reports: '<path d="M4 19h16M7 15v-5M12 15V7M17 15v-3"/>',
 };
 export function icon(name, size = 18) {
   return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + '</svg>';
@@ -104,6 +106,7 @@ export function shell(content, route, role, flash, demoMeta = null, options = {}
     : (financeAccess(role) || role === 'manager' || ROLES[role]?.artist);
   const allowTeams = state?.people ? canManagePeople(state, actor) : isAdmin(role);
   const allowArtistHome = Boolean(ctx?.isArtist);
+  const allowReports = state ? canAccessReports(state, actor) : Boolean(ROLES[role]);
   const links =
     link('inicio', 'Início', 'home') +
     link('agenda', 'Agenda', 'calendar') +
@@ -112,7 +115,8 @@ export function shell(content, route, role, flash, demoMeta = null, options = {}
     (allowFin ? link('financeiro', 'Financeiro', 'finance') : '') +
     (allowArtistHome ? link('meus-shows', 'Meus Shows', 'file') : '') +
     (allowArtists ? link('artistas', 'Artistas', 'artist') : '') +
-    (allowTeams ? link('equipes', 'Equipes', 'building') + link('pessoas', 'Pessoas', 'shield') : '');
+    (allowTeams ? link('equipes', 'Equipes', 'building') + link('pessoas', 'Pessoas', 'shield') : '') +
+    (allowReports ? link('relatorios', 'Relatórios', 'reports') : '');
   const resetLabel = demoMeta?.resetLabel || 'Reiniciar dados sintéticos';
   const footerLeft = demoMeta?.footerLeft || 'NINE / Laboratório P03';
   const footerRight = demoMeta?.footerRight || 'Dados sintéticos · perfis simulados';
