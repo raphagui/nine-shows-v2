@@ -1070,7 +1070,7 @@ export function projectAgreementEdit(deal, show, input) {
     ? (input.priceMode === 'individual' ? 'individual' : 'package')
     : deal.priceMode;
   const rawTotal = Object.hasOwn(input, 'total') ? cents(input.total, 'Valor global') : undefined;
-  if (packet && nextPriceMode === 'individual' && !Object.hasOwn(input, 'priceMode') && deal.explicitTotal == null && rawTotal != null) {
+  if (packet && nextPriceMode === 'individual' && rawTotal != null && (Object.hasOwn(input, 'priceMode') || deal.explicitTotal == null)) {
     throw new Error('Este acordo usa preço por apresentação. Ajuste os valores individuais ou altere explicitamente para Preço do pacote.');
   }
   const implicitIndividual = packet && nextPriceMode === 'individual' && !Object.hasOwn(input, 'packageMode') &&
@@ -1531,4 +1531,130 @@ export function addEvidence(state, deal, role, input) {
 export function attachDraft(deal, role, name, client, state = null) {
   assertCommercial(deal, role, state);
   record(deal, role, 'Rascunho sintético gerado', client ? name + ' · Cliente: ' + client.name + ' [' + client.id + ']' : name);
+}
+
+/**
+ * D01-DISPONIBILIDADE / S82: Escopo aceito para declarar/remover indisponibilidade expressa.
+ * Somente o próprio Artista ou ADMIN Nine (contexto institucional Nine). Outros perfis permanecem bloqueados até decisão de negócio.
+ */
+export function canManageUnavailability(state, actor, artist = null) {
+  const parts = actorParts(actor);
+  const info = activePersonLink(state, actor);
+  if (info.enforced) {
+    if (!info.active) return false;
+    const roles = info.link?.roles ?? [];
+    if (info.link?.org === 'team-nine' && roles.includes('admin')) return true;
+    if (roles.includes('artist') && info.person?.artist) {
+      return !artist || info.person.artist === artist;
+    }
+    return false;
+  }
+  if (parts.role === 'admin') return true;
+  const legacyArtist = ROLES[parts.role]?.artist;
+  if (legacyArtist) return !artist || legacyArtist === artist;
+  return false;
+}
+
+export function addUnavailability(state, actor, input = {}) {
+  const artist = String(input.artist ?? '').trim();
+  const date = String(input.date ?? '').trim();
+  const note = String(input.note ?? '').trim();
+  if (!artist || !ARTISTS.includes(artist)) throw new Error('Selecione um artista válido para a indisponibilidade.');
+  if (!canManageUnavailability(state, actor, artist)) {
+    throw new Error('Somente o próprio Artista ou ADMIN Nine podem declarar indisponibilidade.');
+  }
+  if (!isDate(date)) throw new Error('Informe uma data válida para a indisponibilidade.');
+  if (!note) throw new Error('Informe o motivo da indisponibilidade.');
+  state.unavailability ??= [];
+  state.unavailabilityHistory ??= [];
+  if (state.unavailability.some((b) => b.artist === artist && b.date === date)) {
+    throw new Error('Já existe indisponibilidade ativa para ' + artist + ' em ' + formatDate(date) + '.');
+  }
+  // D01-DISPONIBILIDADE: se já existe Show confirmado na data, NÃO cancelar nem adiar automaticamente!
+  const conflict = allShows(state).find(
+    (s) => s.confirmedWith && s.phase === 'active' && s.artist === artist && (s.date === date || effectiveDate(s) === date),
+  );
+  if (conflict) {
+    throw new Error(
+      'Não é possível bloquear ' +
+        formatDate(date) +
+        ': já existe Show confirmado (' +
+        conflict.title +
+        '). Trate o reagendamento ou alteração antes de declarar indisponibilidade.',
+    );
+  }
+  const info = activePersonLink(state, actor);
+  const by = actorParts(actor).role || String(actor || '');
+  const byName = info.person?.name || ROLES[by]?.name || by;
+  const at = now();
+  const block = { id: uid(), artist, date, note, by, byName, at };
+  state.unavailability.push(block);
+  state.unavailabilityHistory.push({
+    id: uid(),
+    blockId: block.id,
+    action: 'created',
+    artist,
+    date,
+    note,
+    by,
+    byName,
+    at,
+  });
+  return block;
+}
+
+export function removeUnavailability(state, actor, blockId, reason = '') {
+  state.unavailability ??= [];
+  state.unavailabilityHistory ??= [];
+  const idx = state.unavailability.findIndex((b) => (b.id && b.id === blockId) || (b.artist + '|' + b.date) === blockId);
+  if (idx < 0) throw new Error('Indisponibilidade não encontrada.');
+  const block = state.unavailability[idx];
+  if (!canManageUnavailability(state, actor, block.artist)) {
+    throw new Error('Somente o próprio Artista ou ADMIN Nine podem remover esta indisponibilidade.');
+  }
+  state.unavailability.splice(idx, 1);
+  const info = activePersonLink(state, actor);
+  const by = actorParts(actor).role || String(actor || '');
+  const byName = info.person?.name || ROLES[by]?.name || by;
+  const at = now();
+  state.unavailabilityHistory.push({
+    id: uid(),
+    blockId: block.id,
+    action: 'removed',
+    artist: block.artist,
+    date: block.date,
+    note: block.note || '',
+    reason: String(reason ?? '').trim(),
+    by,
+    byName,
+    at,
+  });
+  return block;
+}
+
+/**
+ * S27: Transição determinística e não destrutiva de negociações ativas não confirmadas cuja data prevista já passou.
+ * Nunca altera Shows confirmados, negociações sem data nem apaga valores/irmãs; totalmente idempotente e recuperável.
+ */
+export function expirePastNegotiations(state, asOfDate = DEMO_DAY) {
+  if (!isDate(asOfDate)) return [];
+  const expired = [];
+  for (const deal of state?.deals ?? []) {
+    for (const show of deal.shows ?? []) {
+      if (show.phase !== 'active' || show.confirmedWith) continue;
+      if (!isDate(show.date)) continue;
+      const eff = effectiveDate(show);
+      if (eff && eff < asOfDate) {
+        show.phase = 'expired';
+        record(
+          show,
+          'sistema',
+          'Negociação expirada',
+          'Data prevista (' + formatDate(show.date) + ') passou sem confirmação comercial.',
+        );
+        expired.push(show.id);
+      }
+    }
+  }
+  return expired;
 }

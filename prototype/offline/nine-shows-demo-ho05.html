@@ -4405,7 +4405,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const packet = deal.shows.length > 1;
     const nextPriceMode = packet && Object.hasOwn(input2, "priceMode") ? input2.priceMode === "individual" ? "individual" : "package" : deal.priceMode;
     const rawTotal = Object.hasOwn(input2, "total") ? cents(input2.total, "Valor global") : void 0;
-    if (packet && nextPriceMode === "individual" && !Object.hasOwn(input2, "priceMode") && deal.explicitTotal == null && rawTotal != null) {
+    if (packet && nextPriceMode === "individual" && rawTotal != null && (Object.hasOwn(input2, "priceMode") || deal.explicitTotal == null)) {
       throw new Error("Este acordo usa pre\xE7o por apresenta\xE7\xE3o. Ajuste os valores individuais ou altere explicitamente para Pre\xE7o do pacote.");
     }
     const implicitIndividual = packet && nextPriceMode === "individual" && !Object.hasOwn(input2, "packageMode") && (deal.priceMode === "individual" ? deal.explicitTotal == null : true) && rawTotal == null;
@@ -4805,6 +4805,93 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function attachDraft(deal, role, name, client, state2 = null) {
     assertCommercial(deal, role, state2);
     record(deal, role, "Rascunho sint\xE9tico gerado", client ? name + " \xB7 Cliente: " + client.name + " [" + client.id + "]" : name);
+  }
+  function canManageUnavailability(state2, actor, artist = null) {
+    const parts = actorParts(actor);
+    const info = activePersonLink(state2, actor);
+    if (info.enforced) {
+      if (!info.active) return false;
+      const roles = info.link?.roles ?? [];
+      if (info.link?.org === "team-nine" && roles.includes("admin")) return true;
+      if (roles.includes("artist") && info.person?.artist) {
+        return !artist || info.person.artist === artist;
+      }
+      return false;
+    }
+    if (parts.role === "admin") return true;
+    const legacyArtist = ROLES[parts.role]?.artist;
+    if (legacyArtist) return !artist || legacyArtist === artist;
+    return false;
+  }
+  function addUnavailability(state2, actor, input2 = {}) {
+    const artist = String(input2.artist ?? "").trim();
+    const date2 = String(input2.date ?? "").trim();
+    const note2 = String(input2.note ?? "").trim();
+    if (!artist || !ARTISTS.includes(artist)) throw new Error("Selecione um artista v\xE1lido para a indisponibilidade.");
+    if (!canManageUnavailability(state2, actor, artist)) {
+      throw new Error("Somente o pr\xF3prio Artista ou ADMIN Nine podem declarar indisponibilidade.");
+    }
+    if (!isDate(date2)) throw new Error("Informe uma data v\xE1lida para a indisponibilidade.");
+    if (!note2) throw new Error("Informe o motivo da indisponibilidade.");
+    state2.unavailability ??= [];
+    state2.unavailabilityHistory ??= [];
+    if (state2.unavailability.some((b) => b.artist === artist && b.date === date2)) {
+      throw new Error("J\xE1 existe indisponibilidade ativa para " + artist + " em " + formatDate(date2) + ".");
+    }
+    const conflict = allShows(state2).find(
+      (s) => s.confirmedWith && s.phase === "active" && s.artist === artist && (s.date === date2 || effectiveDate(s) === date2)
+    );
+    if (conflict) {
+      throw new Error(
+        "N\xE3o \xE9 poss\xEDvel bloquear " + formatDate(date2) + ": j\xE1 existe Show confirmado (" + conflict.title + "). Trate o reagendamento ou altera\xE7\xE3o antes de declarar indisponibilidade."
+      );
+    }
+    const info = activePersonLink(state2, actor);
+    const by = actorParts(actor).role || String(actor || "");
+    const byName = info.person?.name || ROLES[by]?.name || by;
+    const at = now();
+    const block = { id: uid(), artist, date: date2, note: note2, by, byName, at };
+    state2.unavailability.push(block);
+    state2.unavailabilityHistory.push({
+      id: uid(),
+      blockId: block.id,
+      action: "created",
+      artist,
+      date: date2,
+      note: note2,
+      by,
+      byName,
+      at
+    });
+    return block;
+  }
+  function removeUnavailability(state2, actor, blockId, reason = "") {
+    state2.unavailability ??= [];
+    state2.unavailabilityHistory ??= [];
+    const idx = state2.unavailability.findIndex((b) => b.id && b.id === blockId || b.artist + "|" + b.date === blockId);
+    if (idx < 0) throw new Error("Indisponibilidade n\xE3o encontrada.");
+    const block = state2.unavailability[idx];
+    if (!canManageUnavailability(state2, actor, block.artist)) {
+      throw new Error("Somente o pr\xF3prio Artista ou ADMIN Nine podem remover esta indisponibilidade.");
+    }
+    state2.unavailability.splice(idx, 1);
+    const info = activePersonLink(state2, actor);
+    const by = actorParts(actor).role || String(actor || "");
+    const byName = info.person?.name || ROLES[by]?.name || by;
+    const at = now();
+    state2.unavailabilityHistory.push({
+      id: uid(),
+      blockId: block.id,
+      action: "removed",
+      artist: block.artist,
+      date: block.date,
+      note: block.note || "",
+      reason: String(reason ?? "").trim(),
+      by,
+      byName,
+      at
+    });
+    return block;
   }
 
   // src/runtime-config.mjs
@@ -14166,7 +14253,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const restrictions = blocks.filter((block) => block.date === date2);
       return `
       ${shows.map((show) => agendaCard(show, alerts, visible, state2)).join("")}
-      ${restrictions.map((block) => `<article class="restriction">${icon("block", 18)}<div><strong>${esc(block.artist)} \xB7 Indispon\xEDvel</strong><p>Dia inteiro \xB7 restri\xE7\xE3o de disponibilidade</p></div></article>`).join("")}
+      ${restrictions.map((block) => {
+        const canEditBlock = canManageUnavailability(state2, effActor, block.artist);
+        const blockKey = block.id || block.artist + "|" + block.date;
+        return `<article class="restriction">${icon("block", 18)}<div><strong>${esc(block.artist)} \xB7 Indispon\xEDvel</strong><p>Dia inteiro \xB7 restri\xE7\xE3o de disponibilidade</p>${canEditBlock && block.note ? '<p class="muted">Motivo registrado: ' + esc(block.note) + "</p>" : ""}${canEditBlock ? '<p style="margin-top:6px"><button type="button" class="button quiet" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(blockKey) + '" data-artist="' + esc(block.artist) + '" data-date="' + esc(block.date) + '">Remover indisponibilidade</button></p>' : ""}</div></article>`;
+      }).join("")}
       ${!shows.length && !restrictions.length ? empty2("Nenhuma apresenta\xE7\xE3o", "Escolha outro dia ou revise os filtros.") : ""}`;
     };
     const weekStart = addDays(ui2.day, -(((/* @__PURE__ */ new Date(ui2.day + "T12:00Z")).getUTCDay() + 6) % 7));
@@ -14196,8 +14287,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="day-heading-meta"><p>${capital(formatDate(ui2.day, { weekday: "long" }))} \xB7 ${shortDate(ui2.day)}</p><span class="badge neutral">${selectedDay.length} ${selectedDay.length === 1 ? "apresenta\xE7\xE3o" : "apresenta\xE7\xF5es"} \xB7 ${selectedDay.filter((show) => show.confirmedWith).length} ${selectedDay.filter((show) => show.confirmedWith).length === 1 ? "confirmada" : "confirmadas"}</span></div></header>
     <div class="day-list">${program(ui2.day, selectedDay)}</div>
   </section>`;
+    const canDeclareUnav = canManageUnavailability(state2, effActor);
+    const unavBtn = canDeclareUnav ? `<button type="button" class="button secondary" data-action="ux3-dialog" data-kind="add-unavailability" data-date="${esc(ui2.day)}">${icon("block", 16)} Indisponibilidade</button>` : "";
+    const agendaHeadAction = [unavBtn, newLink(effActor, ui2.day, state2)].filter(Boolean).join(" ");
     return `
-    ${heading("Agenda", ownArtist ? "Suas apresenta\xE7\xF5es e negocia\xE7\xF5es em andamento." : "Disponibilidade, negocia\xE7\xF5es e Shows em uma s\xF3 vis\xE3o.", newLink(effActor, ui2.day, state2), "Vis\xE3o da opera\xE7\xE3o")}
+    ${heading("Agenda", ownArtist ? "Suas apresenta\xE7\xF5es e negocia\xE7\xF5es em andamento." : "Disponibilidade, negocia\xE7\xF5es e Shows em uma s\xF3 vis\xE3o.", agendaHeadAction, "Vis\xE3o da opera\xE7\xE3o")}
     ${ui2.role === "manager" && !ctx?.isExternalCtx ? '<p class="notice">Gestor \xB7 vis\xE3o comum da Agenda. Campos e al\xE7adas contextuais aguardam valida\xE7\xE3o.</p>' : ""}
     <div class="agenda-tools">
       ${ui2.view === "list" || ui2.view === "day" ? periodControls(ui2) : ""}
@@ -19713,22 +19807,54 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const id = typeof actor === "object" ? actor.role || actor.id || "" : String(actor || "");
     return id + ":" + ctx + ":" + noticeId;
   }
+  var RELEVANT_CHANGE_LABELS = /* @__PURE__ */ new Set([
+    "Hor\xE1rio e data ajustados",
+    "Local e contato do Show ajustados",
+    "Apresenta\xE7\xE3o reagendada",
+    "Apresenta\xE7\xE3o adiada",
+    "Condi\xE7\xF5es do Show ajustadas",
+    "Altera\xE7\xE3o operacional"
+  ]);
+  var NOTICE_PRIORITY = { urgent: 3, action: 2, info: 1 };
   function deriveNotifications(state2, actor) {
     const ctx = resolveActor(state2, actor);
     if (!ctx.active) return [];
     const viewTeamId = actorTeamId(state2, actor);
-    const notices = [];
+    const viewTeamLabel = teamName(state2, viewTeamId);
+    const byKey = /* @__PURE__ */ new Map();
     const seenDeals = /* @__PURE__ */ new Set();
+    const dueHorizon = addDays(DEMO_DAY, 7);
+    const pushNotice = (notice) => {
+      const key = notice.dedupeKey || notice.id;
+      const normalized = {
+        sector: "comercial",
+        urgency: notice.kind === "task" && !notice.done ? "action" : "info",
+        contextLabel: viewTeamLabel,
+        ...notice
+      };
+      const prev = byKey.get(key);
+      if (!prev) {
+        byKey.set(key, normalized);
+        return;
+      }
+      const prevRank = (NOTICE_PRIORITY[prev.urgency] || 0) * 10 + (prev.kind === "task" && !prev.done ? 2 : 0);
+      const nextRank = (NOTICE_PRIORITY[normalized.urgency] || 0) * 10 + (normalized.kind === "task" && !normalized.done ? 2 : 0);
+      if (nextRank > prevRank) byKey.set(key, normalized);
+    };
     for (const deal of state2.deals ?? []) {
       const dealVisibleShows = deal.shows.filter((s) => canSeeShow(state2, actor, s, deal));
       if (!dealVisibleShows.length) continue;
-      if (canReadCommercial(state2, actor, deal)) {
-        const canManageDeal = canManageAgreement(actor, deal, state2);
+      const canReadComm = canReadCommercial(state2, actor, deal);
+      const canManageDeal = canManageAgreement(actor, deal, state2);
+      if (canReadComm) {
         for (const s of dealVisibleShows) {
           if (s.phase === "active" && !s.confirmedWith) {
-            notices.push({
+            pushNotice({
               id: "comm-confirm:" + s.id,
+              dedupeKey: "comm-confirm:" + s.id,
               showId: s.id,
+              sector: "comercial",
+              urgency: canManageDeal ? "action" : "info",
               kind: canManageDeal ? "task" : "info",
               done: false,
               icon: "brief",
@@ -19742,17 +19868,39 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       if (!seenDeals.has(deal.id)) {
         seenDeals.add(deal.id);
+        const firstVisible = dealVisibleShows[0];
         const firstFin = dealVisibleShows.find((s) => canOpenShowFinance(state2, actor, s));
-        if (firstFin) {
-          const acc = accountReceipts(deal, firstFin, state2);
-          const visibleIds = new Set(dealVisibleShows.map((s) => s.id));
-          const isMixedExt = ctx.isExternalCtx && dealVisibleShows.length < deal.shows.length;
+        const isResponsibleSeller = canManageDeal && (ctx.isSeller || ctx.isNineAdmin);
+        const visibleIds = new Set(dealVisibleShows.map((s) => s.id));
+        const isMixedExt = ctx.isExternalCtx && dealVisibleShows.length < deal.shows.length;
+        if (firstFin || isResponsibleSeller) {
+          const refShow = firstFin || firstVisible;
+          const acc = accountReceipts(deal, refShow, state2);
           for (const sig of acc.signals) {
             if (isMixedExt && sig.evidence.scope?.length && !sig.evidence.scope.some((id) => visibleIds.has(id))) continue;
-            if (sig.status === "pending" && !sig.incoherent) {
-              notices.push({
+            if (sig.status === "missing") {
+              const preferFin = Boolean(firstFin && (ctx.isFinance || ctx.isNineAdmin || ctx.isManager));
+              pushNotice({
+                id: "signal-missing:" + sig.evidence.id,
+                dedupeKey: "signal-missing:" + sig.evidence.id,
+                showId: refShow.id,
+                sector: preferFin ? "financeiro" : "comercial",
+                urgency: "urgent",
+                kind: "task",
+                done: false,
+                icon: "wallet",
+                title: "Sinal n\xE3o localizado no extrato",
+                body: refShow.title + " \xB7 diverg\xEAncia no sinal informado de " + money(sig.evidence.amount) + ". Regularizar comprovante ou confer\xEAncia.",
+                actionLabel: preferFin ? "Conferir sinal" : "Regularizar sinal",
+                hash: preferFin ? "#financeiro/" + firstFin.id : "#show/" + firstVisible.id
+              });
+            } else if (firstFin && sig.status === "pending" && !sig.incoherent) {
+              pushNotice({
                 id: "fin-signal:" + sig.evidence.id,
+                dedupeKey: "fin-signal:" + sig.evidence.id,
                 showId: firstFin.id,
+                sector: "financeiro",
+                urgency: "action",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19761,10 +19909,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 actionLabel: "Conferir sinal",
                 hash: "#financeiro/" + firstFin.id
               });
-            } else if (sig.confirmed) {
-              notices.push({
+            } else if (firstFin && sig.confirmed) {
+              pushNotice({
                 id: "fin-signal-ok:" + sig.evidence.id,
+                dedupeKey: "fin-signal-ok:" + sig.evidence.id,
                 showId: firstFin.id,
+                sector: "financeiro",
+                urgency: "info",
                 kind: "info",
                 done: true,
                 icon: "check",
@@ -19774,15 +19925,52 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               });
             }
           }
+          const activeConfirmedShows = dealVisibleShows.filter((s) => s.confirmedWith && s.phase === "active");
+          if (activeConfirmedShows.length && !isMixedExt && (deal.installments ?? []).length) {
+            const confirmedReceiptsSum = (acc.entries ?? []).filter((e) => !e.voided && e.kind !== "refund").reduce((sum4, e) => sum4 + BigInt(e.amount ?? 0), 0n);
+            const pendingSignalsSum = (acc.signals ?? []).filter((sig) => sig.status === "pending" && !sig.incoherent).reduce((sum4, sig) => sum4 + BigInt(sig.evidence?.amount ?? 0), 0n);
+            const coveredOrQueued = confirmedReceiptsSum + pendingSignalsSum;
+            let cumulative = 0n;
+            for (const inst of deal.installments ?? []) {
+              const amt = inst?.amount != null ? BigInt(inst.amount) : 0n;
+              if (amt <= 0n) continue;
+              cumulative += amt;
+              if (!isDate(inst.date)) continue;
+              if (coveredOrQueued >= cumulative) continue;
+              if (inst.date > dueHorizon) continue;
+              const overdue = inst.date < DEMO_DAY;
+              const unpaidHere = cumulative - coveredOrQueued < amt ? cumulative - coveredOrQueued : amt;
+              const targetHash = firstFin ? "#financeiro/" + firstFin.id : "#show/" + activeConfirmedShows[0].id;
+              pushNotice({
+                id: "inst-due:" + deal.id + ":" + (inst.id || inst.date),
+                dedupeKey: "inst-due:" + deal.id + ":" + (inst.id || inst.date),
+                showId: activeConfirmedShows[0].id,
+                sector: firstFin ? "financeiro" : "comercial",
+                urgency: overdue ? "urgent" : "action",
+                kind: "task",
+                done: false,
+                icon: "wallet",
+                title: overdue ? "Parcela vencida sem recebimento confirmado" : "Parcela pr\xF3xima do vencimento",
+                body: activeConfirmedShows[0].title + " \xB7 vencimento " + formatDate(inst.date) + " \xB7 saldo previsto " + money(unpaidHere) + ".",
+                actionLabel: firstFin ? "Abrir recebimentos" : "Abrir negocia\xE7\xE3o",
+                hash: targetHash
+              });
+            }
+          }
+        }
+        if (firstFin) {
           const tp = dealTeamPosition(state2, deal);
           if (tp.isMixed || tp.hasMultiTeam) {
             for (const obl of tp.obligations) {
               if (obl.pending <= 0n) continue;
               const relevant = viewTeamId === NINE_TEAM_ID ? obl.fromTeamId === NINE_TEAM_ID || obl.toTeamId === NINE_TEAM_ID : obl.fromTeamId === viewTeamId || obl.toTeamId === viewTeamId;
               if (!relevant) continue;
-              notices.push({
+              pushNotice({
                 id: "fin-transfer:" + deal.id + ":" + obl.key,
+                dedupeKey: "fin-transfer:" + deal.id + ":" + obl.key,
                 showId: firstFin.id,
+                sector: "financeiro",
+                urgency: "action",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19800,9 +19988,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           const rec = productionRecord(state2, s.id);
           const deliv = deliveryForTeam(rec, viewTeamId);
           if (!deliv) {
-            notices.push({
+            pushNotice({
               id: "prod-open:" + viewTeamId + ":" + s.id,
+              dedupeKey: "prod-open:" + viewTeamId + ":" + s.id,
               showId: s.id,
+              sector: "producao",
+              urgency: "action",
               kind: "task",
               done: false,
               icon: "users",
@@ -19812,9 +20003,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               hash: "#producao/" + s.id
             });
           } else {
-            notices.push({
+            pushNotice({
               id: "prod-delivered:" + viewTeamId + ":" + s.id,
+              dedupeKey: "prod-delivered:" + viewTeamId + ":" + s.id,
               showId: s.id,
+              sector: "producao",
+              urgency: "info",
               kind: "info",
               done: true,
               icon: "check",
@@ -19829,9 +20023,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           if (fee.applicable) {
             const notLocEntry = fee.notLocatedEntries?.[0] ?? null;
             if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.notLocatedPending > 0n) {
-              notices.push({
+              pushNotice({
                 id: "fee-not-located-nine:" + s.id,
+                dedupeKey: "fee-not-located-nine:" + s.id,
                 showId: s.id,
+                sector: "financeiro",
+                urgency: "urgent",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19841,9 +20038,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 hash: "#financeiro/taxas"
               });
             } else if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.declaredPending > 0n) {
-              notices.push({
+              pushNotice({
                 id: "fee-confirm:" + s.id,
+                dedupeKey: "fee-confirm:" + s.id,
                 showId: s.id,
+                sector: "financeiro",
+                urgency: "action",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19853,9 +20053,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 hash: "#financeiro/taxas"
               });
             } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && fee.notLocatedPending > 0n) {
-              notices.push({
+              pushNotice({
                 id: "fee-not-located-ext:" + s.id,
+                dedupeKey: "fee-not-located-ext:" + s.id,
                 showId: s.id,
+                sector: "financeiro",
+                urgency: "urgent",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19865,9 +20068,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 hash: "#financeiro/" + s.id
               });
             } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && (fee.declaredExcess > 0n || fee.confirmedExcess > 0n)) {
-              notices.push({
+              pushNotice({
                 id: "fee-excess-ext:" + s.id,
+                dedupeKey: "fee-excess-ext:" + s.id,
                 showId: s.id,
+                sector: "financeiro",
+                urgency: "action",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19877,9 +20083,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 hash: "#financeiro/" + s.id
               });
             } else if (viewTeamId !== NINE_TEAM_ID && fee.debtorTeamId === viewTeamId && canOpenShowFinance(state2, actor, s) && (fee.balance == null || fee.balance > 0n) && fee.declaredPending === 0n) {
-              notices.push({
+              pushNotice({
                 id: "fee-due:" + s.id,
+                dedupeKey: "fee-due:" + s.id,
                 showId: s.id,
+                sector: "financeiro",
+                urgency: "action",
                 kind: "task",
                 done: false,
                 icon: "wallet",
@@ -19891,12 +20100,92 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             }
           }
         }
+        if (s.confirmedWith && canOpenShowFinance(state2, actor, s)) {
+          const rev = showReviewForTeam(s, viewTeamId);
+          if (rev) {
+            pushNotice({
+              id: "fin-review:" + viewTeamId + ":" + s.id,
+              dedupeKey: "fin-review:" + viewTeamId + ":" + s.id,
+              showId: s.id,
+              sector: "financeiro",
+              urgency: "urgent",
+              kind: "task",
+              done: false,
+              icon: "wallet",
+              title: "Revis\xE3o p\xF3s-fechamento em aberto",
+              body: s.title + " \xB7 " + s.artist + " \xB7 altera\xE7\xE3o ap\xF3s fechamento aguarda nova vers\xE3o.",
+              actionLabel: "Concluir revis\xE3o",
+              hash: "#financeiro/" + s.id
+            });
+          }
+        }
+        if (ctx.isNineAdmin && !ctx.isExternalCtx && s.confirmedWith && s.phase === "active") {
+          const minCmp = minimumComparison(state2, s);
+          const alreadySeen = Boolean(
+            minCmp?.below && s.minimumSeen?.base === minCmp.base && s.minimumSeen?.minimum === minCmp.minimum
+          );
+          if (minCmp?.below && !alreadySeen) {
+            pushNotice({
+              id: "min-cache:" + s.id,
+              dedupeKey: "min-cache:" + s.id,
+              showId: s.id,
+              sector: "artistas",
+              urgency: "action",
+              kind: "task",
+              done: false,
+              icon: "brief",
+              title: "Cach\xEA abaixo do m\xEDnimo de refer\xEAncia",
+              body: s.title + " \xB7 " + s.artist + " \xB7 cach\xEA " + money(minCmp.base) + " abaixo da refer\xEAncia (" + money(minCmp.minimum) + ").",
+              actionLabel: "Registrar ci\xEAncia",
+              hash: "#financeiro/" + s.id
+            });
+          }
+        }
+        if (s.confirmedWith && s.phase === "canceled") {
+          const targetHash = ctx.isArtist ? "#meus-shows" : canOpenShowFinance(state2, actor, s) ? "#financeiro/" + s.id : canOpenShowProduction(state2, actor, s) ? "#producao/" + s.id : "#show/" + s.id;
+          pushNotice({
+            id: "show-canceled:" + s.id,
+            dedupeKey: "show-canceled:" + s.id,
+            showId: s.id,
+            sector: ctx.isArtist ? "artistas" : canOpenShowFinance(state2, actor, s) ? "financeiro" : "comercial",
+            urgency: "info",
+            kind: "info",
+            done: true,
+            icon: "brief",
+            title: "Show confirmado cancelado",
+            body: s.title + " \xB7 " + s.artist + (s.date ? " (" + formatDate(s.date) + ")" : "") + " foi cancelado.",
+            hash: targetHash
+          });
+        }
+        if (s.confirmedWith && s.phase !== "canceled" && (s.history ?? []).length) {
+          const latestRelevant = [...s.history].reverse().find((h) => RELEVANT_CHANGE_LABELS.has(h.label));
+          if (latestRelevant) {
+            const histIdx = s.history.indexOf(latestRelevant);
+            const targetHash = ctx.isArtist ? "#meus-shows" : canOpenShowProduction(state2, actor, s) && ctx.isProducer && !ctx.isSeller && !ctx.isNineAdmin ? "#producao/" + s.id : canReadComm ? "#show/" + s.id : canOpenShowProduction(state2, actor, s) ? "#producao/" + s.id : "#agenda";
+            pushNotice({
+              id: "show-change:" + s.id + ":" + histIdx,
+              dedupeKey: "show-change:" + s.id + ":" + histIdx,
+              showId: s.id,
+              sector: ctx.isArtist ? "artistas" : ctx.isProducer && !ctx.isSeller ? "producao" : "comercial",
+              urgency: "info",
+              kind: "info",
+              done: false,
+              icon: "brief",
+              title: latestRelevant.label + " \xB7 " + s.artist,
+              body: s.title + (latestRelevant.detail ? " \xB7 " + latestRelevant.detail : "."),
+              hash: targetHash
+            });
+          }
+        }
         if (ctx.isArtist && s.artist === ctx.artistName) {
           const closures = showClosuresForTeam(s, viewTeamId);
           if (closures.length) {
-            notices.push({
+            pushNotice({
               id: "artist-stmt:" + s.id + ":v" + closures.at(-1).version,
+              dedupeKey: "artist-stmt:" + s.id + ":v" + closures.at(-1).version,
               showId: s.id,
+              sector: "artistas",
+              urgency: "info",
               kind: "info",
               done: true,
               icon: "doc",
@@ -19908,7 +20197,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         }
       }
     }
-    return notices;
+    return [...byKey.values()];
   }
   function unreadNoticeCount(state2, actor, ui2) {
     const readMap = ui2.readNotices || {};
@@ -20144,14 +20433,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const viewTeamId = actorTeamId(state2, actor);
     const myShows = allShows(state2).filter((s) => s.artist === ctx.artistName && s.confirmedWith).sort((a, b) => (effectiveDate(a) || "9999").localeCompare(effectiveDate(b) || "9999"));
-    return '<div class="head"><div><div class="eyebrow">\xC1rea do artista</div><h1>Meus Shows</h1><p class="subtitle">Compromissos confirmados, valor autorizado e demonstrativos de ' + esc(ctx.artistName) + '.</p></div></div><section class="panel">' + (myShows.length ? myShows.map((s) => {
+    const myBlocks = (state2.unavailability ?? []).filter((b) => b.artist === ctx.artistName).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    const myBlockHistory = (state2.unavailabilityHistory ?? []).filter((h) => h.artist === ctx.artistName).slice(-6).reverse();
+    return '<div class="head"><div><div class="eyebrow">\xC1rea do artista</div><h1>Meus Shows</h1><p class="subtitle">Compromissos confirmados, valor autorizado, disponibilidade e demonstrativos de ' + esc(ctx.artistName) + '.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' + esc(ctx.artistName) + '">Declarar indisponibilidade</button></div><section class="panel">' + (myShows.length ? myShows.map((s) => {
       const deal = findShow(state2, s.id)?.deal;
       const closures = showClosuresForTeam(s, viewTeamId);
-      const val = deal?.showPrices?.at(-1)?.values?.[s.id] ?? s.artistValue ?? null;
+      const rawVal = deal?.showPrices?.at(-1)?.values?.[s.id] ?? (s.artistValue !== "" && s.artistValue != null ? s.artistValue : s.composition?.fee ?? null);
+      const val = rawVal !== "" && rawVal != null ? rawVal : null;
       return '<div class="item" style="padding:16px 20px"><div><b>' + esc(s.title) + "</b><br><small>" + esc(formatDate(s.date) + (s.city ? " \xB7 " + s.city : "")) + " \xB7 " + localTime(s) + (val != null ? " \xB7 Valor autorizado: " + money(val) : "") + '</small></div><div class="actions">' + showStatusPill(s, viewTeamId) + '<button type="button" class="small" data-action="r1-link" data-hash="#producao/' + esc(s.id) + '">Produ\xE7\xE3o</button>' + closures.map(
         (c) => '<button type="button" class="primary small" data-action="p03-pdf" data-id="' + esc(s.id) + '" data-item="' + c.version + '">PDF v' + c.version + "</button>"
       ).join("") + "</div></div>";
-    }).join("") : '<p class="empty">Nenhum Show confirmado encontrado.</p>') + "</section>";
+    }).join("") : '<p class="empty">Nenhum Show confirmado encontrado.</p>') + '</section><section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade (D01)</h2><p class="muted">Datas declaradas como indispon\xEDveis bloqueiam novas confirma\xE7\xF5es e aparecem como "Indispon\xEDvel" na Agenda interna sem expor seu motivo pessoal a vendedores.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' + esc(ctx.artistName) + '">+ Nova indisponibilidade</button></div>' + (myBlocks.length ? myBlocks.map((b) => {
+      const key = b.id || b.artist + "|" + b.date;
+      return '<div class="item"><div><b>' + esc(formatDate(b.date)) + ' \xB7 Dia inteiro</b><small style="display:block">' + esc(b.note || "Restri\xE7\xE3o de disponibilidade") + '</small></div><button type="button" class="small" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(key) + '" data-artist="' + esc(b.artist) + '" data-date="' + esc(b.date) + '">Remover</button></div>';
+    }).join("") : '<p class="subtitle">Nenhuma indisponibilidade ativa registrada.</p>') + (myBlockHistory.length ? '<p class="note" style="margin-top:10px">Hist\xF3rico recente: ' + myBlockHistory.map((h) => (h.action === "created" ? "Declarada " : "Removida ") + formatDate(h.date)).join(" \xB7 ") + "</p>" : "") + "</section>";
   }
   function notificationsView(state2, ui2, actor) {
     const notices = deriveNotifications(state2, actor);
@@ -20160,26 +20455,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const unread = notices.filter((n) => !isRead(n)).length;
     const pending = notices.filter((n) => n.kind === "task" && !n.done).length;
     const f = ui2.noticeFilter || "all";
+    const sector = ui2.noticeSector || "all";
+    const kindF = ui2.noticeKind || "all";
     const q = norm3(ui2.ux3Query || "");
     const filtered = notices.filter((n) => {
       if (f === "unread" && isRead(n)) return false;
       if (f === "pending" && !(n.kind === "task" && !n.done)) return false;
       if (f === "resolved" && !n.done) return false;
-      if (q && !norm3(n.title + " " + n.body).includes(q)) return false;
+      if (sector !== "all" && n.sector !== sector) return false;
+      if (kindF === "urgent" && n.urgency !== "urgent") return false;
+      if (kindF === "task" && !(n.kind === "task" && !n.done)) return false;
+      if (kindF === "info" && n.kind === "task" && !n.done) return false;
+      if (q && !norm3(n.title + " " + n.body + " " + (n.contextLabel || "")).includes(q)) return false;
       return true;
     });
-    return '<div class="head"><div><div class="eyebrow">Comunica\xE7\xF5es</div><h1>Notifica\xE7\xF5es</h1><p class="subtitle">Avisos derivados dos fatos reais do seu ambiente. Marcar como lida n\xE3o resolve uma pend\xEAncia operacional.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="prefs">Prefer\xEAncias de avisos</button></div><div class="filter"><input type="search" name="ux3Query" value="' + esc(ui2.ux3Query || "") + '" placeholder="Buscar aviso, evento ou artista" aria-label="Buscar aviso, evento ou artista" data-ux3-search><select aria-label="Filtrar notifica\xE7\xF5es" name="noticeFilter" data-ux3-filter>' + [
+    const sectorLabels = { comercial: "Comercial", producao: "Produ\xE7\xE3o", financeiro: "Financeiro", artistas: "Artistas" };
+    return '<div class="head"><div><div class="eyebrow">Comunica\xE7\xF5es</div><h1>Notifica\xE7\xF5es</h1><p class="subtitle">Avisos derivados dos fatos reais do seu ambiente. Marcar como lida n\xE3o resolve uma pend\xEAncia operacional.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="prefs">Prefer\xEAncias de avisos</button></div><div class="filter"><input type="search" name="ux3Query" value="' + esc(ui2.ux3Query || "") + '" placeholder="Buscar aviso, evento ou artista" aria-label="Buscar aviso, evento ou artista" data-ux3-search><select aria-label="Filtrar estado das notifica\xE7\xF5es" name="noticeFilter" data-ux3-filter>' + [
       ["all", "Todas"],
       ["unread", "N\xE3o lidas"],
       ["pending", "Pend\xEAncias"],
       ["resolved", "Resolvidas"]
-    ].map(([k, label2]) => '<option value="' + k + '"' + (f === k ? " selected" : "") + ">" + label2 + "</option>").join("") + '</select></div><section class="panel"><div class="sectionhead"><div><h2>Central de avisos</h2><p class="muted">' + unread + " n\xE3o lidas \xB7 " + pending + ' pend\xEAncias</p></div><button type="button" class="small" data-action="ux3-read-all">Marcar todas como lidas</button></div>' + (filtered.length ? filtered.map((n) => {
+    ].map(([k, label2]) => '<option value="' + k + '"' + (f === k ? " selected" : "") + ">" + label2 + "</option>").join("") + '</select><select aria-label="Filtrar setor das notifica\xE7\xF5es" name="noticeSector" data-ux3-filter>' + [
+      ["all", "Todos os setores"],
+      ["comercial", "Comercial"],
+      ["producao", "Produ\xE7\xE3o"],
+      ["financeiro", "Financeiro"],
+      ["artistas", "Artistas"]
+    ].map(([k, label2]) => '<option value="' + k + '"' + (sector === k ? " selected" : "") + ">" + label2 + "</option>").join("") + '</select><select aria-label="Filtrar tipo de aviso" name="noticeKind" data-ux3-filter>' + [
+      ["all", "Todos os tipos"],
+      ["urgent", "Urgentes"],
+      ["task", "Pend\xEAncias acion\xE1veis"],
+      ["info", "Informativos / resolvidos"]
+    ].map(([k, label2]) => '<option value="' + k + '"' + (kindF === k ? " selected" : "") + ">" + label2 + "</option>").join("") + '</select></div><section class="panel"><div class="sectionhead"><div><h2>Central de avisos</h2><p class="muted">' + unread + " n\xE3o lidas \xB7 " + pending + ' pend\xEAncias</p></div><button type="button" class="small" data-action="ux3-read-all">Marcar todas como lidas</button></div>' + (filtered.length ? filtered.map((n) => {
       const read = isRead(n);
       const isPendingTask = n.kind === "task" && !n.done;
       const stateClass = !read ? "is-unread" : isPendingTask ? "is-read is-pending" : "is-read is-quiet";
-      const symbolClass = isPendingTask ? "warn" : read ? "is-quiet" : "";
+      const symbolClass = n.urgency === "urgent" || isPendingTask ? "warn" : read ? "is-quiet" : "";
       const ctaLabel = n.actionLabel || "Abrir para resolver";
-      return '<div class="ux3-notice ' + stateClass + '" data-notice-id="' + esc(n.id) + '" data-read="' + (read ? "1" : "0") + '" data-pending="' + (isPendingTask ? "1" : "0") + '"><span class="ux3-symbol ' + symbolClass + '">' + uxIco(n.icon) + '</span><div><button type="button" class="opennotice" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '"><b>' + (!read ? '<span class="ux3-unread" aria-label="N\xE3o lida"></span>' : "") + esc(n.title) + '</b><p class="muted">' + esc(n.body) + '</p></button><div class="ux3-note-actions">' + (n.done ? pill2("Resolvida", "ok") : isPendingTask ? pill2("Pendente", "warn") : pill2("Informativo")) + (isPendingTask ? '<button type="button" class="small ux3-notice-cta" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '">' + esc(ctaLabel) + " \u203A</button>" : "") + (!read ? '<button type="button" class="small ghost" data-action="ux3-read-one" data-id="' + esc(n.id) + '">Marcar lida</button>' : '<span class="ux3-read-tag">Lida</span>') + "</div></div></div>";
+      return '<div class="ux3-notice ' + stateClass + '" data-notice-id="' + esc(n.id) + '" data-sector="' + esc(n.sector || "comercial") + '" data-urgency="' + esc(n.urgency || "info") + '" data-read="' + (read ? "1" : "0") + '" data-pending="' + (isPendingTask ? "1" : "0") + '"><span class="ux3-symbol ' + symbolClass + '">' + uxIco(n.icon) + '</span><div><button type="button" class="opennotice" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '"><b>' + (!read ? '<span class="ux3-unread" aria-label="N\xE3o lida"></span>' : "") + esc(n.title) + '</b><p class="muted">' + esc(n.body) + '</p></button><div class="ux3-note-actions">' + (n.done ? pill2("Resolvida", "ok") : n.urgency === "urgent" ? pill2("Urgente", "warn") : isPendingTask ? pill2("Pendente", "warn") : pill2("Informativo")) + (sectorLabels[n.sector] ? pill2(sectorLabels[n.sector]) : "") + (n.contextLabel ? pill2(n.contextLabel) : "") + (isPendingTask ? '<button type="button" class="small ux3-notice-cta" data-action="ux3-open-notice" data-id="' + esc(n.id) + '" data-hash="' + esc(n.hash) + '">' + esc(ctaLabel) + " \u203A</button>" : "") + (!read ? '<button type="button" class="small ghost" data-action="ux3-read-one" data-id="' + esc(n.id) + '">Marcar lida</button>' : '<span class="ux3-read-tag">Lida</span>') + "</div></div></div>";
     }).join("") : '<p class="empty">Nenhum aviso neste filtro.</p>') + "</section>";
   }
   function openUx3Dialog(trigger, state2, actor, ui2, saveChange2, update2) {
@@ -20262,6 +20575,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         (a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '"' + ((link2.artists ?? []).includes(a) ? " checked" : "") + "> " + esc(a) + "</label>"
       ).join("") + '</div></fieldset><p class="note">Desmarcar "Acesso ativo" revoga imediatamente a entrada desta pessoa nesta equipe, preservando todos os Shows e fatos hist\xF3ricos. Nenhum artista selecionado significa escopo vazio.</p>';
       submitLabel = "Salvar acesso";
+    } else if (kind === "add-unavailability") {
+      const fixedArtist = ctx.isArtist ? ctx.artistName : artistArg || "";
+      const defaultDate = trigger.dataset.date || DEMO_DAY;
+      if (!canManageUnavailability(state2, actor, fixedArtist || null)) return;
+      title = "Declarar indisponibilidade (D01)";
+      body = '<p class="subtitle">Bloqueia novas confirma\xE7\xF5es incompat\xEDveis na data escolhida sem cancelar nem adiar Shows j\xE1 confirmados. Na Agenda p\xFAblica para vendedores aparece apenas "Indispon\xEDvel".</p>' + (ctx.isArtist ? '<input type="hidden" name="artist" value="' + esc(ctx.artistName) + '"><p class="note"><strong>Artista:</strong> ' + esc(ctx.artistName) + "</p>" : '<label>Artista<select name="artist" required>' + ARTISTS.map((a) => '<option value="' + esc(a) + '"' + (a === fixedArtist ? " selected" : "") + ">" + esc(a) + "</option>").join("") + "</select></label>") + '<label>Data indispon\xEDvel (dia inteiro)<input type="date" name="date" value="' + esc(defaultDate) + '" required></label><label>Motivo (uso restrito ao Artista e ADMIN Nine)<input name="note" required placeholder="Ex.: Compromisso pessoal, viagem ou descanso"></label>';
+      submitLabel = "Salvar indisponibilidade";
+    } else if (kind === "remove-unavailability") {
+      const dateArg = trigger.dataset.date || "";
+      if (!canManageUnavailability(state2, actor, artistArg || null)) return;
+      title = "Remover indisponibilidade";
+      body = '<p class="subtitle">Libera a data ' + esc(dateArg ? formatDate(dateArg) : "") + " para " + esc(artistArg) + '. O registro original permanece preservado no hist\xF3rico audit\xE1vel.</p><label>Motivo da remo\xE7\xE3o (opcional)<input name="reason" placeholder="Ex.: Compromisso remarcado"></label>';
+      submitLabel = "Confirmar remo\xE7\xE3o";
     } else if (kind === "edit-show-op") {
       const show = findShow(state2, id)?.show;
       if (!show || !canEditShowOperational(state2, actor, show)) return;
@@ -20367,6 +20693,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               artistScopeMode: fd.get("artistScopeMode") === "all" ? "all" : "selected",
               artists: fd.getAll("artists")
             });
+          } else if (kind === "add-unavailability") {
+            addUnavailability(next, actor, {
+              artist: fd.get("artist"),
+              date: fd.get("date"),
+              note: fd.get("note")
+            });
+          } else if (kind === "remove-unavailability") {
+            removeUnavailability(next, actor, id, fd.get("reason"));
           } else if (kind === "edit-show-op") {
             editShowOperational(next, actor, id, {
               venueId: fd.get("venueId"),
@@ -21391,6 +21725,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     report: defaultReportUi(),
     ux3Query: "",
     noticeFilter: "all",
+    noticeSector: "all",
+    noticeKind: "all",
     teamTab: "shows",
     loginChoice: "",
     readNotices: {},
@@ -24300,7 +24636,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ui.loginChoice = resolved.id;
       ui.draft = null;
       operationDrafts.clear();
-      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "", noticeFilter: "all", report: defaultReportUi() });
+      Object.assign(ui, commercialFilters, operationFilters, { ux3Query: "", noticeFilter: "all", noticeSector: "all", noticeKind: "all", report: defaultReportUi() });
       try {
         localStorage.setItem(ROLE_KEY, ui.role);
         if (ui.ctx) localStorage.setItem(ROLE_KEY + "-ctx", ui.ctx);

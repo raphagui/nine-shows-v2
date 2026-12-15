@@ -1,13 +1,20 @@
 import {
   ARTISTS,
+  DEMO_DAY,
+  addDays,
+  addUnavailability,
   allShows,
   canManageAgreement,
+  canManageUnavailability,
   effectiveDate,
   findShow,
   formatDate,
+  isDate,
   money,
+  removeUnavailability,
   status,
 } from './domain.mjs';
+import { minimumComparison } from './artist-profile.mjs';
 import { actorTeamId, closed, individual } from './economics.mjs';
 import {
   deliveryForTeam,
@@ -52,6 +59,7 @@ import {
   showClosuresForTeam,
   showFinanceTeamId,
   showProductionTeamId,
+  showReviewForTeam,
   teamById,
   teamName,
   teamsOf,
@@ -127,25 +135,60 @@ export function readNoticeKey(actor, noticeId) {
   return id + ':' + ctx + ':' + noticeId;
 }
 
+const RELEVANT_CHANGE_LABELS = new Set([
+  'Horário e data ajustados',
+  'Local e contato do Show ajustados',
+  'Apresentação reagendada',
+  'Apresentação adiada',
+  'Condições do Show ajustadas',
+  'Alteração operacional',
+]);
+
+const NOTICE_PRIORITY = { urgent: 3, action: 2, info: 1 };
+
 export function deriveNotifications(state, actor) {
   const ctx = resolveActor(state, actor);
   if (!ctx.active) return [];
   const viewTeamId = actorTeamId(state, actor);
-  const notices = [];
+  const viewTeamLabel = teamName(state, viewTeamId);
+  const byKey = new Map();
   const seenDeals = new Set();
+  const dueHorizon = addDays(DEMO_DAY, 7);
+
+  const pushNotice = (notice) => {
+    const key = notice.dedupeKey || notice.id;
+    const normalized = {
+      sector: 'comercial',
+      urgency: notice.kind === 'task' && !notice.done ? 'action' : 'info',
+      contextLabel: viewTeamLabel,
+      ...notice,
+    };
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, normalized);
+      return;
+    }
+    const prevRank = (NOTICE_PRIORITY[prev.urgency] || 0) * 10 + (prev.kind === 'task' && !prev.done ? 2 : 0);
+    const nextRank = (NOTICE_PRIORITY[normalized.urgency] || 0) * 10 + (normalized.kind === 'task' && !normalized.done ? 2 : 0);
+    if (nextRank > prevRank) byKey.set(key, normalized);
+  };
 
   for (const deal of state.deals ?? []) {
     const dealVisibleShows = deal.shows.filter((s) => canSeeShow(state, actor, s, deal));
     if (!dealVisibleShows.length) continue;
 
     // 1. Negociações ativas ainda não confirmadas (tarefa acionável apenas quando o ator pode gerir o acordo; informativo para leitura externa)
-    if (canReadCommercial(state, actor, deal)) {
-      const canManageDeal = canManageAgreement(actor, deal, state);
+    const canReadComm = canReadCommercial(state, actor, deal);
+    const canManageDeal = canManageAgreement(actor, deal, state);
+    if (canReadComm) {
       for (const s of dealVisibleShows) {
         if (s.phase === 'active' && !s.confirmedWith) {
-          notices.push({
+          pushNotice({
             id: 'comm-confirm:' + s.id,
+            dedupeKey: 'comm-confirm:' + s.id,
             showId: s.id,
+            sector: 'comercial',
+            urgency: canManageDeal ? 'action' : 'info',
             kind: canManageDeal ? 'task' : 'info',
             done: false,
             icon: 'brief',
@@ -160,20 +203,44 @@ export function deriveNotifications(state, actor) {
       }
     }
 
-    // 2. Sinais informados pendentes de conferência (para Financeiro autorizado · filtra escopo em pacote misto externo!)
+    // 2. Sinais informados (pendentes, não localizados e conferidos), vencimentos conhecidos e repasses entre equipes
     if (!seenDeals.has(deal.id)) {
       seenDeals.add(deal.id);
+      const firstVisible = dealVisibleShows[0];
       const firstFin = dealVisibleShows.find((s) => canOpenShowFinance(state, actor, s));
-      if (firstFin) {
-        const acc = accountReceipts(deal, firstFin, state);
-        const visibleIds = new Set(dealVisibleShows.map((s) => s.id));
-        const isMixedExt = ctx.isExternalCtx && dealVisibleShows.length < deal.shows.length;
+      const isResponsibleSeller = canManageDeal && (ctx.isSeller || ctx.isNineAdmin);
+      const visibleIds = new Set(dealVisibleShows.map((s) => s.id));
+      const isMixedExt = ctx.isExternalCtx && dealVisibleShows.length < deal.shows.length;
+
+      if (firstFin || isResponsibleSeller) {
+        const refShow = firstFin || firstVisible;
+        const acc = accountReceipts(deal, refShow, state);
         for (const sig of acc.signals) {
           if (isMixedExt && sig.evidence.scope?.length && !sig.evidence.scope.some((id) => visibleIds.has(id))) continue;
-          if (sig.status === 'pending' && !sig.incoherent) {
-            notices.push({
+          if (sig.status === 'missing') {
+            // NT05(1): Sinal não localizado alerta vendedor responsável (ficha) e/ou Financeiro autorizado (deduplicado!)
+            const preferFin = Boolean(firstFin && (ctx.isFinance || ctx.isNineAdmin || ctx.isManager));
+            pushNotice({
+              id: 'signal-missing:' + sig.evidence.id,
+              dedupeKey: 'signal-missing:' + sig.evidence.id,
+              showId: refShow.id,
+              sector: preferFin ? 'financeiro' : 'comercial',
+              urgency: 'urgent',
+              kind: 'task',
+              done: false,
+              icon: 'wallet',
+              title: 'Sinal não localizado no extrato',
+              body: refShow.title + ' · divergência no sinal informado de ' + money(sig.evidence.amount) + '. Regularizar comprovante ou conferência.',
+              actionLabel: preferFin ? 'Conferir sinal' : 'Regularizar sinal',
+              hash: preferFin ? '#financeiro/' + firstFin.id : '#show/' + firstVisible.id,
+            });
+          } else if (firstFin && sig.status === 'pending' && !sig.incoherent) {
+            pushNotice({
               id: 'fin-signal:' + sig.evidence.id,
+              dedupeKey: 'fin-signal:' + sig.evidence.id,
               showId: firstFin.id,
+              sector: 'financeiro',
+              urgency: 'action',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -182,10 +249,13 @@ export function deriveNotifications(state, actor) {
               actionLabel: 'Conferir sinal',
               hash: '#financeiro/' + firstFin.id,
             });
-          } else if (sig.confirmed) {
-            notices.push({
+          } else if (firstFin && sig.confirmed) {
+            pushNotice({
               id: 'fin-signal-ok:' + sig.evidence.id,
+              dedupeKey: 'fin-signal-ok:' + sig.evidence.id,
               showId: firstFin.id,
+              sector: 'financeiro',
+              urgency: 'info',
               kind: 'info',
               done: true,
               icon: 'check',
@@ -196,6 +266,53 @@ export function deriveNotifications(state, actor) {
           }
         }
 
+        // NT02/NT04/NT05(7): Parcelas com vencimento conhecido (próximas <= 7d ou vencidas), suspensas automaticamente quando quitadas, canceladas ou com sinal pendente já em conferência!
+        const activeConfirmedShows = dealVisibleShows.filter((s) => s.confirmedWith && s.phase === 'active');
+        if (activeConfirmedShows.length && !isMixedExt && (deal.installments ?? []).length) {
+          const confirmedReceiptsSum = (acc.entries ?? [])
+            .filter((e) => !e.voided && e.kind !== 'refund')
+            .reduce((sum, e) => sum + BigInt(e.amount ?? 0), 0n);
+          const pendingSignalsSum = (acc.signals ?? [])
+            .filter((sig) => sig.status === 'pending' && !sig.incoherent)
+            .reduce((sum, sig) => sum + BigInt(sig.evidence?.amount ?? 0), 0n);
+          const coveredOrQueued = confirmedReceiptsSum + pendingSignalsSum;
+          let cumulative = 0n;
+          for (const inst of deal.installments ?? []) {
+            const amt = inst?.amount != null ? BigInt(inst.amount) : 0n;
+            if (amt <= 0n) continue;
+            cumulative += amt;
+            if (!isDate(inst.date)) continue;
+            // Se já coberta por recebimento confirmado ou por sinal pendente em conferência (que já possui tarefa própria), não duplicar lembrete!
+            if (coveredOrQueued >= cumulative) continue;
+            if (inst.date > dueHorizon) continue;
+            const overdue = inst.date < DEMO_DAY;
+            const unpaidHere = cumulative - coveredOrQueued < amt ? cumulative - coveredOrQueued : amt;
+            const targetHash = firstFin ? '#financeiro/' + firstFin.id : '#show/' + activeConfirmedShows[0].id;
+            pushNotice({
+              id: 'inst-due:' + deal.id + ':' + (inst.id || inst.date),
+              dedupeKey: 'inst-due:' + deal.id + ':' + (inst.id || inst.date),
+              showId: activeConfirmedShows[0].id,
+              sector: firstFin ? 'financeiro' : 'comercial',
+              urgency: overdue ? 'urgent' : 'action',
+              kind: 'task',
+              done: false,
+              icon: 'wallet',
+              title: overdue ? 'Parcela vencida sem recebimento confirmado' : 'Parcela próxima do vencimento',
+              body:
+                activeConfirmedShows[0].title +
+                ' · vencimento ' +
+                formatDate(inst.date) +
+                ' · saldo previsto ' +
+                money(unpaidHere) +
+                '.',
+              actionLabel: firstFin ? 'Abrir recebimentos' : 'Abrir negociação',
+              hash: targetHash,
+            });
+          }
+        }
+      }
+
+      if (firstFin) {
         // 3. Repasses entre equipes pendentes para o contexto atual
         const tp = dealTeamPosition(state, deal);
         if (tp.isMixed || tp.hasMultiTeam) {
@@ -206,9 +323,12 @@ export function deriveNotifications(state, actor) {
                 ? obl.fromTeamId === NINE_TEAM_ID || obl.toTeamId === NINE_TEAM_ID
                 : obl.fromTeamId === viewTeamId || obl.toTeamId === viewTeamId;
             if (!relevant) continue;
-            notices.push({
+            pushNotice({
               id: 'fin-transfer:' + deal.id + ':' + obl.key,
+              dedupeKey: 'fin-transfer:' + deal.id + ':' + obl.key,
               showId: firstFin.id,
+              sector: 'financeiro',
+              urgency: 'action',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -231,9 +351,12 @@ export function deriveNotifications(state, actor) {
         const rec = productionRecord(state, s.id);
         const deliv = deliveryForTeam(rec, viewTeamId);
         if (!deliv) {
-          notices.push({
+          pushNotice({
             id: 'prod-open:' + viewTeamId + ':' + s.id,
+            dedupeKey: 'prod-open:' + viewTeamId + ':' + s.id,
             showId: s.id,
+            sector: 'producao',
+            urgency: 'action',
             kind: 'task',
             done: false,
             icon: 'users',
@@ -243,9 +366,12 @@ export function deriveNotifications(state, actor) {
             hash: '#producao/' + s.id,
           });
         } else {
-          notices.push({
+          pushNotice({
             id: 'prod-delivered:' + viewTeamId + ':' + s.id,
+            dedupeKey: 'prod-delivered:' + viewTeamId + ':' + s.id,
             showId: s.id,
+            sector: 'producao',
+            urgency: 'info',
             kind: 'info',
             done: true,
             icon: 'check',
@@ -262,9 +388,12 @@ export function deriveNotifications(state, actor) {
         if (fee.applicable) {
           const notLocEntry = fee.notLocatedEntries?.[0] ?? null;
           if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.notLocatedPending > 0n) {
-            notices.push({
+            pushNotice({
               id: 'fee-not-located-nine:' + s.id,
+              dedupeKey: 'fee-not-located-nine:' + s.id,
               showId: s.id,
+              sector: 'financeiro',
+              urgency: 'urgent',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -282,9 +411,12 @@ export function deriveNotifications(state, actor) {
               hash: '#financeiro/taxas',
             });
           } else if (viewTeamId === NINE_TEAM_ID && (ctx.isNineAdmin || ctx.isFinance) && fee.declaredPending > 0n) {
-            notices.push({
+            pushNotice({
               id: 'fee-confirm:' + s.id,
+              dedupeKey: 'fee-confirm:' + s.id,
               showId: s.id,
+              sector: 'financeiro',
+              urgency: 'action',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -299,9 +431,12 @@ export function deriveNotifications(state, actor) {
             canOpenShowFinance(state, actor, s) &&
             fee.notLocatedPending > 0n
           ) {
-            notices.push({
+            pushNotice({
               id: 'fee-not-located-ext:' + s.id,
+              dedupeKey: 'fee-not-located-ext:' + s.id,
               showId: s.id,
+              sector: 'financeiro',
+              urgency: 'urgent',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -320,9 +455,12 @@ export function deriveNotifications(state, actor) {
             canOpenShowFinance(state, actor, s) &&
             (fee.declaredExcess > 0n || fee.confirmedExcess > 0n)
           ) {
-            notices.push({
+            pushNotice({
               id: 'fee-excess-ext:' + s.id,
+              dedupeKey: 'fee-excess-ext:' + s.id,
               showId: s.id,
+              sector: 'financeiro',
+              urgency: 'action',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -342,9 +480,12 @@ export function deriveNotifications(state, actor) {
             (fee.balance == null || fee.balance > 0n) &&
             fee.declaredPending === 0n
           ) {
-            notices.push({
+            pushNotice({
               id: 'fee-due:' + s.id,
+              dedupeKey: 'fee-due:' + s.id,
               showId: s.id,
+              sector: 'financeiro',
+              urgency: 'action',
               kind: 'task',
               done: false,
               icon: 'wallet',
@@ -357,13 +498,123 @@ export function deriveNotifications(state, actor) {
         }
       }
 
-      // 6. Demonstrativo disponível para Artista
+      // 6. Revisão financeira aberta pós-fechamento (D05 / S34 / C18)
+      if (s.confirmedWith && canOpenShowFinance(state, actor, s)) {
+        const rev = showReviewForTeam(s, viewTeamId);
+        if (rev) {
+          pushNotice({
+            id: 'fin-review:' + viewTeamId + ':' + s.id,
+            dedupeKey: 'fin-review:' + viewTeamId + ':' + s.id,
+            showId: s.id,
+            sector: 'financeiro',
+            urgency: 'urgent',
+            kind: 'task',
+            done: false,
+            icon: 'wallet',
+            title: 'Revisão pós-fechamento em aberto',
+            body: s.title + ' · ' + s.artist + ' · alteração após fechamento aguarda nova versão.',
+            actionLabel: 'Concluir revisão',
+            hash: '#financeiro/' + s.id,
+          });
+        }
+      }
+
+      // 7. Cachê abaixo do mínimo de referência sem ciência ADMIN Nine (D01-VALOR-MINIMO-ARTISTA / S92)
+      if (ctx.isNineAdmin && !ctx.isExternalCtx && s.confirmedWith && s.phase === 'active') {
+        const minCmp = minimumComparison(state, s);
+        const alreadySeen = Boolean(
+          minCmp?.below && s.minimumSeen?.base === minCmp.base && s.minimumSeen?.minimum === minCmp.minimum,
+        );
+        if (minCmp?.below && !alreadySeen) {
+          pushNotice({
+            id: 'min-cache:' + s.id,
+            dedupeKey: 'min-cache:' + s.id,
+            showId: s.id,
+            sector: 'artistas',
+            urgency: 'action',
+            kind: 'task',
+            done: false,
+            icon: 'brief',
+            title: 'Cachê abaixo do mínimo de referência',
+            body:
+              s.title +
+              ' · ' +
+              s.artist +
+              ' · cachê ' +
+              money(minCmp.base) +
+              ' abaixo da referência (' +
+              money(minCmp.minimum) +
+              ').',
+            actionLabel: 'Registrar ciência',
+            hash: '#financeiro/' + s.id,
+          });
+        }
+      }
+
+      // 8. Cancelamento de Show confirmado (NT02 / NT05 — para papéis pertinentes no escopo autorizado)
+      if (s.confirmedWith && s.phase === 'canceled') {
+        const targetHash = ctx.isArtist
+          ? '#meus-shows'
+          : canOpenShowFinance(state, actor, s)
+            ? '#financeiro/' + s.id
+            : canOpenShowProduction(state, actor, s)
+              ? '#producao/' + s.id
+              : '#show/' + s.id;
+        pushNotice({
+          id: 'show-canceled:' + s.id,
+          dedupeKey: 'show-canceled:' + s.id,
+          showId: s.id,
+          sector: ctx.isArtist ? 'artistas' : canOpenShowFinance(state, actor, s) ? 'financeiro' : 'comercial',
+          urgency: 'info',
+          kind: 'info',
+          done: true,
+          icon: 'brief',
+          title: 'Show confirmado cancelado',
+          body: s.title + ' · ' + s.artist + (s.date ? ' (' + formatDate(s.date) + ')' : '') + ' foi cancelado.',
+          hash: targetHash,
+        });
+      }
+
+      // 9. Alteração operacional relevante em Show confirmado (data/horário/local/condições — NT02/NT05(3))
+      if (s.confirmedWith && s.phase !== 'canceled' && (s.history ?? []).length) {
+        const latestRelevant = [...s.history].reverse().find((h) => RELEVANT_CHANGE_LABELS.has(h.label));
+        if (latestRelevant) {
+          const histIdx = s.history.indexOf(latestRelevant);
+          const targetHash = ctx.isArtist
+            ? '#meus-shows'
+            : canOpenShowProduction(state, actor, s) && ctx.isProducer && !ctx.isSeller && !ctx.isNineAdmin
+              ? '#producao/' + s.id
+              : canReadComm
+                ? '#show/' + s.id
+                : canOpenShowProduction(state, actor, s)
+                  ? '#producao/' + s.id
+                  : '#agenda';
+          pushNotice({
+            id: 'show-change:' + s.id + ':' + histIdx,
+            dedupeKey: 'show-change:' + s.id + ':' + histIdx,
+            showId: s.id,
+            sector: ctx.isArtist ? 'artistas' : ctx.isProducer && !ctx.isSeller ? 'producao' : 'comercial',
+            urgency: 'info',
+            kind: 'info',
+            done: false,
+            icon: 'brief',
+            title: latestRelevant.label + ' · ' + s.artist,
+            body: s.title + (latestRelevant.detail ? ' · ' + latestRelevant.detail : '.'),
+            hash: targetHash,
+          });
+        }
+      }
+
+      // 10. Demonstrativo disponível para Artista
       if (ctx.isArtist && s.artist === ctx.artistName) {
         const closures = showClosuresForTeam(s, viewTeamId);
         if (closures.length) {
-          notices.push({
+          pushNotice({
             id: 'artist-stmt:' + s.id + ':v' + closures.at(-1).version,
+            dedupeKey: 'artist-stmt:' + s.id + ':v' + closures.at(-1).version,
             showId: s.id,
+            sector: 'artistas',
+            urgency: 'info',
             kind: 'info',
             done: true,
             icon: 'doc',
@@ -376,7 +627,7 @@ export function deriveNotifications(state, actor) {
     }
   }
 
-  return notices;
+  return [...byKey.values()];
 }
 
 export function unreadNoticeCount(state, actor, ui) {
@@ -1142,18 +1393,31 @@ export function myShowsView(state, ui, actor) {
   const myShows = allShows(state)
     .filter((s) => s.artist === ctx.artistName && s.confirmedWith)
     .sort((a, b) => (effectiveDate(a) || '9999').localeCompare(effectiveDate(b) || '9999'));
+  const myBlocks = (state.unavailability ?? [])
+    .filter((b) => b.artist === ctx.artistName)
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  const myBlockHistory = (state.unavailabilityHistory ?? [])
+    .filter((h) => h.artist === ctx.artistName)
+    .slice(-6)
+    .reverse();
   return (
     '<div class="head"><div><div class="eyebrow">Área do artista</div><h1>Meus Shows</h1>' +
-    '<p class="subtitle">Compromissos confirmados, valor autorizado e demonstrativos de ' +
+    '<p class="subtitle">Compromissos confirmados, valor autorizado, disponibilidade e demonstrativos de ' +
     esc(ctx.artistName) +
-    '.</p></div></div>' +
+    '.</p></div>' +
+    '<button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' +
+    esc(ctx.artistName) +
+    '">Declarar indisponibilidade</button></div>' +
     '<section class="panel">' +
     (myShows.length
       ? myShows
           .map((s) => {
             const deal = findShow(state, s.id)?.deal;
             const closures = showClosuresForTeam(s, viewTeamId);
-            const val = deal?.showPrices?.at(-1)?.values?.[s.id] ?? s.artistValue ?? null;
+            const rawVal =
+              deal?.showPrices?.at(-1)?.values?.[s.id] ??
+              (s.artistValue !== '' && s.artistValue != null ? s.artistValue : (s.composition?.fee ?? null));
+            const val = rawVal !== '' && rawVal != null ? rawVal : null;
             return (
               '<div class="item" style="padding:16px 20px"><div><b>' +
               esc(s.title) +
@@ -1184,6 +1448,39 @@ export function myShowsView(state, ui, actor) {
           })
           .join('')
       : '<p class="empty">Nenhum Show confirmado encontrado.</p>') +
+    '</section>' +
+    '<section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade (D01)</h2>' +
+    '<p class="muted">Datas declaradas como indisponíveis bloqueiam novas confirmações e aparecem como "Indisponível" na Agenda interna sem expor seu motivo pessoal a vendedores.</p></div>' +
+    '<button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' +
+    esc(ctx.artistName) +
+    '">+ Nova indisponibilidade</button></div>' +
+    (myBlocks.length
+      ? myBlocks
+          .map((b) => {
+            const key = b.id || (b.artist + '|' + b.date);
+            return (
+              '<div class="item"><div><b>' +
+              esc(formatDate(b.date)) +
+              ' · Dia inteiro</b><small style="display:block">' +
+              esc(b.note || 'Restrição de disponibilidade') +
+              '</small></div><button type="button" class="small" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' +
+              esc(key) +
+              '" data-artist="' +
+              esc(b.artist) +
+              '" data-date="' +
+              esc(b.date) +
+              '">Remover</button></div>'
+            );
+          })
+          .join('')
+      : '<p class="subtitle">Nenhuma indisponibilidade ativa registrada.</p>') +
+    (myBlockHistory.length
+      ? '<p class="note" style="margin-top:10px">Histórico recente: ' +
+        myBlockHistory
+          .map((h) => (h.action === 'created' ? 'Declarada ' : 'Removida ') + formatDate(h.date))
+          .join(' · ') +
+        '</p>'
+      : '') +
     '</section>'
   );
 }
@@ -1199,14 +1496,22 @@ export function notificationsView(state, ui, actor) {
   const unread = notices.filter((n) => !isRead(n)).length;
   const pending = notices.filter((n) => n.kind === 'task' && !n.done).length;
   const f = ui.noticeFilter || 'all';
+  const sector = ui.noticeSector || 'all';
+  const kindF = ui.noticeKind || 'all';
   const q = norm(ui.ux3Query || '');
   const filtered = notices.filter((n) => {
     if (f === 'unread' && isRead(n)) return false;
     if (f === 'pending' && !(n.kind === 'task' && !n.done)) return false;
     if (f === 'resolved' && !n.done) return false;
-    if (q && !norm(n.title + ' ' + n.body).includes(q)) return false;
+    if (sector !== 'all' && n.sector !== sector) return false;
+    if (kindF === 'urgent' && n.urgency !== 'urgent') return false;
+    if (kindF === 'task' && !(n.kind === 'task' && !n.done)) return false;
+    if (kindF === 'info' && n.kind === 'task' && !n.done) return false;
+    if (q && !norm(n.title + ' ' + n.body + ' ' + (n.contextLabel || '')).includes(q)) return false;
     return true;
   });
+
+  const sectorLabels = { comercial: 'Comercial', producao: 'Produção', financeiro: 'Financeiro', artistas: 'Artistas' };
 
   return (
     '<div class="head"><div><div class="eyebrow">Comunicações</div><h1>Notificações</h1>' +
@@ -1215,7 +1520,7 @@ export function notificationsView(state, ui, actor) {
     '<div class="filter"><input type="search" name="ux3Query" value="' +
     esc(ui.ux3Query || '') +
     '" placeholder="Buscar aviso, evento ou artista" aria-label="Buscar aviso, evento ou artista" data-ux3-search>' +
-    '<select aria-label="Filtrar notificações" name="noticeFilter" data-ux3-filter>' +
+    '<select aria-label="Filtrar estado das notificações" name="noticeFilter" data-ux3-filter>' +
     [
       ['all', 'Todas'],
       ['unread', 'Não lidas'],
@@ -1223,6 +1528,27 @@ export function notificationsView(state, ui, actor) {
       ['resolved', 'Resolvidas'],
     ]
       .map(([k, label]) => '<option value="' + k + '"' + (f === k ? ' selected' : '') + '>' + label + '</option>')
+      .join('') +
+    '</select>' +
+    '<select aria-label="Filtrar setor das notificações" name="noticeSector" data-ux3-filter>' +
+    [
+      ['all', 'Todos os setores'],
+      ['comercial', 'Comercial'],
+      ['producao', 'Produção'],
+      ['financeiro', 'Financeiro'],
+      ['artistas', 'Artistas'],
+    ]
+      .map(([k, label]) => '<option value="' + k + '"' + (sector === k ? ' selected' : '') + '>' + label + '</option>')
+      .join('') +
+    '</select>' +
+    '<select aria-label="Filtrar tipo de aviso" name="noticeKind" data-ux3-filter>' +
+    [
+      ['all', 'Todos os tipos'],
+      ['urgent', 'Urgentes'],
+      ['task', 'Pendências acionáveis'],
+      ['info', 'Informativos / resolvidos'],
+    ]
+      .map(([k, label]) => '<option value="' + k + '"' + (kindF === k ? ' selected' : '') + '>' + label + '</option>')
       .join('') +
     '</select></div>' +
     '<section class="panel"><div class="sectionhead"><div><h2>Central de avisos</h2><p class="muted">' +
@@ -1237,13 +1563,17 @@ export function notificationsView(state, ui, actor) {
             const read = isRead(n);
             const isPendingTask = n.kind === 'task' && !n.done;
             const stateClass = !read ? 'is-unread' : isPendingTask ? 'is-read is-pending' : 'is-read is-quiet';
-            const symbolClass = isPendingTask ? 'warn' : read ? 'is-quiet' : '';
+            const symbolClass = n.urgency === 'urgent' || isPendingTask ? 'warn' : read ? 'is-quiet' : '';
             const ctaLabel = n.actionLabel || 'Abrir para resolver';
             return (
               '<div class="ux3-notice ' +
               stateClass +
               '" data-notice-id="' +
               esc(n.id) +
+              '" data-sector="' +
+              esc(n.sector || 'comercial') +
+              '" data-urgency="' +
+              esc(n.urgency || 'info') +
               '" data-read="' +
               (read ? '1' : '0') +
               '" data-pending="' +
@@ -1262,7 +1592,9 @@ export function notificationsView(state, ui, actor) {
               '</b><p class="muted">' +
               esc(n.body) +
               '</p></button><div class="ux3-note-actions">' +
-              (n.done ? pill('Resolvida', 'ok') : isPendingTask ? pill('Pendente', 'warn') : pill('Informativo')) +
+              (n.done ? pill('Resolvida', 'ok') : n.urgency === 'urgent' ? pill('Urgente', 'warn') : isPendingTask ? pill('Pendente', 'warn') : pill('Informativo')) +
+              (sectorLabels[n.sector] ? pill(sectorLabels[n.sector]) : '') +
+              (n.contextLabel ? pill(n.contextLabel) : '') +
               (isPendingTask
                 ? '<button type="button" class="small ux3-notice-cta" data-action="ux3-open-notice" data-id="' +
                   esc(n.id) +
@@ -1508,6 +1840,33 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
       '</div></fieldset>' +
       '<p class="note">Desmarcar "Acesso ativo" revoga imediatamente a entrada desta pessoa nesta equipe, preservando todos os Shows e fatos históricos. Nenhum artista selecionado significa escopo vazio.</p>';
     submitLabel = 'Salvar acesso';
+  } else if (kind === 'add-unavailability') {
+    const fixedArtist = ctx.isArtist ? ctx.artistName : artistArg || '';
+    const defaultDate = trigger.dataset.date || DEMO_DAY;
+    if (!canManageUnavailability(state, actor, fixedArtist || null)) return;
+    title = 'Declarar indisponibilidade (D01)';
+    body =
+      '<p class="subtitle">Bloqueia novas confirmações incompatíveis na data escolhida sem cancelar nem adiar Shows já confirmados. Na Agenda pública para vendedores aparece apenas "Indisponível".</p>' +
+      (ctx.isArtist
+        ? '<input type="hidden" name="artist" value="' + esc(ctx.artistName) + '"><p class="note"><strong>Artista:</strong> ' + esc(ctx.artistName) + '</p>'
+        : '<label>Artista<select name="artist" required>' +
+          ARTISTS.map((a) => '<option value="' + esc(a) + '"' + (a === fixedArtist ? ' selected' : '') + '>' + esc(a) + '</option>').join('') +
+          '</select></label>') +
+      '<label>Data indisponível (dia inteiro)<input type="date" name="date" value="' + esc(defaultDate) + '" required></label>' +
+      '<label>Motivo (uso restrito ao Artista e ADMIN Nine)<input name="note" required placeholder="Ex.: Compromisso pessoal, viagem ou descanso"></label>';
+    submitLabel = 'Salvar indisponibilidade';
+  } else if (kind === 'remove-unavailability') {
+    const dateArg = trigger.dataset.date || '';
+    if (!canManageUnavailability(state, actor, artistArg || null)) return;
+    title = 'Remover indisponibilidade';
+    body =
+      '<p class="subtitle">Libera a data ' +
+      esc(dateArg ? formatDate(dateArg) : '') +
+      ' para ' +
+      esc(artistArg) +
+      '. O registro original permanece preservado no histórico auditável.</p>' +
+      '<label>Motivo da remoção (opcional)<input name="reason" placeholder="Ex.: Compromisso remarcado"></label>';
+    submitLabel = 'Confirmar remoção';
   } else if (kind === 'edit-show-op') {
     const show = findShow(state, id)?.show;
     if (!show || !canEditShowOperational(state, actor, show)) return;
@@ -1640,6 +1999,14 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
             artistScopeMode: fd.get('artistScopeMode') === 'all' ? 'all' : 'selected',
             artists: fd.getAll('artists'),
           });
+        } else if (kind === 'add-unavailability') {
+          addUnavailability(next, actor, {
+            artist: fd.get('artist'),
+            date: fd.get('date'),
+            note: fd.get('note'),
+          });
+        } else if (kind === 'remove-unavailability') {
+          removeUnavailability(next, actor, id, fd.get('reason'));
         } else if (kind === 'edit-show-op') {
           editShowOperational(next, actor, id, {
             venueId: fd.get('venueId'),

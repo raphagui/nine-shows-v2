@@ -1,5 +1,5 @@
 import {
-  agreementValue, ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canAccessCommercial, canEditShowLocal, canManageAgreement, canRead, canReadShow, canSell, clock, clientsFor, effectiveDate,
+  agreementValue, ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canAccessCommercial, canEditShowLocal, canManageAgreement, canManageUnavailability, canRead, canReadShow, canSell, clock, clientsFor, effectiveDate,
   uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, installmentsJointMode, isAdmin, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
@@ -314,7 +314,11 @@ export function agendaView(state, ui, visible, actor = null) {
     const restrictions = blocks.filter(block => block.date === date);
     return `
       ${shows.map(show => agendaCard(show, alerts, visible, state)).join('')}
-      ${restrictions.map(block => `<article class="restriction">${icon('block', 18)}<div><strong>${esc(block.artist)} · Indisponível</strong><p>Dia inteiro · restrição de disponibilidade</p></div></article>`).join('')}
+      ${restrictions.map(block => {
+        const canEditBlock = canManageUnavailability(state, effActor, block.artist);
+        const blockKey = block.id || (block.artist + '|' + block.date);
+        return `<article class="restriction">${icon('block', 18)}<div><strong>${esc(block.artist)} · Indisponível</strong><p>Dia inteiro · restrição de disponibilidade</p>${canEditBlock && block.note ? '<p class="muted">Motivo registrado: ' + esc(block.note) + '</p>' : ''}${canEditBlock ? '<p style="margin-top:6px"><button type="button" class="button quiet" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(blockKey) + '" data-artist="' + esc(block.artist) + '" data-date="' + esc(block.date) + '">Remover indisponibilidade</button></p>' : ''}</div></article>`;
+      }).join('')}
       ${!shows.length && !restrictions.length ? empty('Nenhuma apresentação', 'Escolha outro dia ou revise os filtros.') : ''}`;
   };
   const weekStart = addDays(ui.day, -((new Date(ui.day + 'T12:00Z').getUTCDay() + 6) % 7));
@@ -344,8 +348,13 @@ export function agendaView(state, ui, visible, actor = null) {
       <div class="day-heading-meta"><p>${capital(formatDate(ui.day, { weekday: 'long' }))} · ${shortDate(ui.day)}</p><span class="badge neutral">${selectedDay.length} ${selectedDay.length === 1 ? 'apresentação' : 'apresentações'} · ${selectedDay.filter(show => show.confirmedWith).length} ${selectedDay.filter(show => show.confirmedWith).length === 1 ? 'confirmada' : 'confirmadas'}</span></div></header>
     <div class="day-list">${program(ui.day, selectedDay)}</div>
   </section>`;
+  const canDeclareUnav = canManageUnavailability(state, effActor);
+  const unavBtn = canDeclareUnav
+    ? `<button type="button" class="button secondary" data-action="ux3-dialog" data-kind="add-unavailability" data-date="${esc(ui.day)}">${icon('block', 16)} Indisponibilidade</button>`
+    : '';
+  const agendaHeadAction = [unavBtn, newLink(effActor, ui.day, state)].filter(Boolean).join(' ');
   return `
-    ${heading('Agenda', ownArtist ? 'Suas apresentações e negociações em andamento.' : 'Disponibilidade, negociações e Shows em uma só visão.', newLink(effActor, ui.day, state), 'Visão da operação')}
+    ${heading('Agenda', ownArtist ? 'Suas apresentações e negociações em andamento.' : 'Disponibilidade, negociações e Shows em uma só visão.', agendaHeadAction, 'Visão da operação')}
     ${ui.role === 'manager' && !ctx?.isExternalCtx ? '<p class="notice">Gestor · visão comum da Agenda. Campos e alçadas contextuais aguardam validação.</p>' : ''}
     <div class="agenda-tools">
       ${ui.view === 'list' || ui.view === 'day' ? periodControls(ui) : ''}

@@ -157,7 +157,7 @@ const ui = {
   day: DEMO_DAY, month: DEMO_DAY.slice(0, 7), view: 'month',
   ...commercialFilters, ...operationFilters, agendaArtist: '', agendaStatus: '', agendaFiltersOpen: false, commercialFiltersOpen: false,
   report: defaultReportUi(),
-  ux3Query: '', noticeFilter: 'all', teamTab: 'shows', loginChoice: '', readNotices: {}, noticePrefs: { inApp: true, email: false, whatsapp: false },
+  ux3Query: '', noticeFilter: 'all', noticeSector: 'all', noticeKind: 'all', teamTab: 'shows', loginChoice: '', readNotices: {}, noticePrefs: { inApp: true, email: false, whatsapp: false },
   draft: null, flash: '',
 };
 
@@ -3183,7 +3183,7 @@ app.addEventListener('click', async event => {
     ui.loginChoice = resolved.id;
     ui.draft = null;
     operationDrafts.clear();
-    Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', noticeFilter: 'all', report: defaultReportUi() });
+    Object.assign(ui, commercialFilters, operationFilters, { ux3Query: '', noticeFilter: 'all', noticeSector: 'all', noticeKind: 'all', report: defaultReportUi() });
     try {
       localStorage.setItem(ROLE_KEY, ui.role);
       if (ui.ctx) localStorage.setItem(ROLE_KEY + '-ctx', ui.ctx);
