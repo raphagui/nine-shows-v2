@@ -369,3 +369,16 @@
 3. **Asserção legada obsoleta em `pf-guards.browser.test.mjs:206` (2 falhas justificadas):** `PF-I04 E2E` criava uma negociação **não confirmada** em `14/11/2026` (`< DEMO_DAY 02/12/2026`) no HTML histórico `0d30cef`/`a9e96c5` e esperava encontrá-la na aba ativa "Em negociação" após o upgrade. Com `ADV16/S27` ativo no boot, a negociação foi preservada sem perda e legitimamente movida para o grupo `history` (`Expiradas`); o teste foi ajustado para clicar em `data-group="history"` e comprovar tanto a preservação sem reset (`PF-I04`) quanto a expiração determinística (`ADV16/S27`).
 
 
+
+## 10. Microproteções financeiras COM-FIN-01
+
+Escopo experimental da [missão focal](https://github.com/raphagui/nine-shows-v2/blob/3c97e9af23cc8c59234eb68542c2a7049b785a1d/reviews/PROTOTYPE_E5_MICROPROTECTIONS_MISSION.md) sobre `d93ed75`. [Relatório e limites](PROTOTYPE_E5_MICROPROTECTIONS_REPORT.md) · [evidências](evidence/e5-microprotections/).
+
+| Recorte | Implementação | Prova focal |
+|---|---|---|
+| COM-FIN-01, D05.3 e D05.5 | Projeção anterior/nova e confirmação específica em `commercial-impact.mjs`, usada pelos comandos do domínio e pelo formulário comercial | Domínio e HO05 mostram ação livre sem fatos, aviso antes de gravar 10 mil → 12 mil, cancelamento e recarga. Excedente visível no escopo financeiro autorizado. |
+| D04, D05.2, S23, S97 | Mesmos comandos de composição, parcelas e atribuição, com proteção por efeito no cálculo e nos vínculos | Sinal informado separado de caixa, teto em centavos, parcela vinculada, composição com bruto igual e repasses já pagos. |
+| D02, D03, D05.4–5 | Fechamento por equipe e comandos existentes de abertura/reconclusão, com escopo revalidado | Pacote misto, irmão externo fechado, gestor externo com funções acumuladas, autoridade fora de escopo bloqueada, edição neutra, PDF v1 imutável e v2 condicionado à regularização. |
+| D09.8 e S09 | Central local de notificações e validação ao gravar o estado | Aviso deduplicado dentro da equipe, revisão aberta usa o próprio aviso financeiro, confirmação vencida e estado anterior persistido na troca do HTML. |
+
+ADV17, RF04 e demais decisões abertas mantêm o status das seções anteriores. A prova técnica focal é insumo para revisão e avaliação humana.

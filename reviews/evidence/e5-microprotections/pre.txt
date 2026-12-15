@@ -1,0 +1,28 @@
+d93ed7508c8b02f2c4eeecb8a4d68c125ea8058a
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+9b1690c8f701632b90c64bbd60b613f434e166b4fe1bdfb2f407c69b38a16483  /workspace/scratch/nine-e5/ho05-d93ed75.html
+35c2e454f010797740e40251dba03f367f1baad295c3c995b6b550a5418752c7  /workspace/scratch/nine-e5/technical-d93ed75.html
+Após recebimento, edição direta sem ciência: 1200000
+{
+  gross: 1200000,
+  received: '1000000',
+  closed: true,
+  review: null,
+  issues: [
+    'Recebimento individual ainda incompleto.',
+    'Concilie as condições alteradas com os repasses acordados.',
+    'Conferir prévia, direito e fatos · Nine Shows',
+    'Conferir prévia, direito e fatos · Samyr',
+    'Conferir prévia, direito e fatos · DJ Aimi',
+    'Conferir prévia, direito e fatos · Bruno Cardoso',
+    'Conferir prévia, direito e fatos · Nine Music'
+  ]
+}
+O auditor genérico usado na gravação da UI abre revisão sem autorização específica: {
+  version: 1,
+  by: 'samyr',
+  at: '2026-12-15T23:18:59.808Z',
+  reason: 'Alteração material dos fatos ou termos deste Show'
+}

@@ -1,0 +1,28 @@
+Nine Shows 2.0
+Base remota funcional d93ed7508c8b02f2c4eeecb8a4d68c125ea8058a
+Fundação consultada 3c97e9af23cc8c59234eb68542c2a7049b785a1d
+Código e builds entregues e321995ee8c8d2f5848ca9707956ce25945cc075
+Node v24.22.3 / npm 11.19.1 / Chromium 156.0.8078.79 / Playwright 1.58.2
+
+Da raiz do repositório, preparei o HTML anterior para a reprodução e a comparação.
+git show d93ed7508c8b02f2c4eeecb8a4d68c125ea8058a:prototype/offline/nine-shows-demo-ho05.html > /workspace/scratch/nine-e5/ho05-d93ed75.html
+git show d93ed7508c8b02f2c4eeecb8a4d68c125ea8058a:prototype/offline/nine-shows-p03-r1.html > /workspace/scratch/nine-e5/technical-d93ed75.html
+
+Comandos dentro de prototype/.
+npm ci --cache /tmp/nine-e5-npm-cache
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium E5_PREVIOUS_HTML=/workspace/scratch/nine-e5/ho05-d93ed75.html node --test --test-reporter=tap tests/e5-microprotections.browser.test.mjs
+npm run build:offline
+npm run build:offline:demo
+node scripts/build-offline.mjs /workspace/scratch/nine-e5/technical-rebuilt.html
+node scripts/build-offline.mjs --demo=ho05 /workspace/scratch/nine-e5/ho05-rebuilt.html
+cmp offline/nine-shows-p03-r1.html /workspace/scratch/nine-e5/technical-rebuilt.html
+cmp offline/nine-shows-demo-ho05.html /workspace/scratch/nine-e5/ho05-rebuilt.html
+sha256sum offline/nine-shows-p03-r1.html offline/nine-shows-demo-ho05.html
+NODE_OPTIONS=--test-reporter=tap npm test
+node --test --test-reporter=tap tests/e5-microprotections.test.mjs tests/e5-consolidation-c.test.mjs
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test --test-reporter=tap tests/e5-microprotections.browser.test.mjs
+
+Regressão do navegador efetuada em cópia do protótipo e retestes em outra cópia, com o histórico Git disponível para os ensaios de upgrade e as capturas históricas fora do diretório de gravação. A regressão integral antecedeu o último ajuste de alçada por apresentação e de deduplicação, exercitados novamente no pacote final.
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium NODE_OPTIONS=--test-reporter=tap npm run test:browser
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test --test-concurrency=3 --test-reporter=tap --test-name-pattern='PF-FIX-(01|02|04)|A[45] H0[78]|B[1-5] H' tests/pf-fix.browser.test.mjs tests/ux03b-refinement-a.browser.test.mjs tests/ux03b-refinement-b.browser.test.mjs
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test --test-concurrency=3 --test-reporter=tap --test-name-pattern='HARM-C01 E2E|T02/T01/T06|B5 H12|S87/C|R4 HTML offline' tests/harmonia.browser.test.mjs tests/ux03b-integration.browser.test.mjs tests/ux03b-refinement-b.browser.test.mjs tests/browser.test.mjs tests/r4.browser.test.mjs

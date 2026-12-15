@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: COM-FIN-01 · percurso comum no HO05 mantém um único salvamento sem fatos
+ok 1 - COM-FIN-01 · percurso comum no HO05 mantém um único salvamento sem fatos
+  ---
+  duration_ms: 2719.606719
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · mobile, aviso antes da gravação, cancelamento e recarga
+ok 2 - COM-FIN-01 · mobile, aviso antes da gravação, cancelamento e recarga
+  ---
+  duration_ms: 2997.554647
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · bloqueio ao vendedor, revisão real pelo Financeiro e conciliação pendente
+ok 3 - COM-FIN-01 · bloqueio ao vendedor, revisão real pelo Financeiro e conciliação pendente
+  ---
+  duration_ms: 4120.904167
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · ADMIN vê excedente autorizado na edição e pode voltar sem gravar
+ok 4 - COM-FIN-01 · ADMIN vê excedente autorizado na edição e pode voltar sem gravar
+  ---
+  duration_ms: 1342.387153
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · troca do HTML d93ed75 para o atual conserva o armazenamento publicado
+ok 5 - COM-FIN-01 · troca do HTML d93ed75 para o atual conserva o armazenamento publicado
+  ---
+  duration_ms: 1069.572552
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13889.533828

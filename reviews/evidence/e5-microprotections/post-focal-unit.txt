@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: C1 · HARM-C02-G1: projectAgreementEdit e editAgreement rejeitam payload contraditório { priceMode: individual, total } sem mutar estado
+ok 1 - C1 · HARM-C02-G1: projectAgreementEdit e editAgreement rejeitam payload contraditório { priceMode: individual, total } sem mutar estado
+  ---
+  duration_ms: 7.630918
+  type: 'test'
+  ...
+# Subtest: C2 · D01-DISPONIBILIDADE / S82: Artista e ADMIN declaram/removem indisponibilidade com auditoria, bloqueiam conflito com Show confirmado e minimizam motivo na Agenda pública
+ok 2 - C2 · D01-DISPONIBILIDADE / S82: Artista e ADMIN declaram/removem indisponibilidade com auditoria, bloqueiam conflito com Show confirmado e minimizam motivo na Agenda pública
+  ---
+  duration_ms: 9.616357
+  type: 'test'
+  ...
+# Subtest: C3 · S27: expirePastNegotiations expira somente negociações ativas não confirmadas vencidas, preserva confirmadas/sem data/irmãs e permite recuperação
+ok 3 - C3 · S27: expirePastNegotiations expira somente negociações ativas não confirmadas vencidas, preserva confirmadas/sem data/irmãs e permite recuperação
+  ---
+  duration_ms: 1.737062
+  type: 'test'
+  ...
+# Subtest: C4 · NT01–NT05 completos no motor local: sinal não localizado, alteração operacional, parcelas suspensas ao pagar/cancelar, mínimo, revisão, deduplicação multipapel e revogação
+ok 4 - C4 · NT01–NT05 completos no motor local: sinal não localizado, alteração operacional, parcelas suspensas ao pagar/cancelar, mínimo, revisão, deduplicação multipapel e revogação
+  ---
+  duration_ms: 32.257787
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · edição livre, no-op e ciência vinculada à revisão exata
+ok 5 - COM-FIN-01 · edição livre, no-op e ciência vinculada à revisão exata
+  ---
+  duration_ms: 18.699164
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · 10k→12k, excedente, alçada do aviso, preservação e token vencido
+ok 6 - COM-FIN-01 · 10k→12k, excedente, alçada do aviso, preservação e token vencido
+  ---
+  duration_ms: 22.072508
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · sinal informado, parcelas, teto e composição sem mudança no bruto
+ok 7 - COM-FIN-01 · sinal informado, parcelas, teto e composição sem mudança no bruto
+  ---
+  duration_ms: 9.083689
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · fechado só muda após revisão competente. Pagamentos, direitos e PDF v1 preservados
+ok 8 - COM-FIN-01 · fechado só muda após revisão competente. Pagamentos, direitos e PDF v1 preservados
+  ---
+  duration_ms: 33.604972
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · composição de mesmo bruto após quitação exige conciliar os repasses afetados
+ok 9 - COM-FIN-01 · composição de mesmo bruto após quitação exige conciliar os repasses afetados
+  ---
+  duration_ms: 5.176214
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · pacote misto com irmão externo fechado, alçadas acumuladas e edição local independente
+ok 10 - COM-FIN-01 · pacote misto com irmão externo fechado, alçadas acumuladas e edição local independente
+  ---
+  duration_ms: 14.02224
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · substituição do contratante e leitura de estado anterior divergente
+ok 11 - COM-FIN-01 · substituição do contratante e leitura de estado anterior divergente
+  ---
+  duration_ms: 5.894557
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 364.90727

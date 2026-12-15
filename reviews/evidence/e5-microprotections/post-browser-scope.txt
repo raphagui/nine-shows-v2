@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: S87/C · pacote e condições experimentais em 1024 e 320 px
+ok 1 - S87/C · pacote e condições experimentais em 1024 e 320 px
+  ---
+  duration_ms: 8237.137829
+  type: 'test'
+  ...
+# Subtest: HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste cada membro, recarrega coerente e reflete no Comercial e Financeiro
+ok 2 - HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste cada membro, recarrega coerente e reflete no Comercial e Financeiro
+  ---
+  duration_ms: 8700.778064
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 320
+ok 3 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 320
+  ---
+  duration_ms: 6940.8564
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 390
+ok 4 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 390
+  ---
+  duration_ms: 3052.435333
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1024
+ok 5 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1024
+  ---
+  duration_ms: 5633.998424
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1440
+ok 6 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1440
+  ---
+  duration_ms: 3778.480708
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · escolha de valores, rascunho, histórico e edição por teclado
+ok 7 - R4 HTML offline · escolha de valores, rascunho, histórico e edição por teclado
+  ---
+  duration_ms: 3949.941184
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · pacote, composição, saldo parcial, erro no centavo e busca vazia
+ok 8 - R4 HTML offline · pacote, composição, saldo parcial, erro no centavo e busca vazia
+  ---
+  duration_ms: 2024.506371
+  type: 'test'
+  ...
+# Subtest: T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / Alexia 10k / Litoral C 15k), repasses parciais e isolamento
+ok 9 - T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / Alexia 10k / Litoral C 15k), repasses parciais e isolamento
+  ---
+  duration_ms: 10705.161939
+  type: 'test'
+  ...
+# Subtest: B5 H12 · UI offline: hierarquia de avisos (não lida / lida pendente com CTA / lida discreta), marcar todas lidas sem baixar pendência e resolução por fato real
+ok 10 - B5 H12 · UI offline: hierarquia de avisos (não lida / lida pendente com CTA / lida discreta), marcar todas lidas sem baixar pendência e resolução por fato real
+  ---
+  duration_ms: 8853.962978
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26521.091093

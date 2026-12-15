@@ -1,0 +1,1146 @@
+
+> test:browser
+> node --test --test-concurrency=1 tests/browser.test.mjs tests/production.browser.test.mjs tests/settlement.browser.test.mjs tests/r1.browser.test.mjs tests/r4.browser.test.mjs tests/r52.browser.test.mjs tests/parity-new-show.browser.test.mjs tests/harmonia.browser.test.mjs tests/pf.browser.test.mjs tests/pf-fix.browser.test.mjs tests/pf-integrated.browser.test.mjs tests/pf-guards.browser.test.mjs tests/pf-team-settlement.browser.test.mjs tests/ux03b-integration.browser.test.mjs tests/ux03b-refinement-a.browser.test.mjs tests/ux03b-refinement-b.browser.test.mjs tests/ux03b-integrity-a.browser.test.mjs tests/ux03b-integrity-b.browser.test.mjs tests/e5-consolidation-a.browser.test.mjs tests/e5-reports.browser.test.mjs tests/e5-consolidation-c.browser.test.mjs tests/e5-consolidation-d.browser.test.mjs tests/e5-integrity-a.browser.test.mjs tests/e5-integrity-b.browser.test.mjs tests/e5-integrity-c.browser.test.mjs tests/e5-integrity-d.browser.test.mjs tests/e5-microprotections.browser.test.mjs
+
+TAP version 13
+# Subtest: S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900
+ok 1 - S72 · cadastro, erro, busca, confirmação e retorno à Agenda — desktop 1440×900
+  ---
+  duration_ms: 4244.888046
+  type: 'test'
+  ...
+# Subtest: S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900
+ok 2 - S80/S81 · radar em cadastro e Agenda, edição e desfecho — desktop 1440×900
+  ---
+  duration_ms: 2211.988337
+  type: 'test'
+  ...
+# Subtest: S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque
+ok 3 - S72 · cadastro, erro, busca, confirmação e retorno à Agenda — celular 390×844 com toque
+  ---
+  duration_ms: 2804.65827
+  type: 'test'
+  ...
+# Subtest: S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque
+ok 4 - S80/S81 · radar em cadastro e Agenda, edição e desfecho — celular 390×844 com toque
+  ---
+  duration_ms: 1875.558052
+  type: 'test'
+  ...
+# Subtest: S66/S70/S71 · papéis, link direto, endereço local, teclado e reset
+ok 5 - S66/S70/S71 · papéis, link direto, endereço local, teclado e reset
+  ---
+  duration_ms: 1486.008436
+  type: 'test'
+  ...
+# Subtest: S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado
+ok 6 - S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cancelamento localizado
+  ---
+  duration_ms: 1648.674844
+  type: 'test'
+  ...
+# Subtest: R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação
+ok 7 - R01/R06 · lista padrão por carteira, expiração, data histórica e recuperação
+  ---
+  duration_ms: 1338.22391
+  type: 'test'
+  ...
+# Subtest: R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo
+ok 8 - R02/R07 · celular reagenda e corrige com preservação dos fatos e do catálogo
+  ---
+  duration_ms: 1848.788697
+  type: 'test'
+  ...
+# Subtest: R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível
+ok 9 - R04/R05/S82 · mês com radar, data pt-BR por teclado e confirmação incompatível
+  ---
+  duration_ms: 1292.709694
+  type: 'test'
+  ...
+# Subtest: Prévia autônoma · rede desativada, cadastro, contrato e persistência
+ok 10 - Prévia autônoma · rede desativada, cadastro, contrato e persistência
+  ---
+  duration_ms: 3465.605456
+  type: 'test'
+  ...
+# file:// bloqueado pela política do Chromium Cloud; HTML idêntico interceptado em memória, sem servidor ou rede.
+# S93 offline: vendedor e ADMIN, negociação e confirmado, sem recarga entre ações.
+# Subtest: R1-A/B · edição e reagendamento, proteção focal e correção de fato
+ok 11 - R1-A/B · edição e reagendamento, proteção focal e correção de fato
+  ---
+  duration_ms: 1633.891599
+  type: 'test'
+  ...
+# Subtest: S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas
+ok 12 - S68/S23/S24 · vendedor cria catálogo, retoma rascunho e confirma sem confundir parcelas
+  ---
+  duration_ms: 2182.62898
+  type: 'test'
+  ...
+# Subtest: D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato
+ok 13 - D04/S12/S72 · mobile compõe valores, calcula o total e confirma por contrato
+  ---
+  duration_ms: 1102.690536
+  type: 'test'
+  ...
+# Subtest: C · filtros compactos e nomes longos com foco em 320 e 1024 px
+ok 14 - C · filtros compactos e nomes longos com foco em 320 e 1024 px
+  ---
+  duration_ms: 1637.366041
+  type: 'test'
+  ...
+# Subtest: S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900
+ok 15 - S86/S87 · cliente obrigatório, troca antes e após confirmação — desktop 1440×900
+  ---
+  duration_ms: 1811.871975
+  type: 'test'
+  ...
+# Subtest: S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque
+ok 16 - S86/S87 · cliente obrigatório, troca antes e após confirmação — celular 390×844 com toque
+  ---
+  duration_ms: 2016.178332
+  type: 'test'
+  ...
+# Subtest: S87/C · pacote e condições experimentais em 1024 e 320 px
+ok 17 - S87/C · pacote e condições experimentais em 1024 e 320 px
+  ---
+  duration_ms: 2340.02367
+  type: 'test'
+  ...
+# Subtest: A/B/C · preenchimento e edição em 1440×900
+ok 18 - A/B/C · preenchimento e edição em 1440×900
+  ---
+  duration_ms: 2194.678802
+  type: 'test'
+  ...
+# Subtest: A/B/C · preenchimento e edição em 1024×900
+ok 19 - A/B/C · preenchimento e edição em 1024×900
+  ---
+  duration_ms: 2143.500801
+  type: 'test'
+  ...
+# Subtest: A/B/C · preenchimento e edição em 390×844
+ok 20 - A/B/C · preenchimento e edição em 390×844
+  ---
+  duration_ms: 2467.682869
+  type: 'test'
+  ...
+# Subtest: A/B/C · preenchimento e edição em 320×740
+ok 21 - A/B/C · preenchimento e edição em 320×740
+  ---
+  duration_ms: 2571.710902
+  type: 'test'
+  ...
+# Subtest: S91 · artistas de um pacote em grupos, sem perda de foco ou dados
+ok 22 - S91 · artistas de um pacote em grupos, sem perda de foco ou dados
+  ---
+  duration_ms: 1377.098575
+  type: 'test'
+  ...
+# Subtest: S88 · dados internacionais de cliente e local, reaproveitamento e privacidade
+ok 23 - S88 · dados internacionais de cliente e local, reaproveitamento e privacidade
+  ---
+  duration_ms: 1412.771203
+  type: 'test'
+  ...
+# Subtest: S89 · calendário com teclado, data inválida, hora inteligente e virada D+1
+ok 24 - S89 · calendário com teclado, data inválida, hora inteligente e virada D+1
+  ---
+  duration_ms: 1108.90374
+  type: 'test'
+  ...
+# Subtest: S90 · popup preserva dia, filtro, scroll e foco em 1440 px
+ok 25 - S90 · popup preserva dia, filtro, scroll e foco em 1440 px
+  ---
+  duration_ms: 1717.67169
+  type: 'test'
+  ...
+# Subtest: S90 · popup preserva dia, filtro, scroll e foco em 390 px
+ok 26 - S90 · popup preserva dia, filtro, scroll e foco em 390 px
+  ---
+  duration_ms: 2361.095483
+  type: 'test'
+  ...
+# Subtest: S93 · adiar e reagendar na mesma ficha com D+1 — ana
+ok 27 - S93 · adiar e reagendar na mesma ficha com D+1 — ana
+  ---
+  duration_ms: 1683.256182
+  type: 'test'
+  ...
+# Subtest: S93 · adiar e reagendar na mesma ficha com D+1 — admin
+ok 28 - S93 · adiar e reagendar na mesma ficha com D+1 — admin
+  ---
+  duration_ms: 1690.80111
+  type: 'test'
+  ...
+# Subtest: S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial
+ok 29 - S94 · carteira R4 mantém valor próprio, histórico e privacidade após edição comercial
+  ---
+  duration_ms: 1376.638237
+  type: 'test'
+  ...
+# Subtest: S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px
+ok 30 - S94 · calendário distingue hoje e seleção e mantém entrada — 1440 px
+  ---
+  duration_ms: 1151.001706
+  type: 'test'
+  ...
+# Subtest: S94 · calendário distingue hoje e seleção e mantém entrada — 390 px
+ok 31 - S94 · calendário distingue hoje e seleção e mantém entrada — 390 px
+  ---
+  duration_ms: 1270.96904
+  type: 'test'
+  ...
+# Subtest: S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar
+ok 32 - S95 · modal cancela, mantém erros e seleciona o local no ID certo sem duplicar
+  ---
+  duration_ms: 1744.595118
+  type: 'test'
+  ...
+# Subtest: S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança
+ok 33 - S96 · edição mantém contatos manuais e antigos, troca atualiza apenas herança
+  ---
+  duration_ms: 1715.489567
+  type: 'test'
+  ...
+# Subtest: S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores
+ok 34 - S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever valores
+  ---
+  duration_ms: 2305.114547
+  type: 'test'
+  ...
+# Subtest: S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior
+ok 35 - S99 · modos adaptativos, rascunho preservado e revisão de divergência anterior
+  ---
+  duration_ms: 2964.022346
+  type: 'test'
+  ...
+# Subtest: S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação
+ok 36 - S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro e confirmação
+  ---
+  duration_ms: 2556.552604
+  type: 'test'
+  ...
+# Subtest: S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto
+ok 37 - S97 R4.3 · valores e percentuais imediatos em todos os modos, incluindo pacote em aberto
+  ---
+  duration_ms: 2250.647165
+  type: 'test'
+  ...
+# Subtest: S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total
+ok 38 - S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do total
+  ---
+  duration_ms: 2833.282876
+  type: 'test'
+  ...
+# Subtest: S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido
+ok 39 - S98 R4.3 · digitação real, seleção, colagem nativa e fallback sem transformar inválido
+  ---
+  duration_ms: 1750.533243
+  type: 'test'
+  ...
+# Subtest: S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show
+ok 40 - S101 · CEP, UF e cidade, revisão explícita e preservação internacional e do Show
+  ---
+  duration_ms: 1794.329002
+  type: 'test'
+  ...
+# Subtest: S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px
+ok 41 - S102 · cabeçalho da Agenda conserva nome longo, ordem e permissão em 320 px
+  ---
+  duration_ms: 937.343854
+  type: 'test'
+  ...
+# Subtest: S97 R4.3 · percentual pendente permanece sem valor até ação explícita
+ok 42 - S97 R4.3 · percentual pendente permanece sem valor até ação explícita
+  ---
+  duration_ms: 1290.596013
+  type: 'test'
+  ...
+# Subtest: R4 · Semana atravessa a virada do mês e conserva o dia ao voltar ao calendário
+ok 43 - R4 · Semana atravessa a virada do mês e conserva o dia ao voltar ao calendário
+  ---
+  duration_ms: 723.518176
+  type: 'test'
+  ...
+# Subtest: Checkpoint A browser · R14 UI + R15 jornada real de transferência + H14 desktop/mobile + axe-core WCAG 2.1 AA
+ok 44 - Checkpoint A browser · R14 UI + R15 jornada real de transferência + H14 desktop/mobile + axe-core WCAG 2.1 AA
+  ---
+  duration_ms: 5039.830326
+  type: 'test'
+  ...
+# Subtest: Checkpoint C · UI offline: D01-DISPONIBILIDADE (Artista cria/remove, motivo oculto para vendedor) e NT01–05 (filtros setor/tipo, urgente e axe)
+ok 45 - Checkpoint C · UI offline: D01-DISPONIBILIDADE (Artista cria/remove, motivo oculto para vendedor) e NT01–05 (filtros setor/tipo, urgente e axe)
+  ---
+  duration_ms: 2597.226304
+  type: 'test'
+  ...
+# Subtest: Checkpoint D · Upgrade real encadeado do HTML HO05 publicado (0cb8ccd1 -> e5e88de -> aec6c16 -> novo) preservando v4 e reload idempotente
+ok 46 - Checkpoint D · Upgrade real encadeado do HTML HO05 publicado (0cb8ccd1 -> e5e88de -> aec6c16 -> novo) preservando v4 e reload idempotente
+  ---
+  duration_ms: 4546.03062
+  type: 'test'
+  ...
+# Subtest: Checkpoint D · Jornada integrada representativa ponta a ponta (todos os papéis, R14/R15/H14, UX4-Q01–05, NT01–05, revisão, revogação e mobile)
+ok 47 - Checkpoint D · Jornada integrada representativa ponta a ponta (todos os papéis, R14/R15/H14, UX4-Q01–05, NT01–05, revisão, revogação e mobile)
+  ---
+  duration_ms: 3066.45424
+  type: 'test'
+  ...
+# Subtest: Checkpoint A Browser 1 (ADV01 + ADV10) · Financeiro externo isolado em pacote 3 equipes e custo interno Nine oculto em Relatórios, modal, CSV e ficha Financeira
+ok 48 - Checkpoint A Browser 1 (ADV01 + ADV10) · Financeiro externo isolado em pacote 3 equipes e custo interno Nine oculto em Relatórios, modal, CSV e ficha Financeira
+  ---
+  duration_ms: 1802.120418
+  type: 'test'
+  ...
+# Subtest: Checkpoint A Browser 2 (ADV02) · Escopo vazio ([]) do Financeiro Nine bloqueia Shows em \#financeiro, URL direta, \#relatorios e CSV
+ok 49 - Checkpoint A Browser 2 (ADV02) · Escopo vazio ([]) do Financeiro Nine bloqueia Shows em \#financeiro, URL direta, \#relatorios e CSV
+  ---
+  duration_ms: 786.165842
+  type: 'test'
+  ...
+# Subtest: Checkpoint A Browser 3 (ADV04 / RP01) · Pacote global R$ 30.000 (Aimi + Jhow): mobile 390px login Aimi + CSV Sem base, e filtro ADMIN por artista sem atribuir 30k
+ok 50 - Checkpoint A Browser 3 (ADV04 / RP01) · Pacote global R$ 30.000 (Aimi + Jhow): mobile 390px login Aimi + CSV Sem base, e filtro ADMIN por artista sem atribuir 30k
+  ---
+  duration_ms: 2379.108783
+  type: 'test'
+  ...
+# Subtest: Checkpoint A Browser 4 (ADV03 / RP06) · Bundle técnico p03-palco: Ana vê venda própria mas NUNCA comissão de R$ 700 paga a Bia Passo (UI, modal e CSV)
+ok 51 - Checkpoint A Browser 4 (ADV03 / RP06) · Bundle técnico p03-palco: Ana vê venda própria mas NUNCA comissão de R$ 700 paga a Bia Passo (UI, modal e CSV)
+  ---
+  duration_ms: 941.012194
+  type: 'test'
+  ...
+# Subtest: Checkpoint B Browser 1 (ADV07) · Fechamento v1 congelado na UI enquanto revisão pós-fechamento aberta aparece separadamente como provisória
+ok 52 - Checkpoint B Browser 1 (ADV07) · Fechamento v1 congelado na UI enquanto revisão pós-fechamento aberta aparece separadamente como provisória
+  ---
+  duration_ms: 1831.800533
+  type: 'test'
+  ...
+# Subtest: Checkpoint B Browser 2 (ADV08) · Beneficiários por ID canônico (Samyr 750 único) e pagamento redirecionado separado de Bruno no modal e CSV
+ok 53 - Checkpoint B Browser 2 (ADV08) · Beneficiários por ID canônico (Samyr 750 único) e pagamento redirecionado separado de Bruno no modal e CSV
+  ---
+  duration_ms: 908.004719
+  type: 'test'
+  ...
+# Subtest: Checkpoint B Browser 3 (ADV06 + ADV09 / RP03 + RP04) · Cobertura externa Sem base (nunca R$ 0 confirmado), titular externo indefinido R$ 1.800 e excedente/não localizada preservados em cancelamento
+ok 54 - Checkpoint B Browser 3 (ADV06 + ADV09 / RP03 + RP04) · Cobertura externa Sem base (nunca R$ 0 confirmado), titular externo indefinido R$ 1.800 e excedente/não localizada preservados em cancelamento
+  ---
+  duration_ms: 967.606579
+  type: 'test'
+  ...
+# Subtest: Checkpoint C Browser 1 (ADV11) · Jornada real na UI \#novo: ADMIN Nine registra operação externa apenas acompanhada sem mutação de estado; vendedor comum não vê campo extra
+ok 55 - Checkpoint C Browser 1 (ADV11) · Jornada real na UI \#novo: ADMIN Nine registra operação externa apenas acompanhada sem mutação de estado; vendedor comum não vê campo extra
+  ---
+  duration_ms: 2976.24433
+  type: 'test'
+  ...
+# Subtest: Checkpoint C Browser 2 (ADV12) · Central \#notificacoes mantém aviso urgente da 1ª parcela vencida (30/11) mesmo após pagamento vinculado à 2ª parcela futura (10/02/2027)
+ok 56 - Checkpoint C Browser 2 (ADV12) · Central \#notificacoes mantém aviso urgente da 1ª parcela vencida (30/11) mesmo após pagamento vinculado à 2ª parcela futura (10/02/2027)
+  ---
+  duration_ms: 993.505263
+  type: 'test'
+  ...
+# Subtest: Checkpoint C Browser 3 (ADV13 + ADV15 + UX Polish) · Ranking filtrado por cidade, arredondamento half-up 6.000,01 + cobertura dinâmica no modal/CSV e zero códigos internos D07/UX4 na UI
+ok 57 - Checkpoint C Browser 3 (ADV13 + ADV15 + UX Polish) · Ranking filtrado por cidade, arredondamento half-up 6.000,01 + cobertura dinâmica no modal/CSV e zero códigos internos D07/UX4 na UI
+  ---
+  duration_ms: 1753.426605
+  type: 'test'
+  ...
+# Subtest: Checkpoint C Browser 4 (ADV16) · Negociação ativa não confirmada anterior a DEMO_DAY expira automaticamente ao carregar/recarregar o HTML e atualiza \#comercial e \#relatorios de forma idempotente
+ok 58 - Checkpoint C Browser 4 (ADV16) · Negociação ativa não confirmada anterior a DEMO_DAY expira automaticamente ao carregar/recarregar o HTML e atualiza \#comercial e \#relatorios de forma idempotente
+  ---
+  duration_ms: 916.917334
+  type: 'test'
+  ...
+# Subtest: Checkpoint D Browser 1 · Upgrade real do HTML HO05 publicado em 6e1c04c para o atual (+ cadeia 0cb8ccd1->e5e88de->aec6c16->6e1c04c->novo) preservando estado e reload idempotente
+ok 59 - Checkpoint D Browser 1 · Upgrade real do HTML HO05 publicado em 6e1c04c para o atual (+ cadeia 0cb8ccd1->e5e88de->aec6c16->6e1c04c->novo) preservando estado e reload idempotente
+  ---
+  duration_ms: 7626.611088
+  type: 'test'
+  ...
+# Subtest: Checkpoint D Browser 2 · Validação visual desktop (1440/1024) e mobile (390/320), teclado, modal, CSV real e jornada com dados novos pela UI (incluindo criação de cliente por vendedor)
+ok 60 - Checkpoint D Browser 2 · Validação visual desktop (1440/1024) e mobile (390/320), teclado, modal, CSV real e jornada com dados novos pela UI (incluindo criação de cliente por vendedor)
+  ---
+  duration_ms: 3269.737142
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · percurso comum no HO05 mantém um único salvamento sem fatos
+ok 61 - COM-FIN-01 · percurso comum no HO05 mantém um único salvamento sem fatos
+  ---
+  duration_ms: 1398.960182
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · mobile, aviso antes da gravação, cancelamento e recarga
+ok 62 - COM-FIN-01 · mobile, aviso antes da gravação, cancelamento e recarga
+  ---
+  duration_ms: 1243.106729
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · bloqueio ao vendedor, revisão real pelo Financeiro e conciliação pendente
+ok 63 - COM-FIN-01 · bloqueio ao vendedor, revisão real pelo Financeiro e conciliação pendente
+  ---
+  duration_ms: 1655.63029
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · ADMIN vê excedente autorizado na edição e pode voltar sem gravar
+ok 64 - COM-FIN-01 · ADMIN vê excedente autorizado na edição e pode voltar sem gravar
+  ---
+  duration_ms: 878.499132
+  type: 'test'
+  ...
+# Subtest: COM-FIN-01 · troca do HTML d93ed75 para o atual conserva o armazenamento publicado
+ok 65 - COM-FIN-01 · troca do HTML d93ed75 para o atual conserva o armazenamento publicado
+  ---
+  duration_ms: 1061.191034
+  type: 'test'
+  ...
+# Subtest: Checkpoint B · UX-04 R3 no navegador offline (ADMIN, UX4-Q01–05, modal, drill-down, CSV, 1440/1024/390/320 e axe)
+ok 66 - Checkpoint B · UX-04 R3 no navegador offline (ADMIN, UX4-Q01–05, modal, drill-down, CSV, 1440/1024/390/320 e axe)
+  ---
+  duration_ms: 4192.512263
+  type: 'test'
+  ...
+# Subtest: Checkpoint B · D07.6 isolamento por função no navegador (Gestor Externo, Vendedor + toggle ranking, Artista, Produtor, Financeiro e revogado)
+ok 67 - Checkpoint B · D07.6 isolamento por função no navegador (Gestor Externo, Vendedor + toggle ranking, Artista, Produtor, Financeiro e revogado)
+  ---
+  duration_ms: 4409.075904
+  type: 'test'
+  ...
+# Subtest: Checkpoint B · HTML técnico offline (nine-shows-p03-r1.html) renderiza Relatórios sem vazamento HO05
+ok 68 - Checkpoint B · HTML técnico offline (nine-shows-p03-r1.html) renderiza Relatórios sem vazamento HO05
+  ---
+  duration_ms: 962.224198
+  type: 'test'
+  ...
+# Subtest: HARM-01 · cabeçalho, alinhamento e largura externa unificados em Agenda, Comercial, Novo Show, Produção, Financeiro e Artistas (1440 e 320px)
+ok 69 - HARM-01 · cabeçalho, alinhamento e largura externa unificados em Agenda, Comercial, Novo Show, Produção, Financeiro e Artistas (1440 e 320px)
+  ---
+  duration_ms: 2063.977693
+  type: 'test'
+  ...
+# Subtest: HARM-02 / HARM-03 / HARM-04 · Novo Show limpo, complementação parcial, valores pactuados, parcelas separadas, revisão conjunta e condições em modal
+ok 70 - HARM-02 / HARM-03 / HARM-04 · Novo Show limpo, complementação parcial, valores pactuados, parcelas separadas, revisão conjunta e condições em modal
+  ---
+  duration_ms: 2771.199648
+  type: 'test'
+  ...
+# Subtest: HARM-05 / PAR-C01 · sinal, contrato e reuso em modal com desambiguação (artista + evento + data/hora/D+1 + situação) e seleção por ID
+ok 71 - HARM-05 / PAR-C01 · sinal, contrato e reuso em modal com desambiguação (artista + evento + data/hora/D+1 + situação) e seleção por ID
+  ---
+  duration_ms: 2486.495945
+  type: 'test'
+  ...
+# Subtest: HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste cada membro, recarrega coerente e reflete no Comercial e Financeiro
+ok 72 - HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste cada membro, recarrega coerente e reflete no Comercial e Financeiro
+  ---
+  duration_ms: 2248.50485
+  type: 'test'
+  ...
+# Subtest: HARM-C02 E2E · Editar parcelas preserva breakdown e modo individual via continuidade com rascunho de parcelas, e preserva modo single-field inline
+ok 73 - HARM-C02 E2E · Editar parcelas preserva breakdown e modo individual via continuidade com rascunho de parcelas, e preserva modo single-field inline
+  ---
+  duration_ms: 3130.851735
+  type: 'test'
+  ...
+# Subtest: T01 (P01, P02, P03) · Vendedora Ana abre Novo Show vazio, 5 seções, cartões/previews, modal cliente/local cancelar e criar
+ok 74 - T01 (P01, P02, P03) · Vendedora Ana abre Novo Show vazio, 5 seções, cartões/previews, modal cliente/local cancelar e criar
+  ---
+  duration_ms: 1613.003062
+  type: 'test'
+  ...
+# Subtest: T02 (P02, P04, P05) · Adicionar artista sem repetir, herança vs override, madrugada 01:00 D+1, Outra data do mesmo artista e remoção
+ok 75 - T02 (P02, P04, P05) · Adicionar artista sem repetir, herança vs override, madrugada 01:00 D+1, Outra data do mesmo artista e remoção
+  ---
+  duration_ms: 1730.681473
+  type: 'test'
+  ...
+# Subtest: T03 (P06) · Solo: quatro caminhos no único seletor (sem Forma do valor), vazio, zero legítimo, split 7000+3000 e global parcial
+ok 76 - T03 (P06) · Solo: quatro caminhos no único seletor (sem Forma do valor), vazio, zero legítimo, split 7000+3000 e global parcial
+  ---
+  duration_ms: 1356.057133
+  type: 'test'
+  ...
+# Subtest: T04 + R52-C01 E2E (P07) · alternância 3000<->3500, pacote split/incompleto, detalhe opcional e validação estrita de ativo vs inativo
+ok 77 - T04 + R52-C01 E2E (P07) · alternância 3000<->3500, pacote split/incompleto, detalhe opcional e validação estrita de ativo vs inativo
+  ---
+  duration_ms: 2453.63042
+  type: 'test'
+  ...
+# Subtest: T05 (P08) · Parcelas por valor e percentual, base 5500, teto exato 5500,00 vs excesso 5500,01 e barra lateral
+ok 78 - T05 (P08) · Parcelas por valor e percentual, base 5500, teto exato 5500,00 vs excesso 5500,01 e barra lateral
+  ---
+  duration_ms: 1192.935962
+  type: 'test'
+  ...
+# Subtest: T06 (P05) · Horários 1, 0130, 00:00, 06:59, 07:00, 25:70, limpar e D+1 independente por apresentação
+ok 79 - T06 (P05) · Horários 1, 0130, 00:00, 06:59, 07:00, 25:70, limpar e D+1 independente por apresentação
+  ---
+  duration_ms: 1227.330128
+  type: 'test'
+  ...
+# Subtest: T07 (P09, P10) · Condições contextuais preservadas ao desmarcar, Rider modal/visualizar, navegação preservando rascunho e Descartar
+ok 80 - T07 (P09, P10) · Condições contextuais preservadas ao desmarcar, Rider modal/visualizar, navegação preservando rascunho e Descartar
+  ---
+  duration_ms: 1578.976396
+  type: 'test'
+  ...
+# Subtest: T08 (P11) · ADMIN cria próprio cliente e venda própria, usa cliente de Ana sem transferir, atribui a Ana e isola demais perfis
+ok 81 - T08 (P11) · ADMIN cria próprio cliente e venda própria, usa cliente de Ana sem transferir, atribui a Ana e isola demais perfis
+  ---
+  duration_ms: 1895.983142
+  type: 'test'
+  ...
+# Subtest: T09 (P10, P12) · Salvar sem sinal mantém negociação; Salvar e confirmar por sinal com escopo parcial confirma só abrangida
+ok 82 - T09 (P10, P12) · Salvar sem sinal mantém negociação; Salvar e confirmar por sinal com escopo parcial confirma só abrangida
+  ---
+  duration_ms: 1281.404211
+  type: 'test'
+  ...
+# Subtest: P01 / P12 · Novo Show sem overflow horizontal e 0 violações axe WCAG 2.1 AA em 1440, 1024, 390 e 320px
+ok 83 - P01 / P12 · Novo Show sem overflow horizontal e 0 violações axe WCAG 2.1 AA em 1440, 1024, 390 e 320px
+  ---
+  duration_ms: 7505.043124
+  type: 'test'
+  ...
+# Subtest: PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: jornada ordinária completa com Fee próprio acertado, 3.700 saídas externas, fechamento e PDF
+not ok 84 - PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: jornada ordinária completa com Fee próprio acertado, 3.700 saídas externas, fechamento e PDF
+  ---
+  duration_ms: 583.903713
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:50:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    openOfflineFile (/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:24:14)
+    async TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:52:13)
+  ...
+# Subtest: PF-FIX-02 · Fechamento integral legítimo + PDF na demonstração HO05 (Virada da Barra · Jhow e Noite da Lapa · DJ Keevin centavos)
+not ok 85 - PF-FIX-02 · Fechamento integral legítimo + PDF na demonstração HO05 (Virada da Barra · Jhow e Noite da Lapa · DJ Keevin centavos)
+  ---
+  duration_ms: 373.09488
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:177:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    openOfflineFile (/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:24:14)
+    async TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:179:13)
+  ...
+# Subtest: PF-FIX-03 · PF-C01 conferência de Pix divergente (parcial + centavos), PF-C02 credor da comissão e PF-C04 conferir onde foi recebido
+ok 86 - PF-FIX-03 · PF-C01 conferência de Pix divergente (parcial + centavos), PF-C02 credor da comissão e PF-C04 conferir onde foi recebido
+  ---
+  duration_ms: 3523.424642
+  type: 'test'
+  ...
+# Subtest: PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante modais com rodapé visível em notebooks 1366×640 e responsividade sem overflow
+not ok 87 - PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante modais com rodapé visível em notebooks 1366×640 e responsividade sem overflow
+  ---
+  duration_ms: 133.105838
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:394:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-p03-r1.html?demo=ho05
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-p03-r1.html?demo=ho05", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    openOfflineFile (/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:24:14)
+    async TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/pf-fix.browser.test.mjs:397:23)
+  ...
+# [PF-I09] Upgrade real carregado de 0d30cef1329a1a46f552c6f3bfefa11452d4926f (865462 bytes) -> novo (1603907 bytes)
+# Subtest: PF-I04 E2E · atualização sem reset a partir da versão real PF-ordinary (0d30cef) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+ok 88 - PF-I04 E2E · atualização sem reset a partir da versão real PF-ordinary (0d30cef) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+  ---
+  duration_ms: 2913.129016
+  type: 'test'
+  ...
+# [PF-I09] Upgrade real carregado de a9e96c573a0d85a814a0375fce24fd966082eecf (893013 bytes) -> novo (1603907 bytes)
+# Subtest: PF-I04 E2E · atualização sem reset a partir da versão real PF-integrated (a9e96c5) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+ok 89 - PF-I04 E2E · atualização sem reset a partir da versão real PF-integrated (a9e96c5) preserva dados, grava backup 1x, é idempotente e fecha novo Show
+  ---
+  duration_ms: 2760.882422
+  type: 'test'
+  ...
+# Subtest: Jornada A · Show unitário Jhow criado por ADMIN (Bruno Cardoso) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+ok 90 - Jornada A · Show unitário Jhow criado por ADMIN (Bruno Cardoso) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+  ---
+  duration_ms: 4328.3135
+  type: 'test'
+  ...
+# Subtest: Jornada A · Show unitário Jhow criado por Vendedor (Samyr) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+ok 91 - Jornada A · Show unitário Jhow criado por Vendedor (Samyr) (R$ 2.000 · custos 702,30 · Fee 5% 100 · Comissão 10% 200 · Carreira 997,70 · 0 rituais)
+  ---
+  duration_ms: 4107.154539
+  type: 'test'
+  ...
+# Subtest: Jornada B1 + I07 · Pacote misto Aimi 5.000 / Alexia 7.000 (direto + dividido 2.000/1.000 + externa 6.000 -> fecha Aimi sem Alexia; I07 mínimo e Artistas)
+ok 92 - Jornada B1 + I07 · Pacote misto Aimi 5.000 / Alexia 7.000 (direto + dividido 2.000/1.000 + externa 6.000 -> fecha Aimi sem Alexia; I07 mínimo e Artistas)
+  ---
+  duration_ms: 2934.60226
+  type: 'test'
+  ...
+# Subtest: Jornada B2 · Pacote misto com entrada integral R$ 12.000 na Nine segrega R$ 7.000 de terceiros em trânsito sem inflar receita da Aimi
+ok 93 - Jornada B2 · Pacote misto com entrada integral R$ 12.000 na Nine segrega R$ 7.000 de terceiros em trânsito sem inflar receita da Aimi
+  ---
+  duration_ms: 2398.592313
+  type: 'test'
+  ...
+# Subtest: Jornada B3 · Destino desconhecido ("Ainda não sei") não conta no caixa Nine e resolve em conferência agrupada única
+ok 94 - Jornada B3 · Destino desconhecido ("Ainda não sei") não conta no caixa Nine e resolve em conferência agrupada única
+  ---
+  duration_ms: 2250.555243
+  type: 'test'
+  ...
+# Subtest: Jornada C · I01 sinal R$ 700 em plano 500/1.000 gera baixa ordinária de R$ 800 e I03 mudança 10%->20% não altera Show já confirmado
+ok 95 - Jornada C · I01 sinal R$ 700 em plano 500/1.000 gera baixa ordinária de R$ 800 e I03 mudança 10%->20% não altera Show já confirmado
+  ---
+  duration_ms: 2384.84483
+  type: 'test'
+  ...
+# Subtest: J1 · Show unitário Nine criado pela UI (DJ Keevin · R$ 1.500 · sinal 500 + parcela 1.000 · custos 603,26 · 5%/5% · carreira 746,74 -> 373,37 · fechamento + PDF)
+ok 96 - J1 · Show unitário Nine criado pela UI (DJ Keevin · R$ 1.500 · sinal 500 + parcela 1.000 · custos 603,26 · 5%/5% · carreira 746,74 -> 373,37 · fechamento + PDF)
+  ---
+  duration_ms: 4160.426132
+  type: 'test'
+  ...
+# Subtest: J2 · Pacote interno+interno global criado pela UI (DJ Aimi + Jhow R$ 10.000 -> definir 1 vez, distribuir, fechar Aimi com pendência em Jhow, depois fechar Jhow + PDFs)
+ok 97 - J2 · Pacote interno+interno global criado pela UI (DJ Aimi + Jhow R$ 10.000 -> definir 1 vez, distribuir, fechar Aimi com pendência em Jhow, depois fechar Jhow + PDFs)
+  ---
+  duration_ms: 3666.001239
+  type: 'test'
+  ...
+# Subtest: J3 · Pacote misto novo pela UI (DJ Aimi R$ 5.000 Nine + DJ Alexia R$ 8.000 Externa = R$ 13.000 · parcelas 4.000/4.000/5.000 · segregação de caixa Nine e fechamento Aimi)
+ok 98 - J3 · Pacote misto novo pela UI (DJ Aimi R$ 5.000 Nine + DJ Alexia R$ 8.000 Externa = R$ 13.000 · parcelas 4.000/4.000/5.000 · segregação de caixa Nine e fechamento Aimi)
+  ---
+  duration_ms: 3187.018394
+  type: 'test'
+  ...
+# Subtest: J3b · Variante trânsito em pacote misto (depósito no caixa Nine com parcela de artista externa exibe Valor de terceiros em trânsito sem inflar receita Nine)
+ok 99 - J3b · Variante trânsito em pacote misto (depósito no caixa Nine com parcela de artista externa exibe Valor de terceiros em trânsito sem inflar receita Nine)
+  ---
+  duration_ms: 1757.907278
+  type: 'test'
+  ...
+# Subtest: J4 · PF-C06 proteção transversal contra perda de preenchimento + PF-C10 busca inteligente de destinatários em Produção e Financeiro
+ok 100 - J4 · PF-C06 proteção transversal contra perda de preenchimento + PF-C10 busca inteligente de destinatários em Produção e Financeiro
+  ---
+  duration_ms: 1923.356159
+  type: 'test'
+  ...
+# Subtest: Jornada A + PF-I12/I13 · Prêmio Multishow (Aimi R$ 2.500, 800+700+1000, custos 433, carreira 1567 -> 940,20/313,40/313,40) com Pix contextual e reuso
+ok 101 - Jornada A + PF-I12/I13 · Prêmio Multishow (Aimi R$ 2.500, 800+700+1000, custos 433, carreira 1567 -> 940,20/313,40/313,40) com Pix contextual e reuso
+  ---
+  duration_ms: 4449.959203
+  type: 'test'
+  ...
+# Subtest: Jornada B1 · Pacote global R$ 20k Jhow 5k / Alexia 15k (externa recebe 5k+15k antes dos preços -> repasse 5k -> fecha Jhow + PDF, comercial=20k)
+ok 102 - Jornada B1 · Pacote global R$ 20k Jhow 5k / Alexia 15k (externa recebe 5k+15k antes dos preços -> repasse 5k -> fecha Jhow + PDF, comercial=20k)
+  ---
+  duration_ms: 4393.439737
+  type: 'test'
+  ...
+# Subtest: Jornada B2 & B3 · Nine recebe R$ 20k (repasse R$ 15k + D05.5 visível após fechamento) e Separado (5k/15k sem etapa extra)
+ok 103 - Jornada B2 & B3 · Nine recebe R$ 20k (repasse R$ 15k + D05.5 visível após fechamento) e Separado (5k/15k sem etapa extra)
+  ---
+  duration_ms: 10356.38714
+  type: 'test'
+  ...
+# [PF-I09-RESUME] Carregado 011dc43d3b01642cfd872d8fa64e8a593728b2d0 (941334 bytes) -> novo (1603907 bytes)
+# Subtest: Jornada C · PF-I09 atualização real de PF-guards (011dc43) retoma Show CONFIRMADO anterior com custo pago e fecha até PDF sem reset
+ok 104 - Jornada C · PF-I09 atualização real de PF-guards (011dc43) retoma Show CONFIRMADO anterior com custo pago e fecha até PDF sem reset
+  ---
+  duration_ms: 8447.252343
+  type: 'test'
+  ...
+# [PF-I09-RESUME] Carregado a9e96c573a0d85a814a0375fce24fd966082eecf (893013 bytes) -> novo (1603907 bytes)
+# Subtest: Jornada C · PF-I09 atualização real de PF-integrated (a9e96c5) retoma Show CONFIRMADO anterior com custo pago e fecha até PDF sem reset
+ok 105 - Jornada C · PF-I09 atualização real de PF-integrated (a9e96c5) retoma Show CONFIRMADO anterior com custo pago e fecha até PDF sem reset
+  ---
+  duration_ms: 8502.597291
+  type: 'test'
+  ...
+# Subtest: TPF01–04 + R2.1 B-H07–09 · Produção R2/R2.1, busca/homônimo, divergência Pix, reaproveitamento B-H08, entrega B-H09 e histórico B-H07
+ok 106 - TPF01–04 + R2.1 B-H07–09 · Produção R2/R2.1, busca/homônimo, divergência Pix, reaproveitamento B-H08, entrega B-H09 e histórico B-H07
+  ---
+  duration_ms: 10486.508476
+  type: 'test'
+  ...
+# Subtest: TPF05 · UX-01-A Fee Nine Shows e Comissão Vendedor Responsável sem credor livre e prévia ao vivo
+ok 107 - TPF05 · UX-01-A Fee Nine Shows e Comissão Vendedor Responsável sem credor livre e prévia ao vivo
+  ---
+  duration_ms: 2803.653546
+  type: 'test'
+  ...
+# Subtest: HARM-H01 · aviso contextual e atalho ao revisar valor total com parcelas (sem redistribuir automaticamente)
+ok 108 - HARM-H01 · aviso contextual e atalho ao revisar valor total com parcelas (sem redistribuir automaticamente)
+  ---
+  duration_ms: 2479.907461
+  type: 'test'
+  ...
+# Subtest: PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamento de armazenamento e jornada completa
+ok 109 - PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamento de armazenamento e jornada completa
+  ---
+  duration_ms: 3061.069672
+  type: 'test'
+  ...
+# Subtest: S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos
+ok 110 - S67 · confirmação, entrega e Financeiro mantêm o mesmo Show e os mesmos custos
+  ---
+  duration_ms: 3666.405985
+  type: 'test'
+  ...
+# Subtest: S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa
+ok 111 - S72 · emulação touch, comprovante, validação contextual, foco e rascunho de despesa
+  ---
+  duration_ms: 1355.388113
+  type: 'test'
+  ...
+# Subtest: S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px
+ok 112 - S32/S33/S70 · acesso direto, filtros, artista, Gestão e ADMIN em 320 e 1024 px
+  ---
+  duration_ms: 2190.71279
+  type: 'test'
+  ...
+# Subtest: dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado
+ok 113 - dados R4.3 importados com ID e histórico preservados, reset confirmado e isolado
+  ---
+  duration_ms: 1629.443338
+  type: 'test'
+  ...
+# Subtest: Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada
+ok 114 - Financeiro não sobrescreve um lançamento salvo por outra aba a partir de uma tela desatualizada
+  ---
+  duration_ms: 4120.946736
+  type: 'test'
+  ...
+# Subtest: HTML autônomo, sem rede, com navegação e persistência após recarregar
+ok 115 - HTML autônomo, sem rede, com navegação e persistência após recarregar
+  ---
+  duration_ms: 1202.681532
+  type: 'test'
+  ...
+# file:// bloqueado pela política do Chromium Cloud. Verificação com os bytes do HTML em memória e rede desativada.
+# Subtest: A4/A5 · cadastro atômico de profissional, cancelar sem órfão, Pix reutilizado e handoff de 543,42
+ok 116 - A4/A5 · cadastro atômico de profissional, cancelar sem órfão, Pix reutilizado e handoff de 543,42
+  ---
+  duration_ms: 2334.073664
+  type: 'test'
+  ...
+# Subtest: A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino histórico preservado
+ok 117 - A6 · desfazer anotação em Rui e registrar Lia no Financeiro; destino histórico preservado
+  ---
+  duration_ms: 3742.859701
+  type: 'test'
+  ...
+# Subtest: A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal
+ok 118 - A1 · Comercial desatualizado após pagamento e Financeiro desatualizado após edição e sinal
+  ---
+  duration_ms: 11149.64591
+  type: 'test'
+  ...
+# Subtest: A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho
+ok 119 - A1 · quota, reset desatualizado e recuperação do popup sem perda de rascunho
+  ---
+  duration_ms: 13804.623809
+  type: 'test'
+  ...
+# Subtest: A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e parcelas antigas
+ok 120 - A3/A7 · migração da P02 preserva pagamento, comprovante, recursos e parcelas antigas
+  ---
+  duration_ms: 1191.551402
+  type: 'test'
+  ...
+# Subtest: B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cópia e pagamento em um clique
+ok 121 - B1/B2/B3/B8 · busca por prefixo, eventual com Pix, menu por teclado, cópia e pagamento em um clique
+  ---
+  duration_ms: 1460.737355
+  type: 'test'
+  ...
+# Subtest: B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento de saldo restante
+ok 122 - B8/A1 · falha de gravação, destino atualizado em outra aba e pagamento de saldo restante
+  ---
+  duration_ms: 6699.810411
+  type: 'test'
+  ...
+# Subtest: B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acordo multi-Show com total único
+ok 123 - B7/B9 · Aurora 1.045,88 e 12.500,00 recebidos com sinal + parcelas; acordo multi-Show com total único
+  ---
+  duration_ms: 2205.936171
+  type: 'test'
+  ...
+# Subtest: B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complementa pelos dois setores
+ok 124 - B10 · ADMIN no próprio perfil edita Comercial alheio, lança e complementa pelos dois setores
+  ---
+  duration_ms: 2346.800014
+  type: 'test'
+  ...
+# Subtest: B10 · caminho externo explícito e consulta ADMIN de cancelado em 320 px
+ok 125 - B10 · caminho externo explícito e consulta ADMIN de cancelado em 320 px
+  ---
+  duration_ms: 1486.057724
+  type: 'test'
+  ...
+# Subtest: B11 · sinal comercial e recepção financeira compartilham conferência, vínculo e correções
+ok 126 - B11 · sinal comercial e recepção financeira compartilham conferência, vínculo e correções
+  ---
+  duration_ms: 2723.356594
+  type: 'test'
+  ...
+# Subtest: R3 importa a R2 de forma repetível, preserva sinais, pagamentos e prestação e isola o reset
+ok 127 - R3 importa a R2 de forma repetível, preserva sinais, pagamentos e prestação e isola o reset
+  ---
+  duration_ms: 1712.29075
+  type: 'test'
+  ...
+# Subtest: C1 · vínculo rejeitado e revalidação defensiva de atribuição importada no navegador
+ok 128 - C1 · vínculo rejeitado e revalidação defensiva de atribuição importada no navegador
+  ---
+  duration_ms: 2317.882149
+  type: 'test'
+  ...
+# Subtest: C2 · mesma quantia, taxa materialmente diferente; conciliação explícita antes de emitir PDF
+ok 129 - C2 · mesma quantia, taxa materialmente diferente; conciliação explícita antes de emitir PDF
+  ---
+  duration_ms: 1142.327403
+  type: 'test'
+  ...
+# Subtest: C3 · retirar apenas a anotação errada sem direito; transferência divergente permanece
+ok 130 - C3 · retirar apenas a anotação errada sem direito; transferência divergente permanece
+  ---
+  duration_ms: 1116.840814
+  type: 'test'
+  ...
+# Subtest: U4/U5 · foto e rider com bytes, atualização por seção, participação e responsabilidade por Show
+ok 131 - U4/U5 · foto e rider com bytes, atualização por seção, participação e responsabilidade por Show
+  ---
+  duration_ms: 1783.4137
+  type: 'test'
+  ...
+# Subtest: U3 · corrigir valor, data e destino do pagamento; editar e excluir custos pelo menu
+ok 132 - U3 · corrigir valor, data e destino do pagamento; editar e excluir custos pelo menu
+  ---
+  duration_ms: 1851.130893
+  type: 'test'
+  ...
+# Subtest: A1 · fallback sem Web Locks preserva a edição anterior e a origem P03 em duas abas
+ok 133 - A1 · fallback sem Web Locks preserva a edição anterior e a origem P03 em duas abas
+  ---
+  duration_ms: 1429.891444
+  type: 'test'
+  ...
+# Subtest: G0-1 · conferência pelas duas fichas, origem desconhecida e complemento após recarga
+ok 134 - G0-1 · conferência pelas duas fichas, origem desconhecida e complemento após recarga
+  ---
+  duration_ms: 2685.649284
+  type: 'test'
+  ...
+# Subtest: G0-3 · baixa direta pela ficha externa não presume origem ou titular, mesmo após recarga
+ok 135 - G0-3 · baixa direta pela ficha externa não presume origem ou titular, mesmo após recarga
+  ---
+  duration_ms: 982.557155
+  type: 'test'
+  ...
+# Subtest: G0-4 · conflito explícito no extrato mantém o sinal em conferência; vincular o extrato correto
+ok 136 - G0-4 · conflito explícito no extrato mantém o sinal em conferência; vincular o extrato correto
+  ---
+  duration_ms: 1020.279267
+  type: 'test'
+  ...
+# Subtest: G0-5 · depósito importado com ID de contrato: pendência, desvinculação auditada e fechamento
+ok 137 - G0-5 · depósito importado com ID de contrato: pendência, desvinculação auditada e fechamento
+  ---
+  duration_ms: 1279.397816
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 320
+ok 138 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 320
+  ---
+  duration_ms: 1738.566701
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 390
+ok 139 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 390
+  ---
+  duration_ms: 1254.660764
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1024
+ok 140 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1024
+  ---
+  duration_ms: 1348.724628
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1440
+ok 141 - R4 HTML offline · inclusão, abrangência e fechamento pela ficha · 1440
+  ---
+  duration_ms: 1415.162348
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · escolha de valores, rascunho, histórico e edição por teclado
+ok 142 - R4 HTML offline · escolha de valores, rascunho, histórico e edição por teclado
+  ---
+  duration_ms: 2250.435227
+  type: 'test'
+  ...
+# Subtest: R4 HTML offline · pacote, composição, saldo parcial, erro no centavo e busca vazia
+ok 143 - R4 HTML offline · pacote, composição, saldo parcial, erro no centavo e busca vazia
+  ---
+  duration_ms: 1349.209453
+  type: 'test'
+  ...
+# Subtest: R5.2 H01 · superfície clicável na Agenda e Comercial, modal Ver acordo sem eleição arbitrária e negação de acesso por perfil
+ok 144 - R5.2 H01 · superfície clicável na Agenda e Comercial, modal Ver acordo sem eleição arbitrária e negação de acesso por perfil
+  ---
+  duration_ms: 2002.178795
+  type: 'test'
+  ...
+# Subtest: R5.2 R5-H01 · alternância 3000 -> Por apresentação 2000+1500=3500 -> volta 3000 -> salva 3500 sem teto inativo
+ok 145 - R5.2 R5-H01 · alternância 3000 -> Por apresentação 2000+1500=3500 -> volta 3000 -> salva 3500 sem teto inativo
+  ---
+  duration_ms: 1516.208481
+  type: 'test'
+  ...
+# Subtest: R5.2 R5-H02 · destaque âmbar dinâmico de madrugada (01:00, 00:00, 06:59, 07:00, vazio, inválido, D+1)
+ok 146 - R5.2 R5-H02 · destaque âmbar dinâmico de madrugada (01:00, 00:00, 06:59, 07:00, vazio, inválido, D+1)
+  ---
+  duration_ms: 1075.06478
+  type: 'test'
+  ...
+# Subtest: R5.2 H03 / M-01 / M-02 / M-04 / M-05 · Ficha com gatilho único, modal limpo, inclusão com local editável e edição de pacote individual
+ok 147 - R5.2 H03 / M-01 / M-02 / M-04 / M-05 · Ficha com gatilho único, modal limpo, inclusão com local editável e edição de pacote individual
+  ---
+  duration_ms: 1669.93397
+  type: 'test'
+  ...
+# Subtest: R5.2 H04 / H05 / H06 · parcela quitada, menus visíveis sem hover, excedente positivo, aviso não bloqueante e resolução direta no fechamento
+ok 148 - R5.2 H04 / H05 / H06 · parcela quitada, menus visíveis sem hover, excedente positivo, aviso não bloqueante e resolução direta no fechamento
+  ---
+  duration_ms: 1978.613626
+  type: 'test'
+  ...
+# Subtest: R5.2 M-06 · responsividade 320/390/1024/1440 sem overflow e todos os 5 links da barra visíveis em 320px
+ok 149 - R5.2 M-06 · responsividade 320/390/1024/1440 sem overflow e todos os 5 links da barra visíveis em 320px
+  ---
+  duration_ms: 8006.793488
+  type: 'test'
+  ...
+# Subtest: P03 A–D · jornada sem rede, fechamento definitivo e download PDF próprio repetível
+ok 150 - P03 A–D · jornada sem rede, fechamento definitivo e download PDF próprio repetível
+  ---
+  duration_ms: 5525.692149
+  type: 'test'
+  ...
+# Origem offline em uso: http://p03-offline.invalid/
+# Subtest: P03 C · A1, falha de gravação, aba obsoleta e duplo toque sem duplicação
+ok 151 - P03 C · A1, falha de gravação, aba obsoleta e duplo toque sem duplicação
+  ---
+  duration_ms: 22798.929143
+  type: 'test'
+  ...
+# Subtest: P03 A/E · importação R3 intacta, cadastro, autorização de Gestão e atribuição por ficha
+ok 152 - P03 A/E · importação R3 intacta, cadastro, autorização de Gestão e atribuição por ficha
+  ---
+  duration_ms: 5591.564661
+  type: 'test'
+  ...
+# Subtest: P03 E · um depósito, composição e quitação da abertura pelo Financeiro
+ok 153 - P03 E · um depósito, composição e quitação da abertura pelo Financeiro
+  ---
+  duration_ms: 5411.618862
+  type: 'test'
+  ...
+# Subtest: T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equipes sem login, Taxas de equipes, Riders independentes, acesso externo e revogação
+ok 154 - T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equipes sem login, Taxas de equipes, Riders independentes, acesso externo e revogação
+  ---
+  duration_ms: 11457.615974
+  type: 'test'
+  ...
+# Subtest: T06 · Upgrade real HO05 v3 (0cb8ccd1) -> v4 sem reset preservando Show aberto, fechado e pagamentos
+ok 155 - T06 · Upgrade real HO05 v3 (0cb8ccd1) -> v4 sem reset preservando Show aberto, fechado e pagamentos
+  ---
+  duration_ms: 956.039561
+  type: 'test'
+  ...
+# Subtest: T04/T06 · Edição técnica offline sem vazamento HO05 com Login, Início e Equipes operacionais
+ok 156 - T04/T06 · Edição técnica offline sem vazamento HO05 com Login, Início e Equipes operacionais
+  ---
+  duration_ms: 1153.718281
+  type: 'test'
+  ...
+# Subtest: T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / Alexia 10k / Litoral C 15k), repasses parciais e isolamento
+ok 157 - T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / Alexia 10k / Litoral C 15k), repasses parciais e isolamento
+  ---
+  duration_ms: 3015.84866
+  type: 'test'
+  ...
+# Subtest: R09 browser · upgrade REAL v3 (0cb8ccd1) -> v4 contaminado (e5e88de) -> novo HTML offline repara raw team-nine sem reset e com idempotência
+ok 158 - R09 browser · upgrade REAL v3 (0cb8ccd1) -> v4 contaminado (e5e88de) -> novo HTML offline repara raw team-nine sem reset e com idempotência
+  ---
+  duration_ms: 1763.022461
+  type: 'test'
+  ...
+# Subtest: R05 + R08/D05.5 browser · bloqueio de fornecedor no seletor/domínio, fechamento externo autônomo -> Não localizado -> complementar -> confirmar exato sem novo fechamento
+ok 159 - R05 + R08/D05.5 browser · bloqueio de fornecedor no seletor/domínio, fechamento externo autônomo -> Não localizado -> complementar -> confirmar exato sem novo fechamento
+  ---
+  duration_ms: 2588.337171
+  type: 'test'
+  ...
+# Subtest: Checkpoint B browser · R10/R11/R12/R13 UI + URLs diretas + H13 desktop/mobile + axe-core WCAG 2.1 AA
+ok 160 - Checkpoint B browser · R10/R11/R12/R13 UI + URLs diretas + H13 desktop/mobile + axe-core WCAG 2.1 AA
+  ---
+  duration_ms: 4131.135604
+  type: 'test'
+  ...
+# [R03] v3 (0cb8ccd): 982328 bytes SHA256=08EA3F89698D3D9F161C292D97EAB70B92FDD05A97506AE4747DA9CE632B3858
+# [R03] new v4: 1603907 bytes SHA256=01BEA1A460E2A5DFEE6EF8A4048D18C9B63F768399B7577DD8844F141E7A7D77
+# Subtest: A3 R03 · Upgrade real a partir do HTML HO05 v3 publicado em 0cb8ccd1 -> novo v4 sem reset (Show novo, aberto/fechado, pagamento, PDF, backup e idempotência)
+ok 161 - A3 R03 · Upgrade real a partir do HTML HO05 v3 publicado em 0cb8ccd1 -> novo v4 sem reset (Show novo, aberto/fechado, pagamento, PDF, backup e idempotência)
+  ---
+  duration_ms: 2624.38867
+  type: 'test'
+  ...
+# Subtest: A3 R03 · Reabertura idempotente a partir do HTML v4 publicado em e5e88de sem perda de dados
+ok 162 - A3 R03 · Reabertura idempotente a partir do HTML v4 publicado em e5e88de sem perda de dados
+  ---
+  duration_ms: 1135.173063
+  type: 'test'
+  ...
+# Subtest: A4 H07 · UI real: novo Show Aimi 5.000 (4.000 cachê / 1.000 logística), custos 2.692,56, ZERO Definir tipo, carreira 1.507,44 (904,46/602,98) até PDF
+not ok 163 - A4 H07 · UI real: novo Show Aimi 5.000 (4.000 cachê / 1.000 logística), custos 2.692,56, ZERO Definir tipo, carreira 1.507,44 (904,46/602,98) até PDF
+  ---
+  duration_ms: 135.295026
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-a.browser.test.mjs:206:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-a.browser.test.mjs:213:16)
+  ...
+# Subtest: A5 H08 · UI real: pacote misto 20k (Jhow 5k / Alexia 15k) após corrigir 5k Externa->Nine NÃO pede repasses cruzados 5k/5k
+not ok 164 - A5 H08 · UI real: pacote misto 20k (Jhow 5k / Alexia 15k) após corrigir 5k Externa->Nine NÃO pede repasses cruzados 5k/5k
+  ---
+  duration_ms: 182.836812
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-a.browser.test.mjs:315:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#novo/2026-12-29
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#novo/2026-12-29", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-a.browser.test.mjs:322:16)
+  ...
+# Subtest: B1 H06/H08 · UI offline: abas segmentadas, setas ↗ vermelha / ↘ verde com rótulos, anotação desfeita discreta e distribuição limpa
+not ok 165 - B1 H06/H08 · UI offline: abas segmentadas, setas ↗ vermelha / ↘ verde com rótulos, anotação desfeita discreta e distribuição limpa
+  ---
+  duration_ms: 507.301927
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:44:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#financeiro
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#financeiro", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:51:16)
+  ...
+# Subtest: B2 H09 · UI offline: Central Taxas de equipes lista isentos, edita diretamente com prévia, aplica fixo/%, parcial e preserva excedente após isenção
+not ok 166 - B2 H09 · UI offline: Central Taxas de equipes lista isentos, edita diretamente com prévia, aplica fixo/%, parcial e preserva excedente após isenção
+  ---
+  duration_ms: 222.784836
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:137:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#financeiro/taxas
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#financeiro/taxas", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:144:16)
+  ...
+# Subtest: B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN Nine em contexto externo, com isolamento total em pacote misto
+not ok 167 - B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN Nine em contexto externo, com isolamento total em pacote misto
+  ---
+  duration_ms: 160.596736
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:203:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#novo/2026-12-27
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#novo/2026-12-27", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:211:16)
+  ...
+# Subtest: B4 H11 · UI offline: alinhamento milimétrico do shell comum nas 9 rotas (1440, 1366, 390, 320) e ações consistentes
+not ok 168 - B4 H11 · UI offline: alinhamento milimétrico do shell comum nas 9 rotas (1440, 1366, 390, 320) e ações consistentes
+  ---
+  duration_ms: 156.064116
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:296:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#inicio
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#inicio", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:310:18)
+  ...
+# Subtest: B5 H12 · UI offline: hierarquia de avisos (não lida / lida pendente com CTA / lida discreta), marcar todas lidas sem baixar pendência e resolução por fato real
+not ok 169 - B5 H12 · UI offline: hierarquia de avisos (não lida / lida pendente com CTA / lida discreta), marcar todas lidas sem baixar pendência e resolução por fato real
+  ---
+  duration_ms: 174.677862
+  type: 'test'
+  location: '/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:356:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#notificacoes
+    Call log:
+    [2m  - navigating to "file:///workspace/scratch/nine-e5/regression/prototype/offline/nine-shows-demo-ho05.html#notificacoes", waiting until "load"[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/nine-e5/regression/prototype/tests/ux03b-refinement-b.browser.test.mjs:363:16)
+  ...
+1..169
+# tests 169
+# suites 0
+# pass 159
+# fail 10
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 465353.511932
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
