@@ -202,7 +202,8 @@ for (const [label, commit] of [
       await page.reload();
       await page.locator('main h1').waitFor();
 
-      // Verificar Show antigo preservado, schema atualizado e backup gravado
+      // Verificar Show antigo preservado (negociação de 14/11/2026 < DEMO_DAY 02/12/2026 migra para Expiradas/Histórico conforme S27/ADV16 sem perda), schema atualizado e backup gravado
+      await page.locator('button[data-action="commercial-group"][data-group="history"]').click();
       assert.match(await page.locator('main').innerText(), new RegExp('Show Preservado ' + commit.slice(0, 7)));
       const after1 = await page.evaluate(([sk, bk]) => ({
         state: JSON.parse(localStorage.getItem(sk)),

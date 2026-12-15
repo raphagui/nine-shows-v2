@@ -186,17 +186,25 @@ export const canRead = (role, deal, state = null) => {
     const roles = info.link?.roles ?? [];
     if (info.ctx && info.ctx !== 'team-nine') {
       if (!(info.isNineAdmin || roles.includes('manager') || roles.includes('admin'))) return false;
-      return (deal.shows ?? []).some(s => showBelongsToTeamInfo(state, s, info, deal));
+      if (Array.isArray(deal.shows)) {
+        return deal.shows.some(s => showBelongsToTeamInfo(state, s, info, deal));
+      }
+      const sameOwner = info.isNineAdmin || info.role === deal.owner || info.person?.id === deal.owner;
+      const hasArtistScope = info.isNineAdmin || !(info.link?.artistScopeMode === 'selected' || Array.isArray(info.link?.artists)) || (info.link?.artists?.length ?? 0) > 0;
+      return Boolean(sameOwner && hasArtistScope);
     }
     if (info.isNineAdmin) {
       return !(deal.shows ?? []).some(s => isShowNonParticipating(state, s));
     }
     const nineTeam = (state.teams ?? []).find(t => t.id === 'team-nine');
+    const artistOk = Array.isArray(deal.shows)
+      ? deal.shows.some(s => domainLinkArtistAuthorized(info, nineTeam, s.artist))
+      : !(info.link?.artistScopeMode === 'selected' || Array.isArray(info.link?.artists)) || (info.link?.artists?.length ?? 0) > 0;
     return Boolean(
       roles.includes('seller') &&
       !deal.externalSale &&
       (info.role === deal.owner || info.person?.id === deal.owner) &&
-      (deal.shows ?? []).some(s => domainLinkArtistAuthorized(info, nineTeam, s.artist)),
+      artistOk,
     );
   }
   return isAdmin(key) || (canSell(key) && key === deal.owner);

@@ -3208,15 +3208,29 @@ export function groupMetricSpec(spec, groupBy) {
   if (!spec || !spec.applicable) return [];
   const map = new Map();
   for (const e of spec.entries) {
-    const key =
-      groupBy === 'beneficiary'
-        ? e.beneficiaryName || e.extra || 'Sem informação'
-        : e.s?.[groupBy] || 'Sem informação';
-    if (!map.has(key)) map.set(key, []);
-    map.get(key).push(e);
+    if (groupBy === 'beneficiary') {
+      const displayName = e.beneficiaryName || e.extra || 'Sem informação';
+      const idKey = e.beneficiaryId || ('name:' + norm(displayName));
+      if (!map.has(idKey)) map.set(idKey, { idKey, name: displayName, entries: [] });
+      map.get(idKey).entries.push(e);
+    } else {
+      const key = e.s?.[groupBy] || 'Sem informação';
+      if (!map.has(key)) map.set(key, { idKey: key, name: key, entries: [] });
+      map.get(key).entries.push(e);
+    }
   }
-  return [...map.entries()]
-    .map(([name, entries]) => ({
+  const buckets = [...map.values()];
+  if (groupBy === 'beneficiary') {
+    const nameCounts = new Map();
+    for (const b of buckets) nameCounts.set(b.name, (nameCounts.get(b.name) || 0) + 1);
+    for (const b of buckets) {
+      if ((nameCounts.get(b.name) || 0) > 1) {
+        b.name = b.name + ' (' + String(b.idKey).slice(0, 14) + ')';
+      }
+    }
+  }
+  return buckets
+    .map(({ name, entries }) => ({
       name,
       spec: recomputeSpecFromEntries(spec, entries, { title: name + ' · ' + spec.title }),
     }))

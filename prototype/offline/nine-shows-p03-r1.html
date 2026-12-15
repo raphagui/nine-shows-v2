@@ -3574,14 +3574,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const roles = info.link?.roles ?? [];
       if (info.ctx && info.ctx !== "team-nine") {
         if (!(info.isNineAdmin || roles.includes("manager") || roles.includes("admin"))) return false;
-        return (deal.shows ?? []).some((s) => showBelongsToTeamInfo(state2, s, info, deal));
+        if (Array.isArray(deal.shows)) {
+          return deal.shows.some((s) => showBelongsToTeamInfo(state2, s, info, deal));
+        }
+        const sameOwner = info.isNineAdmin || info.role === deal.owner || info.person?.id === deal.owner;
+        const hasArtistScope = info.isNineAdmin || !(info.link?.artistScopeMode === "selected" || Array.isArray(info.link?.artists)) || (info.link?.artists?.length ?? 0) > 0;
+        return Boolean(sameOwner && hasArtistScope);
       }
       if (info.isNineAdmin) {
         return !(deal.shows ?? []).some((s) => isShowNonParticipating(state2, s));
       }
       const nineTeam = (state2.teams ?? []).find((t) => t.id === "team-nine");
+      const artistOk = Array.isArray(deal.shows) ? deal.shows.some((s) => domainLinkArtistAuthorized(info, nineTeam, s.artist)) : !(info.link?.artistScopeMode === "selected" || Array.isArray(info.link?.artists)) || (info.link?.artists?.length ?? 0) > 0;
       return Boolean(
-        roles.includes("seller") && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner) && (deal.shows ?? []).some((s) => domainLinkArtistAuthorized(info, nineTeam, s.artist))
+        roles.includes("seller") && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner) && artistOk
       );
     }
     return isAdmin(key) || canSell(key) && key === deal.owner;
@@ -13905,11 +13911,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!spec || !spec.applicable) return [];
     const map = /* @__PURE__ */ new Map();
     for (const e of spec.entries) {
-      const key = groupBy === "beneficiary" ? e.beneficiaryName || e.extra || "Sem informa\xE7\xE3o" : e.s?.[groupBy] || "Sem informa\xE7\xE3o";
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(e);
+      if (groupBy === "beneficiary") {
+        const displayName = e.beneficiaryName || e.extra || "Sem informa\xE7\xE3o";
+        const idKey = e.beneficiaryId || "name:" + norm2(displayName);
+        if (!map.has(idKey)) map.set(idKey, { idKey, name: displayName, entries: [] });
+        map.get(idKey).entries.push(e);
+      } else {
+        const key = e.s?.[groupBy] || "Sem informa\xE7\xE3o";
+        if (!map.has(key)) map.set(key, { idKey: key, name: key, entries: [] });
+        map.get(key).entries.push(e);
+      }
     }
-    return [...map.entries()].map(([name, entries]) => ({
+    const buckets = [...map.values()];
+    if (groupBy === "beneficiary") {
+      const nameCounts = /* @__PURE__ */ new Map();
+      for (const b of buckets) nameCounts.set(b.name, (nameCounts.get(b.name) || 0) + 1);
+      for (const b of buckets) {
+        if ((nameCounts.get(b.name) || 0) > 1) {
+          b.name = b.name + " (" + String(b.idKey).slice(0, 14) + ")";
+        }
+      }
+    }
+    return buckets.map(({ name, entries }) => ({
       name,
       spec: recomputeSpecFromEntries(spec, entries, { title: name + " \xB7 " + spec.title })
     })).sort((x, y) => {
