@@ -86,6 +86,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Entrega integridade UX-03B](https://github.com/raphagui/nine-shows-v2/blob/aec6c16f2f643d6442a28bfcb9507698921dffd3/reviews/PROTOTYPE_UX_03B_INTEGRITY_REPORT.md) | R05–13/H13, relatório/logs do executor; revisão independente no Registro UX-03, R14/R15/H14 pendentes |
 | [Missão integrada E5 consolidação/Relatórios](../reviews/PROTOTYPE_E5_CONSOLIDATION_REPORTS_MISSION.md) | Autorizada 14/12: A varredura/R14–15/H14; B UX-04 R3/D07; C lacunas aceitas/NT local; D regressão; homologação humana pendente |
 | [Revisão independente da consolidação E5](../reviews/PROTOTYPE_E5_CONSOLIDATION_REVIEW.md) | Entrega A–D, RP01–05 reproduzidos, RP06 triagem, recomendação de revisão adversarial e correção focal; não homologação |
+| [Parecer adversarial Codex E5](../reviews/PROTOTYPE_E5_CODEX_ADVERSARIAL_REPORT.md) | Retorno integral recebido 15/12; ADV01–17, testes independentes e limites; evidência de auditoria, não aceite |
+| [Missão focal pós-auditoria E5](../reviews/PROTOTYPE_E5_CONSOLIDATION_INTEGRITY_MISSION.md) | Correções ADV01–17/RP01–06 por causa comum; quatro checkpoints, execução a encaminhar; sem promoção |
 | [UX-04 R3 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R3.html) | Análise por indicador selecionado, Fee/taxa, gráficos e composição contextual; estudo para avaliação |
 | [UX-04 R2 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R2.html) | Estudo analítico, comparações, gráficos, organização em escala e composição rastreável; avaliação pendente |
 | [UX-04 R1 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R1.html) | Rastreabilidade de indicadores, Fee separado, composição e origem clicáveis; estudo sintético em avaliação |
