@@ -3103,7 +3103,7 @@ body.r1-shell .tabs.r-segmented-tabs button[aria-pressed="true"]::after {
 .ux04-point:hover,.ux04-point:focus-visible{filter:brightness(1.18);outline:none}
 .ux04-chartactions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid #e6ebe1;padding-top:10px;margin-top:8px}
 
-.ux04-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px}
+.ux04-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
 .ux04-distcontrols{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .ux04-distbody.withdonut{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:14px}
 .ux04-donut{border-radius:50%;width:116px;height:116px;display:grid;place-items:center;box-shadow:0 0 0 1px #e9ede4;margin:auto}
@@ -3130,8 +3130,8 @@ body.r1-shell .tabs.r-segmented-tabs button[aria-pressed="true"]::after {
 .ux04-own-summary small{display:block;font-size:11px;color:#465a49}
 .ux04-own-summary b{display:block;font-size:16px;color:var(--green);font-variant-numeric:tabular-nums;margin-top:2px}
 
-.ux04-ranklist{padding:0 20px 10px}
-.ux04-rankline{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:14px;align-items:center;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;padding:13px 0;background:#fff;color:var(--ink)}
+.ux04-ranklist{padding:0 12px 10px}
+.ux04-rankline{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:14px;align-items:center;border:0;border-top:1px solid var(--line);border-radius:8px;text-align:left;padding:13px 10px;background:#fff;color:var(--ink)}
 .ux04-rankline:first-child{border-top:0}
 .ux04-rankline.is-clickable{cursor:pointer}
 .ux04-rankline.is-clickable:hover{background:#f4f7f1}
@@ -4182,7 +4182,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!canSell(role, state2)) throw new Error("Este perfil consulta a Agenda.");
     const roleKey = actorParts(role).role || role;
     const info = activePersonLink(state2, role);
-    const owner = (info.enforced ? info.isNineAdmin : isAdmin(roleKey)) ? input2.owner || roleKey : roleKey;
+    const actorIsNineAdmin = info.enforced ? info.isNineAdmin : isAdmin(roleKey);
+    const owner = actorIsNineAdmin ? input2.owner || roleKey : roleKey;
     if (!canSell(owner, state2)) throw new Error("Selecione o vendedor respons\xE1vel.");
     const client = requireClient(state2, owner, input2.clientId);
     if (!input2.shows.length) throw new Error("Inclua uma apresenta\xE7\xE3o.");
@@ -4198,6 +4199,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       throw new Error("Uma apresenta\xE7\xE3o deste rascunho j\xE1 foi registrada. Consulte o Comercial.");
     }
     const shows = input2.shows.map((show) => preparePresentation(state2, show, client));
+    const requestedExternalOrigin = input2.commercialOrigin === "external_team" || input2.externalSale === true;
+    let externalSale = false;
+    let originTeamId = null;
+    if (requestedExternalOrigin) {
+      if (!actorIsNineAdmin) {
+        throw new Error("Apenas ADMIN Nine pode registrar opera\xE7\xE3o externa apenas acompanhada.");
+      }
+      const extTeams = (state2.teams ?? []).filter((t) => t.id !== "team-nine" && t.participating !== false);
+      const inferredTeams = [...new Set(shows.map((s) => domainShowFinanceTeam(state2, s)).filter((tId) => tId && tId !== "team-nine"))];
+      const targetOrigin = String(input2.originTeamId ?? "").trim() || (inferredTeams.length === 1 ? inferredTeams[0] : "");
+      if (!targetOrigin || !extTeams.some((t) => t.id === targetOrigin)) {
+        throw new Error("Selecione a equipe externa participante autora desta venda acompanhada.");
+      }
+      if (shows.some((s) => {
+        const sTeam = domainShowFinanceTeam(state2, s);
+        return !sTeam || sTeam === "team-nine";
+      })) {
+        throw new Error("Opera\xE7\xE3o externa apenas acompanhada exige artista sob gest\xE3o de equipe externa participante.");
+      }
+      externalSale = true;
+      originTeamId = targetOrigin;
+      for (const s of shows) {
+        s.commercialTeamId = targetOrigin;
+      }
+    }
     const priceMode = shows.length > 1 && input2.priceMode === "individual" ? "individual" : "package";
     const pkg = shows.length > 1 && priceMode === "package" ? projectPackageQuote(input2) : null;
     const explicitTotal = shows.length > 1 ? pkg ? pkg.total : cents(input2.total, "Valor global") : null;
@@ -4215,6 +4241,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       total,
       priceMode,
       explicitTotal,
+      commercialOrigin: externalSale ? "external_team" : "nine",
+      ...externalSale ? { externalSale: true, originTeamId } : {},
       ...pkgComp ? { packageComposition: pkgComp } : {},
       installments,
       specialConditions: readSpecialConditions(input2.specialConditions),
@@ -4222,7 +4250,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       evidence: [],
       history: []
     };
-    for (const show of shows) record(show, role, "Negocia\xE7\xE3o criada");
+    for (const show of shows) {
+      record(show, role, externalSale ? "Negocia\xE7\xE3o criada (acompanhamento externo)" : "Negocia\xE7\xE3o criada");
+    }
     state2.deals.push(deal);
     return deal;
   }
@@ -4904,6 +4934,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       at
     });
     return block;
+  }
+  function expirePastNegotiations(state2, asOfDate = DEMO_DAY) {
+    if (!isDate(asOfDate)) return [];
+    const expired = [];
+    for (const deal of state2?.deals ?? []) {
+      for (const show of deal.shows ?? []) {
+        if (show.phase !== "active" || show.confirmedWith) continue;
+        if (!isDate(show.date)) continue;
+        const eff = effectiveDate(show);
+        if (eff && eff < asOfDate) {
+          show.phase = "expired";
+          record(
+            show,
+            "sistema",
+            "Negocia\xE7\xE3o expirada",
+            "Data prevista (" + formatDate(show.date) + ") passou sem confirma\xE7\xE3o comercial."
+          );
+          expired.push(show.id);
+        }
+      }
+    }
+    return expired;
   }
 
   // src/runtime-config.mjs
@@ -13720,10 +13772,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRangeOrUndatedAll(x.date));
     let nineOwnSummary = null;
     if (vm === "institutional") {
-      const allFullFeesPaid = projection.feesPaid.filter((x) => inRange(x.date, range)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
-      const allExtTaxesPaid = projection.taxesPaid.filter((x) => inRange(x.date, range)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
-      const allFullFeesDue = projection.feesDue.filter((x) => inRange(x.date, range) && x.amount != null).reduce((acc, x) => acc + BigInt(x.amount), 0n);
-      const allExtTaxesDue = projection.taxesDue.filter((x) => inRange(x.date, range) && x.amount != null).reduce((acc, x) => acc + BigInt(x.amount), 0n);
+      const nonScopeFilters = { ...effectiveFilters, scope: "all" };
+      const matchesDim = (x) => Boolean(x.show && matchesFilters(x.show, nonScopeFilters, vm));
+      const allFullFeesPaid = projection.feesPaid.filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
+      const allExtTaxesPaid = projection.taxesPaid.filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
+      const allFullFeesDue = projection.feesDue.filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date) && x.amount != null).reduce((acc, x) => acc + BigInt(x.amount), 0n);
+      const allExtTaxesDue = projection.taxesDue.filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date) && x.amount != null).reduce((acc, x) => acc + BigInt(x.amount), 0n);
       nineOwnSummary = {
         feePaidFull: allFullFeesPaid,
         taxPaidExternal: allExtTaxesPaid,
@@ -13842,34 +13896,60 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     let rankingByCount = [];
     if (projection.canSeeRanking) {
       const rMap = /* @__PURE__ */ new Map();
-      for (const f of projection.rankingFacts) {
-        if (!inRange(f.saleDate, range)) continue;
-        if (vm === "institutional" && scope !== "all") {
-          if (scope === "full" && f.opCategory !== "full") continue;
-          if (scope === "external_intermediated" && f.opCategory !== "external_intermediated") continue;
-          if (scope === "external" && f.opCategory !== "external_intermediated") continue;
-          if (scope === "external_accompanied") continue;
-        }
-        if (!rMap.has(f.sellerId)) {
-          rMap.set(f.sellerId, {
-            sellerId: f.sellerId,
-            seller: f.seller,
+      const ensureRankBucket = (sellerId, sellerName) => {
+        if (!rMap.has(sellerId)) {
+          rMap.set(sellerId, {
+            sellerId,
+            seller: sellerName,
             volume: 0n,
             count: 0,
             fullVolume: 0n,
             extVolume: 0n,
-            showIds: /* @__PURE__ */ new Set()
+            showIds: /* @__PURE__ */ new Set(),
+            valueEntries: [],
+            countEntries: []
           });
         }
-        const g = rMap.get(f.sellerId);
-        if (f.gross != null) {
-          g.volume += f.gross;
-          if (f.opCategory === "full") g.fullVolume += f.gross;
-          else g.extVolume += f.gross;
-        }
-        if (!f.isGlobalRemainder) {
+        return rMap.get(sellerId);
+      };
+      if (vm === "institutional" && !projection.rankingIsAggregatedOnly) {
+        for (const s of soldOwn) {
+          if (!s.sellerId) continue;
+          const g = ensureRankBucket(s.sellerId, s.seller);
           g.count += 1;
-          if (f.showId) g.showIds.add(f.showId);
+          g.showIds.add(s.id);
+          g.countEntries.push({
+            s,
+            v: 1n,
+            d: s.saleDate,
+            kind: "Apresenta\xE7\xE3o confirmada vigente",
+            extra: s.seller
+          });
+        }
+        for (const e of soldEntries) {
+          const sid = e.s?.sellerId;
+          if (!sid) continue;
+          const g = ensureRankBucket(sid, e.s.seller);
+          g.valueEntries.push(e);
+          if (e.v != null) {
+            g.volume += e.v;
+            if (e.s.opCategory === "full") g.fullVolume += e.v;
+            else g.extVolume += e.v;
+          }
+        }
+      } else {
+        for (const f of projection.rankingFacts) {
+          if (!inRange(f.saleDate, range)) continue;
+          const g = ensureRankBucket(f.sellerId, f.seller);
+          if (f.gross != null) {
+            g.volume += f.gross;
+            if (f.opCategory === "full") g.fullVolume += f.gross;
+            else g.extVolume += f.gross;
+          }
+          if (!f.isGlobalRemainder) {
+            g.count += 1;
+            if (f.showId) g.showIds.add(f.showId);
+          }
         }
       }
       const allRank = [...rMap.values()];
@@ -13885,7 +13965,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         key: "sold",
         title: vm === "team" ? "Volume vendido da equipe" : vm === "artist" ? "Volume dos meus Shows" : vm === "seller" ? "Minhas vendas vigentes" : "Vendido pela Nine",
         entries: soldEntries,
-        rule: "Volume vigente por data de confirma\xE7\xE3o comercial (D07.2). Exclui cancelamentos efetivos e conta pacote global 1\xD7 sem duplica\xE7\xE3o.",
+        rule: "Volume vigente por data de confirma\xE7\xE3o comercial. Exclui cancelamentos efetivos e conta pacote global 1\xD7 sem duplica\xE7\xE3o.",
         applicable: soldOwnApplicable,
         naReason: vm === "producer" ? "Vis\xE3o de Produ\xE7\xE3o foca Shows e custos do seu escopo." : "Vendas apenas acompanhadas n\xE3o integram autoria comercial Nine.",
         period: periodStr
@@ -13894,7 +13974,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         key: "soldOriginal",
         title: "Volume originalmente vendido",
         entries: origEntries,
-        rule: "Volume original da coorte comercial no per\xEDodo, incluindo apresenta\xE7\xF5es canceladas posteriormente (D07.3).",
+        rule: "Volume original da coorte comercial no per\xEDodo, incluindo apresenta\xE7\xF5es canceladas posteriormente.",
         applicable: soldOwnApplicable,
         naReason: "Fora do recorte comercial.",
         period: periodStr,
@@ -13925,7 +14005,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         title: "Apresenta\xE7\xF5es confirmadas",
         entries: countEntries,
         type: "count",
-        rule: "Quantidade de apresenta\xE7\xF5es vigentes pela data de confirma\xE7\xE3o comercial (inclui membros de pacote global, ADV-05).",
+        rule: "Quantidade de apresenta\xE7\xF5es vigentes pela data de confirma\xE7\xE3o comercial (inclui membros de pacote global).",
         period: periodStr
       }),
       countOwn: makeSpec({
@@ -13973,7 +14053,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         totalUniverseCount: soldActive.length,
         knownCount: knownCacheCount,
         coverage: knownCacheCount + " de " + soldActive.length + " apresenta\xE7\xF5es com base conhecida",
-        rule: "M\xE9dia aritm\xE9tica do cach\xEA original por apresenta\xE7\xE3o com base conhecida (D07.4). Sem imputa\xE7\xE3o de zero nem rateio de pacote.",
+        rule: "M\xE9dia aritm\xE9tica do cach\xEA original por apresenta\xE7\xE3o com base conhecida. Sem imputa\xE7\xE3o de zero nem rateio de pacote.",
         period: periodStr
       }),
       bruto: makeSpec({
@@ -13984,14 +14064,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         totalUniverseCount: soldActive.length,
         knownCount: knownBrutoCount,
         coverage: knownBrutoCount + " de " + soldActive.length + " apresenta\xE7\xF5es com pre\xE7o individual conhecido",
-        rule: "M\xE9dia aritm\xE9tica do valor bruto por apresenta\xE7\xE3o com pre\xE7o individual conhecido (D07.4).",
+        rule: "M\xE9dia aritm\xE9tica do valor bruto por apresenta\xE7\xE3o com pre\xE7o individual conhecido.",
         period: periodStr
       }),
       cancel: makeSpec({
         key: "cancel",
         title: "Cancelamentos da coorte",
         entries: cancelCohortEntries,
-        rule: "Apresenta\xE7\xF5es vendidas no per\xEDodo e posteriormente canceladas (data do cancelamento preservada separadamente, D07.3).",
+        rule: "Apresenta\xE7\xF5es vendidas no per\xEDodo e posteriormente canceladas (data do cancelamento preservada separadamente).",
         applicable: vm !== "producer",
         naReason: "Indicador comercial fora da vis\xE3o de Produ\xE7\xE3o.",
         period: periodStr,
@@ -14001,7 +14081,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         key: "cancelEvents",
         title: "Cancelamentos ocorridos",
         entries: cancelEventEntries,
-        rule: "Apresenta\xE7\xF5es cujo evento de cancelamento ocorreu dentro do per\xEDodo, independentemente do m\xEAs da venda (D07.3).",
+        rule: "Apresenta\xE7\xF5es cujo evento de cancelamento ocorreu dentro do per\xEDodo, independentemente do m\xEAs da venda.",
         applicable: vm !== "producer",
         naReason: "Indicador comercial fora da vis\xE3o de Produ\xE7\xE3o.",
         period: periodStr,
@@ -14017,7 +14097,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         numerator: convConfirmed.length,
         denominator: convDen,
         coverage: convDen > 0 ? convConfirmed.length + " confirmadas de " + convDen + " encerradas (" + convOpen.length + " em aberto \xE0 parte)" : "Sem negocia\xE7\xF5es encerradas no per\xEDodo (" + convOpen.length + " em aberto \xE0 parte)",
-        rule: "Confirmadas alguma vez \xF7 (confirmadas + expiradas/perdidas nunca confirmadas), conforme D07.5. Negocia\xE7\xF5es abertas ficam fora do denominador.",
+        rule: "Confirmadas alguma vez \xF7 (confirmadas + expiradas/perdidas nunca confirmadas). Negocia\xE7\xF5es abertas ficam fora do denominador.",
         extraMeta: { confirmed: convConfirmed.length, lost: convLost.length, open: convOpen.length },
         period: periodStr
       }),
@@ -14076,7 +14156,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: periodRefunds,
         applicable: financeSectionApplicable,
         naReason: "Dispon\xEDvel nas vis\xF5es financeiras.",
-        rule: "Sa\xEDdas efetivas de devolu\xE7\xE3o em Shows cancelados, registradas em sua data real (D07.3).",
+        rule: "Sa\xEDdas efetivas de devolu\xE7\xE3o em Shows cancelados, registradas em sua data real.",
         period: periodStr,
         neutralDelta: true
       }),
@@ -14086,7 +14166,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: periodPlanEntries,
         applicable: financeSectionApplicable,
         naReason: "Previs\xE3o financeira dispon\xEDvel para gest\xE3o e financeiro.",
-        rule: "Parcelas pactuadas datadas no per\xEDodo (horizonte futuro pr\xF3prio, UX4-Q04; n\xE3o equivale a dinheiro recebido).",
+        rule: "Parcelas pactuadas datadas no per\xEDodo (horizonte futuro pr\xF3prio; n\xE3o equivale a dinheiro recebido).",
         period: periodStr,
         neutralDelta: true
       }),
@@ -14096,7 +14176,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: futurePlanEntries,
         applicable: financeSectionApplicable,
         naReason: "Previs\xE3o financeira dispon\xEDvel para gest\xE3o e financeiro.",
-        rule: "Todas as parcelas negociadas com vencimento a partir da data de observa\xE7\xE3o (" + formatDate(projection.cutoff) + "), sem corte retroativo (UX4-Q04).",
+        rule: "Todas as parcelas negociadas com vencimento a partir da data de observa\xE7\xE3o (" + formatDate(projection.cutoff) + "), sem corte retroativo.",
         period: projection.cutoff + "|2999-12-31",
         neutralDelta: true
       }),
@@ -14174,7 +14254,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: taxDeclaredEntries,
         applicable: taxApplicable,
         naReason: "Taxas de equipes externas fora do recorte Full.",
-        rule: "Pagamentos informados pela equipe externa aguardando confer\xEAncia Nine (nunca contam como receita confirmada Nine, D05.5).",
+        rule: "Pagamentos informados pela equipe externa aguardando confer\xEAncia Nine (nunca contam como receita confirmada Nine).",
         period: periodStr,
         neutralDelta: true
       }),
@@ -14194,7 +14274,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: taxPaidEntries,
         applicable: taxApplicable,
         naReason: "Taxas de equipes externas fora do recorte Full.",
-        rule: "Recebimentos efetivamente confirmados pela Nine em titular autorizado (D05.5 / R05\u2013R06).",
+        rule: "Recebimentos efetivamente confirmados pela Nine em titular autorizado.",
         period: periodStr
       }),
       taxExcess: makeSpec({
@@ -14203,7 +14283,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: taxExcessEntries,
         applicable: taxApplicable,
         naReason: "Taxas de equipes externas fora do recorte Full.",
-        rule: "Valores pagos ou informados acima da Taxa Nine devida (mantidos explicitamente para regulariza\xE7\xE3o, R07).",
+        rule: "Valores pagos ou informados acima da Taxa Nine devida (mantidos explicitamente para regulariza\xE7\xE3o).",
         period: periodStr,
         neutralDelta: true
       }),
@@ -14283,7 +14363,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: sharesProvEntries,
         applicable: ["institutional", "team", "finance", "artist"].includes(vm),
         naReason: "Fora desta vis\xE3o.",
-        rule: "Estimativa em andamento de Shows ainda n\xE3o fechados (N\xC3O equivale a demonstrativo definitivo, C24).",
+        rule: "Estimativa em andamento de Shows ainda n\xE3o fechados (n\xE3o equivale a demonstrativo definitivo).",
         period: periodStr,
         neutralDelta: true
       }),
@@ -14333,7 +14413,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function tabMetricKeys(tabId, model) {
     const vm = model.viewMode;
-    const overviewByRole = vm === "finance" ? ["clientReceipts", "planFuture", "feePaid", "taxPaid", "expensesPaid", "nineReceipts", "extReceipts", "rep", "commPaid", "sharesClosed", "sharesPaid", "sold", "count"] : vm === "artist" ? ["scheduled", "sharesClosed", "sharesPaid", "sharesProvisional", "closedShows", "cache", "bruto", "sold", "count"] : vm === "producer" ? ["scheduled", "count", "artists", "expensesPaid", "expensesDue"] : [
+    const overviewByRole = vm === "finance" ? ["clientReceipts", "planFuture", "feePaid", "taxPaid", "expensesPaid", "nineReceipts", "extReceipts", "rep", "commPaid", "sharesClosed", "sharesPaid", "sold", "count"] : vm === "artist" ? ["scheduled", "sharesClosed", "sharesPaid", "closedShows", "cache", "bruto", "sold", "count"] : vm === "producer" ? ["scheduled", "count", "artists", "expensesPaid"] : [
       "sold",
       "count",
       "cache",
@@ -14358,7 +14438,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         "sold",
         "soldOriginal",
         "conversion",
-        "openNegotiations",
         "countOwn",
         "count",
         "external",
@@ -14376,17 +14455,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         "plan",
         "planFuture",
         "rep",
-        "transitPending",
         "feePaid",
         "feeDue",
         "taxPaid",
         "taxDeclared",
         "commPaid",
         "sharesClosed",
-        "sharesProvisional",
         "refunds"
       ],
-      costs: ["expensesPaid", "expensesDue", "sharesPaid", "commPaid", "beneficiaries"]
+      costs: ["expensesPaid", "sharesPaid", "commPaid", "beneficiaries"]
     };
     const candidates = map[tabId] || map.overview;
     return candidates.filter((k) => model.metrics[k]?.applicable);
@@ -14461,11 +14538,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function buildTimeSeries(projection, filters, metricKey, range, compareRange = null, compareMode = "none") {
     let chartRange = range;
     if (range[0] === "1900-01-01" || range[1] === "2999-12-31") {
-      const allDates = [
+      const fullModel = evaluateReportModel(projection, filters, ["1900-01-01", "2999-12-31"]);
+      const metricDates = (fullModel.metrics[metricKey]?.entries ?? []).map((e) => e.d).filter(Boolean).sort();
+      const allDates = metricDates.length ? metricDates : [
         ...projection.shows.map((s) => s.saleDate),
         ...projection.shows.map((s) => s.showDate),
+        ...projection.shows.map((s) => s.cancelDate),
+        ...projection.shows.map((s) => s.closeDate),
         ...projection.receipts.map((r) => r.date),
-        ...projection.plans.map((p) => p.date)
+        ...projection.plans.map((p) => p.date),
+        ...projection.feesPaid.map((f) => f.date),
+        ...projection.taxesPaid.map((t) => t.date),
+        ...projection.commPaid.map((c) => c.date),
+        ...projection.expensesPaid.map((x) => x.date),
+        ...projection.sharesPaid.map((x) => x.date),
+        ...projection.refunds.map((rf) => rf.date)
       ].filter(Boolean).sort();
       if (!allDates.length) return [];
       chartRange = [allDates[0].slice(0, 7) + "-01", endOfMonth(allDates.at(-1).slice(0, 7))];
@@ -14490,6 +14577,51 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       };
     });
   }
+  function recomputeSpecFromEntries(baseSpec, entries = [], overrides = {}) {
+    if (!baseSpec) return null;
+    const list = Array.isArray(entries) ? entries : [];
+    const type = overrides.type || baseSpec.type || "sum";
+    const totalN = list.length;
+    const knownN = list.filter((e) => e.v != null).length;
+    let coverage = overrides.coverage;
+    let numerator = null;
+    let denominator = null;
+    if (type === "pct") {
+      const conf = list.filter((e) => e.v === 1n).length;
+      numerator = conf;
+      denominator = totalN;
+      if (coverage === void 0) {
+        coverage = totalN > 0 ? conf + " confirmadas de " + totalN + " encerradas" : "Sem negocia\xE7\xF5es encerradas no recorte";
+      }
+    } else if (type === "avg") {
+      if (coverage === void 0) {
+        const unitLabel = baseSpec.key === "bruto" ? " apresenta\xE7\xF5es com pre\xE7o individual conhecido" : " apresenta\xE7\xF5es com base conhecida";
+        coverage = knownN + " de " + totalN + unitLabel;
+      }
+    } else if (type === "sum") {
+      if (coverage === void 0) {
+        coverage = totalN > 0 && knownN < totalN ? knownN + " de " + totalN + " com base conhecida" : "";
+      }
+    } else if (coverage === void 0) {
+      coverage = "";
+    }
+    return makeSpec({
+      key: overrides.key || baseSpec.key,
+      title: overrides.title || baseSpec.title,
+      entries: list,
+      rule: overrides.rule ?? baseSpec.rule,
+      type,
+      applicable: overrides.applicable ?? baseSpec.applicable,
+      naReason: overrides.naReason ?? baseSpec.naReason,
+      coverage,
+      totalUniverseCount: totalN,
+      knownCount: knownN,
+      numerator,
+      denominator,
+      period: overrides.period ?? baseSpec.period,
+      neutralDelta: overrides.neutralDelta ?? baseSpec.neutralDelta
+    });
+  }
   function groupMetricSpec(spec, groupBy) {
     if (!spec || !spec.applicable) return [];
     const map = /* @__PURE__ */ new Map();
@@ -14498,38 +14630,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(e);
     }
-    return [...map.entries()].map(([name, entries]) => {
-      let sp;
-      if (spec.type === "pct") {
-        const conf = entries.filter((e) => e.v === 1n).length;
-        const den = entries.length;
-        sp = makeSpec({
-          key: spec.key,
-          title: name + " \xB7 " + spec.title,
-          entries,
-          type: "pct",
-          numerator: conf,
-          denominator: den,
-          coverage: conf + " de " + den + " encerradas",
-          rule: spec.rule,
-          period: spec.period
-        });
-      } else {
-        const known = entries.filter((e) => e.v != null).length;
-        sp = makeSpec({
-          key: spec.key,
-          title: name + " \xB7 " + spec.title,
-          entries,
-          type: spec.type,
-          totalUniverseCount: entries.length,
-          knownCount: known,
-          coverage: spec.type === "avg" ? known + " de " + entries.length + " com base conhecida" : "",
-          rule: spec.rule,
-          period: spec.period
-        });
-      }
-      return { name, spec: sp };
-    }).sort((x, y) => {
+    return [...map.entries()].map(([name, entries]) => ({
+      name,
+      spec: recomputeSpecFromEntries(spec, entries, { title: name + " \xB7 " + spec.title })
+    })).sort((x, y) => {
       const xv = x.spec.value ?? -999999999999n;
       const yv = y.spec.value ?? -999999999999n;
       if (yv > xv) return 1;
@@ -14548,6 +14652,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return "\uFEFF" + lines.join("\r\n");
   }
   function buildMetricCompositionCsv(spec, scopeText, includeAgreementIds = true) {
+    const normalized = spec && Array.isArray(spec.entries) && spec.totalUniverseCount !== spec.entries.length ? recomputeSpecFromEntries(spec, spec.entries) : spec;
     const headers = [
       "Indicador",
       "Recorte",
@@ -14563,9 +14668,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       "Informa\xE7\xE3o",
       "Valor contribui\xE7\xE3o"
     ];
-    const stateCol = !spec.applicable ? "N\xE3o se aplica" : spec.status === "unknown" ? "Sem base" : spec.coverage || "Completo";
-    const rows = (spec.entries ?? []).map((e) => [
-      spec.title,
+    const stateCol = !normalized.applicable ? "N\xE3o se aplica" : normalized.status === "unknown" ? "Sem base" : normalized.coverage || "Completo";
+    const rows = (normalized.entries ?? []).map((e) => [
+      normalized.title,
       scopeText,
       stateCol,
       ...includeAgreementIds ? [
@@ -15345,14 +15450,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>`;
     }
     if (isAdmin(role)) {
-      const ownerLabel = draft.owner === role ? seller(role) + " (ADMIN \xB7 venda pr\xF3pria)" : seller(draft.owner);
-      body += `<details class="inline-edit owner-context" ${draft.owner !== role ? "open" : ""}>
+      const extTeams = (state2?.teams ?? []).filter((t) => t.id !== "team-nine" && t.participating !== false);
+      const isExtOrigin = draft.commercialOrigin === "external_team";
+      const ownerLabel = isExtOrigin ? "Acompanhamento externo (" + (extTeams.find((t) => t.id === draft.originTeamId)?.name || "equipe parceira") + ")" : draft.owner === role ? seller(role) + " (ADMIN \xB7 venda pr\xF3pria)" : seller(draft.owner);
+      body += `<details class="inline-edit owner-context" ${draft.owner !== role || isExtOrigin ? "open" : ""}>
       <summary>Respons\xE1vel comercial: ${esc(ownerLabel)}</summary>
-      ${field("Respons\xE1vel comercial", select(
+      ${extTeams.length ? field("Origem comercial", select(
+        "commercialOrigin",
+        option("nine", "Venda Nine Shows (autoria comercial Nine)", draft.commercialOrigin || "nine") + option("external_team", "Acompanhamento externo (venda da equipe parceira)", draft.commercialOrigin || "nine")
+      )) : ""}
+      ${isExtOrigin && extTeams.length ? field("Equipe externa autora", select(
+        "originTeamId",
+        extTeams.map((t) => option(t.id, t.name, draft.originTeamId || extTeams[0].id)).join("")
+      )) : field("Respons\xE1vel comercial", select(
         "owner",
         option(role, seller(role) + " (ADMIN \xB7 venda pr\xF3pria)", draft.owner) + Object.keys(ROLES).filter((key) => key !== role && (ROLES[key].seller || isAdmin(key))).map((key) => option(key, seller(key) + (isAdmin(key) ? " (ADMIN)" : ""), draft.owner)).join("")
       ))}
-      <p class="help">Por padr\xE3o a venda fica em seu nome. Selecione outro vendedor apenas quando registrar compromisso real em nome dele.</p>
+      <p class="help">${isExtOrigin ? "Registra apresenta\xE7\xE3o vendida diretamente pela equipe externa apenas para acompanhamento operacional." : "Por padr\xE3o a venda fica em seu nome. Selecione outro vendedor apenas quando registrar compromisso real em nome dele."}</p>
     </details>`;
     }
     return body;
@@ -20513,35 +20627,45 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             }
           }
           const activeConfirmedShows = dealVisibleShows.filter((s) => s.confirmedWith && s.phase === "active");
-          if (activeConfirmedShows.length && !isMixedExt && (deal.installments ?? []).length) {
-            const confirmedReceiptsSum = (acc.entries ?? []).filter((e) => !e.voided && e.kind !== "refund").reduce((sum4, e) => sum4 + BigInt(e.amount ?? 0), 0n);
-            const pendingSignalsSum = (acc.signals ?? []).filter((sig) => sig.status === "pending" && !sig.incoherent).reduce((sum4, sig) => sum4 + BigInt(sig.evidence?.amount ?? 0), 0n);
-            const coveredOrQueued = confirmedReceiptsSum + pendingSignalsSum;
-            let cumulative = 0n;
-            for (const inst of deal.installments ?? []) {
-              const amt = inst?.amount != null ? BigInt(inst.amount) : 0n;
-              if (amt <= 0n) continue;
-              cumulative += amt;
-              if (!isDate(inst.date)) continue;
-              if (coveredOrQueued >= cumulative) continue;
-              if (inst.date > dueHorizon) continue;
-              const overdue = inst.date < DEMO_DAY;
-              const unpaidHere = cumulative - coveredOrQueued < amt ? cumulative - coveredOrQueued : amt;
-              const targetHash = firstFin ? "#financeiro/" + firstFin.id : "#show/" + activeConfirmedShows[0].id;
-              pushNotice({
-                id: "inst-due:" + deal.id + ":" + (inst.id || inst.date),
-                dedupeKey: "inst-due:" + deal.id + ":" + (inst.id || inst.date),
-                showId: activeConfirmedShows[0].id,
-                sector: firstFin ? "financeiro" : "comercial",
-                urgency: overdue ? "urgent" : "action",
-                kind: "task",
-                done: false,
-                icon: "wallet",
-                title: overdue ? "Parcela vencida sem recebimento confirmado" : "Parcela pr\xF3xima do vencimento",
-                body: activeConfirmedShows[0].title + " \xB7 vencimento " + formatDate(inst.date) + " \xB7 saldo previsto " + money(unpaidHere) + ".",
-                actionLabel: firstFin ? "Abrir recebimentos" : "Abrir negocia\xE7\xE3o",
-                hash: targetHash
-              });
+          if (activeConfirmedShows.length && !isMixedExt && (acc.installments ?? []).length) {
+            const dealFullyPaid = acc.remaining != null && BigInt(acc.remaining) <= 0n;
+            if (!dealFullyPaid) {
+              const pendingSignalByInst = /* @__PURE__ */ new Map();
+              for (const sig of acc.signals ?? []) {
+                if (sig.status !== "pending" || sig.incoherent) continue;
+                const sigAmt = BigInt(sig.evidence?.amount ?? 0);
+                if (sigAmt <= 0n) continue;
+                const linkedInstId = sig.evidence?.installmentId || suggestSignalInstallment(deal, acc, sig.evidence || {});
+                if (linkedInstId) {
+                  pendingSignalByInst.set(linkedInstId, (pendingSignalByInst.get(linkedInstId) ?? 0n) + sigAmt);
+                }
+              }
+              for (const inst of acc.installments ?? []) {
+                const amt = inst?.amount != null ? BigInt(inst.amount) : 0n;
+                if (amt <= 0n || !isDate(inst.date)) continue;
+                const rem = inst.remaining != null ? BigInt(inst.remaining) : 0n;
+                const queuedForThisInst = pendingSignalByInst.get(inst.id) ?? 0n;
+                const effectiveUnpaid = rem - queuedForThisInst;
+                if (effectiveUnpaid <= 0n) continue;
+                if (inst.date > dueHorizon) continue;
+                const overdue = inst.date < DEMO_DAY;
+                const unpaidHere = acc.remaining != null && effectiveUnpaid > BigInt(acc.remaining) ? BigInt(acc.remaining) : effectiveUnpaid;
+                const targetHash = firstFin ? "#financeiro/" + firstFin.id : "#show/" + activeConfirmedShows[0].id;
+                pushNotice({
+                  id: "inst-due:" + deal.id + ":" + (inst.id || inst.date),
+                  dedupeKey: "inst-due:" + deal.id + ":" + (inst.id || inst.date),
+                  showId: activeConfirmedShows[0].id,
+                  sector: firstFin ? "financeiro" : "comercial",
+                  urgency: overdue ? "urgent" : "action",
+                  kind: "task",
+                  done: false,
+                  icon: "wallet",
+                  title: overdue ? "Parcela vencida sem recebimento confirmado" : "Parcela pr\xF3xima do vencimento",
+                  body: activeConfirmedShows[0].title + " \xB7 vencimento " + formatDate(inst.date) + " \xB7 saldo previsto " + money(unpaidHere) + ".",
+                  actionLabel: firstFin ? "Abrir recebimentos" : "Abrir negocia\xE7\xE3o",
+                  hash: targetHash
+                });
+              }
             }
           }
         }
@@ -21030,7 +21154,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return '<div class="item" style="padding:16px 20px"><div><b>' + esc(s.title) + "</b><br><small>" + esc(formatDate(s.date) + (s.city ? " \xB7 " + s.city : "")) + " \xB7 " + localTime(s) + (val != null ? " \xB7 Valor autorizado: " + money(val) : "") + '</small></div><div class="actions">' + showStatusPill(s, viewTeamId) + '<button type="button" class="small" data-action="r1-link" data-hash="#producao/' + esc(s.id) + '">Produ\xE7\xE3o</button>' + closures.map(
         (c) => '<button type="button" class="primary small" data-action="p03-pdf" data-id="' + esc(s.id) + '" data-item="' + c.version + '">PDF v' + c.version + "</button>"
       ).join("") + "</div></div>";
-    }).join("") : '<p class="empty">Nenhum Show confirmado encontrado.</p>') + '</section><section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade (D01)</h2><p class="muted">Datas declaradas como indispon\xEDveis bloqueiam novas confirma\xE7\xF5es e aparecem como "Indispon\xEDvel" na Agenda interna sem expor seu motivo pessoal a vendedores.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' + esc(ctx.artistName) + '">+ Nova indisponibilidade</button></div>' + (myBlocks.length ? myBlocks.map((b) => {
+    }).join("") : '<p class="empty">Nenhum Show confirmado encontrado.</p>') + '</section><section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade</h2><p class="muted">Datas declaradas como indispon\xEDveis bloqueiam novas confirma\xE7\xF5es e aparecem como "Indispon\xEDvel" na Agenda interna sem expor seu motivo pessoal a vendedores.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' + esc(ctx.artistName) + '">+ Nova indisponibilidade</button></div>' + (myBlocks.length ? myBlocks.map((b) => {
       const key = b.id || b.artist + "|" + b.date;
       return '<div class="item"><div><b>' + esc(formatDate(b.date)) + ' \xB7 Dia inteiro</b><small style="display:block">' + esc(b.note || "Restri\xE7\xE3o de disponibilidade") + '</small></div><button type="button" class="small" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(key) + '" data-artist="' + esc(b.artist) + '" data-unav-date="' + esc(b.date) + '">Remover</button></div>';
     }).join("") : '<p class="subtitle">Nenhuma indisponibilidade ativa registrada.</p>') + (myBlockHistory.length ? '<p class="note" style="margin-top:10px">Hist\xF3rico recente: ' + myBlockHistory.map((h) => (h.action === "created" ? "Declarada " : "Removida ") + formatDate(h.date)).join(" \xB7 ") + "</p>" : "") + "</section>";
@@ -21166,7 +21290,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const fixedArtist = ctx.isArtist ? ctx.artistName : artistArg || "";
       const defaultDate = trigger.dataset.unavDate || trigger.dataset.date || DEMO_DAY;
       if (!canManageUnavailability(state2, actor, fixedArtist || null)) return;
-      title = "Declarar indisponibilidade (D01)";
+      title = "Declarar indisponibilidade";
       body = '<p class="subtitle">Bloqueia novas confirma\xE7\xF5es incompat\xEDveis na data escolhida sem cancelar nem adiar Shows j\xE1 confirmados. Na Agenda p\xFAblica para vendedores aparece apenas "Indispon\xEDvel".</p>' + (ctx.isArtist ? '<input type="hidden" name="artist" value="' + esc(ctx.artistName) + '"><p class="note"><strong>Artista:</strong> ' + esc(ctx.artistName) + "</p>" : '<label>Artista<select name="artist" required>' + ARTISTS.map((a) => '<option value="' + esc(a) + '"' + (a === fixedArtist ? " selected" : "") + ">" + esc(a) + "</option>").join("") + "</select></label>") + '<label>Data indispon\xEDvel (dia inteiro)<input type="date" name="date" value="' + esc(defaultDate) + '" required></label><label>Motivo (uso restrito ao Artista e ADMIN Nine)<input name="note" required placeholder="Ex.: Compromisso pessoal, viagem ou descanso"></label>';
       submitLabel = "Salvar indisponibilidade";
     } else if (kind === "remove-unavailability") {
@@ -21642,11 +21766,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         e.kind,
         isCount ? "1 registro" : spec.type === "pct" ? e.v === 1n ? "Confirmada" : "N\xE3o confirmada" : formatMoneyBig(e.v)
       ],
-      source: {
-        ...spec,
-        title: (e.s?.artist || "") + " \xB7 " + (e.s?.title || ""),
-        entries: [e]
-      }
+      source: recomputeSpecFromEntries(spec, [e], {
+        title: (e.s?.artist || "") + " \xB7 " + (e.s?.title || "")
+      })
     }));
     return renderPaginatedTable(repUi, "Registros \xB7 " + spec.title, ["Show / artista", "Data pertinente", "Natureza", "Contribui\xE7\xE3o"], rows, true);
   }
@@ -21670,20 +21792,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (model.rankingIsAggregatedOnly) {
         return '<div class="ux04-rankline" data-rank-row="' + esc(r.sellerId) + '"><b>' + String(i + 1).padStart(2, "0") + "</b><div><strong>" + esc(r.seller) + "</strong>" + (detailLine ? '<small class="muted" style="display:block">' + esc(detailLine) + "</small>" : "") + '<div class="ux04-ranktrack"><i style="width:' + widthPct.toFixed(1) + '%"></i></div></div><div class="ux04-rankright"><b>' + esc(byValue ? formatMoneyBig(r.volume) : r.count + " apres.") + "</b><small>" + esc(byValue ? r.count + " apresenta\xE7\xF5es" : formatMoneyBig(r.volume)) + "</small></div></div>";
       }
-      const sellerShows = model.soldOwn.filter((s) => s.sellerId === r.sellerId);
-      const sellerSpec = {
-        ...model.metrics.sold,
+      const rankEntries = byValue ? r.valueEntries?.length ? r.valueEntries : model.soldOwn.filter((s) => s.sellerId === r.sellerId).map((s) => ({ s, v: s.gross, d: s.saleDate, kind: "Venda confirmada vigente", extra: s.seller })) : r.countEntries?.length ? r.countEntries : model.soldOwn.filter((s) => s.sellerId === r.sellerId).map((s) => ({ s, v: 1n, d: s.saleDate, kind: "Apresenta\xE7\xE3o confirmada vigente", extra: s.seller }));
+      const sellerSpec = recomputeSpecFromEntries(model.metrics.sold, rankEntries, {
         title: r.seller + " \xB7 " + (byValue ? "Volume vigente" : "Apresenta\xE7\xF5es confirmadas"),
-        type: byValue ? "sum" : "count",
-        value: byValue ? r.volume : BigInt(r.count),
-        entries: sellerShows.map((s) => ({
-          s,
-          v: byValue ? s.gross : 1n,
-          d: s.saleDate,
-          kind: "Venda confirmada vigente",
-          extra: s.seller
-        }))
-      };
+        type: byValue ? "sum" : "count"
+      });
       const srcId = addSource(sellerSpec);
       return '<button type="button" class="ux04-rankline is-clickable" data-action="report-open-source" data-source="' + srcId + '"><b>' + String(i + 1).padStart(2, "0") + "</b><div><strong>" + esc(r.seller) + "</strong>" + (detailLine ? '<small class="muted" style="display:block">' + esc(detailLine) + "</small>" : "") + '<div class="ux04-ranktrack"><i style="width:' + widthPct.toFixed(1) + '%"></i></div></div><div class="ux04-rankright"><b>' + esc(byValue ? formatMoneyBig(r.volume) : r.count + " apres.") + "</b><small>" + esc(byValue ? r.count + " apresenta\xE7\xF5es \u203A" : formatMoneyBig(r.volume) + " \u203A") + "</small></div></button>";
     }).join("") + "</div>" : '<p class="empty">Nenhuma venda confirmada para ranking neste recorte.</p>';
@@ -21839,7 +21952,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ];
       const convMeta = m.conversion.extraMeta || { confirmed: 0, lost: 0, open: 0 };
       const convPanel = renderPanel(
-        "Convers\xE3o de negocia\xE7\xF5es (D07.5)",
+        "Convers\xE3o de negocia\xE7\xF5es",
         "Baseada somente em negocia\xE7\xF5es cadastradas com desfecho \u2014 sem exigir sondagens ou CRM.",
         '<div class="ux04-conv-box" data-conversion-summary><div><small>Taxa de convers\xE3o</small><strong>' + esc(formatMetricValue(m.conversion)) + "</strong></div><div><small>Confirmadas (numerador)</small><strong>" + convMeta.confirmed + "</strong></div><div><small>Expiradas / perdidas</small><strong>" + convMeta.lost + "</strong></div><div><small>Em aberto (\xE0 parte)</small><strong>" + convMeta.open + "</strong></div></div>" + renderBreakdown([m.conversion, m.openNegotiations])
       );
@@ -21877,14 +21990,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           formatMoneyBig(s.gross),
           formatMoneyBig(s.cache)
         ],
-        source: {
-          ...m.sold,
-          title: s.artist + " \xB7 " + s.title,
-          entries: [{ s, v: s.gross, d: s.saleDate, kind: "Venda vigente", extra: s.seller }]
-        }
+        source: recomputeSpecFromEntries(
+          m.sold,
+          [{ s, v: s.gross, d: s.saleDate, kind: "Venda vigente", extra: s.seller }],
+          { title: s.artist + " \xB7 " + s.title }
+        )
       }));
       bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + renderRankingPanel(state2, projection, repUi, model) + '<div class="ux04-grid">' + convPanel + renderPanel(
-        "Cancelamentos e volume original (D07.3)",
+        "Cancelamentos e volume original",
         "M\xEAs da venda original e m\xEAs do evento de cancelamento permanecem separados.",
         renderBreakdown([m.soldOriginal, m.sold, m.cancel, m.cancelEvents])
       ) + "</div>" + recPanel + renderPaginatedTable(repUi, "Vendas vigentes", ["Show", "Venda", "Vendedor", "Bruto", "Cach\xEA"], salesRows, true);
@@ -21904,8 +22017,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const kCache = ss.filter((s) => s.cache != null);
         const kGross = ss.filter((s) => s.gross != null);
         const vol = kGross.reduce((acc, s) => acc + s.gross, 0n);
-        const avgCache = kCache.length ? kCache.reduce((a, s) => a + s.cache, 0n) / BigInt(kCache.length) : null;
-        const avgGross = kGross.length ? vol / BigInt(kGross.length) : null;
+        const halfUpDiv = (sumBig, len) => {
+          if (!len) return null;
+          const den = BigInt(len);
+          const sign = sumBig < 0n ? -1n : 1n;
+          const abs = sumBig < 0n ? -sumBig : sumBig;
+          return sign * ((abs + den / 2n) / den);
+        };
+        const avgCache = kCache.length ? halfUpDiv(kCache.reduce((a, s) => a + s.cache, 0n), kCache.length) : null;
+        const avgGross = kGross.length ? halfUpDiv(vol, kGross.length) : null;
         const closedN = ss.filter((s) => s.closed).length;
         return {
           v: vol,
@@ -21919,11 +22039,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             formatMoneyBig(avgCache) + " \xB7 " + kCache.length + "/" + ss.length,
             formatMoneyBig(avgGross) + " \xB7 " + kGross.length + "/" + ss.length
           ],
-          source: {
-            ...m.sold,
-            title: artist + " \xB7 Apresenta\xE7\xF5es vigentes",
-            entries: ss.map((s) => ({ s, v: s.gross, d: s.saleDate, kind: "Apresenta\xE7\xE3o vigente", extra: s.team }))
-          }
+          source: recomputeSpecFromEntries(
+            m.sold,
+            ss.map((s) => ({ s, v: s.gross, d: s.saleDate, kind: "Apresenta\xE7\xE3o vigente", extra: s.team })),
+            { title: artist + " \xB7 Apresenta\xE7\xF5es vigentes" }
+          )
         };
       });
       bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + renderPaginatedTable(
@@ -21967,7 +22087,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           e.extra,
           formatMoneyBig(e.v)
         ],
-        source: { ...m.clientReceipts, title: "Recebimento \xB7 " + (e.s?.title || ""), entries: [e] }
+        source: recomputeSpecFromEntries(m.clientReceipts, [e], { title: "Recebimento \xB7 " + (e.s?.title || "") })
       }));
       bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + renderDistribution(projection, repUi, model, activeKey) + (vm === "artist" ? renderPanel(
         "Resultado da carreira (definitivo vs provis\xF3rio)",
@@ -21987,7 +22107,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ])
       ) + renderPanel(
         "Previs\xE3o futura, recebimentos, comiss\xF5es e repasses",
-        "Horizonte futuro preservado (UX4-Q04) sem misturar previs\xE3o, caixa e repasse.",
+        "Horizonte futuro preservado sem misturar previs\xE3o, caixa e repasse.",
         renderBreakdown([
           m.plan,
           m.planFuture,
@@ -22060,7 +22180,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         true
       ) + renderPanel(
         "Despesas por descri\xE7\xE3o existente",
-        "Agrupamento das descri\xE7\xF5es j\xE1 registradas, sem exigir nova classifica\xE7\xE3o obrigat\xF3ria (D06.5).",
+        "Agrupamento das descri\xE7\xF5es j\xE1 registradas, sem exigir nova classifica\xE7\xE3o obrigat\xF3ria.",
         descSpecs.length ? renderBreakdown(descSpecs) : '<p class="empty">Nenhuma despesa paga neste recorte.</p>'
       ) + '<p class="note">Cobertura externa parcial: despesas de equipes externas sem gest\xE3o Nine podem n\xE3o constar neste ambiente e nunca s\xE3o presumidas como zero.</p>';
     }
@@ -22091,24 +22211,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         }
         return true;
       });
-      const known = entries.filter((e) => e.v != null);
-      let val = null;
-      if (sp.type === "count") val = BigInt(entries.length);
-      else if (sp.type === "distinct") val = BigInt(new Set(entries.map((e) => e.distinctKey ?? e.extra)).size);
-      else if (sp.type === "pct") {
-        const conf = entries.filter((e) => e.v === 1n).length;
-        val = entries.length ? BigInt(Math.round(conf * 1e3 / entries.length)) : null;
-      } else if (sp.type === "avg") {
-        val = known.length ? known.reduce((a, e) => a + BigInt(e.v), 0n) / BigInt(known.length) : null;
-      } else {
-        val = entries.length && !known.length ? null : known.reduce((a, e) => a + BigInt(e.v), 0n);
-      }
-      return {
-        ...sp,
-        entries,
-        value: val,
-        status: !sp.applicable ? "na" : val == null ? "unknown" : known.length < entries.length ? "partial" : "ok"
-      };
+      return recomputeSpecFromEntries(sp, entries);
     };
     const triggerDownload = (filename, content) => {
       const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
@@ -22306,6 +22409,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   var state = readState(savedState);
   var incompatible = !state;
   state ??= seed();
+  if (!incompatible) {
+    const autoExpired = expirePastNegotiations(state, DEMO_DAY);
+    if (autoExpired.length > 0 && savedState.raw != null) {
+      try {
+        const serialized = JSON.stringify(state);
+        localStorage.setItem(STATE_KEY, serialized);
+        savedState = { key: STATE_KEY, raw: serialized };
+      } catch {
+      }
+    }
+  }
   var storageMessage = incompatible ? "O navegador tem dados de teste incompat\xEDveis. O conte\xFAdo original foi preservado." : "";
   var staleMessage = "As informa\xE7\xF5es foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.";
   var initialRole = RUNTIME.priorRoleKey ? stored(ROLE_KEY) ?? stored(RUNTIME.priorRoleKey) : stored(ROLE_KEY);
@@ -22877,7 +22991,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const form3 = document.querySelector("#new-form");
     if (!form3 || !ui.draft) return;
     const { draft } = ui;
-    for (const key of ["owner", "clientId", "total", "terms", "priceMode", "packageMode", "packageFee", "packageLogistics", "packageGlobalFee", "packageGlobalLogistics"]) {
+    for (const key of ["owner", "commercialOrigin", "originTeamId", "clientId", "total", "terms", "priceMode", "packageMode", "packageFee", "packageLogistics", "packageGlobalFee", "packageGlobalLogistics"]) {
       const control = form3.elements.namedItem(key);
       if (control) draft[key] = control.value;
     }
@@ -24586,6 +24700,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       persistDraft();
       render('[name="owner"]');
+    } else if ((field3.name === "commercialOrigin" || field3.name === "originTeamId") && field3.closest("#new-form")) {
+      syncDraft();
+      if (ui.draft.commercialOrigin === "external_team" && !ui.draft.originTeamId) {
+        const firstExt = (state.teams ?? []).find((t) => t.id !== "team-nine" && t.participating !== false);
+        if (firstExt) ui.draft.originTeamId = firstExt.id;
+      }
+      persistDraft();
+      render('[name="' + field3.name + '"]');
     } else if (field3.matches("[data-client]")) {
       showClientContact(field3);
       syncDraft();

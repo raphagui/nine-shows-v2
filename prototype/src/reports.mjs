@@ -2293,20 +2293,22 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
   const taxExcessEntries = mapFact(projection.taxesExcess, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
   const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRangeOrUndatedAll(x.date));
 
-  // M32 — Nine's own remuneration summary (even when institutional default scope is 'full', exposes external confirmed tax clearly labeled by scope!)
+  // M32 — Nine's own remuneration summary (ADV13 / RP05: respects active dimensional filters like city/artist/venue/seller while spanning both Full Fee & External Tax!)
   let nineOwnSummary = null;
   if (vm === 'institutional') {
+    const nonScopeFilters = { ...effectiveFilters, scope: 'all' };
+    const matchesDim = (x) => Boolean(x.show && matchesFilters(x.show, nonScopeFilters, vm));
     const allFullFeesPaid = projection.feesPaid
-      .filter((x) => inRange(x.date, range))
+      .filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date))
       .reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
     const allExtTaxesPaid = projection.taxesPaid
-      .filter((x) => inRange(x.date, range))
+      .filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date))
       .reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
     const allFullFeesDue = projection.feesDue
-      .filter((x) => inRange(x.date, range) && x.amount != null)
+      .filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date) && x.amount != null)
       .reduce((acc, x) => acc + BigInt(x.amount), 0n);
     const allExtTaxesDue = projection.taxesDue
-      .filter((x) => inRange(x.date, range) && x.amount != null)
+      .filter((x) => matchesDim(x) && inRangeOrUndatedAll(x.date) && x.amount != null)
       .reduce((acc, x) => acc + BigInt(x.amount), 0n);
     nineOwnSummary = {
       feePaidFull: allFullFeesPaid,
@@ -2443,39 +2445,66 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
     : { totalDistinct: 0, recurringCount: 0, top3Pct: null, items: [] };
   const venueRecurrence = buildRecurrence(soldActive, 'venueId', 'venue');
 
-  // M31 — Commercial Ranking (Volume & Count separated; D07.6 privacy respected!)
+  // M31 — Commercial Ranking (ADV13 / RP05: ADMIN ranking follows active dimensional filters & preserves global-package drill-down; shared seller ranking stays strictly aggregated without micro-filter probing!)
   let rankingByValue = [];
   let rankingByCount = [];
   if (projection.canSeeRanking) {
     const rMap = new Map();
-    for (const f of projection.rankingFacts) {
-      if (!inRange(f.saleDate, range)) continue;
-      if (vm === 'institutional' && scope !== 'all') {
-        if (scope === 'full' && f.opCategory !== 'full') continue;
-        if (scope === 'external_intermediated' && f.opCategory !== 'external_intermediated') continue;
-        if (scope === 'external' && f.opCategory !== 'external_intermediated') continue;
-        if (scope === 'external_accompanied') continue;
-      }
-      if (!rMap.has(f.sellerId)) {
-        rMap.set(f.sellerId, {
-          sellerId: f.sellerId,
-          seller: f.seller,
+    const ensureRankBucket = (sellerId, sellerName) => {
+      if (!rMap.has(sellerId)) {
+        rMap.set(sellerId, {
+          sellerId,
+          seller: sellerName,
           volume: 0n,
           count: 0,
           fullVolume: 0n,
           extVolume: 0n,
           showIds: new Set(),
+          valueEntries: [],
+          countEntries: [],
         });
       }
-      const g = rMap.get(f.sellerId);
-      if (f.gross != null) {
-        g.volume += f.gross;
-        if (f.opCategory === 'full') g.fullVolume += f.gross;
-        else g.extVolume += f.gross;
-      }
-      if (!f.isGlobalRemainder) {
+      return rMap.get(sellerId);
+    };
+
+    if (vm === 'institutional' && !projection.rankingIsAggregatedOnly) {
+      for (const s of soldOwn) {
+        if (!s.sellerId) continue;
+        const g = ensureRankBucket(s.sellerId, s.seller);
         g.count += 1;
-        if (f.showId) g.showIds.add(f.showId);
+        g.showIds.add(s.id);
+        g.countEntries.push({
+          s,
+          v: 1n,
+          d: s.saleDate,
+          kind: 'Apresentação confirmada vigente',
+          extra: s.seller,
+        });
+      }
+      for (const e of soldEntries) {
+        const sid = e.s?.sellerId;
+        if (!sid) continue;
+        const g = ensureRankBucket(sid, e.s.seller);
+        g.valueEntries.push(e);
+        if (e.v != null) {
+          g.volume += e.v;
+          if (e.s.opCategory === 'full') g.fullVolume += e.v;
+          else g.extVolume += e.v;
+        }
+      }
+    } else {
+      for (const f of projection.rankingFacts) {
+        if (!inRange(f.saleDate, range)) continue;
+        const g = ensureRankBucket(f.sellerId, f.seller);
+        if (f.gross != null) {
+          g.volume += f.gross;
+          if (f.opCategory === 'full') g.fullVolume += f.gross;
+          else g.extVolume += f.gross;
+        }
+        if (!f.isGlobalRemainder) {
+          g.count += 1;
+          if (f.showId) g.showIds.add(f.showId);
+        }
       }
     }
     const allRank = [...rMap.values()];
@@ -2492,7 +2521,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       key: 'sold',
       title: vm === 'team' ? 'Volume vendido da equipe' : vm === 'artist' ? 'Volume dos meus Shows' : vm === 'seller' ? 'Minhas vendas vigentes' : 'Vendido pela Nine',
       entries: soldEntries,
-      rule: 'Volume vigente por data de confirmação comercial (D07.2). Exclui cancelamentos efetivos e conta pacote global 1× sem duplicação.',
+      rule: 'Volume vigente por data de confirmação comercial. Exclui cancelamentos efetivos e conta pacote global 1× sem duplicação.',
       applicable: soldOwnApplicable,
       naReason: vm === 'producer' ? 'Visão de Produção foca Shows e custos do seu escopo.' : 'Vendas apenas acompanhadas não integram autoria comercial Nine.',
       period: periodStr,
@@ -2501,7 +2530,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       key: 'soldOriginal',
       title: 'Volume originalmente vendido',
       entries: origEntries,
-      rule: 'Volume original da coorte comercial no período, incluindo apresentações canceladas posteriormente (D07.3).',
+      rule: 'Volume original da coorte comercial no período, incluindo apresentações canceladas posteriormente.',
       applicable: soldOwnApplicable,
       naReason: 'Fora do recorte comercial.',
       period: periodStr,
@@ -2532,7 +2561,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       title: 'Apresentações confirmadas',
       entries: countEntries,
       type: 'count',
-      rule: 'Quantidade de apresentações vigentes pela data de confirmação comercial (inclui membros de pacote global, ADV-05).',
+      rule: 'Quantidade de apresentações vigentes pela data de confirmação comercial (inclui membros de pacote global).',
       period: periodStr,
     }),
     countOwn: makeSpec({
@@ -2580,7 +2609,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       totalUniverseCount: soldActive.length,
       knownCount: knownCacheCount,
       coverage: knownCacheCount + ' de ' + soldActive.length + ' apresentações com base conhecida',
-      rule: 'Média aritmética do cachê original por apresentação com base conhecida (D07.4). Sem imputação de zero nem rateio de pacote.',
+      rule: 'Média aritmética do cachê original por apresentação com base conhecida. Sem imputação de zero nem rateio de pacote.',
       period: periodStr,
     }),
     bruto: makeSpec({
@@ -2591,14 +2620,14 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       totalUniverseCount: soldActive.length,
       knownCount: knownBrutoCount,
       coverage: knownBrutoCount + ' de ' + soldActive.length + ' apresentações com preço individual conhecido',
-      rule: 'Média aritmética do valor bruto por apresentação com preço individual conhecido (D07.4).',
+      rule: 'Média aritmética do valor bruto por apresentação com preço individual conhecido.',
       period: periodStr,
     }),
     cancel: makeSpec({
       key: 'cancel',
       title: 'Cancelamentos da coorte',
       entries: cancelCohortEntries,
-      rule: 'Apresentações vendidas no período e posteriormente canceladas (data do cancelamento preservada separadamente, D07.3).',
+      rule: 'Apresentações vendidas no período e posteriormente canceladas (data do cancelamento preservada separadamente).',
       applicable: vm !== 'producer',
       naReason: 'Indicador comercial fora da visão de Produção.',
       period: periodStr,
@@ -2608,7 +2637,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       key: 'cancelEvents',
       title: 'Cancelamentos ocorridos',
       entries: cancelEventEntries,
-      rule: 'Apresentações cujo evento de cancelamento ocorreu dentro do período, independentemente do mês da venda (D07.3).',
+      rule: 'Apresentações cujo evento de cancelamento ocorreu dentro do período, independentemente do mês da venda.',
       applicable: vm !== 'producer',
       naReason: 'Indicador comercial fora da visão de Produção.',
       period: periodStr,
@@ -2627,7 +2656,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
         convDen > 0
           ? convConfirmed.length + ' confirmadas de ' + convDen + ' encerradas (' + convOpen.length + ' em aberto à parte)'
           : 'Sem negociações encerradas no período (' + convOpen.length + ' em aberto à parte)',
-      rule: 'Confirmadas alguma vez ÷ (confirmadas + expiradas/perdidas nunca confirmadas), conforme D07.5. Negociações abertas ficam fora do denominador.',
+      rule: 'Confirmadas alguma vez ÷ (confirmadas + expiradas/perdidas nunca confirmadas). Negociações abertas ficam fora do denominador.',
       extraMeta: { confirmed: convConfirmed.length, lost: convLost.length, open: convOpen.length },
       period: periodStr,
     }),
@@ -2689,7 +2718,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: periodRefunds,
       applicable: financeSectionApplicable,
       naReason: 'Disponível nas visões financeiras.',
-      rule: 'Saídas efetivas de devolução em Shows cancelados, registradas em sua data real (D07.3).',
+      rule: 'Saídas efetivas de devolução em Shows cancelados, registradas em sua data real.',
       period: periodStr,
       neutralDelta: true,
     }),
@@ -2699,7 +2728,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: periodPlanEntries,
       applicable: financeSectionApplicable,
       naReason: 'Previsão financeira disponível para gestão e financeiro.',
-      rule: 'Parcelas pactuadas datadas no período (horizonte futuro próprio, UX4-Q04; não equivale a dinheiro recebido).',
+      rule: 'Parcelas pactuadas datadas no período (horizonte futuro próprio; não equivale a dinheiro recebido).',
       period: periodStr,
       neutralDelta: true,
     }),
@@ -2709,7 +2738,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: futurePlanEntries,
       applicable: financeSectionApplicable,
       naReason: 'Previsão financeira disponível para gestão e financeiro.',
-      rule: 'Todas as parcelas negociadas com vencimento a partir da data de observação (' + formatDate(projection.cutoff) + '), sem corte retroativo (UX4-Q04).',
+      rule: 'Todas as parcelas negociadas com vencimento a partir da data de observação (' + formatDate(projection.cutoff) + '), sem corte retroativo.',
       period: projection.cutoff + '|2999-12-31',
       neutralDelta: true,
     }),
@@ -2790,7 +2819,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: taxDeclaredEntries,
       applicable: taxApplicable,
       naReason: 'Taxas de equipes externas fora do recorte Full.',
-      rule: 'Pagamentos informados pela equipe externa aguardando conferência Nine (nunca contam como receita confirmada Nine, D05.5).',
+      rule: 'Pagamentos informados pela equipe externa aguardando conferência Nine (nunca contam como receita confirmada Nine).',
       period: periodStr,
       neutralDelta: true,
     }),
@@ -2810,7 +2839,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: taxPaidEntries,
       applicable: taxApplicable,
       naReason: 'Taxas de equipes externas fora do recorte Full.',
-      rule: 'Recebimentos efetivamente confirmados pela Nine em titular autorizado (D05.5 / R05–R06).',
+      rule: 'Recebimentos efetivamente confirmados pela Nine em titular autorizado.',
       period: periodStr,
     }),
     taxExcess: makeSpec({
@@ -2819,7 +2848,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: taxExcessEntries,
       applicable: taxApplicable,
       naReason: 'Taxas de equipes externas fora do recorte Full.',
-      rule: 'Valores pagos ou informados acima da Taxa Nine devida (mantidos explicitamente para regularização, R07).',
+      rule: 'Valores pagos ou informados acima da Taxa Nine devida (mantidos explicitamente para regularização).',
       period: periodStr,
       neutralDelta: true,
     }),
@@ -2899,7 +2928,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: sharesProvEntries,
       applicable: ['institutional', 'team', 'finance', 'artist'].includes(vm),
       naReason: 'Fora desta visão.',
-      rule: 'Estimativa em andamento de Shows ainda não fechados (NÃO equivale a demonstrativo definitivo, C24).',
+      rule: 'Estimativa em andamento de Shows ainda não fechados (não equivale a demonstrativo definitivo).',
       period: periodStr,
       neutralDelta: true,
     }),
@@ -2954,13 +2983,15 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
  */
 export function tabMetricKeys(tabId, model) {
   const vm = model.viewMode;
+  // ADV14: Point-in-time live balances (expensesDue, transitPending, openNegotiations, sharesProvisional, feeOpen, taxOpen, commDue)
+  // are NEVER plotted as fake retrospective historical time-series!
   const overviewByRole =
     vm === 'finance'
       ? ['clientReceipts', 'planFuture', 'feePaid', 'taxPaid', 'expensesPaid', 'nineReceipts', 'extReceipts', 'rep', 'commPaid', 'sharesClosed', 'sharesPaid', 'sold', 'count']
       : vm === 'artist'
-        ? ['scheduled', 'sharesClosed', 'sharesPaid', 'sharesProvisional', 'closedShows', 'cache', 'bruto', 'sold', 'count']
+        ? ['scheduled', 'sharesClosed', 'sharesPaid', 'closedShows', 'cache', 'bruto', 'sold', 'count']
         : vm === 'producer'
-          ? ['scheduled', 'count', 'artists', 'expensesPaid', 'expensesDue']
+          ? ['scheduled', 'count', 'artists', 'expensesPaid']
           : [
               'sold', 'count', 'cache', 'feePaid', 'taxPaid', 'clientReceipts',
               'commPaid', 'expensesPaid', 'sharesClosed', 'sharesPaid', 'conversion',
@@ -2969,16 +3000,16 @@ export function tabMetricKeys(tabId, model) {
   const map = {
     overview: overviewByRole,
     commercial: [
-      'sold', 'soldOriginal', 'conversion', 'openNegotiations', 'countOwn',
+      'sold', 'soldOriginal', 'conversion', 'countOwn',
       'count', 'external', 'bruto', 'cache', 'cancel', 'cancelEvents', 'volume',
     ],
     artists: ['artists', 'scheduled', 'closedShows', 'cache', 'bruto', 'sold', 'count'],
     finance: [
       'clientReceipts', 'nineReceipts', 'extReceipts', 'plan', 'planFuture',
-      'rep', 'transitPending', 'feePaid', 'feeDue', 'taxPaid', 'taxDeclared',
-      'commPaid', 'sharesClosed', 'sharesProvisional', 'refunds',
+      'rep', 'feePaid', 'feeDue', 'taxPaid', 'taxDeclared',
+      'commPaid', 'sharesClosed', 'refunds',
     ],
-    costs: ['expensesPaid', 'expensesDue', 'sharesPaid', 'commPaid', 'beneficiaries'],
+    costs: ['expensesPaid', 'sharesPaid', 'commPaid', 'beneficiaries'],
   };
   const candidates = map[tabId] || map.overview;
   return candidates.filter((k) => model.metrics[k]?.applicable);
@@ -3064,15 +3095,29 @@ export function buildShortInsight(currentSpec, priorSpec) {
 }
 
 export function buildTimeSeries(projection, filters, metricKey, range, compareRange = null, compareMode = 'none') {
-  // Auto-bound 'all' range to actual data span so charts always render cleanly
+  // ADV14: Auto-bound 'all' range across ALL real dates of the active metric (including December cancelDate, closeDate, payments, taxes, refunds!)
   let chartRange = range;
   if (range[0] === '1900-01-01' || range[1] === '2999-12-31') {
-    const allDates = [
-      ...projection.shows.map((s) => s.saleDate),
-      ...projection.shows.map((s) => s.showDate),
-      ...projection.receipts.map((r) => r.date),
-      ...projection.plans.map((p) => p.date),
-    ].filter(Boolean).sort();
+    const fullModel = evaluateReportModel(projection, filters, ['1900-01-01', '2999-12-31']);
+    const metricDates = (fullModel.metrics[metricKey]?.entries ?? []).map((e) => e.d).filter(Boolean).sort();
+    const allDates = metricDates.length
+      ? metricDates
+      : [
+          ...projection.shows.map((s) => s.saleDate),
+          ...projection.shows.map((s) => s.showDate),
+          ...projection.shows.map((s) => s.cancelDate),
+          ...projection.shows.map((s) => s.closeDate),
+          ...projection.receipts.map((r) => r.date),
+          ...projection.plans.map((p) => p.date),
+          ...projection.feesPaid.map((f) => f.date),
+          ...projection.taxesPaid.map((t) => t.date),
+          ...projection.commPaid.map((c) => c.date),
+          ...projection.expensesPaid.map((x) => x.date),
+          ...projection.sharesPaid.map((x) => x.date),
+          ...projection.refunds.map((rf) => rf.date),
+        ]
+          .filter(Boolean)
+          .sort();
     if (!allDates.length) return [];
     chartRange = [allDates[0].slice(0, 7) + '-01', endOfMonth(allDates.at(-1).slice(0, 7))];
   }
@@ -3101,6 +3146,62 @@ export function buildTimeSeries(projection, filters, metricKey, range, compareRa
 }
 
 /**
+ * ADV15: Unified metric recomputation from a filtered/grouped entry slice.
+ * Enforces identical half-up BigInt rounding, numerator/denominator, status, and dynamic coverage across KPI, series, groups, modal & CSV!
+ */
+export function recomputeSpecFromEntries(baseSpec, entries = [], overrides = {}) {
+  if (!baseSpec) return null;
+  const list = Array.isArray(entries) ? entries : [];
+  const type = overrides.type || baseSpec.type || 'sum';
+  const totalN = list.length;
+  const knownN = list.filter((e) => e.v != null).length;
+
+  let coverage = overrides.coverage;
+  let numerator = null;
+  let denominator = null;
+
+  if (type === 'pct') {
+    const conf = list.filter((e) => e.v === 1n).length;
+    numerator = conf;
+    denominator = totalN;
+    if (coverage === undefined) {
+      coverage = totalN > 0 ? conf + ' confirmadas de ' + totalN + ' encerradas' : 'Sem negociações encerradas no recorte';
+    }
+  } else if (type === 'avg') {
+    if (coverage === undefined) {
+      const unitLabel =
+        baseSpec.key === 'bruto'
+          ? ' apresentações com preço individual conhecido'
+          : ' apresentações com base conhecida';
+      coverage = knownN + ' de ' + totalN + unitLabel;
+    }
+  } else if (type === 'sum') {
+    if (coverage === undefined) {
+      coverage = totalN > 0 && knownN < totalN ? knownN + ' de ' + totalN + ' com base conhecida' : '';
+    }
+  } else if (coverage === undefined) {
+    coverage = '';
+  }
+
+  return makeSpec({
+    key: overrides.key || baseSpec.key,
+    title: overrides.title || baseSpec.title,
+    entries: list,
+    rule: overrides.rule ?? baseSpec.rule,
+    type,
+    applicable: overrides.applicable ?? baseSpec.applicable,
+    naReason: overrides.naReason ?? baseSpec.naReason,
+    coverage,
+    totalUniverseCount: totalN,
+    knownCount: knownN,
+    numerator,
+    denominator,
+    period: overrides.period ?? baseSpec.period,
+    neutralDelta: overrides.neutralDelta ?? baseSpec.neutralDelta,
+  });
+}
+
+/**
  * Group a metric's entries by a dimension, recomputing averages/percents strictly from numerator/denominator!
  */
 export function groupMetricSpec(spec, groupBy) {
@@ -3115,38 +3216,10 @@ export function groupMetricSpec(spec, groupBy) {
     map.get(key).push(e);
   }
   return [...map.entries()]
-    .map(([name, entries]) => {
-      let sp;
-      if (spec.type === 'pct') {
-        const conf = entries.filter((e) => e.v === 1n).length;
-        const den = entries.length;
-        sp = makeSpec({
-          key: spec.key,
-          title: name + ' · ' + spec.title,
-          entries,
-          type: 'pct',
-          numerator: conf,
-          denominator: den,
-          coverage: conf + ' de ' + den + ' encerradas',
-          rule: spec.rule,
-          period: spec.period,
-        });
-      } else {
-        const known = entries.filter((e) => e.v != null).length;
-        sp = makeSpec({
-          key: spec.key,
-          title: name + ' · ' + spec.title,
-          entries,
-          type: spec.type,
-          totalUniverseCount: entries.length,
-          knownCount: known,
-          coverage: spec.type === 'avg' ? known + ' de ' + entries.length + ' com base conhecida' : '',
-          rule: spec.rule,
-          period: spec.period,
-        });
-      }
-      return { name, spec: sp };
-    })
+    .map(([name, entries]) => ({
+      name,
+      spec: recomputeSpecFromEntries(spec, entries, { title: name + ' · ' + spec.title }),
+    }))
     .sort((x, y) => {
       const xv = x.spec.value ?? -999999999999n;
       const yv = y.spec.value ?? -999999999999n;
@@ -3176,6 +3249,10 @@ export function buildCsvContent(headers, rows) {
 }
 
 export function buildMetricCompositionCsv(spec, scopeText, includeAgreementIds = true) {
+  const normalized =
+    spec && Array.isArray(spec.entries) && spec.totalUniverseCount !== spec.entries.length
+      ? recomputeSpecFromEntries(spec, spec.entries)
+      : spec;
   const headers = [
     'Indicador',
     'Recorte',
@@ -3192,13 +3269,13 @@ export function buildMetricCompositionCsv(spec, scopeText, includeAgreementIds =
     'Valor contribuição',
   ];
   const stateCol =
-    !spec.applicable
+    !normalized.applicable
       ? 'Não se aplica'
-      : spec.status === 'unknown'
+      : normalized.status === 'unknown'
         ? 'Sem base'
-        : spec.coverage || 'Completo';
-  const rows = (spec.entries ?? []).map((e) => [
-    spec.title,
+        : normalized.coverage || 'Completo';
+  const rows = (normalized.entries ?? []).map((e) => [
+    normalized.title,
     scopeText,
     stateCol,
     ...(includeAgreementIds

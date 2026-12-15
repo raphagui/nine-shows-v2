@@ -952,15 +952,25 @@ function draftSelectMembers(draft, state, role) {
       </div>`;
   }
   if (isAdmin(role)) {
-    const ownerLabel = draft.owner === role
-      ? seller(role) + ' (ADMIN · venda própria)'
-      : seller(draft.owner);
-    body += `<details class="inline-edit owner-context" ${draft.owner !== role ? 'open' : ''}>
+    const extTeams = (state?.teams ?? []).filter(t => t.id !== 'team-nine' && t.participating !== false);
+    const isExtOrigin = draft.commercialOrigin === 'external_team';
+    const ownerLabel = isExtOrigin
+      ? 'Acompanhamento externo (' + (extTeams.find(t => t.id === draft.originTeamId)?.name || 'equipe parceira') + ')'
+      : draft.owner === role
+        ? seller(role) + ' (ADMIN · venda própria)'
+        : seller(draft.owner);
+    body += `<details class="inline-edit owner-context" ${draft.owner !== role || isExtOrigin ? 'open' : ''}>
       <summary>Responsável comercial: ${esc(ownerLabel)}</summary>
-      ${field('Responsável comercial', select('owner',
-        option(role, seller(role) + ' (ADMIN · venda própria)', draft.owner) +
-        Object.keys(ROLES).filter(key => key !== role && (ROLES[key].seller || isAdmin(key))).map(key => option(key, seller(key) + (isAdmin(key) ? ' (ADMIN)' : ''), draft.owner)).join('')))}
-      <p class="help">Por padrão a venda fica em seu nome. Selecione outro vendedor apenas quando registrar compromisso real em nome dele.</p>
+      ${extTeams.length ? field('Origem comercial', select('commercialOrigin',
+        option('nine', 'Venda Nine Shows (autoria comercial Nine)', draft.commercialOrigin || 'nine') +
+        option('external_team', 'Acompanhamento externo (venda da equipe parceira)', draft.commercialOrigin || 'nine'))) : ''}
+      ${isExtOrigin && extTeams.length
+        ? field('Equipe externa autora', select('originTeamId',
+            extTeams.map(t => option(t.id, t.name, draft.originTeamId || extTeams[0].id)).join('')))
+        : field('Responsável comercial', select('owner',
+            option(role, seller(role) + ' (ADMIN · venda própria)', draft.owner) +
+            Object.keys(ROLES).filter(key => key !== role && (ROLES[key].seller || isAdmin(key))).map(key => option(key, seller(key) + (isAdmin(key) ? ' (ADMIN)' : ''), draft.owner)).join('')))}
+      <p class="help">${isExtOrigin ? 'Registra apresentação vendida diretamente pela equipe externa apenas para acompanhamento operacional.' : 'Por padrão a venda fica em seu nome. Selecione outro vendedor apenas quando registrar compromisso real em nome dele.'}</p>
     </details>`;
   }
   return body;

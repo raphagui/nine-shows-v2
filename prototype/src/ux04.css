@@ -65,7 +65,7 @@
 .ux04-point:hover,.ux04-point:focus-visible{filter:brightness(1.18);outline:none}
 .ux04-chartactions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid #e6ebe1;padding-top:10px;margin-top:8px}
 
-.ux04-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px}
+.ux04-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
 .ux04-distcontrols{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .ux04-distbody.withdonut{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:14px}
 .ux04-donut{border-radius:50%;width:116px;height:116px;display:grid;place-items:center;box-shadow:0 0 0 1px #e9ede4;margin:auto}
@@ -92,8 +92,8 @@
 .ux04-own-summary small{display:block;font-size:11px;color:#465a49}
 .ux04-own-summary b{display:block;font-size:16px;color:var(--green);font-variant-numeric:tabular-nums;margin-top:2px}
 
-.ux04-ranklist{padding:0 20px 10px}
-.ux04-rankline{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:14px;align-items:center;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;padding:13px 0;background:#fff;color:var(--ink)}
+.ux04-ranklist{padding:0 12px 10px}
+.ux04-rankline{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:14px;align-items:center;border:0;border-top:1px solid var(--line);border-radius:8px;text-align:left;padding:13px 10px;background:#fff;color:var(--ink)}
 .ux04-rankline:first-child{border-top:0}
 .ux04-rankline.is-clickable{cursor:pointer}
 .ux04-rankline.is-clickable:hover{background:#f4f7f1}

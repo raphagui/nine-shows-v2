@@ -22,7 +22,7 @@ import {
   productionList,
   productionRecord,
 } from './production.mjs';
-import { accountReceipts } from './receipts.mjs';
+import { accountReceipts, suggestSignalInstallment } from './receipts.mjs';
 import { dealTeamPosition, financialContextMetrics } from './settlement.mjs';
 import { listTeamFees, teamFeeSummary } from './team-fees.mjs';
 import { canAccessReports } from './reports.mjs';
@@ -266,48 +266,57 @@ export function deriveNotifications(state, actor) {
           }
         }
 
-        // NT02/NT04/NT05(7): Parcelas com vencimento conhecido (próximas <= 7d ou vencidas), suspensas automaticamente quando quitadas, canceladas ou com sinal pendente já em conferência!
+        // NT02/NT04/NT05(7) & ADV12: Parcelas derivadas canonicamente por ID em acc.installments (nunca soma acumulada que oculte 1ª parcela vencida quando 2ª futura é paga!)
         const activeConfirmedShows = dealVisibleShows.filter((s) => s.confirmedWith && s.phase === 'active');
-        if (activeConfirmedShows.length && !isMixedExt && (deal.installments ?? []).length) {
-          const confirmedReceiptsSum = (acc.entries ?? [])
-            .filter((e) => !e.voided && e.kind !== 'refund')
-            .reduce((sum, e) => sum + BigInt(e.amount ?? 0), 0n);
-          const pendingSignalsSum = (acc.signals ?? [])
-            .filter((sig) => sig.status === 'pending' && !sig.incoherent)
-            .reduce((sum, sig) => sum + BigInt(sig.evidence?.amount ?? 0), 0n);
-          const coveredOrQueued = confirmedReceiptsSum + pendingSignalsSum;
-          let cumulative = 0n;
-          for (const inst of deal.installments ?? []) {
-            const amt = inst?.amount != null ? BigInt(inst.amount) : 0n;
-            if (amt <= 0n) continue;
-            cumulative += amt;
-            if (!isDate(inst.date)) continue;
-            // Se já coberta por recebimento confirmado ou por sinal pendente em conferência (que já possui tarefa própria), não duplicar lembrete!
-            if (coveredOrQueued >= cumulative) continue;
-            if (inst.date > dueHorizon) continue;
-            const overdue = inst.date < DEMO_DAY;
-            const unpaidHere = cumulative - coveredOrQueued < amt ? cumulative - coveredOrQueued : amt;
-            const targetHash = firstFin ? '#financeiro/' + firstFin.id : '#show/' + activeConfirmedShows[0].id;
-            pushNotice({
-              id: 'inst-due:' + deal.id + ':' + (inst.id || inst.date),
-              dedupeKey: 'inst-due:' + deal.id + ':' + (inst.id || inst.date),
-              showId: activeConfirmedShows[0].id,
-              sector: firstFin ? 'financeiro' : 'comercial',
-              urgency: overdue ? 'urgent' : 'action',
-              kind: 'task',
-              done: false,
-              icon: 'wallet',
-              title: overdue ? 'Parcela vencida sem recebimento confirmado' : 'Parcela próxima do vencimento',
-              body:
-                activeConfirmedShows[0].title +
-                ' · vencimento ' +
-                formatDate(inst.date) +
-                ' · saldo previsto ' +
-                money(unpaidHere) +
-                '.',
-              actionLabel: firstFin ? 'Abrir recebimentos' : 'Abrir negociação',
-              hash: targetHash,
-            });
+        if (activeConfirmedShows.length && !isMixedExt && (acc.installments ?? []).length) {
+          const dealFullyPaid = acc.remaining != null && BigInt(acc.remaining) <= 0n;
+          if (!dealFullyPaid) {
+            const pendingSignalByInst = new Map();
+            for (const sig of acc.signals ?? []) {
+              if (sig.status !== 'pending' || sig.incoherent) continue;
+              const sigAmt = BigInt(sig.evidence?.amount ?? 0);
+              if (sigAmt <= 0n) continue;
+              const linkedInstId = sig.evidence?.installmentId || suggestSignalInstallment(deal, acc, sig.evidence || {});
+              if (linkedInstId) {
+                pendingSignalByInst.set(linkedInstId, (pendingSignalByInst.get(linkedInstId) ?? 0n) + sigAmt);
+              }
+            }
+
+            for (const inst of acc.installments ?? []) {
+              const amt = inst?.amount != null ? BigInt(inst.amount) : 0n;
+              if (amt <= 0n || !isDate(inst.date)) continue;
+              const rem = inst.remaining != null ? BigInt(inst.remaining) : 0n;
+              const queuedForThisInst = pendingSignalByInst.get(inst.id) ?? 0n;
+              const effectiveUnpaid = rem - queuedForThisInst;
+              if (effectiveUnpaid <= 0n) continue;
+              if (inst.date > dueHorizon) continue;
+              const overdue = inst.date < DEMO_DAY;
+              const unpaidHere =
+                acc.remaining != null && effectiveUnpaid > BigInt(acc.remaining)
+                  ? BigInt(acc.remaining)
+                  : effectiveUnpaid;
+              const targetHash = firstFin ? '#financeiro/' + firstFin.id : '#show/' + activeConfirmedShows[0].id;
+              pushNotice({
+                id: 'inst-due:' + deal.id + ':' + (inst.id || inst.date),
+                dedupeKey: 'inst-due:' + deal.id + ':' + (inst.id || inst.date),
+                showId: activeConfirmedShows[0].id,
+                sector: firstFin ? 'financeiro' : 'comercial',
+                urgency: overdue ? 'urgent' : 'action',
+                kind: 'task',
+                done: false,
+                icon: 'wallet',
+                title: overdue ? 'Parcela vencida sem recebimento confirmado' : 'Parcela próxima do vencimento',
+                body:
+                  activeConfirmedShows[0].title +
+                  ' · vencimento ' +
+                  formatDate(inst.date) +
+                  ' · saldo previsto ' +
+                  money(unpaidHere) +
+                  '.',
+                actionLabel: firstFin ? 'Abrir recebimentos' : 'Abrir negociação',
+                hash: targetHash,
+              });
+            }
           }
         }
       }
@@ -1449,7 +1458,7 @@ export function myShowsView(state, ui, actor) {
           .join('')
       : '<p class="empty">Nenhum Show confirmado encontrado.</p>') +
     '</section>' +
-    '<section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade (D01)</h2>' +
+    '<section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade</h2>' +
     '<p class="muted">Datas declaradas como indisponíveis bloqueiam novas confirmações e aparecem como "Indisponível" na Agenda interna sem expor seu motivo pessoal a vendedores.</p></div>' +
     '<button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' +
     esc(ctx.artistName) +
@@ -1844,7 +1853,7 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
     const fixedArtist = ctx.isArtist ? ctx.artistName : artistArg || '';
     const defaultDate = trigger.dataset.unavDate || trigger.dataset.date || DEMO_DAY;
     if (!canManageUnavailability(state, actor, fixedArtist || null)) return;
-    title = 'Declarar indisponibilidade (D01)';
+    title = 'Declarar indisponibilidade';
     body =
       '<p class="subtitle">Bloqueia novas confirmações incompatíveis na data escolhida sem cancelar nem adiar Shows já confirmados. Na Agenda pública para vendedores aparece apenas "Indisponível".</p>' +
       (ctx.isArtist

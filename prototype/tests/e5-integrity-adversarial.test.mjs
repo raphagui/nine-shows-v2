@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ARTISTS,
+  DEMO_DAY,
   ROLES,
   addDeal,
   addEvidence,
   blankShow,
   changePhase,
   configureEnvironment,
+  expirePastNegotiations,
   findShow,
 } from '../src/domain.mjs';
 import { r1Seed } from '../src/r1-demo.mjs';
@@ -901,5 +903,63 @@ test('ADV15 · Arredondamento half-up unificado (18.000,02 / 3 = R$ 6.000,01) e 
     const jhowCsv = buildMetricCompositionCsv({ ...m.metrics.cache, entries: jhowEntries }, 'Filtro Jhow', true);
     assert.doesNotMatch(jhowCsv, /3 de 3/, 'CSV filtrado para Jhow não pode carregar cobertura estática 3 de 3');
     assert.match(jhowCsv, /1 de 1/, 'CSV filtrado recomputa cobertura real 1 de 1');
+  });
+});
+
+test('ADV16 + ADV17 · expirePastNegotiations determinístico/idempotente (preserva confirmados, sem data e futuros) + cancelamento canônico extrai data real do histórico sem injeção de canceledAt', () => {
+  withHo05((state) => {
+    state.deals = [];
+    const adminNine = actorWithContext('admin', NINE_TEAM_ID);
+    const samyr = actorWithContext('samyr', NINE_TEAM_ID);
+
+    // 1) Negociação ativa não confirmada com data anterior a DEMO_DAY (2026-12-02) -> expira automaticamente;
+    //    negociação sem data, negociação futura e Show confirmado passado permanecem intactos!
+    const dPastNeg = addDeal(state, adminNine, {
+      owner: 'samyr',
+      clientId: state.clients[0].id,
+      terms: 'ADV16 negociações',
+      shows: [
+        { ...blankShow(), id: 'adv16-past', artist: 'DJ Aimi', title: 'Neg Passada', date: '2026-12-02' },
+        { ...blankShow(), id: 'adv16-nodate', artist: 'Jhow', title: 'Neg Sem Data', date: '' },
+        { ...blankShow(), id: 'adv16-future', artist: 'DJ Keevin', title: 'Neg Futura', date: '2026-12-20' },
+        { ...blankShow(), id: 'adv16-conf', artist: 'DJ Aimi', title: 'Conf Passada', date: '2026-12-03', pricingMode: 'fee', fee: '5000,00' },
+      ],
+    });
+    addEvidence(state, dPastNeg, adminNine, { type: 'contract', file: 'c16.pdf', signed: true, scope: ['adv16-conf'] });
+    // Ajustar datas históricas anteriores a DEMO_DAY para o teste do relógio determinístico (preparação de data passada antes do boot)
+    dPastNeg.shows[0].date = '2026-11-15';
+    dPastNeg.shows[3].date = '2026-11-10';
+
+    const exp1 = expirePastNegotiations(state, DEMO_DAY);
+    assert.deepEqual(exp1, ['adv16-past'], 'Apenas a negociação não confirmada anterior a DEMO_DAY expira');
+    assert.equal(dPastNeg.shows[0].phase, 'expired');
+    assert.equal(dPastNeg.shows[1].phase, 'active', 'Negociação sem data permanece ativa');
+    assert.equal(dPastNeg.shows[2].phase, 'active', 'Negociação futura permanece ativa');
+    assert.equal(dPastNeg.shows[3].phase, 'active', 'Show confirmado passado NÃO expira');
+
+    // Idempotência na recarga
+    const histLenBefore = dPastNeg.shows[0].history.length;
+    const exp2 = expirePastNegotiations(state, DEMO_DAY);
+    assert.deepEqual(exp2, [], 'Segunda execução na recarga é 100% idempotente');
+    assert.equal(dPastNeg.shows[0].history.length, histLenBefore);
+
+    // Controle negativo de permissão em ADV11: vendedor comum NÃO pode criar operação externa apenas acompanhada
+    assert.throws(
+      () =>
+        addDeal(state, samyr, {
+          clientId: state.clients[0].id,
+          commercialOrigin: 'external_team',
+          originTeamId: 'team-alexia',
+          terms: 'Tentativa indevida vendedor',
+          shows: [{ ...blankShow(), id: 'adv11-deny', artist: 'DJ Alexia', title: 'Deny', date: '2026-12-28', pricingMode: 'fee', fee: '5000,00' }],
+        }),
+      /ADMIN Nine/,
+    );
+
+    // ADV17: Cancelamento canônico via changePhase extrai cancelDate diretamente do histórico sem mutar show.canceledAt
+    changePhase(state, dPastNeg, dPastNeg.shows[3], adminNine, 'canceled', 'Cancelamento canônico ADV17');
+    assert.equal(Object.hasOwn(dPastNeg.shows[3], 'canceledAt'), false);
+    const mDec = evaluateReportModel(buildReportProjection(state, adminNine), { scope: 'full', period: '2026-12' });
+    assert.equal(mDec.metrics.cancelEvents.value, 500000n);
   });
 });

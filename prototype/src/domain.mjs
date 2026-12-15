@@ -836,7 +836,8 @@ export function addDeal(state, role, input) {
   if (!canSell(role, state)) throw new Error('Este perfil consulta a Agenda.');
   const roleKey = actorParts(role).role || role;
   const info = activePersonLink(state, role);
-  const owner = (info.enforced ? info.isNineAdmin : isAdmin(roleKey)) ? (input.owner || roleKey) : roleKey;
+  const actorIsNineAdmin = info.enforced ? info.isNineAdmin : isAdmin(roleKey);
+  const owner = actorIsNineAdmin ? (input.owner || roleKey) : roleKey;
   if (!canSell(owner, state)) throw new Error('Selecione o vendedor responsável.');
   const client = requireClient(state, owner, input.clientId);
   if (!input.shows.length) throw new Error('Inclua uma apresentação.');
@@ -853,6 +854,35 @@ export function addDeal(state, role, input) {
     throw new Error('Uma apresentação deste rascunho já foi registrada. Consulte o Comercial.');
   }
   const shows = input.shows.map(show => preparePresentation(state,show,client));
+
+  // ADV11: Canonical authorized commercial origin (Nine commercial authorship vs accompanied external team sale)
+  const requestedExternalOrigin =
+    input.commercialOrigin === 'external_team' || input.externalSale === true;
+  let externalSale = false;
+  let originTeamId = null;
+  if (requestedExternalOrigin) {
+    if (!actorIsNineAdmin) {
+      throw new Error('Apenas ADMIN Nine pode registrar operação externa apenas acompanhada.');
+    }
+    const extTeams = (state.teams ?? []).filter(t => t.id !== 'team-nine' && t.participating !== false);
+    const inferredTeams = [...new Set(shows.map(s => domainShowFinanceTeam(state, s)).filter(tId => tId && tId !== 'team-nine'))];
+    const targetOrigin = String(input.originTeamId ?? '').trim() || (inferredTeams.length === 1 ? inferredTeams[0] : '');
+    if (!targetOrigin || !extTeams.some(t => t.id === targetOrigin)) {
+      throw new Error('Selecione a equipe externa participante autora desta venda acompanhada.');
+    }
+    if (shows.some(s => {
+      const sTeam = domainShowFinanceTeam(state, s);
+      return !sTeam || sTeam === 'team-nine';
+    })) {
+      throw new Error('Operação externa apenas acompanhada exige artista sob gestão de equipe externa participante.');
+    }
+    externalSale = true;
+    originTeamId = targetOrigin;
+    for (const s of shows) {
+      s.commercialTeamId = targetOrigin;
+    }
+  }
+
   const priceMode = shows.length > 1 && input.priceMode === 'individual' ? 'individual' : 'package';
   const pkg = shows.length > 1 && priceMode === 'package' ? projectPackageQuote(input) : null;
   const explicitTotal = shows.length > 1 ? (pkg ? pkg.total : cents(input.total, 'Valor global')) : null;
@@ -871,12 +901,16 @@ export function addDeal(state, role, input) {
   const deal = {
     id: uid(), owner, clientId: input.clientId, terms: input.terms.trim(),
     total, priceMode, explicitTotal,
+    commercialOrigin: externalSale ? 'external_team' : 'nine',
+    ...(externalSale ? { externalSale: true, originTeamId } : {}),
     ...(pkgComp ? { packageComposition: pkgComp } : {}),
     installments,
     specialConditions: readSpecialConditions(input.specialConditions),
     shows, evidence: [], history: [],
   };
-  for (const show of shows) record(show, role, 'Negociação criada');
+  for (const show of shows) {
+    record(show, role, externalSale ? 'Negociação criada (acompanhamento externo)' : 'Negociação criada');
+  }
   state.deals.push(deal);
   return deal;
 }

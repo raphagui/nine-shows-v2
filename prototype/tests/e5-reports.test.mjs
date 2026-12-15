@@ -123,10 +123,13 @@ function addConfirmedShow(s, {
   venueId = '',
   installments = null,
 } = {}) {
-  const client = s.clients.find((c) => c.owner === owner) || s.clients[0];
-  const deal = addDeal(s, owner, {
+  const actor = externalSale ? 'admin' : owner;
+  const client = s.clients.find((c) => c.owner === actor) || s.clients[0];
+  const deal = addDeal(s, actor, {
+    owner: actor,
     clientId: client.id,
     terms: title,
+    ...(externalSale ? { commercialOrigin: 'external_team', originTeamId } : {}),
     ...(installments ? { installments } : {}),
     shows: [
       {
@@ -145,14 +148,12 @@ function addConfirmedShow(s, {
     ],
   });
   const show = deal.shows[0];
-  addEvidence(s, deal, owner, {
+  addEvidence(s, deal, actor, {
     type: 'contract',
     scope: [show.id],
     signed: true,
     file: 'ctr-' + show.id + '.pdf',
   });
-  if (externalSale) deal.externalSale = true;
-  if (originTeamId) deal.originTeamId = originTeamId;
   // Stamp deterministic confirmation date on canonical evidence
   deal.evidence[0].at = saleDate + 'T12:00:00Z';
   return { deal, show };
@@ -308,8 +309,10 @@ test('S62 (D07.3) · 100k -> 90k vigente, 10k cancelado em novembro, sinal 2k pr
   });
   saveReceipt(s, cancShow.id, 'admin', { amount: '2000,00', date: '2026-10-15', book: 'internal', holder: 'nine-organization' });
   changePhase(s, cancDeal, cancShow, 'admin', 'canceled', 'Cancelado pelo contratante');
-  cancShow.canceledAt = '2026-11-05';
-  cancShow.refunds = [{ id: 'ref-1', amount: 200000, date: '2026-11-08', note: 'Devolução integral do sinal' }];
+  // Stamp deterministic November timestamp on the canonical changePhase history entry (no show.canceledAt injection!)
+  cancShow.history.at(-1).at = '2026-11-05T12:00:00Z';
+  // Analytical read-fixture only: operational write-flow for refunds/retentions/penalties remains open in D05 (partial coverage)
+  cancShow.refunds = [{ id: 'ref-1', amount: 200000, date: '2026-11-08', note: 'Devolução integral do sinal (fixture leitura D05 aberta)' }];
 
   const proj = buildReportProjection(s, 'admin');
   const mOct = evaluateReportModel(proj, { scope: 'full', period: '2026-10' });

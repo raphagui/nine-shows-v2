@@ -19,6 +19,7 @@ import {
   formatRangeLabel,
   groupMetricSpec,
   isCommercialRankingShared,
+  recomputeSpecFromEntries,
   resolveActiveMetricKey,
   resolveComparisonRange,
   resolvePeriodRange,
@@ -645,11 +646,9 @@ function renderActiveMetricTable(repUi, model, activeKey) {
             : 'Não confirmada'
           : formatMoneyBig(e.v),
     ],
-    source: {
-      ...spec,
+    source: recomputeSpecFromEntries(spec, [e], {
       title: (e.s?.artist || '') + ' · ' + (e.s?.title || ''),
-      entries: [e],
-    },
+    }),
   }));
   return renderPaginatedTable(repUi, 'Registros · ' + spec.title, ['Show / artista', 'Data pertinente', 'Natureza', 'Contribuição'], rows, true);
 }
@@ -703,20 +702,21 @@ function renderRankingPanel(state, projection, repUi, model) {
               '</small></div></div>'
             );
           }
-          const sellerShows = model.soldOwn.filter((s) => s.sellerId === r.sellerId);
-          const sellerSpec = {
-            ...model.metrics.sold,
+          const rankEntries = byValue
+            ? (r.valueEntries?.length
+                ? r.valueEntries
+                : model.soldOwn
+                    .filter((s) => s.sellerId === r.sellerId)
+                    .map((s) => ({ s, v: s.gross, d: s.saleDate, kind: 'Venda confirmada vigente', extra: s.seller })))
+            : (r.countEntries?.length
+                ? r.countEntries
+                : model.soldOwn
+                    .filter((s) => s.sellerId === r.sellerId)
+                    .map((s) => ({ s, v: 1n, d: s.saleDate, kind: 'Apresentação confirmada vigente', extra: s.seller })));
+          const sellerSpec = recomputeSpecFromEntries(model.metrics.sold, rankEntries, {
             title: r.seller + ' · ' + (byValue ? 'Volume vigente' : 'Apresentações confirmadas'),
             type: byValue ? 'sum' : 'count',
-            value: byValue ? r.volume : BigInt(r.count),
-            entries: sellerShows.map((s) => ({
-              s,
-              v: byValue ? s.gross : 1n,
-              d: s.saleDate,
-              kind: 'Venda confirmada vigente',
-              extra: s.seller,
-            })),
-          };
+          });
           const srcId = addSource(sellerSpec);
           return (
             '<button type="button" class="ux04-rankline is-clickable" data-action="report-open-source" data-source="' +
@@ -1043,7 +1043,7 @@ export function reportsView(state, ui, actor) {
 
     const convMeta = m.conversion.extraMeta || { confirmed: 0, lost: 0, open: 0 };
     const convPanel = renderPanel(
-      'Conversão de negociações (D07.5)',
+      'Conversão de negociações',
       'Baseada somente em negociações cadastradas com desfecho — sem exigir sondagens ou CRM.',
       '<div class="ux04-conv-box" data-conversion-summary>' +
         '<div><small>Taxa de conversão</small><strong>' + esc(formatMetricValue(m.conversion)) + '</strong></div>' +
@@ -1102,11 +1102,11 @@ export function reportsView(state, ui, actor) {
         formatMoneyBig(s.gross),
         formatMoneyBig(s.cache),
       ],
-      source: {
-        ...m.sold,
-        title: s.artist + ' · ' + s.title,
-        entries: [{ s, v: s.gross, d: s.saleDate, kind: 'Venda vigente', extra: s.seller }],
-      },
+      source: recomputeSpecFromEntries(
+        m.sold,
+        [{ s, v: s.gross, d: s.saleDate, kind: 'Venda vigente', extra: s.seller }],
+        { title: s.artist + ' · ' + s.title },
+      ),
     }));
 
     bodyHtml =
@@ -1117,7 +1117,7 @@ export function reportsView(state, ui, actor) {
       '<div class="ux04-grid">' +
       convPanel +
       renderPanel(
-        'Cancelamentos e volume original (D07.3)',
+        'Cancelamentos e volume original',
         'Mês da venda original e mês do evento de cancelamento permanecem separados.',
         renderBreakdown([m.soldOriginal, m.sold, m.cancel, m.cancelEvents]),
       ) +
@@ -1140,8 +1140,15 @@ export function reportsView(state, ui, actor) {
       const kCache = ss.filter((s) => s.cache != null);
       const kGross = ss.filter((s) => s.gross != null);
       const vol = kGross.reduce((acc, s) => acc + s.gross, 0n);
-      const avgCache = kCache.length ? kCache.reduce((a, s) => a + s.cache, 0n) / BigInt(kCache.length) : null;
-      const avgGross = kGross.length ? vol / BigInt(kGross.length) : null;
+      const halfUpDiv = (sumBig, len) => {
+        if (!len) return null;
+        const den = BigInt(len);
+        const sign = sumBig < 0n ? -1n : 1n;
+        const abs = sumBig < 0n ? -sumBig : sumBig;
+        return sign * ((abs + den / 2n) / den);
+      };
+      const avgCache = kCache.length ? halfUpDiv(kCache.reduce((a, s) => a + s.cache, 0n), kCache.length) : null;
+      const avgGross = kGross.length ? halfUpDiv(vol, kGross.length) : null;
       const closedN = ss.filter((s) => s.closed).length;
       return {
         v: vol,
@@ -1155,11 +1162,11 @@ export function reportsView(state, ui, actor) {
           formatMoneyBig(avgCache) + ' · ' + kCache.length + '/' + ss.length,
           formatMoneyBig(avgGross) + ' · ' + kGross.length + '/' + ss.length,
         ],
-        source: {
-          ...m.sold,
-          title: artist + ' · Apresentações vigentes',
-          entries: ss.map((s) => ({ s, v: s.gross, d: s.saleDate, kind: 'Apresentação vigente', extra: s.team })),
-        },
+        source: recomputeSpecFromEntries(
+          m.sold,
+          ss.map((s) => ({ s, v: s.gross, d: s.saleDate, kind: 'Apresentação vigente', extra: s.team })),
+          { title: artist + ' · Apresentações vigentes' },
+        ),
       };
     });
 
@@ -1215,7 +1222,7 @@ export function reportsView(state, ui, actor) {
         e.extra,
         formatMoneyBig(e.v),
       ],
-      source: { ...m.clientReceipts, title: 'Recebimento · ' + (e.s?.title || ''), entries: [e] },
+      source: recomputeSpecFromEntries(m.clientReceipts, [e], { title: 'Recebimento · ' + (e.s?.title || '') }),
     }));
 
     bodyHtml =
@@ -1244,7 +1251,7 @@ export function reportsView(state, ui, actor) {
           ) +
           renderPanel(
             'Previsão futura, recebimentos, comissões e repasses',
-            'Horizonte futuro preservado (UX4-Q04) sem misturar previsão, caixa e repasse.',
+            'Horizonte futuro preservado sem misturar previsão, caixa e repasse.',
             renderBreakdown([
               m.plan,
               m.planFuture,
@@ -1338,7 +1345,7 @@ export function reportsView(state, ui, actor) {
       ) +
       renderPanel(
         'Despesas por descrição existente',
-        'Agrupamento das descrições já registradas, sem exigir nova classificação obrigatória (D06.5).',
+        'Agrupamento das descrições já registradas, sem exigir nova classificação obrigatória.',
         descSpecs.length ? renderBreakdown(descSpecs) : '<p class="empty">Nenhuma despesa paga neste recorte.</p>',
       ) +
       '<p class="note">Cobertura externa parcial: despesas de equipes externas sem gestão Nine podem não constar neste ambiente e nunca são presumidas como zero.</p>';
@@ -1377,24 +1384,7 @@ export function openReportSourceModal(trigger, sourceSpec, state, actor, ui, onN
       }
       return true;
     });
-    const known = entries.filter((e) => e.v != null);
-    let val = null;
-    if (sp.type === 'count') val = BigInt(entries.length);
-    else if (sp.type === 'distinct') val = BigInt(new Set(entries.map((e) => e.distinctKey ?? e.extra)).size);
-    else if (sp.type === 'pct') {
-      const conf = entries.filter((e) => e.v === 1n).length;
-      val = entries.length ? BigInt(Math.round((conf * 1000) / entries.length)) : null;
-    } else if (sp.type === 'avg') {
-      val = known.length ? known.reduce((a, e) => a + BigInt(e.v), 0n) / BigInt(known.length) : null;
-    } else {
-      val = entries.length && !known.length ? null : known.reduce((a, e) => a + BigInt(e.v), 0n);
-    }
-    return {
-      ...sp,
-      entries,
-      value: val,
-      status: !sp.applicable ? 'na' : val == null ? 'unknown' : known.length < entries.length ? 'partial' : 'ok',
-    };
+    return recomputeSpecFromEntries(sp, entries);
   };
 
   const triggerDownload = (filename, content) => {

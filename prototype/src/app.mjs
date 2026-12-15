@@ -1,7 +1,7 @@
 import {
   ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canAccessCommercial, canEditShowLocal, canManageAgreement, canRead, canReadShow,
   canSee, canSell, changePhase, clientsFor, commercialValue, configureEnvironment, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
-  editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
+  editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, expirePastNegotiations, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
 import { RUNTIME } from './runtime-config.mjs';
@@ -140,6 +140,17 @@ let savedState = snapshot();
 let state = readState(savedState);
 let incompatible = !state;
 state ??= seed();
+// ADV16 / S27: Deterministic clock expiration on boot/load (idempotent, never touches confirmed, undated or future negotiations!)
+if (!incompatible) {
+  const autoExpired = expirePastNegotiations(state, DEMO_DAY);
+  if (autoExpired.length > 0 && savedState.raw != null) {
+    try {
+      const serialized = JSON.stringify(state);
+      localStorage.setItem(STATE_KEY, serialized);
+      savedState = { key: STATE_KEY, raw: serialized };
+    } catch { /* Mantém estado em memória caso localStorage esteja indisponível. */ }
+  }
+}
 let storageMessage = incompatible ? 'O navegador tem dados de teste incompatíveis. O conteúdo original foi preservado.' : '';
 const staleMessage = 'As informações foram salvas em outra aba. Carregue os dados atuais e revise seu rascunho.';
 const initialRole = RUNTIME.priorRoleKey ? (stored(ROLE_KEY) ?? stored(RUNTIME.priorRoleKey)) : stored(ROLE_KEY);
@@ -741,7 +752,7 @@ function syncDraft() {
   const form = document.querySelector('#new-form');
   if (!form || !ui.draft) return;
   const { draft } = ui;
-  for (const key of ['owner', 'clientId', 'total', 'terms', 'priceMode', 'packageMode', 'packageFee', 'packageLogistics', 'packageGlobalFee', 'packageGlobalLogistics']) {
+  for (const key of ['owner', 'commercialOrigin', 'originTeamId', 'clientId', 'total', 'terms', 'priceMode', 'packageMode', 'packageFee', 'packageLogistics', 'packageGlobalFee', 'packageGlobalLogistics']) {
     const control = form.elements.namedItem(key);
     if (control) draft[key] = control.value;
   }
@@ -2545,6 +2556,14 @@ app.addEventListener('change', async event => {
     }
     persistDraft();
     render('[name="owner"]');
+  } else if ((field.name === 'commercialOrigin' || field.name === 'originTeamId') && field.closest('#new-form')) {
+    syncDraft();
+    if (ui.draft.commercialOrigin === 'external_team' && !ui.draft.originTeamId) {
+      const firstExt = (state.teams ?? []).find(t => t.id !== 'team-nine' && t.participating !== false);
+      if (firstExt) ui.draft.originTeamId = firstExt.id;
+    }
+    persistDraft();
+    render('[name="' + field.name + '"]');
   } else if (field.matches('[data-client]')) {
     showClientContact(field);
     syncDraft();
