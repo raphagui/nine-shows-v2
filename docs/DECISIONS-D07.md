@@ -66,3 +66,7 @@ Operador reafirma que vendedor deve consultar seus próprios relatórios, artist
 
 ### Autorização experimental UX-04 integrada (14/12/2026)
 Operador solicita avançar sem aguardar seus testes, corrigir achados e integrar evolução R3/relatórios por função, junto à varredura geral. [Missão integrada](../reviews/PROTOTYPE_E5_CONSOLIDATION_REPORTS_MISSION.md) define escopo e critérios A–D, catálogo de métricas com fonte canônica, S60–65, UX4-Q01–05, permissões D03/D07.6, comparação e rastreabilidade. Não é aceite de fórmula fina, compartilhamento de ranking, novo CRM, segurança real, homologação ou autorização para produção. Padrão de ranking privado no ensaio e síntese full/própria conforme D07.1 são escolhas reversíveis de laboratório. Declarações ausentes e questões materiais permanecem explícitas.
+
+
+### Revisão independente da integração R3 (15/12/2026)
+Consolidação publicada @ 6e1c04c268901919ec4568b4cf0abde3efc71c95. [Parecer e reproduções RP01–05/RP06](../reviews/PROTOTYPE_E5_CONSOLIDATION_REVIEW.md): pacote global sem atribuição não é valor individual, depósito misto precisa distinguir titularidade e contribuições, fatos pagos persistem após cancelamento, cobertura desconhecida não equivale zero, ranking deve explicitar recorte e respeitar privacidade. RP06 triagem estática de comissões, autorização e fatos/datas; não declaração de falhas confirmadas. Não alterar semântica de negócio; corrigir antes de promover baseline e validar com Codex/revisão independente, sem homologação.
