@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { desktop, fits, mobile, open, role, setup } from './browser-support.mjs';
+import { acknowledgeBrowserImpact, desktop, fits, mobile, open, role, setup } from './browser-support.mjs';
 
 let env;
 test.before(async () => { env = await setup(); });
@@ -311,6 +311,7 @@ test('HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste
     await agA.locator('[name="sh-0-price"]').fill('6000');
     assert.match(await agA.locator('[data-agreement-total]').innerText(), /10\.500,00/);
     await agA.getByRole('button', { name: 'Salvar acordo' }).click();
+    await acknowledgeBrowserImpact(page);
     await agA.waitFor({ state: 'hidden' });
     assert.match(await page.locator('.deal-panel').innerText(), /10\.500,00/);
     assert.match(await page.locator('.deal-panel').innerText(), /Valor comercial desta apresentação\s*R\$\s*6\.000,00/);
@@ -332,6 +333,7 @@ test('HARM-C01 E2E · editar acordo por apresentação nas fichas A e B persiste
     await agB.locator('[name="sh-1-logistics"]').fill('2000');
     assert.match(await agB.locator('[data-agreement-total]').innerText(), /12\.000,00/);
     await agB.getByRole('button', { name: 'Salvar acordo' }).click();
+    await acknowledgeBrowserImpact(page);
     await agB.waitFor({ state: 'hidden' });
     await page.reload();
     await page.locator('#deal-heading').waitFor();

@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDeal, addEvidence, blankShow } from '../src/domain.mjs';
@@ -32,7 +33,7 @@ for (const reversed of [false, true]) {
             if (book === 'external') evidence.receiptOrigin = { book, holder, originShow, reference: 'Extrato sintético' };
             else Object.assign(request, { book, holder, originShow });
             const a = deal.shows.find(s => s.id === 'A');
-            changeScopes(state, 'A', 'admin', { assignment: a.productionAssignment, finance: 'internal' });
+            acknowledgeImpact(token => changeScopes(state, 'A', 'admin', { assignment: a.productionAssignment, finance: 'internal' }, token));
             reviewSignal(state, route, 'finance', { signalId: evidence.id, status: 'missing' });
             assert.equal(deal.receipts?.length ?? 0, 0);
             for (const role of ['ana', 'bruno', 'artist', 'manager', 'lia']) {

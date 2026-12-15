@@ -354,6 +354,28 @@ export function deriveNotifications(state, actor) {
       }
     }
 
+    const changes = dealVisibleShows
+      .filter(show => show.commercialFinanceNotices?.[viewTeamId] &&
+        !closed(show, viewTeamId) && !showReviewForTeam(show, viewTeamId) && canOpenShowFinance(state, actor, show))
+      .map(show => ({ show, change: show.commercialFinanceNotices[viewTeamId] }))
+      .sort((a, b) => b.change.at.localeCompare(a.change.at));
+    const latest = changes[0];
+    if (latest) {
+      const { show, change } = latest;
+      pushNotice({
+        id: 'fin-commercial:' + viewTeamId + ':' + change.id,
+        dedupeKey: 'fin-commercial:' + viewTeamId + ':' + deal.id,
+        showId: show.id,
+        sector: 'financeiro',
+        kind: 'info',
+        icon: 'wallet',
+        title: 'Acordo alterado com impacto financeiro',
+        body: show.title + ' · confira os efeitos da alteração nos registros existentes.',
+        actionLabel: 'Abrir Financeiro',
+        hash: '#financeiro/' + show.id,
+      });
+    }
+
     // 4. Produção em aberto (prestação não entregue no contexto do ator)
     for (const s of dealVisibleShows) {
       if (s.confirmedWith && s.phase === 'active' && canOpenShowProduction(state, actor, s) && !ctx.isArtist) {

@@ -1,6 +1,8 @@
+import { applyCommercialChange } from './commercial-impact.mjs';
 import { ARTISTS, priceGroups, cents, commercialValue, componentTotal, findShow, isAdmin, isDate, percentUnits, uid } from './domain.mjs';
 import {
   activeEntries,
+  canOpenFinance,
   canEditFinance,
   canonicalCreditor,
   entryName,
@@ -14,6 +16,7 @@ import {
   NINE_TEAM_ID,
   actorHandle,
   canOpenArtistProfile,
+  canSeeShow,
   isClosedForTeam,
   resolveActor,
   showFinanceTeamId,
@@ -248,6 +251,17 @@ export const termsOf = (show, state, deal, viewTeamId = NINE_TEAM_ID) =>
       : (last(show?.economicTerms) ?? { scope: show?.financeScope });
 export function saveTerms(state, id, role, input) {
   const { deal, show, teamId } = openAccount(state, id, role);
+  const previous = termsOf(show, state, deal, teamId);
+  if (teamId === NINE_TEAM_ID && (previous.scope !== input.scope ||
+      (input.financeTeamId && input.financeTeamId !== showFinanceTeamId(state, show)))) {
+    return applyCommercialChange(state, deal, role, ['financial-responsibility', id, input], null,
+      next => saveTermsDraft(next, id, role, input), { requireAwareness: false });
+  }
+  return saveTermsDraft(state, id, role, input);
+}
+
+function saveTermsDraft(state, id, role, input) {
+  const { deal, show, teamId } = openAccount(state, id, role);
   const isLocalExternal = teamId !== NINE_TEAM_ID;
   const previous = termsOf(show, state, deal, teamId);
   const existingList = isLocalExternal ? (show.teamEconomicTerms?.[teamId] ?? []) : (show.economicTerms ?? []);
@@ -347,12 +361,20 @@ function priceDependency(deal, show) {
 }
 
 export function savePrices(state, id, role, input) {
+  const found = findShow(state, id);
+  requireValue(found, 'Apresentação fora do seu escopo.');
+  return applyCommercialChange(state, found.deal, role, ['financial-allocation', id, input], null,
+    next => savePricesDraft(next, id, role, input), { requireAwareness: false });
+}
+
+function savePricesDraft(state, id, role, input) {
   const { deal, show } = findShow(state, id) ?? {};
   const isFirstPrices = !deal?.showPrices?.length;
   const priceReason = input.reason?.trim() || (isFirstPrices ? 'Valores individuais definidos pelo Financeiro' : '');
   const ctx = state?.people ? resolveActor(state, role) : null;
   const allowedPriceRole = state?.people
-    ? ctx.active && (ctx.isNineAdmin || (!ctx.isExternalCtx && (ctx.isFinance || ctx.isManager)))
+    ? ctx.active && (canOpenFinance(role, show, state) && (ctx.isNineAdmin || (!ctx.isExternalCtx && ctx.isFinance)) ||
+        !ctx.isExternalCtx && ctx.isManager && canSeeShow(state, role, show, deal))
     : (actorHandle(role) === 'manager' || financeAccess(role));
   requireValue(
     show &&
@@ -364,22 +386,20 @@ export function savePrices(state, id, role, input) {
     'Informe o acordo que sustenta a atribuição por Show.',
   );
   const priorValues = last(deal.showPrices)?.values ?? {};
+  if (state.people && (!ctx.isNineAdmin || ctx.isExternalCtx)) {
+    requireValue(deal.shows.every(member => !Object.hasOwn(input.values, member.id) ||
+      canSeeShow(state, role, member, deal)), 'Atribuição financeira fora do seu escopo.');
+  }
   const values = Object.fromEntries(deal.shows.map(s => [s.id,Object.hasOwn(input.values,s.id) ? cents(input.values[s.id]) : priorValues[s.id] ?? null]));
   for (const group of priceGroups(deal)) {
     const assigned = sum(group.shows.map(s=>values[s.id] ?? commercialValue(s) ?? 0));
     requireValue(group.total == null ? assigned === 0n : assigned <= BigInt(group.total),'Atribuição excede o total do acordo ou total desconhecido.');
   }
-  const before = deal.shows.map(s=>[individual(deal,s),priceDependency(deal,s)]);
   const priorSources = last(deal.showPrices)?.sources;
   const sources = Object.fromEntries(deal.shows.map(s => [s.id,
     !Object.hasOwn(input.values,s.id) && Object.hasOwn(priorSources ?? {},s.id)
       ? priorSources[s.id] : commercialValue(s)]));
   (deal.showPrices ??= []).push({id:uid(),values,sources,reason:priceReason,...stamp(role)});
-  deal.shows.forEach((s,i) => {
-    if (closed(s) && (before[i][0] !== individual(deal,s) || before[i][1] !== priceDependency(deal,s))) {
-      s.financialReview = { version: last(s.closures).version, reason: priceReason, ...stamp(role) };
-    }
-  });
 }
 export function economic(state, id, options = {}) {
   const viewTeamId = options?.viewTeamId || NINE_TEAM_ID;

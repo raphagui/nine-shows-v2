@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -667,7 +668,7 @@ test('PF-R01 e PF-R02 · mudança de gestão/cancelamento preserva repasses hist
   assert.equal(tp.internalNetCash, 500000n);
 
   // PF-R01: alterar gestão financeira do Show externo para interna OU cancelar o Show externo NÃO apaga o repasse histórico!
-  changeScopes(state, sExt.id, 'admin', { assignment: 'lia', finance: 'internal' });
+  acknowledgeImpact(token => changeScopes(state, sExt.id, 'admin', { assignment: 'lia', finance: 'internal' }, token));
   tp = dealTeamPosition(state, deal);
   assert.equal(tp.transfers.filter((t) => !t.voided).length, 1);
   assert.equal(tp.hasHistoricalTransfers, true);
@@ -675,7 +676,7 @@ test('PF-R01 e PF-R02 · mudança de gestão/cancelamento preserva repasses hist
   assert.equal(tp.internalNetCash, 500000n);
 
   // Cancelar o Show irmão também preserva o histórico
-  changePhase(state, deal, sExt, 'admin', 'canceled', 'Cancelamento parcial pós-repasse');
+  acknowledgeImpact(token => changePhase(state, deal, sExt, 'admin', 'canceled', 'Cancelamento parcial pós-repasse', null, token));
   tp = dealTeamPosition(state, deal);
   assert.equal(tp.transfers.filter((t) => !t.voided).length, 1);
   assert.equal(tp.hasHistoricalTransfers, true);

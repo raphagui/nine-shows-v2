@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -298,12 +299,12 @@ test('Checkpoint B Browser 3 (ADV06 + ADV09 / RP03 + RP04) · Cobertura externa 
     const dec1 = declareTeamFeePayment(s, 'b6-exc', matheusExt, { amount: '1000,00', date: '2026-11-18' });
     confirmTeamFeePayment(s, 'b6-exc', adminNine, { entryId: dec1.id, holderId: 'nine-organization', date: '2026-11-18' });
     overrideShowTeamFee(s, 'b6-exc', adminNine, { mode: 'fixed', amount: '800,00', reason: 'Redução 800' });
-    changePhase(s, d, d.shows[2], adminNine, 'canceled', 'Cancelado com excedente');
+    acknowledgeImpact(token => changePhase(s, d, d.shows[2], adminNine, 'canceled', 'Cancelado com excedente', null, token));
 
     overrideShowTeamFee(s, 'b6-nl', adminNine, { mode: 'fixed', amount: '50,00', reason: 'Taxa 50' });
     const dec2 = declareTeamFeePayment(s, 'b6-nl', matheusExt, { amount: '50,00', date: '2026-11-19' });
     markTeamFeeNotLocated(s, 'b6-nl', adminNine, { entryId: dec2.id, note: 'Não localizado' });
-    changePhase(s, d, d.shows[3], adminNine, 'canceled', 'Cancelado com não localizada');
+    acknowledgeImpact(token => changePhase(s, d, d.shows[3], adminNine, 'canceled', 'Cancelado com não localizada', null, token));
     return s;
   });
 

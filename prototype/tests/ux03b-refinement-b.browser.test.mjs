@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { createRequire } from 'node:module';
-import { desktop, mobile, setup } from './browser-support.mjs';
+import { desktop, mobile, setup, openOfflineHtml } from './browser-support.mjs';
 
 const require = createRequire(import.meta.url);
 const axeSource = require('axe-core').source;
@@ -48,7 +48,7 @@ test('B1 H06/H08 · UI offline: abas segmentadas, setas ↗ vermelha / ↘ verde
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(HO05_URL.href + '#financeiro');
+    await openOfflineHtml(page, HO05_URL, '#financeiro');
     await page.locator('.r-segmented-tabs').waitFor();
     const tabStyles = await page.locator('.r-segmented-tabs').evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -64,7 +64,7 @@ test('B1 H06/H08 · UI offline: abas segmentadas, setas ↗ vermelha / ↘ verde
     assert.notEqual(tabStyles.activeBg, 'rgb(212, 244, 119)', 'Aba secundária segmentada não pode usar verde-lima da nav global');
 
     // Criar pacote misto 20k (Jhow 5k Nine / DJ Alexia 15k Externa)
-    await page.goto(HO05_URL.href + '#novo/2026-12-26');
+    await openOfflineHtml(page, HO05_URL, '#novo/2026-12-26');
     const form = page.locator('#new-form');
     const initArtist = form.locator('[data-initial-artist]');
     if (await initArtist.count()) await initArtist.selectOption('Jhow');
@@ -88,7 +88,7 @@ test('B1 H06/H08 · UI offline: abas segmentadas, setas ↗ vermelha / ↘ verde
     await d.getByRole('button', { name: 'Vincular contrato' }).click();
     await d.waitFor({ state: 'hidden' });
 
-    await page.goto(HO05_URL.href + '#financeiro/' + jhowId);
+    await openOfflineHtml(page, HO05_URL, '#financeiro/' + jhowId);
     await page.getByRole('button', { name: 'Definir valores dos Shows', exact: true }).first().click();
     d = activeDialog(page);
     await d.locator('input[name^="value-"]').nth(0).fill('5000,00');
@@ -141,7 +141,7 @@ test('B2 H09 · UI offline: Central Taxas de equipes lista isentos, edita direta
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(HO05_URL.href + '#financeiro/taxas');
+    await openOfflineHtml(page, HO05_URL, '#financeiro/taxas');
     await page.locator('[data-team-fees-panel]').waitFor();
 
     // 1) Shows externos isentos já aparecem na central com "Editar taxa" direto e 0 pendências abertas!
@@ -208,7 +208,7 @@ test('B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN
   page.on('pageerror', (e) => errors.push(e.message));
   try {
     // 1) Como Guilherme (ADMIN Nine): criar pacote misto 20k (Jhow 5k Nine / DJ Alexia 15k Externa)
-    await page.goto(HO05_URL.href + '#novo/2026-12-27');
+    await openOfflineHtml(page, HO05_URL, '#novo/2026-12-27');
     const form = page.locator('#new-form');
     const initArtist = form.locator('[data-initial-artist]');
     if (await initArtist.count()) await initArtist.selectOption('Jhow');
@@ -234,7 +234,7 @@ test('B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN
     await d.getByRole('button', { name: 'Vincular contrato' }).click();
     await d.waitFor({ state: 'hidden' });
 
-    await page.goto(HO05_URL.href + '#financeiro/' + jhowId);
+    await openOfflineHtml(page, HO05_URL, '#financeiro/' + jhowId);
     await page.getByRole('button', { name: 'Definir valores dos Shows', exact: true }).first().click();
     d = activeDialog(page);
     await d.locator('input[name^="value-"]').nth(0).fill('5000,00');
@@ -243,7 +243,7 @@ test('B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN
     await d.waitFor({ state: 'hidden' });
 
     // 2) Conceder acesso de Gestor a Matheus na Equipe DJ Alexia
-    await page.goto(HO05_URL.href + '#pessoa/matheus');
+    await openOfflineHtml(page, HO05_URL, '#pessoa/matheus');
     await page.getByRole('button', { name: 'Conceder acesso', exact: true }).click();
     d = activeDialog(page);
     await d.locator('input[name="active"]').check();
@@ -252,7 +252,7 @@ test('B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN
     await d.waitFor({ state: 'hidden' });
 
     // 3) Entrar como Matheus (Gestor da Equipe DJ Alexia)
-    await page.goto(HO05_URL.href + '#login');
+    await openOfflineHtml(page, HO05_URL, '#login');
     await page.locator('#login-account').selectOption('matheus');
     await page.getByRole('button', { name: /Entrar/i }).click();
     await page.getByRole('heading', { level: 1, name: /Olá, Matheus/i }).waitFor();
@@ -284,7 +284,7 @@ test('B3 H10 · UI offline: Comercial externo visível ao gestor externo e ADMIN
     await saveShot(page, 'b3-comercial-externo-ficha-1440.png');
 
     // 5) URL direta para irmão Nine (#show/<jhowId>) -> Acesso restrito!
-    await page.goto(HO05_URL.href + '#show/' + jhowId);
+    await openOfflineHtml(page, HO05_URL, '#show/' + jhowId);
     await page.getByRole('heading', { level: 1, name: 'Acesso restrito' }).waitFor();
 
     assert.deepEqual(errors, []);
@@ -307,11 +307,11 @@ test('B4 H11 · UI offline: alinhamento milimétrico do shell comum nas 9 rotas 
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     try {
-      await page.goto(HO05_URL.href + '#inicio');
+      await openOfflineHtml(page, HO05_URL, '#inicio');
       await page.locator('main h1').waitFor();
       const rects = [];
       for (const hash of routes) {
-        await page.goto(HO05_URL.href + hash);
+        await openOfflineHtml(page, HO05_URL, hash);
         await page.locator('main h1').waitFor();
         const m = await page.evaluate(() => {
           const rect = (sel) => {
@@ -360,7 +360,7 @@ test('B5 H12 · UI offline: hierarquia de avisos (não lida / lida pendente com 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(HO05_URL.href + '#notificacoes');
+    await openOfflineHtml(page, HO05_URL, '#notificacoes');
     await page.getByRole('heading', { level: 1, name: 'Notificações' }).waitFor();
     await runAxe(page, 'B5 Notificacoes Unread');
 
@@ -391,14 +391,14 @@ test('B5 H12 · UI offline: hierarquia de avisos (não lida / lida pendente com 
     await d.getByRole('button', { name: 'Confirmar recebimento do sinal', exact: true }).click();
     await d.waitFor({ state: 'hidden' });
 
-    await page.goto(HO05_URL.href + '#notificacoes');
+    await openOfflineHtml(page, HO05_URL, '#notificacoes');
     const headerResolved = await page.locator('.sectionhead p.muted').first().innerText();
     const matchResolved = headerResolved.match(/(\d+)\s+não lidas\s+·\s+(\d+)\s+pendências/);
     assert.ok(matchResolved);
     assert.equal(Number(matchResolved[2]), initialPending - 1, 'Confirmar sinal real reduz pendências em 1 na central');
 
     // Verificar isolamento da edição técnica offline (zero vazamento HO05)
-    await page.goto(TECH_URL.href + '#inicio');
+    await openOfflineHtml(page, TECH_URL, '#inicio');
     await page.locator('main h1').waitFor();
     const techText = await page.locator('body').innerText();
     assert.doesNotMatch(techText, /DJ Aimi|DJ Alexia|DJ Keevin|Guilherme Duarte|Baile Horizonte/);

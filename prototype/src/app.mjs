@@ -1,5 +1,6 @@
+import { commercialConfirmation, showCommercialImpact } from './commercial-impact-view.mjs';
 import {
-  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignal, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canAccessCommercial, canEditShowLocal, canManageAgreement, canRead, canReadShow,
+  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignals, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canAccessCommercial, canEditShowLocal, canManageAgreement, canRead, canReadShow,
   canSee, canSell, changePhase, clientsFor, commercialValue, configureEnvironment, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, expirePastNegotiations, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
@@ -214,7 +215,7 @@ function saveChange(change, { reset = false, valid = () => true } = {}) {
     if (incompatible && !reset) throw new Error('O estado armazenado é incompatível. O registro original foi preservado.');
     const next = reset ? seed() : structuredClone(state);
     const result = change(next);
-    if (!reset) auditClosedChanges(state,next,ui.role);
+    if (!reset) auditClosedChanges(state, next, currentActor());
     const serialized = JSON.stringify(next);
     if (!sameSnapshot(snapshot(), savedState)) {
       storageMessage = staleMessage;
@@ -3661,7 +3662,7 @@ async function submitOperation(form, submitter = null) {
   update(message, '#p02-' + section);
 }
 
-function editCommercial(state, id, role, form, data) {
+function editCommercial(state, id, role, form, data, confirmation) {
   const { deal, show } = findShow(state, id);
   const kind = form.dataset.form;
   const result = (message, focus, keepEvidence = true) => ({ message, focus, keepEvidence });
@@ -3674,20 +3675,18 @@ function editCommercial(state, id, role, form, data) {
       venueId: data.get('venueId') ?? '',
       city: data.get('city') ?? '',
       address: data.get('address') ?? '',
-    });
+    }, confirmation);
     return { ...result('Apresentação incluída em negociação.', 'h1'), destination: member.id };
   }
   if (kind === 'extend-signal') {
     const targets = data.getAll('scope').filter(Boolean);
     const showIds = targets.length ? targets : [id];
     const baseReq = form.dataset.requestId;
-    for (const showId of showIds) {
-      extendSignal(state, deal, role, {
-        signalId: data.get('signalId'),
-        showId,
-        requestId: showIds.length === 1 ? baseReq : baseReq + ':' + showId,
-      });
-    }
+    extendSignals(state, deal, role, showIds.map(showId => ({
+      signalId: data.get('signalId'),
+      showId,
+      requestId: showIds.length === 1 ? baseReq : baseReq + ':' + showId,
+    })), confirmation);
     return result('Abrangência ampliada. O recebimento e suas atribuições foram preservados.', '#confirmation h2', false);
   }
   if (kind === 'partial') {
@@ -3695,12 +3694,12 @@ function editCommercial(state, id, role, form, data) {
       target: data.get('target'),
       fee: data.get('fee') ?? '',
       logistics: data.get('logistics') ?? '',
-    });
+    }, confirmation);
     return result('Composição conhecida atualizada. Total preservado.', '#edit-partial');
   }
   if (kind === 'pacts') {
     const values = Object.fromEntries(deal.shows.map(s => [s.id, data.get('pact-' + s.id) ?? '']));
-    editPactedShowValues(state, deal, role, { values });
+    editPactedShowValues(state, deal, role, { values }, confirmation);
     return result('Valores individuais pactuados salvos. Total do pacote preservado.', '#edit-pacts');
   }
   if (kind === 'conditions' || kind === 'deal-conditions') {
@@ -3728,7 +3727,7 @@ function editCommercial(state, id, role, form, data) {
       [targetField]: cleaned,
       conditionsOnly: kind === 'conditions',
       dealConditions: kind === 'deal-conditions',
-    });
+    }, confirmation);
     return result(kind === 'deal-conditions' ? 'Condições do acordo salvas.' : 'Condições da apresentação salvas.',
       kind === 'deal-conditions' ? '#edit-deal-conditions' : '#edit-conditions');
   }
@@ -3737,7 +3736,7 @@ function editCommercial(state, id, role, form, data) {
     editAgreement(state, deal, show, role, {
       ...jointPatch,
       installments: installmentInputs(form),
-    });
+    }, confirmation);
     return result('Parcelas combinadas salvas. Nenhum recebimento foi criado.', '#edit-installments');
   }
   if (kind === 'schedule') {
@@ -3745,7 +3744,7 @@ function editCommercial(state, id, role, form, data) {
     return result('Data e horário salvos. Radar atualizado.', '#schedule-heading');
   }
   if (kind === 'historical-schedule') {
-    correctHistoricalSchedule(deal, show, role, readInputs(form, {}), data.get('note'), state);
+    correctHistoricalSchedule(deal, show, role, readInputs(form, {}), data.get('note'), state, confirmation);
     return result('Data histórica corrigida. Confirmação e evidências preservadas.', '#schedule-heading');
   }
   if (kind === 'location') {
@@ -3757,7 +3756,7 @@ function editCommercial(state, id, role, form, data) {
     return result('Nome do evento salvo.', '#identity-heading');
   }
   if (kind === 'client') {
-    const replacement = replaceClient(state, deal, role, data.get('clientId'));
+    const replacement = replaceClient(state, deal, role, data.get('clientId'), confirmation);
     return result(replacement ? 'Cliente atualizado. O vínculo anterior ficou no histórico.' : 'Cliente mantido.', '#client-heading');
   }
   if (kind === 'agreement') {
@@ -3765,13 +3764,13 @@ function editCommercial(state, id, role, form, data) {
     editAgreement(state, deal, show, role, {
       ...agreementEditInput(form, deal, show),
       ...(jointOpen ? { installments: installmentInputs(form) } : {}),
-    });
+    }, confirmation);
     return result('Acordo salvo. Os registros anteriores foram preservados.', '#edit-agreement');
   }
   if (kind === 'phase') {
     const phase = data.get('phase');
     const proposal = phase === 'active' ? { ...readInputs(form, {}), retainDate: data.has('retainDate') } : null;
-    changePhase(state, deal, show, role, phase, data.get('note'), proposal);
+    changePhase(state, deal, show, role, phase, data.get('note'), proposal, confirmation);
     if (show.phase === 'postponed') return result('Apresentação adiada. O reagendamento está disponível nesta ficha.', '#reschedule-action', false);
     return result(phase === 'active' ? 'Atualização registrada. Consulte a nova data e o histórico.' : 'Desfecho registrado no histórico.', '#phase-heading', false);
   }
@@ -3780,7 +3779,7 @@ function editCommercial(state, id, role, form, data) {
     type: kind, requestId: form.dataset.requestId, scope: data.getAll('scope'), amount: data.get('amount'),
     paidAt: parseLocalDate(data.get('paidAt')), historical: form.dataset.historical === 'true',
     note: data.get('note'), signed: data.has('signed'), file: data.get('file')?.name,
-  });
+  }, confirmation);
   const changedThisShow = !wasConfirmed && show.confirmedWith === entry.id;
   return result(entry.historical ? 'Fechamento histórico registrado.' : changedThisShow ? 'Confirmação comercial registrada.' :
     entry.type === 'contract' ? 'Contrato vinculado ao acordo.' : 'Sinal registrado no acordo.', '#confirmation h2', false);
@@ -3864,7 +3863,8 @@ app.addEventListener('submit', async event => {
     }
     if (!currentShow() || !canRead(actor, currentShow().deal, state)) return;
     const data = new FormData(form);
-    const result = await saveChange(next => editCommercial(next, id, actor, form, data), { valid });
+    const confirmation = commercialConfirmation(form, event.submitter);
+    const result = await saveChange(next => editCommercial(next, id, actor, form, data, confirmation), { valid });
     if (result.destination) {go('#show/'+result.destination,result.message); return;}
     const modal=form.closest('.r4-editor');
     const anchor=modal?.dataset.returnTo;
@@ -3873,6 +3873,7 @@ app.addEventListener('submit', async event => {
     if(anchor) {app.querySelector(anchor)?.focus({preventScroll:true}); window.scrollTo(0,top);}
     if (result.focus === '#reschedule-action') app.querySelector('#reschedule-action').closest('details').open = true;
   } catch (error) {
+    if (showCommercialImpact(form, errorBox, error)) return;
     const clientField = error.field === 'clientId' && form.querySelector('[data-client]');
     if (clientField) {
       const message = form.querySelector('[data-client-error]');

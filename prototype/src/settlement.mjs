@@ -1628,16 +1628,13 @@ export function financialInputs(state, id) {
   const p = economic(state, id);
   const intake = receiptPosition(deal, show, state);
   return JSON.stringify([
-    show.title,
     show.artist,
-    show.date,
-    status(show),
-    show.composition,
+    ['confirmed', 'historical'].includes(status(show)),
+    [show.composition?.mode ?? 'global', show.composition?.fee ?? null, show.composition?.logistics ?? null],
     p.gross,
     termsOf(show, state, deal).id,
     p.issues,
     deal.clientId,
-    deal.terms,
     show.artistValue,
     // Uma mudança de gestão do irmão pode motivar conferência numa conclusão futura.
     // Só os fatos do depósito ou as condições deste Show alteram sua versão já fechada.
@@ -1668,6 +1665,10 @@ export function auditClosedChanges(before, after, role) {
       const next = findShow(after, show.id)?.show;
       requireValue(next, 'Preserve o Show com fechamento registrado.');
       if (closed(next) && financialInputs(before, show.id) !== financialInputs(after, show.id)) {
+        requireValue(
+          actorTeamId(before, role) === NINE_TEAM_ID && canOpenFinance(role, show, before),
+          'Peça ao Financeiro responsável para abrir a revisão do fechamento antes de salvar.',
+        );
         next.financialReview = {
           version: last(show.closures).version,
           ...stamp(role),
@@ -1679,23 +1680,38 @@ export function auditClosedChanges(before, after, role) {
 // A migração não reescreve a fonte nem o demonstrativo já emitido.
 export function reviewImportedClosures(state) {
   for (const deal of state.deals) for (const show of deal.shows) {
-    if (!closed(show)) continue;
-    const p = position(state,show.id);
-    const snapshot = last(show.closures);
-    const changedOrigin = snapshot.receipts?.some(prior => {
-      const current = p.receipts.find(r => r.id === prior.id);
-      return current && ((Object.hasOwn(prior, 'holder') && prior.holder !== current.holder) ||
-        (prior.book ?? null) !== (current.book ?? null));
-    });
-    const invalidHistoricalLink = snapshot.receipts?.some(prior => {
-      const entry = deal.receipts?.find(e => receiptKey(e) === prior.id && !e.voided);
-      return entry && (receiptLink(deal,entry).issue || (Object.hasOwn(prior,'signalId') &&
-        (entry.signalId ?? null) !== prior.signalId));
-    });
-    const priceChanged = snapshot.gross !== p.gross || p.issues.includes('Atribuição econômica do pacote incompleta.');
-    const material = (priceChanged && 'Preço ou atribuição econômica do Show exige revisão.') || (invalidHistoricalLink && 'Vínculo de sinal do recebimento fechado exige conciliação.') || (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') || p.issues.find(issue=>issue.startsWith('Atribuições do depósito excedem') || issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas')) ||
-      (p.rows.some(r=>r.right && r.forecast && r.right.units!==r.forecast.units) && 'Participação acordada alterada.');
-    if(material) show.financialReview={version:last(show.closures).version,...stamp('lab'),reason:material};
+    const teams = [NINE_TEAM_ID, ...Object.keys(show.teamClosures ?? {}).filter(id => id !== NINE_TEAM_ID)];
+    for (const teamId of teams) {
+      if (!closed(show, teamId)) continue;
+      const p = position(state, show.id, { viewTeamId: teamId });
+      const snapshot = last(showClosuresForTeam(show, teamId));
+      const changedOrigin = snapshot.receipts?.some(prior => {
+        const current = p.receipts.find(r => r.id === prior.id);
+        return current && ((Object.hasOwn(prior, 'holder') && prior.holder !== current.holder) ||
+          (prior.book ?? null) !== (current.book ?? null));
+      });
+      const invalidHistoricalLink = snapshot.receipts?.some(prior => {
+        const entry = deal.receipts?.find(e => receiptKey(e) === prior.id && !e.voided);
+        return entry && (receiptLink(deal, entry).issue ||
+          (Object.hasOwn(prior, 'signalId') && (entry.signalId ?? null) !== prior.signalId));
+      });
+      const priceChanged = ['gross', 'base', 'budget'].some(key =>
+        Object.hasOwn(snapshot, key) && (snapshot[key] ?? null) !== (p[key] ?? null));
+      const material =
+        ((priceChanged || p.issues.includes('Atribuição econômica do pacote incompleta.')) &&
+          'Preço, composição ou atribuição econômica do Show exige revisão.') ||
+        (Object.hasOwn(snapshot, 'clientId') && snapshot.clientId !== deal.clientId && 'Contratante difere da versão fechada.') ||
+        (invalidHistoricalLink && 'Vínculo de sinal do recebimento fechado exige conciliação.') ||
+        (changedOrigin && 'Titular ou classificação do recebimento difere da versão fechada.') ||
+        p.issues.find(issue => issue.startsWith('Atribuições do depósito excedem') ||
+          issue.includes('fora do escopo confirmado') || issue.includes('condições alteradas') ||
+          issue === 'Situação comercial fora do fechamento experimental.') ||
+        (p.rows.some(r => r.right && r.forecast && r.right.units !== r.forecast.units) && 'Participação acordada alterada.');
+      if (!material) continue;
+      const review = { version: snapshot.version, ...stamp('lab'), reason: material };
+      if (teamId === NINE_TEAM_ID) show.financialReview = review;
+      else (show.teamFinancialReviews ??= {})[teamId] = review;
+    }
   }
   return state;
 }

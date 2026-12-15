@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import axe from 'axe-core';
-import { desktop, mobile, fits, role, setup } from './browser-support.mjs';
+import { desktop, mobile, fits, role, setup, openOfflineHtml } from './browser-support.mjs';
 import { HO05_STORAGE, ho05Seed } from '../src/ho05-demo.mjs';
 import { configureEnvironment, ARTISTS, ROLES } from '../src/domain.mjs';
 import { HO05_ARTISTS, HO05_ROLES } from '../src/ho05-demo.mjs';
@@ -53,7 +53,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
   page.setDefaultTimeout(12000);
 
   try {
-    await page.goto(HO05_HTML.href);
+    const ho05Href = await openOfflineHtml(page, HO05_HTML);
     // 1. Abertura direta HO05 cai no Início adaptado (UX-03B) com + Novo Show
     await page.getByRole('heading', { level: 1, name: /Olá, Guilherme/i }).waitFor();
     await page.locator('[data-ux3-new-show]').waitFor();
@@ -69,7 +69,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await page.setViewportSize(desktop.viewport);
 
     // 2. Login simulado UX-03B (#login): Matheus NÃO aparece ainda (equipe externa sem login inicial!)
-    await page.goto(HO05_HTML.href + '#login');
+    await page.goto(ho05Href + '#login');
     await page.getByRole('heading', { level: 1, name: /O show começa antes do palco/i }).waitFor();
     const loginOpts = await page.locator('#login-account option').allTextContents();
     assert.ok(loginOpts.some((t) => t.includes('Guilherme Duarte')));
@@ -86,7 +86,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await page.getByRole('heading', { level: 1, name: /Olá, Guilherme/i }).waitFor();
 
     // 3. Notificações: lida distinta de resolvida (sem mutar domínio!)
-    await page.goto(HO05_HTML.href + '#notificacoes');
+    await page.goto(ho05Href + '#notificacoes');
     await page.getByRole('heading', { level: 1, name: 'Notificações' }).waitFor();
     const pendingBefore = await page.locator('.ux3-notice .pill.warn', { hasText: 'Pendente' }).count();
     assert.ok(pendingBefore > 0, 'Deve haver pendências canônicas reais na central');
@@ -96,7 +96,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await auditScreen(page, 'Notificações 1440');
 
     // 4. Equipes (#equipes): criar equipe externa SEM usuários ativos!
-    await page.goto(HO05_HTML.href + '#equipes');
+    await page.goto(ho05Href + '#equipes');
     await page.getByRole('heading', { level: 1, name: 'Equipes' }).waitFor();
     assert.match(await page.locator('main').innerText(), /Sem usuários ativos/);
     await auditScreen(page, 'Equipes 1440', 'ux03b-equipes-1440.png');
@@ -106,12 +106,12 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await page.locator('.ux3-teamcard', { hasText: 'Equipe Litoral Teste' }).waitFor();
 
     // Pessoas (#pessoas)
-    await page.goto(HO05_HTML.href + '#pessoas');
+    await page.goto(ho05Href + '#pessoas');
     await page.getByRole('heading', { level: 1, name: 'Pessoas e vínculos' }).waitFor();
     await auditScreen(page, 'Pessoas 1440', 'ux03b-pessoas-1440.png');
 
     // 5. Financeiro Nine: duas abas (Fechamentos | Taxas de equipes) -> H09 lista Shows externos isentos com 0 pendências e "Em aberto" vazio!
-    await page.goto(HO05_HTML.href + '#financeiro');
+    await page.goto(ho05Href + '#financeiro');
     await page.getByRole('tab', { name: 'Fechamentos' }).waitFor();
     await page.getByRole('tab', { name: /Taxas de equipes/ }).click();
     await page.locator('[data-team-fees-panel]').waitFor();
@@ -123,7 +123,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await auditScreen(page, 'Financeiro Nine · Taxas inicial H09 1440', 'ux03b-finance-taxas-empty-1440.png');
 
     // 6. Artistas -> DJ Alexia: conferir Riders independentes + configurar Taxa Nine Shows (5% sobre cachê original) para NOVOS Shows
-    await page.goto(HO05_HTML.href + '#artistas/1');
+    await page.goto(ho05Href + '#artistas/1');
     await page.getByRole('heading', { level: 1, name: 'DJ Alexia' }).waitFor();
     assert.match(await page.locator('main').innerText(), /Rider técnico padrão/);
     assert.match(await page.locator('main').innerText(), /Rider de camarim padrão/);
@@ -139,14 +139,14 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     assert.match(await page.locator('main').innerText(), /5% sobre cachê original/);
 
     // Show passado (Festival Costa Fictícia) NÃO virou cobrável retroativamente!
-    await page.goto(HO05_HTML.href + '#financeiro/taxas');
+    await page.goto(ho05Href + '#financeiro/taxas');
     await page.locator('select[name="teamFeeStatus"]').selectOption('open');
     await page.locator('[data-team-fees-empty]').waitFor();
     await page.locator('select[name="teamFeeStatus"]').selectOption('');
 
     // 7. Criar NOVO SHOW para DJ Alexia partindo do botão + Novo Show no Início (Harmonia/R5.2 real!),
     // com cachê R$ 8.000 + logística R$ 2.000 e personalizando rider de camarim sem alterar o técnico!
-    await page.goto(HO05_HTML.href + '#inicio');
+    await page.goto(ho05Href + '#inicio');
     await page.locator('[data-ux3-new-show]').click();
     await page.locator('#new-form').waitFor();
     const newForm = page.locator('#new-form');
@@ -179,7 +179,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
 
     // 8. Conferir aba Taxas de equipes no Financeiro Nine:
     // 5% SOMENTE sobre cachê R$ 8.000 = R$ 400,00 (logística de R$ 2.000 protegida!)
-    await page.goto(HO05_HTML.href + '#financeiro/taxas');
+    await page.goto(ho05Href + '#financeiro/taxas');
     const feeRow = page.locator(`[data-team-fee-show="${newShowId}"]`);
     await feeRow.waitFor();
     const feeRowText = await feeRow.innerText();
@@ -191,7 +191,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await page.setViewportSize(desktop.viewport);
 
     // 9. Conceder acesso externo a Matheus Alves na Equipe DJ Alexia (mesmo cadastro, mesmos Shows!)
-    await page.goto(HO05_HTML.href + '#pessoa/matheus');
+    await page.goto(ho05Href + '#pessoa/matheus');
     await page.getByRole('heading', { level: 1, name: 'Matheus Alves' }).waitFor();
     await page.getByRole('button', { name: 'Conceder acesso' }).click();
     await activeDialog(page).getByLabel('Acesso ativo ao sistema').check();
@@ -203,7 +203,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     assert.match(await page.locator('main').innerText(), /Acesso ativo/);
 
     // 10. Entrar como Matheus Alves pelo Login simulado UX-03B!
-    await page.goto(HO05_HTML.href + '#login');
+    await page.goto(ho05Href + '#login');
     await page.locator('#login-account').selectOption('matheus');
     await page.getByRole('button', { name: /Entrar na demonstração/i }).click();
     await page.getByRole('heading', { level: 1, name: /Olá, Matheus/i }).waitFor();
@@ -211,12 +211,12 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     assert.equal(await page.locator('[data-ux3-new-show]').count(), 0);
     assert.doesNotMatch(await page.locator('main').innerText(), /Baile Horizonte/);
     // Matheus NÃO pode editar Taxa Nine Shows no cadastro da DJ Alexia
-    await page.goto(HO05_HTML.href + '#artistas/1');
+    await page.goto(ho05Href + '#artistas/1');
     await page.getByRole('heading', { level: 1, name: 'DJ Alexia' }).waitFor();
     assert.equal(await page.locator('[data-section="external-fee"]').count(), 0);
 
     // 11. Matheus abre Produção do mesmo Show -> vê Riders independentes (Técnico padrão + Camarim personalizado)!
-    await page.goto(HO05_HTML.href + '#producao/' + newShowId);
+    await page.goto(ho05Href + '#producao/' + newShowId);
     await page.locator('[data-production-riders]').waitFor();
     await page.locator('[data-production-riders]').scrollIntoViewIfNeeded();
     const ridersText = await page.locator('[data-production-riders]').innerText();
@@ -225,7 +225,7 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     await auditScreen(page, 'Produção · Riders independentes 1440', 'ux03b-riders-production-1440.png');
 
     // 12. Matheus abre Financeiro externo do Show -> Pagamentos -> vê "Taxa Nine Shows" (R$ 400) e informa R$ 200 parcial!
-    await page.goto(HO05_HTML.href + '#financeiro/' + newShowId);
+    await page.goto(ho05Href + '#financeiro/' + newShowId);
     await page.locator('[data-action="finance-tab"][data-tab="payments"]').first().click();
     const extFeeLine = page.locator(`tr.line[data-entry="team-fee:${newShowId}"]`);
     await extFeeLine.waitFor();
@@ -241,10 +241,10 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     assert.match(await extFeeLine.innerText(), /aguarda conferência/i);
 
     // 13. Voltar como Guilherme Duarte (Nine) -> Taxas de equipes -> Conferir R$ 200 (SEM duplicar!) + Registrar R$ 200 restante
-    await page.goto(HO05_HTML.href + '#login');
+    await page.goto(ho05Href + '#login');
     await page.locator('#login-account').selectOption('admin');
     await page.getByRole('button', { name: /Entrar na demonstração/i }).click();
-    await page.goto(HO05_HTML.href + '#financeiro/taxas');
+    await page.goto(ho05Href + '#financeiro/taxas');
     const rowNine = page.locator(`[data-team-fee-show="${newShowId}"]`);
     await rowNine.getByRole('button', { name: 'Conferir recebimento' }).click();
     await activeDialog(page).getByRole('button', { name: 'Confirmar recebimento' }).click();
@@ -259,12 +259,12 @@ test('T01–T06 Jornada integrada completa HO05 offline · Login, Início, Equip
     assert.match(await rowNine.innerText(), /Saldo: R\$\s*0,00/);
 
     // 14. Revogar acesso de Matheus -> desaparece imediatamente do Login e fatos permanecem!
-    await page.goto(HO05_HTML.href + '#pessoa/matheus');
+    await page.goto(ho05Href + '#pessoa/matheus');
     await page.getByRole('button', { name: 'Gerenciar acesso' }).click();
     await activeDialog(page).getByLabel('Acesso ativo ao sistema').uncheck();
     await activeDialog(page).getByRole('button', { name: 'Salvar acesso' }).click();
     await activeDialog(page).waitFor({ state: 'detached' });
-    await page.goto(HO05_HTML.href + '#login');
+    await page.goto(ho05Href + '#login');
     const optsAfterRevoke = await page.locator('#login-account option').allTextContents();
     assert.equal(optsAfterRevoke.some((t) => t.includes('Matheus')), false);
 
@@ -322,7 +322,7 @@ test('T06 · Upgrade real HO05 v3 (0cb8ccd1) -> v4 sem reset preservando Show ab
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(HO05_HTML.href);
+    const ho05Href = await openOfflineHtml(page, HO05_HTML);
     await page.evaluate(
       ({ stateKey, data }) => {
         localStorage.clear();
@@ -346,7 +346,7 @@ test('T06 · Upgrade real HO05 v3 (0cb8ccd1) -> v4 sem reset preservando Show ab
     assert.equal(keevinUp.closures.length, 1);
     assert.equal(keevinUp.closures[0].id, v3State.__expectedCloseId);
     assert.equal(keevinUp.financialReview ?? null, null);
-    await page.goto(HO05_HTML.href + '#financeiro/ho05-keevin-centavos');
+    await page.goto(ho05Href + '#financeiro/ho05-keevin-centavos');
     await page.getByText('Fechado', { exact: true }).first().waitFor();
     assert.deepEqual(errors, []);
   } finally {
@@ -364,10 +364,10 @@ test('T04/T06 · Edição técnica offline sem vazamento HO05 com Login, Início
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(TECH_HTML.href + '#inicio');
+    const techHref = await openOfflineHtml(page, TECH_HTML, '#inicio');
     await page.getByRole('heading', { level: 1, name: /Olá,/i }).waitFor();
     await auditScreen(page, 'Tech Início 1440');
-    await page.goto(TECH_HTML.href + '#equipes');
+    await page.goto(techHref + '#equipes');
     await page.getByRole('heading', { level: 1, name: 'Equipes' }).waitFor();
     // Equipe de controle não-participante (team-cedro) NÃO aparece nem para ADMIN Nine!
     assert.doesNotMatch(await page.locator('main').innerText(), /Equipe Cedro/);
@@ -386,11 +386,11 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
   page.setDefaultTimeout(12000);
 
   try {
-    await page.goto(HO05_HTML.href);
+    const ho05Href = await openOfflineHtml(page, HO05_HTML);
     await page.getByRole('heading', { level: 1, name: /Olá, Guilherme/i }).waitFor();
 
     // 1. Criar 3ª equipe (Equipe Litoral C) operando SEM usuários externos
-    await page.goto(HO05_HTML.href + '#equipes');
+    await page.goto(ho05Href + '#equipes');
     await page.getByRole('button', { name: /Nova equipe/i }).click();
     await activeDialog(page).getByLabel('Nome da equipe').fill('Equipe Litoral C');
     await activeDialog(page).getByRole('button', { name: 'Criar equipe' }).click();
@@ -398,7 +398,7 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
     await page.locator('.ux3-teamcard', { hasText: 'Equipe Litoral C' }).waitFor();
 
     // 2. Transferir gestão de DJ Keevin (#artistas/3) para Equipe Litoral C via fluxo canônico R15 (financeiro e produção externos)
-    await page.goto(HO05_HTML.href + '#artistas/3');
+    await page.goto(ho05Href + '#artistas/3');
     await page.getByRole('heading', { level: 1, name: 'DJ Keevin' }).waitFor();
     await page.locator('[data-section="transfer-team"]').click();
     const transferDlg = activeDialog(page);
@@ -411,7 +411,7 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
     assert.match(await page.locator('main').innerText(), /Equipe Litoral C/);
 
     // 3. Criar venda conjunta R$ 30.000 entre 3 equipes (Jhow 5k Nine + DJ Alexia 10k + DJ Keevin 15k)
-    await page.goto(HO05_HTML.href + '#novo/2026-12-26');
+    await page.goto(ho05Href + '#novo/2026-12-26');
     const form = page.locator('#new-form');
     const initArtist = form.locator('[data-initial-artist]');
     if (await initArtist.count()) await initArtist.selectOption('Jhow');
@@ -449,7 +449,7 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
     await activeDialog(page).waitFor({ state: 'detached' });
 
     // 4. Registrar recebimento integral R$ 30.000 na Nine Shows e verificar repasses segregados para as 2 equipes externas
-    await page.goto(HO05_HTML.href + '#financeiro/' + jhow3Id);
+    await page.goto(ho05Href + '#financeiro/' + jhow3Id);
     await page.getByRole('button', { name: 'Outro depósito', exact: true }).click();
     let dlg = activeDialog(page);
     await dlg.locator('input[name="amount"]').fill('30000,00');
@@ -487,14 +487,14 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
     await auditScreen(page, 'Financeiro 3 equipes R$ 30k · Repasses parciais 1440', 'ux03b-3team-transfers-1440.png');
 
     // 7. Isolamento comercial de vendedor (Peterson não vê negociações de outros vendedores no Comercial)
-    await page.goto(HO05_HTML.href + '#login');
+    await page.goto(ho05Href + '#login');
     await page.locator('#login-account').selectOption('peterson');
     await page.getByRole('button', { name: /Entrar na demonstração/i }).click();
     await page.getByRole('heading', { level: 1, name: /Olá, Peterson/i }).waitFor();
-    await page.goto(HO05_HTML.href + '#comercial');
+    await page.goto(ho05Href + '#comercial');
     assert.doesNotMatch(await page.locator('main').innerText(), /Festival 3 Equipes 30k/);
     // Peterson também não tem acesso a Equipes/Pessoas/Financeiro
-    await page.goto(HO05_HTML.href + '#equipes');
+    await page.goto(ho05Href + '#equipes');
     assert.doesNotMatch(await page.locator('main').innerText(), /Nova equipe/);
 
     assert.deepEqual(errors, [], 'Zero pageerrors na jornada 3 equipes + isolamento');

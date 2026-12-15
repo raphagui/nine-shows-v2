@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -308,7 +309,7 @@ test('S62 (D07.3) · 100k -> 90k vigente, 10k cancelado em novembro, sinal 2k pr
     logistics: '0',
   });
   saveReceipt(s, cancShow.id, 'admin', { amount: '2000,00', date: '2026-10-15', book: 'internal', holder: 'nine-organization' });
-  changePhase(s, cancDeal, cancShow, 'admin', 'canceled', 'Cancelado pelo contratante');
+  acknowledgeImpact(token => changePhase(s, cancDeal, cancShow, 'admin', 'canceled', 'Cancelado pelo contratante', null, token));
   // Stamp deterministic November timestamp on the canonical changePhase history entry (no show.canceledAt injection!)
   cancShow.history.at(-1).at = '2026-11-05T12:00:00Z';
   // Analytical read-fixture only: operational write-flow for refunds/retentions/penalties remains open in D05 (partial coverage)

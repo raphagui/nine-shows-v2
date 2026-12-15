@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -505,7 +506,7 @@ test('ADV06 / RP03 · Cancelamento e mudança de gestão preservam Fee/comissão
     const commRow1 = p1.rows.find((r) => r.kind === 'commission');
     payAgreed(state, 'adv6-s1', adminNine, { line: commRow1.line, quote: agreedQuote(p1, commRow1), date: '2026-11-12' });
 
-    changePhase(state, d1, d1.shows[0], adminNine, 'canceled', 'Cancelado pós-acerto');
+    acknowledgeImpact(token => changePhase(state, d1, d1.shows[0], adminNine, 'canceled', 'Cancelado pós-acerto', null, token));
     const mAfterCancel = evaluateReportModel(buildReportProjection(state, adminNine), { scope: 'full', period: 'all' });
     assert.equal(mAfterCancel.metrics.sold.value, 0n);
     assert.equal(mAfterCancel.metrics.soldOriginal.value, 1000000n);
@@ -524,7 +525,7 @@ test('ADV06 / RP03 · Cancelamento e mudança de gestão preservam Fee/comissão
     const p2 = position(state, 'adv6-s2', { viewTeamId: NINE_TEAM_ID });
     const feeRow2 = p2.rows.find((r) => r.kind === 'fee');
     payAgreed(state, 'adv6-s2', adminNine, { line: feeRow2.line, quote: agreedQuote(p2, feeRow2), date: '2026-11-16' });
-    changeScopes(state, 'adv6-s2', adminNine, { assignment: 'external', finance: 'external', financeTeamId: 'team-alexia' });
+    acknowledgeImpact(token => changeScopes(state, 'adv6-s2', adminNine, { assignment: 'external', finance: 'external', financeTeamId: 'team-alexia' }, token));
     const mAfterScope = evaluateReportModel(buildReportProjection(state, adminNine), { scope: 'all', period: 'all' });
     assert.equal(mAfterScope.metrics.feePaid.value, 150000n, 'Mudança posterior para gestão externa preserva Fee R$ 500 já acertado na Nine');
 
@@ -545,12 +546,12 @@ test('ADV06 / RP03 · Cancelamento e mudança de gestão preservam Fee/comissão
     const dec1 = declareTeamFeePayment(state, 'adv6-t1', matheusExt, { amount: '1000,00', date: '2026-11-18' });
     confirmTeamFeePayment(state, 'adv6-t1', adminNine, { entryId: dec1.id, holderId: 'nine-organization', date: '2026-11-18' });
     overrideShowTeamFee(state, 'adv6-t1', adminNine, { mode: 'fixed', amount: '800,00', reason: 'Redução para 800' });
-    changePhase(state, d3, d3.shows[0], adminNine, 'canceled', 'Cancelado com excedente');
+    acknowledgeImpact(token => changePhase(state, d3, d3.shows[0], adminNine, 'canceled', 'Cancelado com excedente', null, token));
 
     overrideShowTeamFee(state, 'adv6-t2', adminNine, { mode: 'fixed', amount: '50,00', reason: 'Taxa 50' });
     const dec2 = declareTeamFeePayment(state, 'adv6-t2', matheusExt, { amount: '50,00', date: '2026-11-19' });
     markTeamFeeNotLocated(state, 'adv6-t2', adminNine, { entryId: dec2.id, note: 'Extrato sem Pix' });
-    changePhase(state, d3, d3.shows[1], adminNine, 'canceled', 'Cancelado com taxa não localizada');
+    acknowledgeImpact(token => changePhase(state, d3, d3.shows[1], adminNine, 'canceled', 'Cancelado com taxa não localizada', null, token));
 
     // Controle positivo: taxa 1000 confirmada -> posteriormente isenta -> preserva taxPaid 1000!
     overrideShowTeamFee(state, 'adv6-t3', adminNine, { mode: 'fixed', amount: '1000,00', reason: 'Taxa 1000' });
@@ -870,7 +871,7 @@ test('ADV14 · Série temporal de previsão futura coloca cada parcela somente n
 
     // Cancelar em dezembro/2026 (DEMO_DAY = 2026-12-02) quando venda foi set/2026 e Show nov/2026: série 'all' de cancelEvents inclui 12/26!
     state.deals[0].installments = [];
-    changePhase(state, deal, deal.shows[0], adminNine, 'canceled', 'Cancelado em dezembro');
+    acknowledgeImpact(token => changePhase(state, deal, deal.shows[0], adminNine, 'canceled', 'Cancelado em dezembro', null, token));
     const projAfterCancel = buildReportProjection(state, adminNine);
     const cancelSeriesAll = buildTimeSeries(projAfterCancel, { scope: 'full', period: 'all' }, 'cancelEvents', ['1900-01-01', '2999-12-31']);
     const totalCancelInChart = cancelSeriesAll.reduce((acc, pt) => acc + (pt.v ?? 0n), 0n);

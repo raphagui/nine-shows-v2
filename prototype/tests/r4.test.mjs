@@ -1,10 +1,11 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {addDeal,addEvidence,agreementValue,blankShow,editAgreement,extendSignal,findShow,includePresentation} from '../src/domain.mjs';
 import {savePrices} from '../src/economics.mjs';
 import {saveReceipt,reviewSignal,accountReceipts} from '../src/receipts.mjs';
 import {signalScope,signalConference} from '../src/signals.mjs';
-import {auditClosedChanges,attributeReceipt,closeAccount,position,reviewImportedClosures,statement} from '../src/settlement.mjs';
+import {auditClosedChanges,attributeReceipt,beginReview,closeAccount,position,reviewImportedClosures,statement} from '../src/settlement.mjs';
 import {artistPdf} from '../src/artist-pdf.mjs';
 import {mixedReceipt} from './receipt-edit-fixture.mjs';
 import {example,day} from './settlement-fixtures.mjs';
@@ -37,7 +38,7 @@ test('R4-1 · ampliação no mesmo acordo mantém A apta ou fechada; adicional r
     assert.equal(findShow(loaded,'A').show.financialReview??null,null);
     assert.equal(closeAccount(loaded,'A','finance').received,'350000');
     if(closed) assert.deepEqual(artistPdf(statement(loaded,'A','artist',1)),pdf);
-    editAgreement(state,deal,c,'ana',{price:'1200',terms:deal.terms});
+    acknowledgeImpact(token => editAgreement(state,deal,c,'ana',{price:'1200',terms:deal.terms}, token));
     assert.equal(deal.total,620000);
     savePrices(state,'A','finance',{values:{C:'1200'},reason:'Preço adicional comprovado'});
     assert.throws(()=>savePrices(state,'A','finance',{values:{C:'1200,01'},reason:'Excesso'}),/excede/);
@@ -48,7 +49,10 @@ test('R4-1 · ampliação no mesmo acordo mantém A apta ou fechada; adicional r
     auditClosedChanges(original,state,'finance');
     assert.equal(findShow(state,'A').show.financialReview??null,null);
     if(closed) {
-      savePrices(state,'A','finance',{values:{A:'3499'},reason:'Preço anterior revisado'});
+      const correction = { values: { A: '3499' }, reason: 'Preço anterior revisado' };
+      assert.throws(() => savePrices(state, 'A', 'finance', correction), /revisão do fechamento/);
+      beginReview(state, 'A', 'finance', correction.reason);
+      savePrices(state, 'A', 'finance', correction);
       assert.ok(findShow(state,'A').show.financialReview);
       assert.deepEqual(artistPdf(statement(state,'A','artist',1)),pdf);
     }

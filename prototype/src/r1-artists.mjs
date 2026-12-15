@@ -1,3 +1,4 @@
+import { commercialConfirmation, showCommercialImpact } from './commercial-impact-view.mjs';
 import {
   ARTISTS,
   ROLES,
@@ -600,7 +601,9 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
             });
           }
           if (section === 'shares') return saveShares(next, artist, role, rows(), data.effective);
-          if (section === 'show-scope') return changeScopes(next, target, role, data);
+          if (section === 'show-scope') {
+            return changeScopes(next, target, role, data, commercialConfirmation(form, event.submitter));
+          }
           if (section === 'show-rider') return adaptRider(next, target, role, data.note, data.file, 'technical');
           if (section === 'show-camarim-rider') return adaptRider(next, target, role, data.note, data.file, 'camarim');
           if (section === 'ack') {
@@ -619,6 +622,7 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
       update('Alteração registrada.');
     } catch (e) {
       const box = form.querySelector('[role=alert]');
+      if (showCommercialImpact(form, box, e)) return;
       box.hidden = false;
       box.textContent = e.message;
     }

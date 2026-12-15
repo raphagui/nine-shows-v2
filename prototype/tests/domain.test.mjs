@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -94,7 +95,7 @@ test('S22/S81: sobreposição entre datas comerciais adjacentes, logística e co
   editSchedule(state, deal, show, 'ana', { date: show.date, time: '05:00', duration: 60, overnight: true });
   assert.ok(!radar(show, allShows(state)).some(alert => alert.kind === 'overlap'));
   assert.equal(show.confirmedWith, confirmedWith);
-  changePhase(state, deal, show, 'ana', 'postponed', 'Horário incompatível');
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'postponed', 'Horário incompatível', null, token));
   assert.equal(radar(aurora, allShows(state)).some(alert => alert.other.id === show.id), false);
   assert.equal(deal.evidence.length, 1);
   assert.match(show.history.at(-1).detail, /Horário incompatível/);
@@ -188,13 +189,13 @@ test('R02: adiar libera Agenda, reagendar requer fato novo e preserva confirmaç
   const state = seed();
   const { deal, show } = fixture(state, 'virada');
   const evidence = show.confirmedWith;
-  changePhase(state, deal, show, 'ana', 'postponed');
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'postponed', '', null, token));
   assert.equal(show.date, '');
   assert.equal(show.priorSchedule.date, '2026-12-02');
   assert.equal(show.priorSchedule.overnight, true);
   assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', { date: '' }), /data acordada/);
   assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-02' }), /novamente acordada/);
-  changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-02', time: '05:30', retainDate: true, overnight: true });
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-02', time: '05:30', retainDate: true, overnight: true }, token));
   assert.equal(status(show), 'confirmed');
   assert.equal(show.id, 'virada');
   assert.equal(show.confirmedWith, evidence);
@@ -231,7 +232,7 @@ test('R07: corrige o registro e o acordo sem alterar carteira, identidade ou evi
   assert.throws(() => editAgreement(state, deal, show, 'ana', { ...changes, clientId: 'cliente-leste' }), /carteira/);
   assert.throws(() => editAgreement(state, deal, show, 'ana', { ...changes, artistValue: '2,001' }), /casas decimais/);
   assert.equal(deal.total, 2100000);
-  editAgreement(state, deal, show, 'admin', changes);
+  acknowledgeImpact(token => editAgreement(state, deal, show, 'admin', changes, token));
   editIdentity(deal, show, 'ana', 'Circuito Brisa corrigido');
   assert.equal(show.id, 'pacote-a');
   assert.equal(show.title, 'Circuito Brisa corrigido');
@@ -270,8 +271,8 @@ test('R1-A: impede edição retroativa como nova alocação e permite correção
   const state = seed();
   const { deal, show } = fixture(state, 'virada');
   const before = structuredClone(deal.evidence);
-  changePhase(state, deal, show, 'ana', 'postponed');
-  changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-07', time: '18:00' });
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'postponed', '', null, token));
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'active', '', { date: '2026-12-07', time: '18:00' }, token));
   const past = { date: '2026-11-28', time: '18:00', duration: '60' };
   assert.throws(() => editSchedule(state, deal, show, 'ana', past), /correção histórica/);
   assert.equal(show.date, '2026-12-07');
@@ -295,11 +296,11 @@ test('R1-B: edição e reagendamento não criam compromisso inequívoco em 06/12
   assert.equal(show.date, '2026-12-02');
   editLocation(state, deal, show, 'ana', { ...show, contact: 'producao@example.test' });
   assert.equal(show.contact, 'producao@example.test');
-  changePhase(state, deal, show, 'ana', 'postponed');
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'postponed', '', null, token));
   assert.throws(() => changePhase(state, deal, show, 'ana', 'active', '', unavailable), /indisponível/);
   assert.equal(show.phase, 'postponed');
   assert.equal(show.priorSchedule.date, '2026-12-02');
-  changePhase(state, deal, show, 'ana', 'active', '', { ...unavailable, date: '2026-12-07' });
+  acknowledgeImpact(token => changePhase(state, deal, show, 'ana', 'active', '', { ...unavailable, date: '2026-12-07' }, token));
   assert.equal(show.confirmedWith, 'sinal-virada');
   assert.equal(deal.evidence.length, 1);
   state.unavailability.push({ artist: show.artist, date: show.date });
@@ -365,9 +366,9 @@ test('S23 · parcelas pactuadas independentes do sinal e reenvio do mesmo ato', 
   assert.deepEqual(deal.installments.map(item => item.amount), [200000, 300000]);
   const revision = { price: '5.000,00', artistValue: '', terms: 'Parcela com data a confirmar',
     installments: [{ amount: '', date: '2026-12-10' }] };
-  editAgreement(state, deal, show, 'ana', revision);
+  acknowledgeImpact(token => editAgreement(state, deal, show, 'ana', revision, token));
   assert.deepEqual(deal.installments, [{ amount: null, date: '2026-12-10' }]);
-  assert.match(deal.history.at(-1).detail, /Parcelas acordadas/);
+  assert.match(deal.history.findLast(entry => entry.label === 'Dados do acordo corrigidos').detail, /Parcelas acordadas/);
   assert.equal(show.confirmedWith, entry.id);
   assert.equal(deal.evidence[0].amount, 50000);
 });
@@ -402,14 +403,14 @@ test('S87: troca antes e depois de sinal ou contrato conserva identidade, fatos 
     const deal = addDeal(state, owner, input([testShow({ date: '2026-12-12', price: '5000' })]));
     const [show] = deal.shows;
     const id = show.id;
-    replaceClient(state, deal, owner, 'cliente-jardim');
+    acknowledgeImpact(token => replaceClient(state, deal, owner, 'cliente-jardim', token));
     const entry = addEvidence(state, deal, owner, proof([id]));
     Object.assign(show, { contact: 'jardim@example.test', contactSourceClientId: 'cliente-jardim' });
     const saved = structuredClone(entry);
     assert.throws(() => replaceClient(state, deal, owner, ''), { field: 'clientId' });
     assert.throws(() => replaceClient(state, deal, owner, 'cliente-leste'), /carteira/);
     assert.throws(() => replaceClient(state, deal, 'bruno', 'cliente-leste'), /responsável/);
-    const change = replaceClient(state, deal, owner, 'cliente-norte');
+    const change = acknowledgeImpact(token => replaceClient(state, deal, owner, 'cliente-norte', token));
     assert.equal(change.previous.id, 'cliente-jardim');
     assert.equal(change.next.id, 'cliente-norte');
     assert.equal(show.contact, 'agenda-prisma@example.test');
@@ -426,7 +427,7 @@ test('S87: troca antes e depois de sinal ou contrato conserva identidade, fatos 
     assert.equal(replaceClient(state, deal, owner, 'cliente-norte'), null);
     assert.equal(deal.history.length, total);
     editLocation(state, deal, show, owner, { ...show, contact: 'contato-producao@example.test' });
-    replaceClient(state, deal, owner, 'cliente-jardim');
+    acknowledgeImpact(token => replaceClient(state, deal, owner, 'cliente-jardim', token));
     assert.equal(show.contact, 'contato-producao@example.test');
     assert.equal(show.contactSourceClientId, null);
   }
@@ -439,10 +440,10 @@ test('S87 pacote: troca de cliente comum conserva irmãos, escopo do sinal e out
   const evidence = structuredClone(deal.evidence);
   const unrelated = fixture(state, 'virada').deal.clientId;
   const contacts = structuredClone(state.clients);
-  replaceClient(state, deal, 'ana', 'cliente-norte');
+  acknowledgeImpact(token => replaceClient(state, deal, 'ana', 'cliente-norte', token));
   assert.equal(deal.clientId, 'cliente-norte');
   assert.equal(deal.total, 2100000);
-  assert.deepEqual(deal.shows, old);
+  assert.deepEqual(deal.shows.map(({ commercialFinanceNotices, ...member }) => member), old);
   assert.deepEqual(deal.evidence, evidence);
   assert.equal(fixture(state, 'virada').deal.clientId, unrelated);
   assert.deepEqual(state.clients, contacts);
@@ -632,9 +633,9 @@ test('S97 R4.3 · divergência anterior admite reparo gradual e preserva fatos n
   assert.throws(() => editAgreement(state, deal, show, 'ana', { price: '4999,99', terms: '', clientId: 'cliente-jardim' }), /1\.000,01/);
   assert.throws(() => editAgreement(state, deal, show, 'ana', { terms: '', installments: [{ amount: '6100' }] }), /1\.100,00/);
   assert.deepEqual(deal, snapshot);
-  editAgreement(state, deal, show, 'ana', { terms: '', installments: [{ id: 'original', amount: '5500', date: '2026-12-12' }] });
+  acknowledgeImpact(token => editAgreement(state, deal, show, 'ana', { terms: '', installments: [{ id: 'original', amount: '5500', date: '2026-12-12' }] }, token));
   assert.equal(deal.installments[0].amount, 550000);
-  editAgreement(state, deal, show, 'ana', { price: '5500', terms: '' });
+  acknowledgeImpact(token => editAgreement(state, deal, show, 'ana', { price: '5500', terms: '' }, token));
   assert.deepEqual(deal.evidence, [payment, contract]);
   assert.equal(show.confirmedWith, payment.id);
   assert.match(deal.history.map(entry => entry.detail).join(' '), /6\.000,00.*5\.500,00/);

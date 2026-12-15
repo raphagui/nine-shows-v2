@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { desktop, role, setup } from './browser-support.mjs';
+import { desktop, role, setup, openOfflineHtml } from './browser-support.mjs';
 import { HO05_STORAGE } from '../src/ho05-demo.mjs';
 
 const HO05_URL = new URL('../offline/nine-shows-demo-ho05.html', import.meta.url);
@@ -210,7 +210,7 @@ test('A4 H07 · UI real: novo Show Aimi 5.000 (4.000 cachê / 1.000 logística),
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(HO05_URL.href);
+    await openOfflineHtml(page, HO05_URL);
     await page.getByRole('heading', { level: 1, name: /Olá, Guilherme/i }).waitFor();
     await page.locator('[data-ux3-new-show]').click();
     const form = page.locator('#new-form');
@@ -232,7 +232,7 @@ test('A4 H07 · UI real: novo Show Aimi 5.000 (4.000 cachê / 1.000 logística),
     await activeDialog(page).waitFor({ state: 'hidden' });
 
     // Recebimentos 2.000 + 3.000
-    await page.goto(HO05_URL.href + '#financeiro/' + showId);
+    await openOfflineHtml(page, HO05_URL, '#financeiro/' + showId);
     for (const [val, dt] of [['2000,00', '10/12/2026'], ['3000,00', '12/12/2026']]) {
       await page.getByRole('button', { name: 'Outro depósito', exact: true }).click();
       const d = activeDialog(page);
@@ -319,7 +319,7 @@ test('A5 H08 · UI real: pacote misto 20k (Jhow 5k / Alexia 15k) após corrigir 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(HO05_URL.href + '#novo/2026-12-29');
+    await openOfflineHtml(page, HO05_URL, '#novo/2026-12-29');
     const form = page.locator('#new-form');
     const initArtist = form.locator('[data-initial-artist]');
     if (await initArtist.count()) await initArtist.selectOption('Jhow');
@@ -346,7 +346,7 @@ test('A5 H08 · UI real: pacote misto 20k (Jhow 5k / Alexia 15k) após corrigir 
     await page.locator('.titleline .badge', { hasText: 'Confirmado' }).waitFor();
 
     // No Financeiro: confirmar 5k inicialmente como EXTERNO + 15k como EXTERNO -> definir preços 5k / 15k
-    await page.goto(HO05_URL.href + '#financeiro/' + jhowId);
+    await openOfflineHtml(page, HO05_URL, '#financeiro/' + jhowId);
     await page.getByRole('button', { name: 'Conferir sinal', exact: true }).click();
     let d = activeDialog(page);
     await d.locator('input[name="destChoice"][value="external"]').check();

@@ -1303,6 +1303,19 @@ dialog.h-modal[open] { display: flex; flex-direction: column; }
   font-size: 13px;
   color: #202820;
 }
+/* Mantém a confirmação no formulário e um único botão de gravação visível. */
+.commercial-impact {
+  padding: 12px;
+  border: 1px solid #e6cf9d;
+  border-radius: 10px;
+  background: #fbf0d9;
+  color: #543b16;
+  font-size: .875rem;
+}
+.commercial-impact p, .commercial-impact ul { margin: 8px 0; }
+.commercial-impact ul { padding-inline-start: 20px; }
+.commercial-impact p:last-child { margin-bottom: 0; }
+
 .h-installment-alert[hidden] { display: none; }
 .h-installment-alert p { margin: 0; flex: 1 1 200px; line-height: 1.4; }
 .h-installment-alert[data-state="excess"] { background: #fbf0d9; border-color: #e6cf9d; color: #79531e; }

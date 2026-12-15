@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addEvidence, changePhase, editIdentity, editLocation, editSchedule, findShow, summary } from '../src/domain.mjs';
@@ -434,7 +435,7 @@ test('B10 · sem responsável, histórico e custo Nine pontual em gestão extern
   assert.throws(() => addEvidence(state, negotiation.deal, 'admin', { type: 'contract', scope: [negotiation.show.id], signed: false }), /Anexe/);
   assert.equal(negotiation.show.confirmedWith, null);
   const canceled = findShow(state, 'virada');
-  changePhase(state, canceled.deal, canceled.show, 'admin', 'canceled', 'Cancelamento fictício');
+  acknowledgeImpact(token => changePhase(state, canceled.deal, canceled.show, 'admin', 'canceled', 'Cancelamento fictício', null, token));
   assert.equal(canOpenFinance('admin', canceled.show), true);
   assert.throws(() => expenses(state, canceled.show.id, cost, 'admin'), /escopo/);
   assert.throws(() => expenses(state, canceled.show.id, cost, 'admin', 'financeiro'), /escopo/);

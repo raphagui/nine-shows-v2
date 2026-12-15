@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { chromium, devices } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -67,4 +68,43 @@ export async function role(page, value) {
 
 export async function fits(page) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'largura sem rolagem horizontal');
+}
+
+export async function acknowledgeBrowserImpact(page) {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  await page.locator('html:not([data-saving])').waitFor({ state: 'attached' });
+  const confirmation = page.locator('[data-confirm-commercial-impact]');
+  if (!await confirmation.isVisible()) return;
+  await confirmation.click();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  await page.locator('html:not([data-saving])').waitFor({ state: 'attached' });
+}
+
+const offlineFixtures = new WeakMap();
+
+export async function openOfflineHtml(page, file, suffix = '') {
+  const fixtures = offlineFixtures.get(page) ?? { opened: new Map(), fileBlocked: false };
+  let url = fixtures.opened.get(file.href);
+  if (url) {
+    await page.goto(url + suffix);
+    return url;
+  }
+  if (!fixtures.fileBlocked) {
+    try {
+      await page.goto(file.href + suffix);
+      url = file.href;
+    } catch (error) {
+      if (!error.message.includes('ERR_BLOCKED_BY_ADMINISTRATOR')) throw error;
+      fixtures.fileBlocked = true;
+    }
+  }
+  if (fixtures.fileBlocked) {
+    url = 'https://nine-shows-offline.test/' + file.pathname.split('/').at(-1);
+    const body = await readFile(file);
+    await page.route(url + '*', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body }));
+    await page.goto(url + suffix);
+  }
+  fixtures.opened.set(file.href, url);
+  offlineFixtures.set(page, fixtures);
+  return url;
 }

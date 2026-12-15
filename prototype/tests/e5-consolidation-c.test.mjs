@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -309,7 +310,7 @@ test('C4 · NT01–NT05 completos no motor local: sinal não localizado, altera�
       deriveNotifications(state, gertrudes).some((n) => n.id === 'inst-due:ho05-deal-aimi-noite:ho05-inst-aimi-2'),
       'Parcela próxima (03/12) aparece enquanto não quitada',
     );
-    changePhase(state, baile.deal, baile.show, adminNine, 'canceled', 'Cancelamento de teste NT04');
+    acknowledgeImpact(token => changePhase(state, baile.deal, baile.show, adminNine, 'canceled', 'Cancelamento de teste NT04', null, token));
     assert.equal(
       deriveNotifications(state, gertrudes).some((n) => n.id === 'inst-due:ho05-deal-aimi-noite:ho05-inst-aimi-2'),
       false,

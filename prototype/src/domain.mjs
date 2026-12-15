@@ -1,3 +1,4 @@
+import { applyCommercialChange } from './commercial-impact.mjs';
 import { reusableSignal, signalScope } from './signals.mjs';
 export const DEMO_DAY = '2026-12-02';
 export const ARTISTS = ['Luna Vale', 'Banda Horizonte', 'Duo Maré', 'Caio Nuvem'];
@@ -743,7 +744,13 @@ function preparePresentation(state, input, client) {
   return show;
 }
 
-export function includePresentation(state, deal, role, input) {
+export function includePresentation(state, deal, role, input, confirmation) {
+  const member = applyCommercialChange(state, deal, role, ['include', input], confirmation,
+    (next, draft) => includePresentationDraft(next, draft, role, input));
+  return deal.shows.find(show => show.id === member.id);
+}
+
+function includePresentationDraft(state, deal, role, input) {
   assertCommercial(deal, role, state);
   const client = requireClient(state, deal.owner, deal.clientId);
   const existing = findShow(state, input.id);
@@ -787,7 +794,17 @@ export function includePresentation(state, deal, role, input) {
   return show;
 }
 
-export function extendSignal(state, deal, role, input) {
+export function extendSignal(state, deal, role, input, confirmation) {
+  return extendSignals(state, deal, role, [input], confirmation)[0];
+}
+
+export function extendSignals(state, deal, role, inputs, confirmation) {
+  const entries = applyCommercialChange(state, deal, role, ['extend-signal', inputs], confirmation,
+    (next, draft) => inputs.map(input => extendSignalDraft(next, draft, role, input)));
+  return entries.map(entry => deal.evidence.find(evidence => evidence.id === entry.id));
+}
+
+function extendSignalDraft(state, deal, role, input) {
   assertCommercial(deal,role,state);
   requireClient(state,deal.owner,deal.clientId);
   const signal = deal.evidence.find(e => e.id === input.signalId);
@@ -964,7 +981,18 @@ export function editSchedule(state, deal, show, role, input) {
   }
 }
 
-export function correctHistoricalSchedule(deal, show, role, input, note = '', state = null) {
+export function correctHistoricalSchedule(deal, show, role, input, note = '', state = null, confirmation) {
+  if (!state) {
+    if (show.phase === 'postponed' || show.closures?.length || Object.values(show.teamClosures ?? {}).some(list => list.length)) {
+      throw new Error('Abra a ficha atual antes de corrigir a situação financeira do Show.');
+    }
+    return correctHistoricalScheduleDraft(deal, show, role, input, note);
+  }
+  return applyCommercialChange(state, deal, role, ['historical', show.id, input, note], confirmation,
+    (next, draft) => correctHistoricalScheduleDraft(draft, draft.shows.find(member => member.id === show.id), role, input, note, next));
+}
+
+function correctHistoricalScheduleDraft(deal, show, role, input, note = '', state = null) {
   assertCommercial(deal, role, state);
   if (!show.confirmedWith || !['active', 'postponed', 'historical'].includes(show.phase)) {
     throw new Error('A correção histórica está disponível para uma apresentação com confirmação registrada.');
@@ -1009,7 +1037,12 @@ export function editIdentity(deal, show, role, title, state = null) {
   show.title = next;
 }
 
-export function replaceClient(state, deal, role, nextId) {
+export function replaceClient(state, deal, role, nextId, confirmation) {
+  return applyCommercialChange(state, deal, role, ['client', nextId], confirmation,
+    (next, draft) => replaceClientDraft(next, draft, role, nextId));
+}
+
+function replaceClientDraft(state, deal, role, nextId) {
   assertCommercial(deal, role, state);
   const next = requireClient(state, deal.owner, nextId);
   if (next.id === deal.clientId) return null;
@@ -1171,22 +1204,22 @@ export function projectAgreementEdit(deal, show, input) {
   return { price, composition, proposed, revisedTotal, patch, nextDeal, quote, total, base, pkgQuote };
 }
 
-export function editAgreement(state, deal, show, role, input) {
-  const isLocalShowConditionsOnly = Boolean(
-    input?.conditionsOnly &&
-      !input.dealConditions &&
-      !Object.hasOwn(input, 'clientId') &&
-      !Object.hasOwn(input, 'price') &&
-      !Object.hasOwn(input, 'pricingMode') &&
-      !Object.hasOwn(input, 'total') &&
-      !Object.hasOwn(input, 'packageMode') &&
-      !Object.hasOwn(input, 'packageFee') &&
-      !Object.hasOwn(input, 'packageLogistics') &&
-      !Object.hasOwn(input, 'installments') &&
-      !Object.hasOwn(input, 'artistValue') &&
-      !Object.hasOwn(input, 'priceMode') &&
-      !(deal.shows.length > 1 && Object.hasOwn(input, 'specialConditions')),
-  );
+export function editAgreement(state, deal, show, role, input, confirmation) {
+  return applyCommercialChange(state, deal, role, ['agreement', show.id, input], confirmation,
+    (next, draft) => editAgreementDraft(next, draft, draft.shows.find(member => member.id === show.id), role, input));
+}
+
+function assertCommercialMember(state, deal, show, role) {
+  if (!canReadShow(role, deal, show, state)) {
+    throw new Error('Alteração fora do seu escopo nesta apresentação.');
+  }
+}
+
+function editAgreementDraft(state, deal, show, role, input) {
+  const localFields = ['conditionsOnly', 'dealConditions', 'terms', 'showConditions'];
+  if (deal.shows.length === 1) localFields.push('specialConditions');
+  const isLocalShowConditionsOnly = input?.conditionsOnly && !input.dealConditions &&
+    Object.keys(input).every(key => localFields.includes(key));
   if (isLocalShowConditionsOnly) {
     assertShowLocal(deal, show, role, state);
     // Preserva terms originais do acordo em edição estritamente local de condições/riders
@@ -1203,6 +1236,15 @@ export function editAgreement(state, deal, show, role, input) {
   const previous = show.composition ?? defaultComposition;
   const oldPayments = deal.installments ?? [];
   const artistValue = Object.hasOwn(input, 'artistValue') ? cents(input.artistValue, 'Valor do artista') : show.artistValue;
+  if (!isLocalShowConditionsOnly) {
+    for (const member of deal.shows) {
+      const revision = nextDeal.shows.find(item => item.id === member.id);
+      const changed = revision.price !== member.price ||
+        JSON.stringify(revision.composition ?? defaultComposition) !== JSON.stringify(member.composition ?? defaultComposition) ||
+        (member.id === show.id && artistValue !== show.artistValue);
+      if (changed) assertCommercialMember(state, deal, member, role);
+    }
+  }
   for (const group of priceGroups(nextDeal)) {
     if (group.total != null && group.shows.reduce((n,s)=>n+BigInt(commercialValue(s) ?? 0),0n)>BigInt(group.total))
       throw new Error('Valores individuais excedem o total acordado.');
@@ -1252,7 +1294,7 @@ export function editAgreement(state, deal, show, role, input) {
     changes('Logística', previous.logistics, composition.logistics, money),
     changes('Valor do artista', show.artistValue, artistValue, money),
   ].filter(Boolean);
-  if (changingClient) replaceClient(state, deal, role, input.clientId);
+  if (changingClient) replaceClientDraft(state, deal, role, input.clientId);
   if (dealRevision.length) record(deal, role, 'Dados do acordo corrigidos', dealRevision.join(' · '));
   if (showRevision.length) record(show, role, 'Valores desta apresentação corrigidos', showRevision.join(' · '));
   if (revisedTotal) (deal.priceHistory ??= []).push({scope:deal.priceBasis?.scope ?? deal.shows.map(s=>s.id),
@@ -1287,7 +1329,12 @@ export function editAgreement(state, deal, show, role, input) {
   }
 }
 
-export function editPartialComposition(state, deal, show, role, input = {}) {
+export function editPartialComposition(state, deal, show, role, input = {}, confirmation) {
+  return applyCommercialChange(state, deal, role, ['partial', show.id, input], confirmation,
+    (next, draft) => editPartialCompositionDraft(next, draft, draft.shows.find(member => member.id === show.id), role, input));
+}
+
+function editPartialCompositionDraft(state, deal, show, role, input = {}) {
   assertCommercial(deal, role, state);
   const isPackage = input.target === 'package' && deal.shows.length > 1;
   const fee = cents(input.fee, 'Cachê conhecido');
@@ -1309,6 +1356,7 @@ export function editPartialComposition(state, deal, show, role, input = {}) {
     if (rev.length) record(deal, role, 'Composição conhecida do pacote complementada', rev.join(' · '));
     return deal.packageComposition;
   }
+  assertCommercialMember(state, deal, show, role);
   const prior = show.composition ?? defaultComposition;
   if (!['global', 'mixed'].includes(prior.mode)) {
     throw new Error('A complementação parcial aplica-se apenas a composições em valor global.');
@@ -1323,7 +1371,13 @@ export function editPartialComposition(state, deal, show, role, input = {}) {
   return show.composition;
 }
 
-export function editPactedShowValues(state, deal, role, input = {}) {
+export function editPactedShowValues(state, deal, role, input = {}, confirmation) {
+  applyCommercialChange(state, deal, role, ['pacts', input], confirmation,
+    (next, draft) => editPactedShowValuesDraft(next, draft, role, input));
+  return deal;
+}
+
+function editPactedShowValuesDraft(state, deal, role, input = {}) {
   assertCommercial(deal, role, state);
   if (deal.shows.length < 2) throw new Error('Valores individuais pactuados aplicam-se a acordos com mais de uma apresentação.');
   if (deal.priceMode === 'individual' && deal.explicitTotal == null) {
@@ -1333,7 +1387,9 @@ export function editPactedShowValues(state, deal, role, input = {}) {
   const nextPrices = new Map();
   for (const s of deal.shows) {
     if (!Object.hasOwn(values, s.id)) continue;
-    nextPrices.set(s.id, cents(values[s.id], 'Valor pactuado de ' + s.artist));
+    const price = cents(values[s.id], 'Valor pactuado de ' + s.artist);
+    if (price !== s.price) assertCommercialMember(state, deal, s, role);
+    nextPrices.set(s.id, price);
   }
   const nextDeal = {
     ...deal,
@@ -1358,8 +1414,14 @@ export function editPactedShowValues(state, deal, role, input = {}) {
   return deal;
 }
 
-export function changePhase(state, deal, show, role, action, note = '', proposal = null) {
+export function changePhase(state, deal, show, role, action, note = '', proposal = null, confirmation) {
+  return applyCommercialChange(state, deal, role, ['phase', show.id, action, note, proposal], confirmation,
+    (next, draft) => changePhaseDraft(next, draft, draft.shows.find(member => member.id === show.id), role, action, note, proposal));
+}
+
+function changePhaseDraft(state, deal, show, role, action, note = '', proposal = null) {
   assertCommercial(deal, role, state);
+  assertCommercialMember(state, deal, show, role);
   const allowed = active(show) ? ['canceled', 'postponed']
     : ['expired', 'postponed'].includes(show.phase) ? ['active'] : [];
   if (!allowed.includes(action)) throw new Error('A ação não se aplica à situação atual.');
@@ -1534,7 +1596,14 @@ function captureConfirmedEconomicSnapshot(state, deal, show, entry) {
   };
 }
 
-export function addEvidence(state, deal, role, input) {
+export function addEvidence(state, deal, role, input, confirmation) {
+  if (input.type !== 'signal') return addEvidenceDraft(state, deal, role, input);
+  const entry = applyCommercialChange(state, deal, role, ['signal', input], confirmation,
+    (next, draft) => addEvidenceDraft(next, draft, role, input), { requireAwareness: false });
+  return deal.evidence.find(evidence => evidence.id === entry.id);
+}
+
+function addEvidenceDraft(state, deal, role, input) {
   assertCommercial(deal, role, state);
   const client = requireClient(state, deal.owner, deal.clientId);
   const previouslySubmitted = input.requestId && deal.evidence.find(entry => entry.requestId === input.requestId);

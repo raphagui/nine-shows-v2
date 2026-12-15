@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { seed } from '../src/seed.mjs';
-import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
+import { acknowledgeBrowserImpact, desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
 
 let environment;
 before(async () => { environment = await setup(); });
@@ -156,6 +156,7 @@ for (const [name, device] of [['desktop 1440×900', desktop], ['celular 390×844
       const postpone = page.locator('[data-form="phase"]').filter({ has: page.getByRole('button', { name: 'Confirmar adiamento' }) });
       await postpone.getByLabel('Observação').fill('Sem encaixe após negociação.');
       await afterWrite(page, interact(postpone.getByRole('button', { name: 'Confirmar adiamento' })));
+      await acknowledgeBrowserImpact(page);
       assert.equal(await page.locator('.titleline .badge').innerText(), 'Adiado');
       assert.match(await page.locator('.timeline').innerText(), /Sem encaixe após negociação/);
       assert.match(await page.locator('.evidence-list').innerText(), /Sinal informado/);
@@ -239,6 +240,7 @@ test('S27/S29/S30/S75 · pacote parcial, expirada recuperável, sem data e cance
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Confirmado');
     await page.getByText('Cancelar apresentação', { exact: true }).click();
     await afterWrite(page, page.getByRole('button', { name: 'Confirmar cancelamento' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Cancelado');
     assert.equal(await page.locator('.siblings a[href="#show/pacote-a"] .badge').innerText(), 'Confirmado');
     assert.equal(await page.locator('.siblings a[href="#show/pacote-b"] .badge').innerText(), 'Em negociação');
@@ -310,6 +312,7 @@ test('R02/R07 · celular reagenda e corrige com preservação dos fatos e do cat
     await page.goto(base + '/#show/virada');
     await page.getByText('Adiar apresentação', { exact: true }).tap();
     await afterWrite(page, page.getByRole('button', { name: 'Confirmar adiamento' }).tap());
+    await acknowledgeBrowserImpact(page);
     assert.match(await page.locator('.schedule-summary').innerText(), /Sem data/);
     assert.match(await page.locator('.evidence-list').innerText(), /Sinal informado/);
     await page.goto(base + '/#agenda');
@@ -318,10 +321,12 @@ test('R02/R07 · celular reagenda e corrige com preservação dos fatos e do cat
     await page.getByText('Reagendar apresentação', { exact: true }).tap();
     const phase = page.locator('[data-form="phase"]');
     await afterWrite(page, phase.getByRole('button', { name: 'Salvar reagendamento' }).tap());
+    await acknowledgeBrowserImpact(page);
     assert.match(await phase.locator('.form-error').innerText(), /data acordada/);
     await phase.getByLabel('Data do evento', { exact: true }).fill('20/12/2026');
     await phase.getByLabel('Horário da apresentação').fill('18:30');
     await afterWrite(page, phase.getByRole('button', { name: 'Salvar reagendamento' }).tap());
+    await acknowledgeBrowserImpact(page);
     assert.match(await page.locator('.titleline').innerText(), /Confirmado/);
     assert.match(await page.locator('.schedule-summary').innerText(), /20\/12\/2026/);
     await page.locator('#edit-identity').tap();
@@ -331,10 +336,12 @@ test('R02/R07 · celular reagenda e corrige com preservação dos fatos e do cat
     const client = page.locator('[data-form="client"]');
     await client.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
     await afterWrite(page, client.getByRole('button', { name: 'Salvar troca de cliente' }).tap());
+    await acknowledgeBrowserImpact(page);
     await page.locator('#edit-agreement').tap();
     const agreement = page.locator('[data-form="agreement"]');
     await agreement.locator('[name="price"]').fill('9870,15');
     await afterWrite(page, agreement.getByRole('button', { name: 'Salvar acordo' }).tap());
+    await acknowledgeBrowserImpact(page);
     assert.match(await page.locator('.mobile-value').innerText(), /9\.870,15/);
     assert.match(await page.locator('.evidence-list').innerText(), /500,00/);
     assert.match(await page.locator('.timeline').innerText(), /Valores desta apresentação corrigidos.*Cliente do acordo substituído.*Nome do evento corrigido/s);
@@ -460,6 +467,7 @@ test('Prévia autônoma · rede desativada, cadastro, contrato e persistência',
     await page.getByRole('button', { name: 'Trocar cliente' }).click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
+    await acknowledgeBrowserImpact(page);
     await page.reload();
     assert.equal(await page.locator('.client-detail-name').innerText(), 'Projeto Jardim Sonoro');
     assert.match(await page.locator('.evidence-list').innerText(), /Cliente no registro · Carteira Offline/);
@@ -487,15 +495,18 @@ test('R1-A/B · edição e reagendamento, proteção focal e correção de fato'
 
     await page.getByText('Adiar apresentação', { exact: true }).click();
     await afterWrite(page, page.getByRole('button', { name: 'Confirmar adiamento' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.equal(await page.locator('#reschedule-action + form').isVisible(), true);
     const phase = page.locator('[data-form="phase"]');
     await phase.getByLabel('Data do evento', { exact: true }).fill('06/12/2026');
     await phase.getByLabel('Horário da apresentação').fill('18:00');
     await afterWrite(page, phase.getByRole('button', { name: 'Salvar reagendamento' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await phase.locator('.form-error').innerText(), /indisponível/);
     assert.equal(await page.locator('.titleline .badge').innerText(), 'Adiado');
     await phase.getByLabel('Data do evento', { exact: true }).fill('07/12/2026');
     await afterWrite(page, phase.getByRole('button', { name: 'Salvar reagendamento' }).click());
+    await acknowledgeBrowserImpact(page);
     await page.locator('#edit-schedule').click();
     await schedule.getByLabel('Data do evento', { exact: true }).fill('28/11/2026');
     await afterWrite(page, schedule.getByRole('button', { name: 'Salvar horário' }).click());
@@ -619,6 +630,7 @@ test('D04/S12/S72 · mobile compõe valores, calcula o total e confirma por cont
     const agreement = page.locator('[data-form="agreement"]');
     await agreement.getByLabel('Condições negociadas').fill('Termo atualizado após confirmação');
     await afterWrite(page, agreement.getByRole('button', { name: 'Salvar acordo' }).tap());
+    await acknowledgeBrowserImpact(page);
     assert.match(await page.locator('.deal-panel').innerText(), /Termo atualizado após confirmação/);
     assert.equal(await page.locator('.evidence-list li').count(), 1);
     await fits(page);
@@ -701,9 +713,11 @@ for (const [name, device, evidence] of [
       await interact(page.locator('#edit-client'));
       await clientEdit.getByLabel('Cliente da carteira').selectOption('');
       await afterWrite(page, interact(clientEdit.getByRole('button', { name: 'Salvar troca de cliente' })));
+      await acknowledgeBrowserImpact(page);
       assert.equal(await clientEdit.locator('[data-client-error]').isVisible(), true);
       await clientEdit.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
       await afterWrite(page, interact(clientEdit.getByRole('button', { name: 'Salvar troca de cliente' })));
+      await acknowledgeBrowserImpact(page);
       assert.equal(await page.locator('.client-detail-name').innerText(), 'Projeto Jardim Sonoro');
 
       if (evidence === 'signal') {
@@ -737,6 +751,7 @@ for (const [name, device, evidence] of [
       assert.ok(options.includes('Projeto Jardim Sonoro · homonimo@example.test'));
       assert.doesNotMatch(options.join(' '), /Contratante Azimute/);
       await afterWrite(page, interact(clientEdit.getByRole('button', { name: 'Salvar troca de cliente' })));
+      await acknowledgeBrowserImpact(page);
       assert.match(await page.locator('.timeline').innerText(), /Cliente do acordo substituído.*Projeto Jardim Sonoro.*Cliente do acordo substituído/s);
       assert.match(await page.locator('.client-section').innerText(), /homonimo@example.test/);
       assert.equal(await page.getByLabel('Contato deste Show').count(), 0);
@@ -757,6 +772,7 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
     await page.locator('#edit-client').click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
+    await acknowledgeBrowserImpact(page);
     await page.goto(base + '/#show/pacote-a');
     const proof = await page.locator('.evidence-list').innerText();
     const statuses = await page.locator('.siblings .badge').allTextContents();
@@ -765,6 +781,7 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
     assert.match(await clientEdit.innerText(), /comum às 3 apresentações.*vale para todas/);
     await clientEdit.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await afterWrite(page, clientEdit.getByRole('button', { name: 'Salvar troca de cliente' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.equal(await page.locator('.evidence-list').innerText(), proof);
     assert.deepEqual(await page.locator('.siblings .badge').allTextContents(), statuses);
     await page.locator('.siblings a[href="#show/pacote-b"]').click();
@@ -796,6 +813,7 @@ test('S87/C · pacote e condições experimentais em 1024 e 320 px', async () =>
     await page.locator('#edit-client').tap();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).tap());
+    await acknowledgeBrowserImpact(page);
     await fits(page);
   });
 });
@@ -879,6 +897,7 @@ for (const [dimensions, device] of [
       await act(page.locator('#edit-client'));
       await page.getByLabel('Cliente da carteira').selectOption('cliente-jardim');
       await afterWrite(page, act(page.getByRole('button', { name: 'Salvar troca de cliente' })));
+      await acknowledgeBrowserImpact(page);
       await act(page.locator('#edit-location'));
       assert.equal(await page.getByLabel('Contato deste Show').count(), 0);
       assert.equal(await page.getByLabel('Endereço deste Show').inputValue(), 'Palco Sintético, 23');
@@ -1098,6 +1117,7 @@ async function phaseCycle(page, device, status, day = 16) {
 
   await act(page.getByText('Adiar apresentação', { exact: true }));
   await afterWrite(page, act(page.getByRole('button', { name: 'Confirmar adiamento', exact: true })));
+  await acknowledgeBrowserImpact(page);
   assert.equal(await current.innerText(), 'Adiado');
   const action = page.locator('#reschedule-action');
   assert.equal(await action.isVisible(), true);
@@ -1113,6 +1133,7 @@ async function phaseCycle(page, device, status, day = 16) {
     : await form.locator('[data-night]').innerText();
   assert.match(nightEffective, new RegExp(effective + ' às 02:00'));
   await afterWrite(page, act(form.getByRole('button', { name: 'Salvar reagendamento' })));
+  await acknowledgeBrowserImpact(page);
   assert.equal(page.url(), url);
   assert.equal(await page.evaluate(() => window.s93Document), true);
   assert.equal(await current.innerText(), status);
@@ -1161,6 +1182,7 @@ test('S94 · carteira R4 mantém valor próprio, histórico e privacidade após 
     assert.equal(await form.locator('[name="artistValue"]').count(), 0);
     await form.locator('[name="price"]').fill('12.401,12');
     await afterWrite(page, form.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     await page.getByText('Valor próprio autorizado', { exact: true }).waitFor();
     assert.match(await page.locator('.deal-panel').innerText(), /7\.450,12/);
     assert.match(await page.locator('.timeline').innerText(), /Valor próprio registrado na R4/);
@@ -1326,6 +1348,7 @@ test('S96 · edição mantém contatos manuais e antigos, troca atualiza apenas 
     await page.locator('#edit-client').click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
+    await acknowledgeBrowserImpact(page);
     const persisted = await page.evaluate(id => JSON.parse(localStorage.getItem('nine-shows-p03-r1-state-v1')).deals.find(deal => deal.id === id), packet.id);
     assert.equal(persisted.shows[0].contact, first.contact);
     assert.equal(persisted.shows[0].venueTelephone, first.venueTelephone);
@@ -1376,6 +1399,7 @@ test('S97/S98 · parcelas calculadas, centavos exatos e edição sem reescrever 
     assert.match(await agreement.locator('[data-installment-status]').innerText(), /Ainda não parcelado R\$\s*1\.000,00/);
     assert.equal(await agreement.getByLabel('Valor da parcela').first().inputValue(), '2.400,00');
     await afterWrite(page, agreement.getByRole('button', { name: 'Salvar acordo' }).tap());
+    await acknowledgeBrowserImpact(page);
     await page.locator('#edit-installments').tap();
     const partsForm = page.locator('[data-form="installments"]');
     assert.equal(await partsForm.getByLabel('Valor da parcela').last().inputValue(), '3.200,00');
@@ -1438,10 +1462,12 @@ test('S99 · modos adaptativos, rascunho preservado e revisão de divergência a
     assert.match(await agreement.locator('[data-agreement-detail]').innerText(), /9\.999,99.*10\.000,00/);
     await agreement.getByLabel('Condições negociadas').fill('Edição independente');
     await afterWrite(page, agreement.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await page.locator('.deal-panel .r5-value').innerText(), /9\.999,99/);
     await page.locator('#edit-agreement').click();
     await agreement.getByLabel('Usar os valores da composição').check();
     await afterWrite(page, agreement.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await page.locator('.deal-panel .r5-value').innerText(), /10\.000,00/);
     assert.match(await page.locator('.timeline').innerText(), /9\.999,99/);
   });
@@ -1491,6 +1517,7 @@ test('S97 R4.3 · composição parcial, cálculo bidirecional, teto no cadastro 
     const edit = page.locator('[data-form="agreement"]');
     await edit.locator('[name="logistics"]').fill('999,99');
     await afterWrite(page, edit.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await edit.locator('.form-error').innerText(), /0,01/);
     assert.match(await summary.innerText(), /3\.000,00/);
   });
@@ -1549,6 +1576,7 @@ test('S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do tot
     await page.locator('#edit-client').click();
     await page.getByLabel('Cliente da carteira').selectOption('cliente-norte');
     await afterWrite(page, page.getByRole('button', { name: 'Salvar troca de cliente' }).click());
+    await acknowledgeBrowserImpact(page);
     await afterWrite(page, page.getByRole('button', { name: 'Informar sinal', exact: true }).click());
     const signal = page.locator('[data-form="signal"]');
     const value = signal.getByLabel('Valor do sinal ocorrido');
@@ -1561,6 +1589,7 @@ test('S97 R4.3 · pendência anterior, correções e sinal ocorrido acima do tot
     const form = page.locator('[data-form="agreement"]');
     await form.getByLabel('Valor da parcela').fill('5500');
     await afterWrite(page, form.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await summary.innerText(), /5\.500,00.*pendência de conciliação.*500,00/s);
     assert.match(await page.locator('.timeline').innerText(), /6\.000,00.*5\.500,00/s);
     await page.reload();
@@ -1735,11 +1764,13 @@ test('S97 R4.3 · percentual pendente permanece sem valor até ação explícita
     await edit.locator('[name="fee"]').fill('8000');
     assert.equal(await edit.getByLabel('Valor da parcela').inputValue(), '');
     await afterWrite(page, edit.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await summary.innerText(), /Há parcelas com valor a definir/);
     await openEdit();
     await edit.getByRole('button', { name: 'Recalcular pelos percentuais registrados' }).click();
     assert.equal(await edit.getByLabel('Valor da parcela').inputValue(), '2.400,00');
     await afterWrite(page, edit.getByRole('button', { name: 'Salvar acordo' }).click());
+    await acknowledgeBrowserImpact(page);
     assert.match(await summary.innerText(), /2\.400,00 · 30% do total/);
     assert.match(await summary.innerText(), /Saldo sem previsão de R\$\s*5\.600,00/);
   });

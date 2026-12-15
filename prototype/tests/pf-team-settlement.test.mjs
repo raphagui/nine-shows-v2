@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -140,12 +141,12 @@ test('PF-I10 · changeScopes atualiza escopo em Show com confirmedEconomicSnapsh
   assert.equal(termsOf(show, state, d).scope, 'internal');
 
   // Mudança autorizada de responsabilidade: internal -> external
-  changeScopes(state, 'i10-s1', 'admin', { assignment: 'external', finance: 'external' });
+  acknowledgeImpact(token => changeScopes(state, 'i10-s1', 'admin', { assignment: 'external', finance: 'external' }, token));
   assert.equal(termsOf(show, state, d).scope, 'external', 'termsOf deve refletir imediatamente o novo escopo');
   assert.equal(termsOf(show, state, d).holder, null, 'Escopo externo não mantém holder Nine');
 
   // Reverter para internal preserva fatos e exige revisão explícita (agreed: false)
-  changeScopes(state, 'i10-s1', 'admin', { assignment: 'ph', finance: 'internal' });
+  acknowledgeImpact(token => changeScopes(state, 'i10-s1', 'admin', { assignment: 'ph', finance: 'internal' }, token));
   assert.equal(termsOf(show, state, d).scope, 'internal');
   assert.equal(termsOf(show, state, d).agreed, false);
 
@@ -154,7 +155,7 @@ test('PF-I10 · changeScopes atualiza escopo em Show com confirmedEconomicSnapsh
   closedShow.closures = [{ version: 1, at: '2026-12-09T12:00:00Z', by: 'bruno' }];
   assert.throws(
     () => changeScopes(state, 'ho05-aimi-noite', 'admin', { assignment: 'external', finance: 'external' }),
-    /revisão financeira/i,
+    /revisão do fechamento/i,
   );
 }));
 

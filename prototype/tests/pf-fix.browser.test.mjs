@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
+import { desktop, mobile, fits, open, openOfflineHtml, role, setup } from './browser-support.mjs';
 import { seed } from '../src/seed.mjs';
 import { saveEntry } from '../src/production.mjs';
 
@@ -21,13 +21,14 @@ async function openOfflineFile(fileUrl, device = desktop, query = '') {
   page.on('request', (req) => {
     if (/^https?:/i.test(req.url())) netRequests.push(req.url());
   });
-  await page.goto(fileUrl.href + query);
+  const href = await openOfflineHtml(page, fileUrl, query);
   return {
     context,
     page,
+    href,
     check() {
       assert.deepEqual(errors, []);
-      assert.deepEqual(netRequests, []);
+      assert.deepEqual(netRequests.filter(url => url !== href && url !== href + query), []);
     },
   };
 }
@@ -51,8 +52,10 @@ test('PF-FIX-01 · Baile Horizonte (DJ Aimi) HO05 offline E2E: jornada ordinári
   const demoUrl = new URL('../offline/nine-shows-demo-ho05.html', import.meta.url);
   const s = await openOfflineFile(demoUrl, { ...desktop, viewport: { width: 1366, height: 768 } });
   try {
-    const { page } = s;
-    await role(page, 'bruno');
+    const { page, href } = s;
+    await page.goto(href + '#login');
+    await page.locator('#login-account').selectOption('bruno');
+    await page.getByRole('button', { name: /Entrar na demonstração/i }).click();
     await page.getByRole('link', { name: 'Financeiro', exact: true }).click();
     await page.locator('button.listrow').filter({ hasText: 'Baile Horizonte (Ensaio)' }).click();
     await page.getByRole('heading', { level: 1, name: 'Baile Horizonte (Ensaio)', exact: true }).waitFor();
@@ -178,8 +181,10 @@ test('PF-FIX-02 · Fechamento integral legítimo + PDF na demonstração HO05 (V
   const demoUrl = new URL('../offline/nine-shows-demo-ho05.html', import.meta.url);
   const s = await openOfflineFile(demoUrl, { ...desktop, viewport: { width: 1366, height: 768 } });
   try {
-    const { page } = s;
-    await role(page, 'bruno');
+    const { page, href } = s;
+    await page.goto(href + '#login');
+    await page.locator('#login-account').selectOption('bruno');
+    await page.getByRole('button', { name: /Entrar na demonstração/i }).click();
 
     // A) Virada da Barra (Jhow · operadora distinta -> fecha 100% incluindo Fee Nine Shows)
     await page.getByRole('link', { name: 'Financeiro', exact: true }).click();
@@ -396,7 +401,7 @@ test('PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante 
   const techUrl = new URL('../offline/nine-shows-p03-r1.html', import.meta.url);
   const techSession = await openOfflineFile(techUrl, { ...desktop, viewport: { width: 1366, height: 640 } }, '?demo=ho05');
   try {
-    const { page } = techSession;
+    const { page, href } = techSession;
     await page.locator('main').waitFor();
     const txt = await page.locator('body').innerText();
     assert.equal(txt.includes('Demonstração interna — dados de ensaio'), false);
@@ -405,7 +410,7 @@ test('PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante 
 
     // 2) PF-H02: modais em notebook com altura útil reduzida (1366×640) mantêm botão principal visível na viewport
     await role(page, 'finance');
-    await page.goto(techUrl.href + '#financeiro/p03-palco');
+    await page.goto(href + '#financeiro/p03-palco');
     await page.getByRole('heading', { level: 1, name: 'Noite de Veredas', exact: true }).waitFor();
 
     // Confirmar sinal e abrir Corrigir recebimento + Conferir onde foi recebido
@@ -429,7 +434,7 @@ test('PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante 
 
     // Produção: Adicionar profissional e Adicionar despesa em 1366×640
     await role(page, 'admin');
-    await page.goto(techUrl.href + '#producao/p03-palco');
+    await page.goto(href + '#producao/p03-palco');
     await page.getByRole('button', { name: 'Adicionar profissional', exact: true }).click();
     await assertModalSubmitReachable(page, 'Salvar profissional');
     await activeDialog(page).locator('[data-action="close-overlay"]').first().click();
@@ -442,7 +447,7 @@ test('PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante 
 
     // Comercial: Editar negociação em 1366×640
     await role(page, 'admin');
-    await page.goto(techUrl.href + '#show/p03-palco');
+    await page.goto(href + '#show/p03-palco');
     await page.locator('#edit-agreement').click();
     await assertModalSubmitReachable(page, 'Salvar acordo');
     await activeDialog(page).getByRole('button', { name: 'Cancelar', exact: true }).first().click();
@@ -458,7 +463,7 @@ test('PF-FIX-04 · PF-L01 bloqueia ?demo=ho05 no HTML técnico e PF-H02 garante 
       { width: 320, height: 740 },
     ]) {
       await page.setViewportSize(vp);
-      await page.goto(techUrl.href + '#financeiro/p03-palco');
+      await page.goto(href + '#financeiro/p03-palco');
       await page.getByRole('heading', { level: 1, name: 'Noite de Veredas', exact: true }).waitFor();
       await fits(page);
     }

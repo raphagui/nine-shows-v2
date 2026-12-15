@@ -1,6 +1,7 @@
+import { applyCommercialChange } from './commercial-impact.mjs';
 import { ARTISTS, canRead, cents, findShow, isDate, percentUnits, uid } from './domain.mjs';
 import { assignProduction, financeAccess, peopleCatalog, supervisors } from './production.mjs';
-import { closed, requireValue, saveParty, saveVersion, stamp } from './economics.mjs';
+import { requireValue, saveParty, saveVersion, stamp } from './economics.mjs';
 import {
   NINE_TEAM_ID,
   artistTeamId,
@@ -166,7 +167,14 @@ export function saveShares(state, artist, role, rows, effective) {
   return saveVersion(state, artist, role, { effective, shares, artistPayee });
 }
 
-export function changeScopes(state, id, role, input) {
+export function changeScopes(state, id, role, input, confirmation) {
+  const found = findShow(state, id);
+  requireValue(found, 'Responsabilidade fora do seu escopo.');
+  return applyCommercialChange(state, found.deal, role, ['responsibility', id, input], confirmation,
+    next => changeScopesDraft(next, id, role, input));
+}
+
+function changeScopesDraft(state, id, role, input) {
   const show = findShow(state, id)?.show;
   requireValue(
     show && supervisors(role, state) && allowedScope(input.finance),
@@ -192,10 +200,6 @@ export function changeScopes(state, id, role, input) {
             : (show.financeTeamId && show.financeTeamId !== NINE_TEAM_ID ? show.financeTeamId : artistTeamId(state, show.artist)))
         : null;
   if (input.finance === effectiveScope && (!input.financeTeamId || targetFinanceTeamId === show.financeTeamId)) return;
-  requireValue(
-    !closed(show, NINE_TEAM_ID),
-    'Abra uma revisão financeira antes de alterar a responsabilidade de um Show fechado.',
-  );
   show.financeScope = input.finance;
   show.financeTeamId = targetFinanceTeamId;
   if (prior) {

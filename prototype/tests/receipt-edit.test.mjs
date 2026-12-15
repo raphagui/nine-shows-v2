@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findShow } from '../src/domain.mjs';
@@ -44,7 +45,7 @@ test('C4 original · mudanças de gestão nos dois sentidos e edição de data c
     const {state, deal} = mixedReceipt();
     const show = findShow(state,'A').show;
     for (const [i,scope] of scopes.entries()) {
-      changeScopes(state,'A','admin',{assignment:show.productionAssignment, finance:scope});
+      acknowledgeImpact(token => changeScopes(state,'A','admin',{assignment:show.productionAssignment, finance:scope}, token));
       if (!i) saveReceipt(state,'A',finance,{receiptId:'extrato',book:scope,reason:'Extrato identificado antes da troca'});
       saveReceipt(state,'A',finance,{receiptId:'extrato',date:'2026-12-0'+(i+2),reason:'Só corrige a data'});
       assert.deepEqual([deal.receipts[0].book,deal.receipts[0].amount,deal.receipts[0].originShow],[scopes[0],500000,'A']);
@@ -140,7 +141,7 @@ test('C4 · alteração exclusiva de gestão em B conserva o fechamento e o PDF 
     settle(state,a,false);
     closeAccount(state,a,finance);
     const previous = structuredClone(state);
-    changeScopes(state,b,'admin',{assignment:findShow(state,b).show.productionAssignment,finance:'external'});
+    acknowledgeImpact(token => changeScopes(state,b,'admin',{assignment:findShow(state,b).show.productionAssignment,finance:'external'}, token));
     auditClosedChanges(previous,state,'admin');
     assert.equal(show.financialReview,null);
     assert.deepEqual(show.closures,findShow(previous,a).show.closures);

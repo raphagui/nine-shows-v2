@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { desktop, mobile, fits, open, role, setup } from './browser-support.mjs';
+import { desktop, mobile, fits, open, openOfflineHtml, role, setup } from './browser-support.mjs';
 import { seed } from '../src/seed.mjs';
 import { deliver, saveEntry } from '../src/production.mjs';
 
@@ -271,7 +271,12 @@ test('PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamen
     const html = await readFile(path, 'utf8');
     assert.doesNotMatch(html, /<link\s+rel="stylesheet"|<script\s+type="module"/i);
 
-    await page.goto(path.href);
+    const href = await openOfflineHtml(page, path);
+    const loginAs = async user => {
+      await page.goto(href + '#login');
+      await page.locator('#login-account').selectOption(user);
+      await page.getByRole('button', { name: /Entrar na demonstração/i }).click();
+    };
     // Semeia chave técnica para provar isolamento absoluto de leitura/escrita/reset
     await page.evaluate((techKey) => {
       localStorage.setItem(techKey, JSON.stringify({ sentinel: 'tech-intact' }));
@@ -279,11 +284,14 @@ test('PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamen
 
     // Rótulo visível obrigatório e perfis HO05 (sem Matheus Alves como login)
     await page.getByText('Demonstração interna — dados de ensaio', { exact: false }).first().waitFor();
-    const roleOptions = await page.locator('#role option').allTextContents();
+    await page.goto(href + '#login');
+    const roleOptions = await page.locator('#login-account option').allTextContents();
     assert.ok(roleOptions.some((t) => t.includes('Guilherme Duarte')));
     assert.ok(roleOptions.some((t) => t.includes('Bruno Cardoso')));
     assert.ok(roleOptions.some((t) => t.includes('Pizza')));
     assert.equal(roleOptions.some((t) => t.includes('Matheus')), false);
+
+    await loginAs('admin');
 
     // Artistas HO05
     await page.getByRole('link', { name: 'Artistas', exact: true }).click();
@@ -303,7 +311,7 @@ test('PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamen
     assert.match(await page.locator('main').innerText(), /13\.000,00/);
 
     // Produção como Pizza -> adiciona despesa e entrega -> Financeiro como Bruno Cardoso
-    await role(page, 'pizza');
+    await loginAs('pizza');
     await page.getByRole('link', { name: 'Produção', exact: true }).click();
     await page.locator('.p-showrow').filter({ hasText: 'Baile Horizonte (Ensaio)' }).click();
     await page.getByRole('button', { name: 'Adicionar despesa', exact: true }).click();
@@ -316,7 +324,7 @@ test('PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamen
     await activeDialog(page).getByRole('button', { name: 'Confirmar entrega', exact: true }).click();
     await page.locator('.flash').getByText('Prestação entregue ao Financeiro.', { exact: true }).waitFor();
 
-    await role(page, 'bruno');
+    await loginAs('bruno');
     await page.getByRole('link', { name: 'Financeiro', exact: true }).click();
     await page.locator('button.listrow').filter({ hasText: 'Baile Horizonte (Ensaio)' }).click();
     await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
@@ -334,7 +342,7 @@ test('PF-D01 · demonstração interna HO05 offline autônoma, rótulo, isolamen
     await fits(page);
 
     assert.deepEqual(errors, []);
-    assert.deepEqual(requests.filter((u) => /^https?:/i.test(u)), []);
+    assert.deepEqual(requests.filter((u) => /^https?:/i.test(u) && u !== href), []);
   } finally {
     await context.close();
   }

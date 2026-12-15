@@ -1,3 +1,4 @@
+import { acknowledgeImpact } from './commercial-impact-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -111,14 +112,14 @@ test('HARM-03 · revisão conjunta de preço e parcelas e edição de composiç�
     err => err.field === 'installments',
   );
   // Revisão conjunta válida (preço + parcelas) salva atomicamente e preserva evidência
-  editAgreement(state, deal, deal.shows[0], 'ana', {
+  acknowledgeImpact(token => editAgreement(state, deal, deal.shows[0], 'ana', {
     adaptivePricing: true,
     pricingMode: 'breakdown',
     fee: '6500',
     logistics: '1500',
     terms: 'Revisado',
     installments: [{ id: 'p1', source: 'amount', amount: '4000', date: '2026-12-10' }, { id: 'p2', source: 'amount', amount: '4000', date: '2026-12-15' }],
-  });
+  }, token));
   assert.equal(commercialValue(deal.shows[0]), 800000);
   assert.equal(deal.installments.reduce((s, p) => s + p.amount, 0), 800000);
   assert.equal(deal.evidence.length, 1);
@@ -277,7 +278,7 @@ test('HARM-C01 · projeção e persistência idênticas em edição por apresent
     const proj = projectAgreementEdit(deal, sB, input);
     assert.equal(proj.total, 1120000);
     assert.deepEqual(proj.composition, { mode: 'breakdown', fee: 400000, logistics: 200000 });
-    editAgreement(state, deal, sB, 'ana', input);
+    acknowledgeImpact(token => editAgreement(state, deal, sB, 'ana', input, token));
 
     assert.equal(deal.total, 1120000);
     assert.equal(agreementValue(deal).total, 1120000);
@@ -294,7 +295,7 @@ test('HARM-C01 · projeção e persistência idênticas em edição por apresent
     assert.equal(position(state, 'c01-a').gross, 520000);
     assert.equal(position(state, 'c01-b').gross, 600000);
 
-    // Fechamento emitido: edição material preserva versão fechada imutável e sinaliza revisão
+    // Fechamento emitido: corrigir texto do acordo preserva o fechamento e a versão emitida
     const closedFixture = mixedReceipt(false);
     saveReceipt(closedFixture.state, 'A', 'finance', { receiptId: 'extrato', book: 'internal', reason: 'Extrato identificado' });
     closeAccount(closedFixture.state, 'A', 'finance');
@@ -304,15 +305,15 @@ test('HARM-C01 · projeção e persistência idênticas em edição por apresent
     editAgreement(closedFixture.state, closedFixture.deal, closedShow, 'admin', { terms: 'Revisão auditada pós-fechamento' });
     auditClosedChanges(beforeClosed, closedFixture.state, 'admin');
     assert.deepEqual(closedShow.closures, closedSnapshot);
-    assert.ok(closedShow.financialReview);
+    assert.equal(closedShow.financialReview, null);
 
     // Troca individual -> pacote preserva guarda de teto (sem ajuste silencioso)
     assert.throws(() => editAgreement(state, deal, sA, 'ana', {
       priceMode: 'package', packageMode: 'global', total: '10000',
     }), /excedem o total acordado/);
-    editAgreement(state, deal, sA, 'ana', {
+    acknowledgeImpact(token => editAgreement(state, deal, sA, 'ana', {
       priceMode: 'package', packageMode: 'global', total: '12000',
-    });
+    }, token));
     assert.equal(deal.priceMode, 'package');
     assert.equal(deal.total, 1200000);
     assert.equal(deal.explicitTotal, 1200000);
