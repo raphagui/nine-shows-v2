@@ -44,6 +44,7 @@ import {
   showBelongsToExternalTeam,
   showClosuresForTeam,
   showFinanceTeamId,
+  showReviewForTeam,
   teamName,
 } from './teams.mjs';
 
@@ -548,59 +549,106 @@ export function buildReportProjection(state, actor, options = {}) {
   const seenPlans = new Set();
   const seenDealIds = new Set();
 
-  const projectShowCommissions = (show, rec, pos, saleDate) => {
-    if (!pos) return;
+  const projectShowCommissions = (show, rec, pos, econ, saleDate, ledgerPayments = null) => {
     const allowCommMode = isExternalScope
       ? viewMode === 'team' || viewMode === 'finance'
       : ['institutional', 'finance', 'seller'].includes(viewMode);
     if (!allowCommMode) return;
-    const commRow = pos.rows.find((r) => r.kind === 'commission');
-    if (!commRow) return;
 
-    // ADV03 / RP06: Contractual creditor is strictly commRow.personId / payee.id (NEVER deal.owner!)
-    const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || '', commRow.payee?.name || '');
-    const sellerOwnsObligation =
-      viewMode !== 'seller' || creditor.canonicalId === actorIdentity.canonicalId;
+    const commRow = pos?.rows?.find((r) => r.kind === 'commission') || null;
+    const commRule = econ?.terms?.commission || null;
 
-    if (!rec.canceled && sellerOwnsObligation) {
-      const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
-      commEstimated.push({
-        show: rec,
-        amount: estAmt != null ? toBig(estAmt) : null,
-        date: saleDate,
-        kind: commRow.right ? 'Comissão constituída' : 'Comissão prevista',
-        extra: creditor.name,
-        beneficiaryId: creditor.canonicalId,
-        beneficiaryName: creditor.name,
-      });
-      const remAmt =
-        commRow.remaining != null
-          ? toBig(commRow.remaining)
-          : estAmt != null
-            ? toBig(estAmt) - toBig(commRow.paid ?? 0n)
-            : null;
-      if (remAmt == null || remAmt > 0n) {
-        commDue.push({
-          show: rec,
-          amount: remAmt,
-          date: saleDate,
-          kind: 'Comissão devida (posição vigente hoje)',
-          extra: creditor.name,
-          beneficiaryId: creditor.canonicalId,
-          beneficiaryName: creditor.name,
-        });
+    // 1) Current obligations (commEstimated & commDue) — active non-canceled shows under active team responsibility
+    const activeTeamMatches = isExternalScope ? rec.teamId === viewTeamId : rec.isNineManaged || Boolean(commRule?.specific);
+    if (!rec.canceled && activeTeamMatches) {
+      if (commRow) {
+        // ADV03 / RP06: Contractual creditor is strictly commRow.personId / payee.id (NEVER deal.owner!)
+        const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || '', commRow.payee?.name || '');
+        const sellerOwnsObligation =
+          viewMode !== 'seller' || creditor.canonicalId === actorIdentity.canonicalId;
+        if (sellerOwnsObligation) {
+          const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
+          commEstimated.push({
+            show: rec,
+            amount: estAmt != null ? toBig(estAmt) : null,
+            date: saleDate,
+            kind: commRow.right ? 'Comissão constituída' : 'Comissão prevista',
+            extra: creditor.name,
+            beneficiaryId: creditor.canonicalId,
+            beneficiaryName: creditor.name,
+          });
+          const remAmt =
+            commRow.remaining != null
+              ? toBig(commRow.remaining)
+              : estAmt != null
+                ? toBig(estAmt) - toBig(commRow.paid ?? 0n)
+                : null;
+          if (remAmt == null || remAmt > 0n) {
+            commDue.push({
+              show: rec,
+              amount: remAmt,
+              date: saleDate,
+              kind: 'Comissão devida (posição vigente hoje)',
+              extra: creditor.name,
+              beneficiaryId: creditor.canonicalId,
+              beneficiaryName: creditor.name,
+            });
+          }
+        }
+      } else if (!rec.isOwnCommissionOnly && (!rec.isExternalSale || isExternalScope || commRule?.specific)) {
+        // ADV09 / RP04: Confirmed active show where commission rate > 0 or terms missing, but cachê base is unknown -> Sem base (unknown), NEVER R$ 0!
+        const hasMissingBase =
+          !econ ||
+          commRule?.units == null ||
+          (commRule.units > 0 && econ.deductions?.commission == null);
+        if (hasMissingBase) {
+          const creditor = identityIndex.resolve(commRule?.personId || '');
+          const sellerMatches =
+            viewMode !== 'seller' ||
+            (commRule?.personId
+              ? creditor.canonicalId === actorIdentity.canonicalId
+              : !rec.isExternalSale && rec.sellerId && identityIndex.resolve(rec.sellerId).canonicalId === actorIdentity.canonicalId);
+          if (sellerMatches) {
+            commEstimated.push({
+              show: rec,
+              amount: null,
+              date: saleDate,
+              kind: 'Comissão sem base de cachê apurada',
+              extra: 'Composição de cachê pendente para apuração',
+              beneficiaryId: creditor.canonicalId !== 'unknown' ? creditor.canonicalId : '',
+              beneficiaryName: creditor.canonicalId !== 'unknown' ? creditor.name : '',
+            });
+            commDue.push({
+              show: rec,
+              amount: null,
+              date: saleDate,
+              kind: 'Comissão pendente de base de cachê',
+              extra: 'Composição de cachê pendente para apuração',
+              beneficiaryId: creditor.canonicalId !== 'unknown' ? creditor.canonicalId : '',
+              beneficiaryName: creditor.canonicalId !== 'unknown' ? creditor.name : '',
+            });
+          }
+        }
       }
     }
 
-    for (const pay of commRow.facts ?? []) {
-      if (pay.voided) continue;
+    // 2) Historical effective commission payments (ADV06 / RP03: preserved across cancellation & subsequent scope transfer!)
+    const rawCommFacts =
+      ledgerPayments != null
+        ? ledgerPayments.filter((f) => f && !f.voided && f.kind === 'commission')
+        : (commRow?.facts ?? []).filter((f) => !f.voided);
+    for (const pay of rawCommFacts) {
+      const expectedCreditor = identityIndex.resolve(
+        pay.personId || commRow?.personId || commRow?.payee?.id || '',
+        commRow?.payee?.name || '',
+      );
       const isDivergentPay = Boolean(
         pay.divergence ||
-          (pay.recipient && creditor.name && norm(pay.recipient) !== norm(creditor.name)),
+          (pay.recipient && expectedCreditor.name && expectedCreditor.canonicalId !== 'unknown' && norm(pay.recipient) !== norm(expectedCreditor.name)),
       );
       const payRecipient = isDivergentPay
         ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
-        : identityIndex.resolve(pay.personId || commRow.personId || commRow.payee?.id || '', pay.recipient || creditor.name);
+        : identityIndex.resolve(pay.personId || commRow?.personId || commRow?.payee?.id || '', pay.recipient || expectedCreditor.name);
       if (viewMode === 'seller' && payRecipient.canonicalId !== actorIdentity.canonicalId) {
         continue;
       }
@@ -632,14 +680,16 @@ export function buildReportProjection(state, actor, options = {}) {
         const finTeamId = showFinanceTeamId(state, s);
         const fallbackTeam = finTeamId || artistTeamId(state, s.artist) || NINE_TEAM_ID;
         const isNineManaged = finTeamId === NINE_TEAM_ID || (!finTeamId && fallbackTeam === NINE_TEAM_ID);
-        if (!isNineManaged) continue;
         let thirdPartyPos = null;
+        let thirdPartyEcon = null;
         try {
-          thirdPartyPos = position(state, s.id, { viewTeamId: NINE_TEAM_ID });
+          thirdPartyEcon = isNineManaged ? economic(state, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
+          thirdPartyPos = isNineManaged ? position(state, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
         } catch {
           thirdPartyPos = null;
         }
-        if (!thirdPartyPos) continue;
+        const nineHistFacts = s.economicPayments ?? [];
+        if (!thirdPartyPos && !nineHistFacts.length) continue;
         const loc = parseVenueLocation(state, s);
         const sSaleDate = extractConfirmationDate(deal, s);
         const sanitizedRec = {
@@ -649,9 +699,9 @@ export function buildReportProjection(state, actor, options = {}) {
           title: s.title,
           teamId: NINE_TEAM_ID,
           team: teamName(state, NINE_TEAM_ID),
-          isNineManaged: true,
+          isNineManaged,
           isExternalSale: false,
-          opCategory: 'full',
+          opCategory: isNineManaged ? 'full' : 'external_intermediated',
           sellerId: '',
           seller: 'Outro vendedor',
           clientId: '',
@@ -670,7 +720,7 @@ export function buildReportProjection(state, actor, options = {}) {
           routeHash: '',
           isOwnCommissionOnly: true,
         };
-        projectShowCommissions(s, sanitizedRec, thirdPartyPos, sSaleDate);
+        projectShowCommissions(s, sanitizedRec, thirdPartyPos, thirdPartyEcon, sSaleDate, nineHistFacts);
       }
     }
 
@@ -757,9 +807,11 @@ export function buildReportProjection(state, actor, options = {}) {
             : show.economicTerms?.at(-1)?.base ?? null;
       const cache = rawCache != null ? toBig(rawCache) : null;
 
-      const teamClosureList = showClosuresForTeam(show, relevantTeam);
+      const closureTeam = isExternalScope ? viewTeamId : relevantTeam;
+      const teamClosureList = showClosuresForTeam(show, closureTeam);
       const closedShow = teamClosureList.length > 0;
       const latestClosure = teamClosureList.at(-1) || null;
+      const openReview = showReviewForTeam(show, closureTeam);
       const closeDate = dateSlice(latestClosure?.at);
 
       const rec = {
@@ -831,9 +883,21 @@ export function buildReportProjection(state, actor, options = {}) {
         });
       }
 
-      // Fee Nine Shows (only for internal Nine-managed confirmed shows)
-      if (allowFinancials && viewMode !== 'artist' && confirmedEver && isNineManaged && pos && !canceled) {
-        const feeRow = pos.rows.find((r) => r.kind === 'fee');
+      // Authorized historical economic payment ledger for this viewer (ADV06 / RP03: independent of current phase or subsequent scope transfer!)
+      const authorizedEconomicLedger = isExternalScope
+        ? (show.teamEconomicPayments?.[viewTeamId] ?? [])
+        : viewMode === 'artist'
+          ? [
+              ...(show.economicPayments ?? []),
+              ...(relevantTeam !== NINE_TEAM_ID ? (show.teamEconomicPayments?.[relevantTeam] ?? []) : []),
+            ]
+          : (show.economicPayments ?? []);
+
+      // Fee Nine Shows:
+      // 1) Current Fee obligation (feesDue / feesOpen) on active Nine-managed confirmed shows (ADV09: missing cachê base -> null/unknown, NEVER 0!)
+      if (!isExternalScope && allowFinancials && viewMode !== 'artist' && confirmedEver && isNineManaged && !canceled) {
+        const feeRow = pos?.rows?.find((r) => r.kind === 'fee') || null;
+        const feeRule = econ?.terms?.fee || null;
         if (feeRow) {
           const dueAmt = feeRow.right?.amount ?? feeRow.forecast?.amount ?? null;
           feesDue.push({
@@ -853,20 +917,38 @@ export function buildReportProjection(state, actor, options = {}) {
               extra: 'Posição vigente hoje para a coorte',
             });
           }
-          for (const pay of feeRow.facts ?? []) {
-            if (pay.voided) continue;
-            feesPaid.push({
-              show: rec,
-              amount: toBig(pay.amount),
-              date: dateSlice(pay.date || pay.paidAt || pay.at) || saleDate,
-              kind: pay.settlementType === 'own_fee_settlement' ? 'Fee acertado (acerto interno)' : 'Fee pago',
-              extra: pay.settlementType === 'own_fee_settlement' ? 'Acerto interno, não entrada bancária adicional' : personDisplayName(state, pay.recipient || pay.payeeId || feeRow.personId, 'Nine Shows'),
-            });
-          }
+        } else if (!econ || feeRule?.units == null || (feeRule.units > 0 && econ.deductions?.fee == null)) {
+          feesDue.push({
+            show: rec,
+            amount: null,
+            date: saleDate,
+            kind: 'Fee Nine sem base de cachê apurada',
+            extra: 'Composição de cachê pendente para apuração do Fee',
+          });
+          feesOpen.push({
+            show: rec,
+            amount: null,
+            date: saleDate,
+            kind: 'Fee Nine pendente de base de cachê',
+            extra: 'Composição de cachê pendente para apuração do Fee',
+          });
+        }
+      }
+      // 2) Historical Fee Nine settlements/payments (ADV06: preserved even if Show was later canceled or moved to external management!)
+      if (!isExternalScope && allowFinancials && viewMode !== 'artist' && confirmedEver) {
+        for (const pay of authorizedEconomicLedger) {
+          if (!pay || pay.voided || pay.kind !== 'fee') continue;
+          feesPaid.push({
+            show: rec,
+            amount: toBig(pay.amount),
+            date: dateSlice(pay.date || pay.paidAt || pay.at),
+            kind: pay.settlementType === 'own_fee_settlement' ? 'Fee acertado (acerto interno)' : 'Fee pago',
+            extra: pay.settlementType === 'own_fee_settlement' ? 'Acerto interno, não entrada bancária adicional' : personDisplayName(state, pay.personId, pay.recipient || 'Nine Shows'),
+          });
         }
       }
 
-      // Team Fees (D05.5 — external shows with applicable fee; exempt NEVER creates R$ 0 obligation!)
+      // Team Fees (D05.5 & ADV06 — external shows with applicable fee; preserves confirmed/excess/not-located facts across cancellation & exemption!)
       if (allowFinancials && viewMode !== 'artist' && confirmedEver && feeInfo?.applicable) {
         const allowThisFee = isExternalScope
           ? feeInfo.debtorTeamId === viewTeamId
@@ -879,34 +961,6 @@ export function buildReportProjection(state, actor, options = {}) {
             kind: 'Taxa Nine devida na coorte',
             extra: feeInfo.ruleLabel + ' · ' + feeInfo.debtorTeamName,
           });
-          if (feeInfo.declaredPending > 0n) {
-            taxesDeclared.push({
-              show: rec,
-              amount: toBig(feeInfo.declaredPending),
-              date: dateSlice(feeInfo.declaredEntries?.[0]?.date) || saleDate,
-              kind: 'Taxa informada pela equipe (a conferir pela Nine)',
-              extra: feeInfo.debtorTeamName + ' · não conta como receita confirmada Nine',
-            });
-          }
-          if ((feeInfo.notLocatedPending ?? 0n) > 0n) {
-            taxesNotLocated.push({
-              show: rec,
-              amount: toBig(feeInfo.notLocatedPending),
-              date: dateSlice(feeInfo.notLocatedEntries?.[0]?.date) || saleDate,
-              kind: 'Taxa sinalizada não localizada',
-              extra: feeInfo.notLocatedEntries?.[0]?.notLocatedNote || feeInfo.debtorTeamName,
-            });
-          }
-          const totalExcess = toBig(feeInfo.confirmedExcess ?? 0n) + toBig(feeInfo.declaredExcess ?? 0n);
-          if (totalExcess > 0n) {
-            taxesExcess.push({
-              show: rec,
-              amount: totalExcess,
-              date: saleDate,
-              kind: feeInfo.confirmedExcess > 0n ? 'Excedente de taxa confirmado' : 'Excedente de taxa informado',
-              extra: feeInfo.debtorTeamName,
-            });
-          }
           if (feeInfo.balance == null || feeInfo.balance > 0n) {
             taxesOpen.push({
               show: rec,
@@ -918,12 +972,40 @@ export function buildReportProjection(state, actor, options = {}) {
           }
         }
         if (allowThisFee) {
+          if (feeInfo.declaredPending > 0n) {
+            taxesDeclared.push({
+              show: rec,
+              amount: toBig(feeInfo.declaredPending),
+              date: dateSlice(feeInfo.declaredEntries?.[0]?.date),
+              kind: 'Taxa informada pela equipe (a conferir pela Nine)',
+              extra: feeInfo.debtorTeamName + ' · não conta como receita confirmada Nine',
+            });
+          }
+          if ((feeInfo.notLocatedPending ?? 0n) > 0n) {
+            taxesNotLocated.push({
+              show: rec,
+              amount: toBig(feeInfo.notLocatedPending),
+              date: dateSlice(feeInfo.notLocatedEntries?.[0]?.date),
+              kind: 'Taxa sinalizada não localizada',
+              extra: (feeInfo.notLocatedEntries?.[0]?.notLocatedNote || feeInfo.debtorTeamName) + (canceled ? ' · Show cancelado com conferência pendente' : ''),
+            });
+          }
+          const totalExcess = toBig(feeInfo.confirmedExcess ?? 0n) + toBig(feeInfo.declaredExcess ?? 0n);
+          if (totalExcess > 0n) {
+            taxesExcess.push({
+              show: rec,
+              amount: totalExcess,
+              date: dateSlice(feeInfo.confirmedEntries?.at(-1)?.date || feeInfo.declaredEntries?.at(-1)?.date) || saleDate,
+              kind: feeInfo.confirmedExcess > 0n ? 'Excedente de taxa confirmado' : 'Excedente de taxa informado',
+              extra: feeInfo.debtorTeamName + (canceled ? ' · Show cancelado' : ''),
+            });
+          }
           // Confirmed Nine team fee receipts ONLY (already filtered by classifyConfirmedEntry.valid — respects R05/R06!)
           for (const entry of feeInfo.confirmedEntries ?? []) {
             taxesPaid.push({
               show: rec,
               amount: toBig(entry.amount),
-              date: dateSlice(entry.date || entry.confirmedAt) || saleDate,
+              date: dateSlice(entry.date || entry.confirmedAt),
               kind: 'Taxa Nine confirmada',
               extra: feeInfo.debtorTeamName + ' · ' + personDisplayName(state, entry.holderId || entry.holder, 'Nine Shows'),
             });
@@ -931,9 +1013,9 @@ export function buildReportProjection(state, actor, options = {}) {
         }
       }
 
-      // Commissions (UX4-Q05 & ADV03 / RP06 — strictly by canonical creditor vs effective payment recipient!)
-      if (confirmedEver && pos) {
-        projectShowCommissions(show, rec, pos, saleDate);
+      // Commissions (UX4-Q05, ADV03, ADV06, ADV09 — canonical creditor vs effective payee; historical payments preserved!)
+      if (confirmedEver) {
+        projectShowCommissions(show, rec, pos, econ, saleDate, authorizedEconomicLedger);
       }
 
       // Production costs & expenses (D06.5 & ADV10 — strict team ledger boundary; excludes Nine internal costs from external roles!)
@@ -1003,60 +1085,84 @@ export function buildReportProjection(state, actor, options = {}) {
         }
       }
 
-      // Career shares: paid vs closed vs provisional (UX4-Q05 & D05/C24 — artist NEVER sees open Show as definitive!)
-      if (allowFinancials && confirmedEver && pos) {
-        const shareRows = pos.rows.filter((r) => r.kind === 'share');
-        for (const sr of shareRows) {
-          const shareIdent = identityIndex.resolve(sr.personId || sr.payee?.id || '', sr.name || show.artist);
-          // For Artist view: strictly own participation by canonical identity
+      // Career shares: paid vs closed snapshot vs provisional (ADV06, ADV07, ADV08 — closed reads ONLY latestClosure.rows snapshot!)
+      if (allowFinancials && confirmedEver) {
+        // 1) Historical paid career shares from authorized payment ledger (preserved across cancellation/scope transfer!)
+        for (const pay of authorizedEconomicLedger) {
+          if (!pay || pay.voided || pay.kind !== 'share') continue;
+          const expectedShareIdent = identityIndex.resolve(pay.personId || '', show.artist);
+          const isDivShare = Boolean(
+            pay.divergence ||
+              (pay.recipient && expectedShareIdent.name && expectedShareIdent.canonicalId !== 'unknown' && norm(pay.recipient) !== norm(expectedShareIdent.name)),
+          );
+          const payShareIdent = isDivShare
+            ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
+            : expectedShareIdent;
           if (viewMode === 'artist') {
             const isArtistSelf =
-              shareIdent.canonicalId === actorIdentity.canonicalId ||
-              (shareIdent.artist && shareIdent.artist === ctx.artistName);
+              payShareIdent.canonicalId === actorIdentity.canonicalId ||
+              (payShareIdent.artist && payShareIdent.artist === ctx.artistName);
             if (!isArtistSelf) continue;
           }
-          for (const pay of sr.facts ?? []) {
-            if (pay.voided) continue;
-            const isDivShare = Boolean(
-              pay.divergence ||
-                (pay.recipient && shareIdent.name && norm(pay.recipient) !== norm(shareIdent.name)),
-            );
-            const payShareIdent = isDivShare
-              ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
-              : shareIdent;
-            sharesPaid.push({
+          sharesPaid.push({
+            show: rec,
+            amount: toBig(pay.amount),
+            date: dateSlice(pay.date || pay.paidAt || pay.at),
+            kind: 'Carreira paga',
+            extra: payShareIdent.name,
+            beneficiaryId: payShareIdent.canonicalId,
+            beneficiaryName: payShareIdent.name,
+          });
+        }
+
+        // 2) Frozen closed snapshot (ADV07: strictly from latestClosure.rows, NEVER overwritten by open review or live pos.rows!)
+        const canReadThisCareerLedger = isExternalScope ? closureTeam === viewTeamId : isNineManaged || viewMode === 'artist';
+        if (closedShow && latestClosure && canReadThisCareerLedger) {
+          for (const snapRow of (latestClosure.rows ?? []).filter((r) => r.kind === 'share')) {
+            const snapIdent = identityIndex.resolve(snapRow.personId || '', snapRow.name || show.artist);
+            if (viewMode === 'artist') {
+              const isArtistSelf =
+                snapIdent.canonicalId === actorIdentity.canonicalId ||
+                (snapIdent.artist && snapIdent.artist === ctx.artistName);
+              if (!isArtistSelf) continue;
+            }
+            sharesClosed.push({
               show: rec,
-              amount: toBig(pay.amount),
-              date: dateSlice(pay.date || pay.paidAt || pay.at) || closeDate || saleDate,
-              kind: 'Carreira paga',
-              extra: payShareIdent.name,
-              beneficiaryId: payShareIdent.canonicalId,
-              beneficiaryName: payShareIdent.name,
+              amount: snapRow.amount != null ? toBig(snapRow.amount) : null,
+              date: closeDate,
+              kind: openReview
+                ? 'Resultado carreira fechado (v' + latestClosure.version + ' · revisão aberta)'
+                : 'Resultado carreira fechado (v' + latestClosure.version + ')',
+              extra: snapIdent.name + (openReview ? ' · demonstrativo v' + latestClosure.version + ' preservado' : ''),
+              beneficiaryId: snapIdent.canonicalId,
+              beneficiaryName: snapIdent.name,
             });
           }
-          const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
-          if (!canceled) {
-            if (closedShow) {
-              sharesClosed.push({
-                show: rec,
-                amount: shareVal != null ? toBig(shareVal) : null,
-                date: closeDate || saleDate,
-                kind: 'Resultado carreira fechado (v' + latestClosure.version + ')',
-                extra: shareIdent.name,
-                beneficiaryId: shareIdent.canonicalId,
-                beneficiaryName: shareIdent.name,
-              });
-            } else {
-              sharesProvisional.push({
-                show: rec,
-                amount: shareVal != null ? toBig(shareVal) : null,
-                date: saleDate,
-                kind: 'Resultado carreira provisório (em andamento)',
-                extra: shareIdent.name,
-                beneficiaryId: shareIdent.canonicalId,
-                beneficiaryName: shareIdent.name,
-              });
+        }
+
+        // 3) Provisional / open-review position (live pos.rows ONLY when not closed OR while post-closure review is open!)
+        if (!canceled && pos && canReadThisCareerLedger && (!closedShow || Boolean(openReview))) {
+          const shareRows = pos.rows.filter((r) => r.kind === 'share');
+          for (const sr of shareRows) {
+            const shareIdent = identityIndex.resolve(sr.personId || sr.payee?.id || '', sr.name || show.artist);
+            if (viewMode === 'artist') {
+              const isArtistSelf =
+                shareIdent.canonicalId === actorIdentity.canonicalId ||
+                (shareIdent.artist && shareIdent.artist === ctx.artistName);
+              if (!isArtistSelf) continue;
             }
+            const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
+            sharesProvisional.push({
+              show: rec,
+              amount: shareVal != null ? toBig(shareVal) : null,
+              date: saleDate,
+              kind: openReview
+                ? 'Posição em revisão pós-fechamento (provisório até v' + ((latestClosure?.version ?? 1) + 1) + ')'
+                : 'Resultado carreira provisório (em andamento)',
+              extra: shareIdent.name + (openReview ? ' · revisão aberta sobre v' + (latestClosure?.version ?? 1) : ''),
+              beneficiaryId: shareIdent.canonicalId,
+              beneficiaryName: shareIdent.name,
+            });
           }
         }
       }
@@ -1856,8 +1962,9 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
   };
 
   // Scope applicability flags (UX4-Q01 & UX4-Q03!)
+  const hasHistNineFeeInSlice = projection.feesPaid.some((f) => authShowSet.has(f.show.id));
   const feeApplicable =
-    (vm === 'institutional' && (scope === 'full' || scope === 'all')) ||
+    (vm === 'institutional' && (scope === 'full' || scope === 'all' || hasHistNineFeeInSlice)) ||
     (vm === 'finance' && !projection.ctx.isExternalCtx);
   const taxApplicable =
     (vm === 'institutional' && scope !== 'full') ||
@@ -2171,17 +2278,20 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
         beneficiaryName: x.beneficiaryName || '',
       }));
 
-  const feeDueEntries = mapFact(projection.feesDue, (x) => inRange(x.date, range));
-  const feePaidEntries = mapFact(projection.feesPaid, (x) => inRange(x.date, range));
-  const feeOpenEntries = mapFact(projection.feesOpen, (x) => inRange(x.date, range));
+  const isAllHistoryRange = range[0] === '1900-01-01' && range[1] === '2999-12-31';
+  const inRangeOrUndatedAll = (d) => (d ? inRange(d, range) : isAllHistoryRange);
+
+  const feeDueEntries = mapFact(projection.feesDue, (x) => inRangeOrUndatedAll(x.date));
+  const feePaidEntries = mapFact(projection.feesPaid, (x) => inRangeOrUndatedAll(x.date));
+  const feeOpenEntries = mapFact(projection.feesOpen, (x) => inRangeOrUndatedAll(x.date));
 
   // M25 — Taxas de Equipes
-  const taxDueEntries = mapFact(projection.taxesDue, (x) => inRange(x.date, range));
-  const taxDeclaredEntries = mapFact(projection.taxesDeclared, (x) => inRange(x.show.saleDate || x.date, range));
-  const taxNotLocEntries = mapFact(projection.taxesNotLocated, (x) => inRange(x.show.saleDate || x.date, range));
-  const taxPaidEntries = mapFact(projection.taxesPaid, (x) => inRange(x.date, range));
-  const taxExcessEntries = mapFact(projection.taxesExcess, (x) => inRange(x.show.saleDate || x.date, range));
-  const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRange(x.date, range));
+  const taxDueEntries = mapFact(projection.taxesDue, (x) => inRangeOrUndatedAll(x.date));
+  const taxDeclaredEntries = mapFact(projection.taxesDeclared, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
+  const taxNotLocEntries = mapFact(projection.taxesNotLocated, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
+  const taxPaidEntries = mapFact(projection.taxesPaid, (x) => inRangeOrUndatedAll(x.date));
+  const taxExcessEntries = mapFact(projection.taxesExcess, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
+  const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRangeOrUndatedAll(x.date));
 
   // M32 — Nine's own remuneration summary (even when institutional default scope is 'full', exposes external confirmed tax clearly labeled by scope!)
   let nineOwnSummary = null;
@@ -2209,24 +2319,56 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
   }
 
   // M26 — Commissions
-  const commEstEntries = mapFact(projection.commEstimated, (x) => inRange(x.date, range));
-  const commDueEntries = mapFact(projection.commDue, (x) => inRange(x.date, range));
-  const commPaidEntries = mapFact(projection.commPaid, (x) => inRange(x.date, range));
+  const commEstEntries = mapFact(projection.commEstimated, (x) => inRangeOrUndatedAll(x.date));
+  const commDueEntries = mapFact(projection.commDue, (x) => inRangeOrUndatedAll(x.date));
+  const commPaidEntries = mapFact(projection.commPaid, (x) => inRangeOrUndatedAll(x.date));
 
-  // M27 / M28 — Costs & Career
-  const expPaidEntries = mapFact(projection.expensesPaid, (x) => inRange(x.date, range));
-  const expDueEntries = mapFact(projection.expensesDue, (x) => inRange(x.show.saleDate || x.date, range));
-  const sharesPaidEntries = mapFact(projection.sharesPaid, (x) => inRange(x.date, range));
-  const sharesProvEntries = mapFact(projection.sharesProvisional, (x) => inRange(x.date, range));
-  const sharesClosedEntries = mapFact(projection.sharesClosed, (x) => inRange(x.date, range));
+  // M27 / M28 — Costs & Career (ADV09 / RP04: population-driven coverage — external shows without internal ledger are NEVER assumed R$ 0!)
+  const rawExpPaidEntries = mapFact(projection.expensesPaid, (x) => inRangeOrUndatedAll(x.date));
+  const rawExpDueEntries = mapFact(projection.expensesDue, (x) => inRangeOrUndatedAll(x.show.saleDate || x.date));
+  const rawSharesPaidEntries = mapFact(projection.sharesPaid, (x) => inRangeOrUndatedAll(x.date));
+  const sharesProvEntries = mapFact(projection.sharesProvisional, (x) => inRangeOrUndatedAll(x.date));
+  const sharesClosedEntries = mapFact(projection.sharesClosed, (x) => inRangeOrUndatedAll(x.date));
 
-  // M29 — Beneficiaries (deduplicated by canonical beneficiaryId across expenses, commissions & shares!)
-  const benPaidAll = [...expPaidEntries, ...commPaidEntries, ...sharesPaidEntries];
-  const benDueAll = [...expDueEntries, ...commDueEntries];
+  const confirmedPopulationInPeriod = authShows.filter(
+    (s) => s.confirmedEver && (inRangeOrUndatedAll(s.saleDate) || inRangeOrUndatedAll(s.showDate)),
+  );
+  const unobservedExternalShows =
+    isExternalCtx || vm === 'artist'
+      ? []
+      : confirmedPopulationInPeriod.filter((s) => !s.isNineManaged);
+
+  const unobservedCostPlaceholders = unobservedExternalShows.map((s) => ({
+    s,
+    v: null,
+    d: s.showDate || s.saleDate,
+    kind: 'Custos sob gestão externa (sem base interna)',
+    extra: s.team + ' · despesas geridas fora do ambiente Nine',
+  }));
+  const unobservedCareerPlaceholders = unobservedExternalShows.map((s) => ({
+    s,
+    v: null,
+    d: s.closeDate || s.saleDate,
+    kind: 'Carreira sob gestão externa (sem base interna)',
+    extra: s.team + ' · apuração gerida pela equipe externa',
+  }));
+
+  const expPaidEntries = [...rawExpPaidEntries, ...unobservedCostPlaceholders];
+  const expDueEntries = [...rawExpDueEntries, ...unobservedCostPlaceholders];
+  const sharesPaidEntries = [...rawSharesPaidEntries, ...unobservedCareerPlaceholders];
+  const knownLedgerShowCount = confirmedPopulationInPeriod.length - unobservedExternalShows.length;
+  const externalLedgerCoverageText =
+    unobservedExternalShows.length > 0
+      ? knownLedgerShowCount + ' de ' + confirmedPopulationInPeriod.length + ' apresentações com gestão interna conhecida'
+      : '';
+
+  // M29 — Beneficiaries (ADV08: deduplicated by canonical beneficiaryId; paid entries and due obligations strictly separated!)
+  const benPaidAll = [...rawExpPaidEntries, ...commPaidEntries, ...rawSharesPaidEntries];
+  const benDueAll = [...rawExpDueEntries, ...commDueEntries].filter((e) => e.v != null && e.v > 0n);
   const benMap = new Map();
   for (const e of [...benPaidAll, ...benDueAll]) {
-    const id = e.beneficiaryId || e.extra || 'sem-id';
-    const name = e.beneficiaryName || e.extra || 'Não informado';
+    const id = e.beneficiaryId || ('unregistered:' + norm(e.extra || 'sem-id'));
+    const name = e.beneficiaryName || e.extra || 'Destinatário não identificado';
     if (!benMap.has(id)) {
       benMap.set(id, {
         id,
@@ -2236,24 +2378,33 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
         sharesPaid: 0n,
         totalPaid: 0n,
         totalDue: 0n,
+        paidEntries: [],
+        dueEntries: [],
         entries: [],
       });
     }
     const row = benMap.get(id);
-    row.entries.push(e);
     const amt = e.v ?? 0n;
     if (e.kind.startsWith('Despesa paga')) {
       row.expensesPaid += amt;
       row.totalPaid += amt;
+      row.paidEntries.push(e);
     } else if (e.kind === 'Comissão paga') {
       row.commissionsPaid += amt;
       row.totalPaid += amt;
+      row.paidEntries.push(e);
     } else if (e.kind === 'Carreira paga') {
       row.sharesPaid += amt;
       row.totalPaid += amt;
+      row.paidEntries.push(e);
     } else {
       row.totalDue += amt;
+      row.dueEntries.push(e);
     }
+  }
+  for (const row of benMap.values()) {
+    // Never mix paid entries with open due entries in the same sum source!
+    row.entries = row.paidEntries.length > 0 ? row.paidEntries : row.dueEntries;
   }
   const beneficiaryRows = [...benMap.values()].sort(
     (a, b) => (b.totalPaid > a.totalPaid ? 1 : b.totalPaid < a.totalPaid ? -1 : a.name.localeCompare(b.name, 'pt-BR')),
@@ -2506,8 +2657,18 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: extRecEntries,
       applicable: extReceiptsApplicable,
       naReason: 'Recebimentos de equipes externas fora do recorte Full.',
-      rule: 'Entradas efetivas de contratantes sob custódia direta de equipe externa.',
+      rule: 'Entradas efetivas de contratantes sob custódia direta de equipe externa identificada.',
       period: periodStr,
+    }),
+    unknownHolderReceipts: makeSpec({
+      key: 'unknownHolderReceipts',
+      title: 'Recebido · titular não identificado',
+      entries: unknownRecEntries,
+      applicable: financeSectionApplicable && !isExternalCtx,
+      naReason: 'Conferência de titularidade indefinida restrita à gestão institucional.',
+      rule: 'Depósitos reais de contratantes cuja equipe ou titular recebedor ainda não foi identificado (não atribuídos arbitrariamente a Nine nem a equipe externa).',
+      period: periodStr,
+      neutralDelta: true,
     }),
     clientReceipts: makeSpec({
       key: 'clientReceipts',
@@ -2706,10 +2867,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: expPaidEntries,
       applicable: costsApplicable,
       naReason: 'Custos de produção fora desta visão.',
-      coverage:
-        vm === 'institutional' && scope !== 'full'
-          ? 'Cobertura externa parcial (custos de equipes externas sem gestão Nine podem estar indisponíveis)'
-          : '',
+      coverage: externalLedgerCoverageText,
       rule: 'Despesas e pagamentos de equipe efetivamente pagos na data real; ausência externa nunca equivale a zero.',
       period: periodStr,
       neutralDelta: true,
@@ -2720,6 +2878,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: expDueEntries,
       applicable: costsApplicable,
       naReason: 'Custos de produção fora desta visão.',
+      coverage: externalLedgerCoverageText,
       rule: 'Saldo vigente hoje das despesas registradas ainda pendentes de pagamento.',
       period: periodStr,
       neutralDelta: true,
@@ -2730,6 +2889,7 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
       entries: sharesPaidEntries,
       applicable: ['institutional', 'team', 'finance', 'artist'].includes(vm),
       naReason: 'Participações de carreira fora desta visão.',
+      coverage: externalLedgerCoverageText,
       rule: 'Participações efetivamente pagas na data real do pagamento.',
       period: periodStr,
     }),

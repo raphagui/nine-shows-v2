@@ -1252,6 +1252,7 @@ export function reportsView(state, ui, actor) {
               m.clientReceipts,
               ...(vm !== 'team' && !projection.ctx?.isExternalCtx ? [m.nineReceipts] : []),
               m.extReceipts,
+              ...(vm !== 'team' && !projection.ctx?.isExternalCtx && (m.unknownHolderReceipts?.entries?.length ?? 0) > 0 ? [m.unknownHolderReceipts] : []),
               m.rep,
               m.transitPending,
               m.commEstimated,
@@ -1273,30 +1274,43 @@ export function reportsView(state, ui, actor) {
       [m.sharesPaid, 'Carreira paga'],
       [m.beneficiaries, 'Identidades distintas'],
     ];
-    const benRows = model.beneficiaryRows.map((b) => ({
-      v: b.totalPaid,
-      d: b.entries[0]?.d || '',
-      s: b.entries[0]?.s,
-      name: b.name,
-      cells: [
-        b.name,
-        formatMoneyBig(b.expensesPaid),
-        formatMoneyBig(b.commissionsPaid),
-        formatMoneyBig(b.sharesPaid),
-        formatMoneyBig(b.totalPaid),
-        formatMoneyBig(b.totalDue),
-      ],
-      source: {
-        ...m.expensesPaid,
-        title: b.name + ' · Pagamentos e valores devidos',
-        entries: b.entries,
-        value: b.totalPaid,
-      },
-    }));
+    const benRows = model.beneficiaryRows.map((b) => {
+      const hasPaid = b.paidEntries?.length > 0;
+      return {
+        v: b.totalPaid,
+        d: b.entries[0]?.d || '',
+        s: b.entries[0]?.s,
+        name: b.name,
+        cells: [
+          b.name,
+          formatMoneyBig(b.expensesPaid),
+          formatMoneyBig(b.commissionsPaid),
+          formatMoneyBig(b.sharesPaid),
+          formatMoneyBig(b.totalPaid),
+          formatMoneyBig(b.totalDue),
+        ],
+        source: {
+          ...m.expensesPaid,
+          status: 'ok',
+          coverage:
+            hasPaid && b.totalDue > 0n
+              ? 'Saldo contratual em aberto separado (não somado aos pagamentos): ' + formatMoneyBig(b.totalDue)
+              : !hasPaid && b.totalDue > 0n
+                ? 'R$ 0,00 pagos até o momento · saldo em aberto exibido abaixo'
+                : '',
+          title: hasPaid
+            ? b.name + ' · Pagamentos efetivos'
+            : b.name + ' · Obrigações em aberto (sem pagamento efetivo)',
+          entries: hasPaid ? b.paidEntries : b.dueEntries,
+          value: hasPaid ? b.totalPaid : b.totalDue,
+        },
+      };
+    });
 
-    // Group expenses by existing free-text description (no mandatory classification D06.5!)
+    // Group expenses by existing free-text description (exclude synthetic unobserved-external placeholders!)
     const byDesc = new Map();
     for (const e of m.expensesPaid.entries) {
+      if (e.v == null) continue;
       const k = e.description || 'Sem descrição';
       if (!byDesc.has(k)) byDesc.set(k, []);
       byDesc.get(k).push(e);

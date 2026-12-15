@@ -593,10 +593,17 @@ test('ADV07 · Resultado carreira fechado lê exclusivamente o snapshot v1 concl
     const v1TotalResult = BigInt(snapV1.result);
     const v1ArtistShare = BigInt(snapV1.rows.find((r) => r.kind === 'share' && /Aimi/i.test(r.name)).amount);
 
-    // Abrir revisão e alterar direitos (aumentando Fee de 10% para 20%, reduzindo resultado líquido de 8.000 para 7.000!) SEM fechar v2
+    // Abrir revisão e adicionar despesa extra de R$ 700 + constituir novos direitos (reduzindo resultado líquido de 8.000 para 7.300!) SEM fechar v2
     beginReview(state, 'adv7-s', adminNine, 'Revisão ADV07');
-    saveVersion(state, 'adv7-s', adminNine, { feeRate: '20', reason: 'Novo Fee 20% em revisão' });
-    recordRights(state, 'adv7-s', adminNine, { reason: 'Direitos revisados ainda não fechados em v2' });
+    saveEntry(state, 'adv7-s', adminNine, 'financeiro', {
+      kind: 'expense',
+      description: 'Despesa extra na revisão pós-v1',
+      amount: '700,00',
+      receiverIdQuery: 'Fornecedor Revisão',
+      costDestination: 'PIX-REV-700',
+      costDestinationType: 'pix',
+    });
+    recordRights(state, 'adv7-s', adminNine, { reagreed: true, reason: 'Direitos revisados ainda não fechados em v2' });
 
     const mAdmin = evaluateReportModel(buildReportProjection(state, adminNine), { scope: 'full', period: 'all' });
     assert.equal(mAdmin.metrics.sharesClosed.value, v1TotalResult, 'sharesClosed mantém estritamente o snapshot fechado v1');
@@ -666,6 +673,8 @@ test('ADV08 · Identidade única por ID canônico (Samyr produção 250 + comiss
     const brunoRow = m.beneficiaryRows.find((b) => /Bruno/i.test(b.name));
     const substRow = m.beneficiaryRows.find((b) => /Fornecedor Substituto/i.test(b.name));
     assert.equal(brunoRow?.totalPaid ?? 0n, 0n, 'Bruno NÃO recebeu os R$ 200 redirecionados a outro fornecedor');
+    assert.equal(brunoRow?.totalDue, 50000n, 'Saldo contratual devido a Bruno permanece separado em R$ 500,00 sem somar com pagamento');
+    assert.equal(brunoRow?.paidEntries.length, 0);
     assert.equal(substRow?.totalPaid, 20000n, 'Destinatário efetivo Fornecedor Substituto recebe R$ 200 pagos');
   });
 });

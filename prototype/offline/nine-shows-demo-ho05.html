@@ -12302,44 +12302,78 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const seenTransfers = /* @__PURE__ */ new Set();
     const seenPlans = /* @__PURE__ */ new Set();
     const seenDealIds = /* @__PURE__ */ new Set();
-    const projectShowCommissions = (show, rec, pos, saleDate) => {
-      if (!pos) return;
+    const projectShowCommissions = (show, rec, pos, econ, saleDate, ledgerPayments = null) => {
       const allowCommMode = isExternalScope ? viewMode === "team" || viewMode === "finance" : ["institutional", "finance", "seller"].includes(viewMode);
       if (!allowCommMode) return;
-      const commRow = pos.rows.find((r) => r.kind === "commission");
-      if (!commRow) return;
-      const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || "", commRow.payee?.name || "");
-      const sellerOwnsObligation = viewMode !== "seller" || creditor.canonicalId === actorIdentity.canonicalId;
-      if (!rec.canceled && sellerOwnsObligation) {
-        const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
-        commEstimated.push({
-          show: rec,
-          amount: estAmt != null ? toBig(estAmt) : null,
-          date: saleDate,
-          kind: commRow.right ? "Comiss\xE3o constitu\xEDda" : "Comiss\xE3o prevista",
-          extra: creditor.name,
-          beneficiaryId: creditor.canonicalId,
-          beneficiaryName: creditor.name
-        });
-        const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - toBig(commRow.paid ?? 0n) : null;
-        if (remAmt == null || remAmt > 0n) {
-          commDue.push({
-            show: rec,
-            amount: remAmt,
-            date: saleDate,
-            kind: "Comiss\xE3o devida (posi\xE7\xE3o vigente hoje)",
-            extra: creditor.name,
-            beneficiaryId: creditor.canonicalId,
-            beneficiaryName: creditor.name
-          });
+      const commRow = pos?.rows?.find((r) => r.kind === "commission") || null;
+      const commRule = econ?.terms?.commission || null;
+      const activeTeamMatches = isExternalScope ? rec.teamId === viewTeamId : rec.isNineManaged || Boolean(commRule?.specific);
+      if (!rec.canceled && activeTeamMatches) {
+        if (commRow) {
+          const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || "", commRow.payee?.name || "");
+          const sellerOwnsObligation = viewMode !== "seller" || creditor.canonicalId === actorIdentity.canonicalId;
+          if (sellerOwnsObligation) {
+            const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
+            commEstimated.push({
+              show: rec,
+              amount: estAmt != null ? toBig(estAmt) : null,
+              date: saleDate,
+              kind: commRow.right ? "Comiss\xE3o constitu\xEDda" : "Comiss\xE3o prevista",
+              extra: creditor.name,
+              beneficiaryId: creditor.canonicalId,
+              beneficiaryName: creditor.name
+            });
+            const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - toBig(commRow.paid ?? 0n) : null;
+            if (remAmt == null || remAmt > 0n) {
+              commDue.push({
+                show: rec,
+                amount: remAmt,
+                date: saleDate,
+                kind: "Comiss\xE3o devida (posi\xE7\xE3o vigente hoje)",
+                extra: creditor.name,
+                beneficiaryId: creditor.canonicalId,
+                beneficiaryName: creditor.name
+              });
+            }
+          }
+        } else if (!rec.isOwnCommissionOnly && (!rec.isExternalSale || isExternalScope || commRule?.specific)) {
+          const hasMissingBase = !econ || commRule?.units == null || commRule.units > 0 && econ.deductions?.commission == null;
+          if (hasMissingBase) {
+            const creditor = identityIndex.resolve(commRule?.personId || "");
+            const sellerMatches = viewMode !== "seller" || (commRule?.personId ? creditor.canonicalId === actorIdentity.canonicalId : !rec.isExternalSale && rec.sellerId && identityIndex.resolve(rec.sellerId).canonicalId === actorIdentity.canonicalId);
+            if (sellerMatches) {
+              commEstimated.push({
+                show: rec,
+                amount: null,
+                date: saleDate,
+                kind: "Comiss\xE3o sem base de cach\xEA apurada",
+                extra: "Composi\xE7\xE3o de cach\xEA pendente para apura\xE7\xE3o",
+                beneficiaryId: creditor.canonicalId !== "unknown" ? creditor.canonicalId : "",
+                beneficiaryName: creditor.canonicalId !== "unknown" ? creditor.name : ""
+              });
+              commDue.push({
+                show: rec,
+                amount: null,
+                date: saleDate,
+                kind: "Comiss\xE3o pendente de base de cach\xEA",
+                extra: "Composi\xE7\xE3o de cach\xEA pendente para apura\xE7\xE3o",
+                beneficiaryId: creditor.canonicalId !== "unknown" ? creditor.canonicalId : "",
+                beneficiaryName: creditor.canonicalId !== "unknown" ? creditor.name : ""
+              });
+            }
+          }
         }
       }
-      for (const pay of commRow.facts ?? []) {
-        if (pay.voided) continue;
-        const isDivergentPay = Boolean(
-          pay.divergence || pay.recipient && creditor.name && norm2(pay.recipient) !== norm2(creditor.name)
+      const rawCommFacts = ledgerPayments != null ? ledgerPayments.filter((f) => f && !f.voided && f.kind === "commission") : (commRow?.facts ?? []).filter((f) => !f.voided);
+      for (const pay of rawCommFacts) {
+        const expectedCreditor = identityIndex.resolve(
+          pay.personId || commRow?.personId || commRow?.payee?.id || "",
+          commRow?.payee?.name || ""
         );
-        const payRecipient = isDivergentPay ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : identityIndex.resolve(pay.personId || commRow.personId || commRow.payee?.id || "", pay.recipient || creditor.name);
+        const isDivergentPay = Boolean(
+          pay.divergence || pay.recipient && expectedCreditor.name && expectedCreditor.canonicalId !== "unknown" && norm2(pay.recipient) !== norm2(expectedCreditor.name)
+        );
+        const payRecipient = isDivergentPay ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : identityIndex.resolve(pay.personId || commRow?.personId || commRow?.payee?.id || "", pay.recipient || expectedCreditor.name);
         if (viewMode === "seller" && payRecipient.canonicalId !== actorIdentity.canonicalId) {
           continue;
         }
@@ -12368,14 +12402,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           const finTeamId = showFinanceTeamId(state2, s);
           const fallbackTeam = finTeamId || artistTeamId(state2, s.artist) || NINE_TEAM_ID;
           const isNineManaged = finTeamId === NINE_TEAM_ID || !finTeamId && fallbackTeam === NINE_TEAM_ID;
-          if (!isNineManaged) continue;
           let thirdPartyPos = null;
+          let thirdPartyEcon = null;
           try {
-            thirdPartyPos = position(state2, s.id, { viewTeamId: NINE_TEAM_ID });
+            thirdPartyEcon = isNineManaged ? economic(state2, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
+            thirdPartyPos = isNineManaged ? position(state2, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
           } catch {
             thirdPartyPos = null;
           }
-          if (!thirdPartyPos) continue;
+          const nineHistFacts = s.economicPayments ?? [];
+          if (!thirdPartyPos && !nineHistFacts.length) continue;
           const loc = parseVenueLocation(state2, s);
           const sSaleDate = extractConfirmationDate(deal, s);
           const sanitizedRec = {
@@ -12385,9 +12421,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             title: s.title,
             teamId: NINE_TEAM_ID,
             team: teamName(state2, NINE_TEAM_ID),
-            isNineManaged: true,
+            isNineManaged,
             isExternalSale: false,
-            opCategory: "full",
+            opCategory: isNineManaged ? "full" : "external_intermediated",
             sellerId: "",
             seller: "Outro vendedor",
             clientId: "",
@@ -12406,7 +12442,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             routeHash: "",
             isOwnCommissionOnly: true
           };
-          projectShowCommissions(s, sanitizedRec, thirdPartyPos, sSaleDate);
+          projectShowCommissions(s, sanitizedRec, thirdPartyPos, thirdPartyEcon, sSaleDate, nineHistFacts);
         }
       }
       if (!authShows.length) continue;
@@ -12465,9 +12501,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         }
         const rawCache = econ?.base != null ? econ.base : show.composition?.fee != null ? show.composition.fee : show.economicTerms?.at(-1)?.base ?? null;
         const cache = rawCache != null ? toBig(rawCache) : null;
-        const teamClosureList = showClosuresForTeam(show, relevantTeam);
+        const closureTeam = isExternalScope ? viewTeamId : relevantTeam;
+        const teamClosureList = showClosuresForTeam(show, closureTeam);
         const closedShow = teamClosureList.length > 0;
         const latestClosure = teamClosureList.at(-1) || null;
+        const openReview = showReviewForTeam(show, closureTeam);
         const closeDate = dateSlice(latestClosure?.at);
         const rec = {
           id: show.id,
@@ -12522,8 +12560,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             teamId: relevantTeam
           });
         }
-        if (allowFinancials && viewMode !== "artist" && confirmedEver && isNineManaged && pos && !canceled) {
-          const feeRow = pos.rows.find((r) => r.kind === "fee");
+        const authorizedEconomicLedger = isExternalScope ? show.teamEconomicPayments?.[viewTeamId] ?? [] : viewMode === "artist" ? [
+          ...show.economicPayments ?? [],
+          ...relevantTeam !== NINE_TEAM_ID ? show.teamEconomicPayments?.[relevantTeam] ?? [] : []
+        ] : show.economicPayments ?? [];
+        if (!isExternalScope && allowFinancials && viewMode !== "artist" && confirmedEver && isNineManaged && !canceled) {
+          const feeRow = pos?.rows?.find((r) => r.kind === "fee") || null;
+          const feeRule = econ?.terms?.fee || null;
           if (feeRow) {
             const dueAmt = feeRow.right?.amount ?? feeRow.forecast?.amount ?? null;
             feesDue.push({
@@ -12543,16 +12586,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 extra: "Posi\xE7\xE3o vigente hoje para a coorte"
               });
             }
-            for (const pay of feeRow.facts ?? []) {
-              if (pay.voided) continue;
-              feesPaid.push({
-                show: rec,
-                amount: toBig(pay.amount),
-                date: dateSlice(pay.date || pay.paidAt || pay.at) || saleDate,
-                kind: pay.settlementType === "own_fee_settlement" ? "Fee acertado (acerto interno)" : "Fee pago",
-                extra: pay.settlementType === "own_fee_settlement" ? "Acerto interno, n\xE3o entrada banc\xE1ria adicional" : personDisplayName(state2, pay.recipient || pay.payeeId || feeRow.personId, "Nine Shows")
-              });
-            }
+          } else if (!econ || feeRule?.units == null || feeRule.units > 0 && econ.deductions?.fee == null) {
+            feesDue.push({
+              show: rec,
+              amount: null,
+              date: saleDate,
+              kind: "Fee Nine sem base de cach\xEA apurada",
+              extra: "Composi\xE7\xE3o de cach\xEA pendente para apura\xE7\xE3o do Fee"
+            });
+            feesOpen.push({
+              show: rec,
+              amount: null,
+              date: saleDate,
+              kind: "Fee Nine pendente de base de cach\xEA",
+              extra: "Composi\xE7\xE3o de cach\xEA pendente para apura\xE7\xE3o do Fee"
+            });
+          }
+        }
+        if (!isExternalScope && allowFinancials && viewMode !== "artist" && confirmedEver) {
+          for (const pay of authorizedEconomicLedger) {
+            if (!pay || pay.voided || pay.kind !== "fee") continue;
+            feesPaid.push({
+              show: rec,
+              amount: toBig(pay.amount),
+              date: dateSlice(pay.date || pay.paidAt || pay.at),
+              kind: pay.settlementType === "own_fee_settlement" ? "Fee acertado (acerto interno)" : "Fee pago",
+              extra: pay.settlementType === "own_fee_settlement" ? "Acerto interno, n\xE3o entrada banc\xE1ria adicional" : personDisplayName(state2, pay.personId, pay.recipient || "Nine Shows")
+            });
           }
         }
         if (allowFinancials && viewMode !== "artist" && confirmedEver && feeInfo?.applicable) {
@@ -12565,34 +12625,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               kind: "Taxa Nine devida na coorte",
               extra: feeInfo.ruleLabel + " \xB7 " + feeInfo.debtorTeamName
             });
-            if (feeInfo.declaredPending > 0n) {
-              taxesDeclared.push({
-                show: rec,
-                amount: toBig(feeInfo.declaredPending),
-                date: dateSlice(feeInfo.declaredEntries?.[0]?.date) || saleDate,
-                kind: "Taxa informada pela equipe (a conferir pela Nine)",
-                extra: feeInfo.debtorTeamName + " \xB7 n\xE3o conta como receita confirmada Nine"
-              });
-            }
-            if ((feeInfo.notLocatedPending ?? 0n) > 0n) {
-              taxesNotLocated.push({
-                show: rec,
-                amount: toBig(feeInfo.notLocatedPending),
-                date: dateSlice(feeInfo.notLocatedEntries?.[0]?.date) || saleDate,
-                kind: "Taxa sinalizada n\xE3o localizada",
-                extra: feeInfo.notLocatedEntries?.[0]?.notLocatedNote || feeInfo.debtorTeamName
-              });
-            }
-            const totalExcess = toBig(feeInfo.confirmedExcess ?? 0n) + toBig(feeInfo.declaredExcess ?? 0n);
-            if (totalExcess > 0n) {
-              taxesExcess.push({
-                show: rec,
-                amount: totalExcess,
-                date: saleDate,
-                kind: feeInfo.confirmedExcess > 0n ? "Excedente de taxa confirmado" : "Excedente de taxa informado",
-                extra: feeInfo.debtorTeamName
-              });
-            }
             if (feeInfo.balance == null || feeInfo.balance > 0n) {
               taxesOpen.push({
                 show: rec,
@@ -12604,19 +12636,47 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             }
           }
           if (allowThisFee) {
+            if (feeInfo.declaredPending > 0n) {
+              taxesDeclared.push({
+                show: rec,
+                amount: toBig(feeInfo.declaredPending),
+                date: dateSlice(feeInfo.declaredEntries?.[0]?.date),
+                kind: "Taxa informada pela equipe (a conferir pela Nine)",
+                extra: feeInfo.debtorTeamName + " \xB7 n\xE3o conta como receita confirmada Nine"
+              });
+            }
+            if ((feeInfo.notLocatedPending ?? 0n) > 0n) {
+              taxesNotLocated.push({
+                show: rec,
+                amount: toBig(feeInfo.notLocatedPending),
+                date: dateSlice(feeInfo.notLocatedEntries?.[0]?.date),
+                kind: "Taxa sinalizada n\xE3o localizada",
+                extra: (feeInfo.notLocatedEntries?.[0]?.notLocatedNote || feeInfo.debtorTeamName) + (canceled ? " \xB7 Show cancelado com confer\xEAncia pendente" : "")
+              });
+            }
+            const totalExcess = toBig(feeInfo.confirmedExcess ?? 0n) + toBig(feeInfo.declaredExcess ?? 0n);
+            if (totalExcess > 0n) {
+              taxesExcess.push({
+                show: rec,
+                amount: totalExcess,
+                date: dateSlice(feeInfo.confirmedEntries?.at(-1)?.date || feeInfo.declaredEntries?.at(-1)?.date) || saleDate,
+                kind: feeInfo.confirmedExcess > 0n ? "Excedente de taxa confirmado" : "Excedente de taxa informado",
+                extra: feeInfo.debtorTeamName + (canceled ? " \xB7 Show cancelado" : "")
+              });
+            }
             for (const entry of feeInfo.confirmedEntries ?? []) {
               taxesPaid.push({
                 show: rec,
                 amount: toBig(entry.amount),
-                date: dateSlice(entry.date || entry.confirmedAt) || saleDate,
+                date: dateSlice(entry.date || entry.confirmedAt),
                 kind: "Taxa Nine confirmada",
                 extra: feeInfo.debtorTeamName + " \xB7 " + personDisplayName(state2, entry.holderId || entry.holder, "Nine Shows")
               });
             }
           }
         }
-        if (confirmedEver && pos) {
-          projectShowCommissions(show, rec, pos, saleDate);
+        if (confirmedEver) {
+          projectShowCommissions(show, rec, pos, econ, saleDate, authorizedEconomicLedger);
         }
         if (allowCosts && confirmedEver) {
           const prod = productionRecord(state2, show.id);
@@ -12675,53 +12735,65 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             }
           }
         }
-        if (allowFinancials && confirmedEver && pos) {
-          const shareRows = pos.rows.filter((r) => r.kind === "share");
-          for (const sr of shareRows) {
-            const shareIdent = identityIndex.resolve(sr.personId || sr.payee?.id || "", sr.name || show.artist);
+        if (allowFinancials && confirmedEver) {
+          for (const pay of authorizedEconomicLedger) {
+            if (!pay || pay.voided || pay.kind !== "share") continue;
+            const expectedShareIdent = identityIndex.resolve(pay.personId || "", show.artist);
+            const isDivShare = Boolean(
+              pay.divergence || pay.recipient && expectedShareIdent.name && expectedShareIdent.canonicalId !== "unknown" && norm2(pay.recipient) !== norm2(expectedShareIdent.name)
+            );
+            const payShareIdent = isDivShare ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : expectedShareIdent;
             if (viewMode === "artist") {
-              const isArtistSelf = shareIdent.canonicalId === actorIdentity.canonicalId || shareIdent.artist && shareIdent.artist === ctx.artistName;
+              const isArtistSelf = payShareIdent.canonicalId === actorIdentity.canonicalId || payShareIdent.artist && payShareIdent.artist === ctx.artistName;
               if (!isArtistSelf) continue;
             }
-            for (const pay of sr.facts ?? []) {
-              if (pay.voided) continue;
-              const isDivShare = Boolean(
-                pay.divergence || pay.recipient && shareIdent.name && norm2(pay.recipient) !== norm2(shareIdent.name)
-              );
-              const payShareIdent = isDivShare ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : shareIdent;
-              sharesPaid.push({
+            sharesPaid.push({
+              show: rec,
+              amount: toBig(pay.amount),
+              date: dateSlice(pay.date || pay.paidAt || pay.at),
+              kind: "Carreira paga",
+              extra: payShareIdent.name,
+              beneficiaryId: payShareIdent.canonicalId,
+              beneficiaryName: payShareIdent.name
+            });
+          }
+          const canReadThisCareerLedger = isExternalScope ? closureTeam === viewTeamId : isNineManaged || viewMode === "artist";
+          if (closedShow && latestClosure && canReadThisCareerLedger) {
+            for (const snapRow of (latestClosure.rows ?? []).filter((r) => r.kind === "share")) {
+              const snapIdent = identityIndex.resolve(snapRow.personId || "", snapRow.name || show.artist);
+              if (viewMode === "artist") {
+                const isArtistSelf = snapIdent.canonicalId === actorIdentity.canonicalId || snapIdent.artist && snapIdent.artist === ctx.artistName;
+                if (!isArtistSelf) continue;
+              }
+              sharesClosed.push({
                 show: rec,
-                amount: toBig(pay.amount),
-                date: dateSlice(pay.date || pay.paidAt || pay.at) || closeDate || saleDate,
-                kind: "Carreira paga",
-                extra: payShareIdent.name,
-                beneficiaryId: payShareIdent.canonicalId,
-                beneficiaryName: payShareIdent.name
+                amount: snapRow.amount != null ? toBig(snapRow.amount) : null,
+                date: closeDate,
+                kind: openReview ? "Resultado carreira fechado (v" + latestClosure.version + " \xB7 revis\xE3o aberta)" : "Resultado carreira fechado (v" + latestClosure.version + ")",
+                extra: snapIdent.name + (openReview ? " \xB7 demonstrativo v" + latestClosure.version + " preservado" : ""),
+                beneficiaryId: snapIdent.canonicalId,
+                beneficiaryName: snapIdent.name
               });
             }
-            const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
-            if (!canceled) {
-              if (closedShow) {
-                sharesClosed.push({
-                  show: rec,
-                  amount: shareVal != null ? toBig(shareVal) : null,
-                  date: closeDate || saleDate,
-                  kind: "Resultado carreira fechado (v" + latestClosure.version + ")",
-                  extra: shareIdent.name,
-                  beneficiaryId: shareIdent.canonicalId,
-                  beneficiaryName: shareIdent.name
-                });
-              } else {
-                sharesProvisional.push({
-                  show: rec,
-                  amount: shareVal != null ? toBig(shareVal) : null,
-                  date: saleDate,
-                  kind: "Resultado carreira provis\xF3rio (em andamento)",
-                  extra: shareIdent.name,
-                  beneficiaryId: shareIdent.canonicalId,
-                  beneficiaryName: shareIdent.name
-                });
+          }
+          if (!canceled && pos && canReadThisCareerLedger && (!closedShow || Boolean(openReview))) {
+            const shareRows = pos.rows.filter((r) => r.kind === "share");
+            for (const sr of shareRows) {
+              const shareIdent = identityIndex.resolve(sr.personId || sr.payee?.id || "", sr.name || show.artist);
+              if (viewMode === "artist") {
+                const isArtistSelf = shareIdent.canonicalId === actorIdentity.canonicalId || shareIdent.artist && shareIdent.artist === ctx.artistName;
+                if (!isArtistSelf) continue;
               }
+              const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
+              sharesProvisional.push({
+                show: rec,
+                amount: shareVal != null ? toBig(shareVal) : null,
+                date: saleDate,
+                kind: openReview ? "Posi\xE7\xE3o em revis\xE3o p\xF3s-fechamento (provis\xF3rio at\xE9 v" + ((latestClosure?.version ?? 1) + 1) + ")" : "Resultado carreira provis\xF3rio (em andamento)",
+                extra: shareIdent.name + (openReview ? " \xB7 revis\xE3o aberta sobre v" + (latestClosure?.version ?? 1) : ""),
+                beneficiaryId: shareIdent.canonicalId,
+                beneficiaryName: shareIdent.name
+              });
             }
           }
         }
@@ -13396,7 +13468,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       return list;
     };
-    const feeApplicable = vm === "institutional" && (scope === "full" || scope === "all") || vm === "finance" && !projection.ctx.isExternalCtx;
+    const hasHistNineFeeInSlice = projection.feesPaid.some((f) => authShowSet.has(f.show.id));
+    const feeApplicable = vm === "institutional" && (scope === "full" || scope === "all" || hasHistNineFeeInSlice) || vm === "finance" && !projection.ctx.isExternalCtx;
     const taxApplicable = vm === "institutional" && scope !== "full" || vm === "team" || vm === "finance";
     const soldOwnApplicable = !(vm === "institutional" && scope === "external_accompanied") && vm !== "producer";
     const extAccApplicable = vm === "institutional" && (scope === "external_accompanied" || scope === "external" || scope === "all");
@@ -13634,15 +13707,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       beneficiaryId: x.beneficiaryId || "",
       beneficiaryName: x.beneficiaryName || ""
     }));
-    const feeDueEntries = mapFact(projection.feesDue, (x) => inRange(x.date, range));
-    const feePaidEntries = mapFact(projection.feesPaid, (x) => inRange(x.date, range));
-    const feeOpenEntries = mapFact(projection.feesOpen, (x) => inRange(x.date, range));
-    const taxDueEntries = mapFact(projection.taxesDue, (x) => inRange(x.date, range));
-    const taxDeclaredEntries = mapFact(projection.taxesDeclared, (x) => inRange(x.show.saleDate || x.date, range));
-    const taxNotLocEntries = mapFact(projection.taxesNotLocated, (x) => inRange(x.show.saleDate || x.date, range));
-    const taxPaidEntries = mapFact(projection.taxesPaid, (x) => inRange(x.date, range));
-    const taxExcessEntries = mapFact(projection.taxesExcess, (x) => inRange(x.show.saleDate || x.date, range));
-    const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRange(x.date, range));
+    const isAllHistoryRange = range[0] === "1900-01-01" && range[1] === "2999-12-31";
+    const inRangeOrUndatedAll = (d) => d ? inRange(d, range) : isAllHistoryRange;
+    const feeDueEntries = mapFact(projection.feesDue, (x) => inRangeOrUndatedAll(x.date));
+    const feePaidEntries = mapFact(projection.feesPaid, (x) => inRangeOrUndatedAll(x.date));
+    const feeOpenEntries = mapFact(projection.feesOpen, (x) => inRangeOrUndatedAll(x.date));
+    const taxDueEntries = mapFact(projection.taxesDue, (x) => inRangeOrUndatedAll(x.date));
+    const taxDeclaredEntries = mapFact(projection.taxesDeclared, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
+    const taxNotLocEntries = mapFact(projection.taxesNotLocated, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
+    const taxPaidEntries = mapFact(projection.taxesPaid, (x) => inRangeOrUndatedAll(x.date));
+    const taxExcessEntries = mapFact(projection.taxesExcess, (x) => inRangeOrUndatedAll(x.date || x.show.saleDate));
+    const taxOpenEntries = mapFact(projection.taxesOpen, (x) => inRangeOrUndatedAll(x.date));
     let nineOwnSummary = null;
     if (vm === "institutional") {
       const allFullFeesPaid = projection.feesPaid.filter((x) => inRange(x.date, range)).reduce((acc, x) => acc + BigInt(x.amount ?? 0n), 0n);
@@ -13658,20 +13733,43 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         totalOwnDue: allFullFeesDue + allExtTaxesDue
       };
     }
-    const commEstEntries = mapFact(projection.commEstimated, (x) => inRange(x.date, range));
-    const commDueEntries = mapFact(projection.commDue, (x) => inRange(x.date, range));
-    const commPaidEntries = mapFact(projection.commPaid, (x) => inRange(x.date, range));
-    const expPaidEntries = mapFact(projection.expensesPaid, (x) => inRange(x.date, range));
-    const expDueEntries = mapFact(projection.expensesDue, (x) => inRange(x.show.saleDate || x.date, range));
-    const sharesPaidEntries = mapFact(projection.sharesPaid, (x) => inRange(x.date, range));
-    const sharesProvEntries = mapFact(projection.sharesProvisional, (x) => inRange(x.date, range));
-    const sharesClosedEntries = mapFact(projection.sharesClosed, (x) => inRange(x.date, range));
-    const benPaidAll = [...expPaidEntries, ...commPaidEntries, ...sharesPaidEntries];
-    const benDueAll = [...expDueEntries, ...commDueEntries];
+    const commEstEntries = mapFact(projection.commEstimated, (x) => inRangeOrUndatedAll(x.date));
+    const commDueEntries = mapFact(projection.commDue, (x) => inRangeOrUndatedAll(x.date));
+    const commPaidEntries = mapFact(projection.commPaid, (x) => inRangeOrUndatedAll(x.date));
+    const rawExpPaidEntries = mapFact(projection.expensesPaid, (x) => inRangeOrUndatedAll(x.date));
+    const rawExpDueEntries = mapFact(projection.expensesDue, (x) => inRangeOrUndatedAll(x.show.saleDate || x.date));
+    const rawSharesPaidEntries = mapFact(projection.sharesPaid, (x) => inRangeOrUndatedAll(x.date));
+    const sharesProvEntries = mapFact(projection.sharesProvisional, (x) => inRangeOrUndatedAll(x.date));
+    const sharesClosedEntries = mapFact(projection.sharesClosed, (x) => inRangeOrUndatedAll(x.date));
+    const confirmedPopulationInPeriod = authShows.filter(
+      (s) => s.confirmedEver && (inRangeOrUndatedAll(s.saleDate) || inRangeOrUndatedAll(s.showDate))
+    );
+    const unobservedExternalShows = isExternalCtx || vm === "artist" ? [] : confirmedPopulationInPeriod.filter((s) => !s.isNineManaged);
+    const unobservedCostPlaceholders = unobservedExternalShows.map((s) => ({
+      s,
+      v: null,
+      d: s.showDate || s.saleDate,
+      kind: "Custos sob gest\xE3o externa (sem base interna)",
+      extra: s.team + " \xB7 despesas geridas fora do ambiente Nine"
+    }));
+    const unobservedCareerPlaceholders = unobservedExternalShows.map((s) => ({
+      s,
+      v: null,
+      d: s.closeDate || s.saleDate,
+      kind: "Carreira sob gest\xE3o externa (sem base interna)",
+      extra: s.team + " \xB7 apura\xE7\xE3o gerida pela equipe externa"
+    }));
+    const expPaidEntries = [...rawExpPaidEntries, ...unobservedCostPlaceholders];
+    const expDueEntries = [...rawExpDueEntries, ...unobservedCostPlaceholders];
+    const sharesPaidEntries = [...rawSharesPaidEntries, ...unobservedCareerPlaceholders];
+    const knownLedgerShowCount = confirmedPopulationInPeriod.length - unobservedExternalShows.length;
+    const externalLedgerCoverageText = unobservedExternalShows.length > 0 ? knownLedgerShowCount + " de " + confirmedPopulationInPeriod.length + " apresenta\xE7\xF5es com gest\xE3o interna conhecida" : "";
+    const benPaidAll = [...rawExpPaidEntries, ...commPaidEntries, ...rawSharesPaidEntries];
+    const benDueAll = [...rawExpDueEntries, ...commDueEntries].filter((e) => e.v != null && e.v > 0n);
     const benMap = /* @__PURE__ */ new Map();
     for (const e of [...benPaidAll, ...benDueAll]) {
-      const id = e.beneficiaryId || e.extra || "sem-id";
-      const name = e.beneficiaryName || e.extra || "N\xE3o informado";
+      const id = e.beneficiaryId || "unregistered:" + norm2(e.extra || "sem-id");
+      const name = e.beneficiaryName || e.extra || "Destinat\xE1rio n\xE3o identificado";
       if (!benMap.has(id)) {
         benMap.set(id, {
           id,
@@ -13681,24 +13779,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           sharesPaid: 0n,
           totalPaid: 0n,
           totalDue: 0n,
+          paidEntries: [],
+          dueEntries: [],
           entries: []
         });
       }
       const row = benMap.get(id);
-      row.entries.push(e);
       const amt = e.v ?? 0n;
       if (e.kind.startsWith("Despesa paga")) {
         row.expensesPaid += amt;
         row.totalPaid += amt;
+        row.paidEntries.push(e);
       } else if (e.kind === "Comiss\xE3o paga") {
         row.commissionsPaid += amt;
         row.totalPaid += amt;
+        row.paidEntries.push(e);
       } else if (e.kind === "Carreira paga") {
         row.sharesPaid += amt;
         row.totalPaid += amt;
+        row.paidEntries.push(e);
       } else {
         row.totalDue += amt;
+        row.dueEntries.push(e);
       }
+    }
+    for (const row of benMap.values()) {
+      row.entries = row.paidEntries.length > 0 ? row.paidEntries : row.dueEntries;
     }
     const beneficiaryRows = [...benMap.values()].sort(
       (a, b) => b.totalPaid > a.totalPaid ? 1 : b.totalPaid < a.totalPaid ? -1 : a.name.localeCompare(b.name, "pt-BR")
@@ -13941,8 +14047,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: extRecEntries,
         applicable: extReceiptsApplicable,
         naReason: "Recebimentos de equipes externas fora do recorte Full.",
-        rule: "Entradas efetivas de contratantes sob cust\xF3dia direta de equipe externa.",
+        rule: "Entradas efetivas de contratantes sob cust\xF3dia direta de equipe externa identificada.",
         period: periodStr
+      }),
+      unknownHolderReceipts: makeSpec({
+        key: "unknownHolderReceipts",
+        title: "Recebido \xB7 titular n\xE3o identificado",
+        entries: unknownRecEntries,
+        applicable: financeSectionApplicable && !isExternalCtx,
+        naReason: "Confer\xEAncia de titularidade indefinida restrita \xE0 gest\xE3o institucional.",
+        rule: "Dep\xF3sitos reais de contratantes cuja equipe ou titular recebedor ainda n\xE3o foi identificado (n\xE3o atribu\xEDdos arbitrariamente a Nine nem a equipe externa).",
+        period: periodStr,
+        neutralDelta: true
       }),
       clientReceipts: makeSpec({
         key: "clientReceipts",
@@ -14135,7 +14251,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: expPaidEntries,
         applicable: costsApplicable,
         naReason: "Custos de produ\xE7\xE3o fora desta vis\xE3o.",
-        coverage: vm === "institutional" && scope !== "full" ? "Cobertura externa parcial (custos de equipes externas sem gest\xE3o Nine podem estar indispon\xEDveis)" : "",
+        coverage: externalLedgerCoverageText,
         rule: "Despesas e pagamentos de equipe efetivamente pagos na data real; aus\xEAncia externa nunca equivale a zero.",
         period: periodStr,
         neutralDelta: true
@@ -14146,6 +14262,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: expDueEntries,
         applicable: costsApplicable,
         naReason: "Custos de produ\xE7\xE3o fora desta vis\xE3o.",
+        coverage: externalLedgerCoverageText,
         rule: "Saldo vigente hoje das despesas registradas ainda pendentes de pagamento.",
         period: periodStr,
         neutralDelta: true
@@ -14156,6 +14273,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         entries: sharesPaidEntries,
         applicable: ["institutional", "team", "finance", "artist"].includes(vm),
         naReason: "Participa\xE7\xF5es de carreira fora desta vis\xE3o.",
+        coverage: externalLedgerCoverageText,
         rule: "Participa\xE7\xF5es efetivamente pagas na data real do pagamento.",
         period: periodStr
       }),
@@ -21877,6 +21995,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           m.clientReceipts,
           ...vm !== "team" && !projection.ctx?.isExternalCtx ? [m.nineReceipts] : [],
           m.extReceipts,
+          ...vm !== "team" && !projection.ctx?.isExternalCtx && (m.unknownHolderReceipts?.entries?.length ?? 0) > 0 ? [m.unknownHolderReceipts] : [],
           m.rep,
           m.transitPending,
           m.commEstimated,
@@ -21894,28 +22013,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         [m.sharesPaid, "Carreira paga"],
         [m.beneficiaries, "Identidades distintas"]
       ];
-      const benRows = model.beneficiaryRows.map((b) => ({
-        v: b.totalPaid,
-        d: b.entries[0]?.d || "",
-        s: b.entries[0]?.s,
-        name: b.name,
-        cells: [
-          b.name,
-          formatMoneyBig(b.expensesPaid),
-          formatMoneyBig(b.commissionsPaid),
-          formatMoneyBig(b.sharesPaid),
-          formatMoneyBig(b.totalPaid),
-          formatMoneyBig(b.totalDue)
-        ],
-        source: {
-          ...m.expensesPaid,
-          title: b.name + " \xB7 Pagamentos e valores devidos",
-          entries: b.entries,
-          value: b.totalPaid
-        }
-      }));
+      const benRows = model.beneficiaryRows.map((b) => {
+        const hasPaid = b.paidEntries?.length > 0;
+        return {
+          v: b.totalPaid,
+          d: b.entries[0]?.d || "",
+          s: b.entries[0]?.s,
+          name: b.name,
+          cells: [
+            b.name,
+            formatMoneyBig(b.expensesPaid),
+            formatMoneyBig(b.commissionsPaid),
+            formatMoneyBig(b.sharesPaid),
+            formatMoneyBig(b.totalPaid),
+            formatMoneyBig(b.totalDue)
+          ],
+          source: {
+            ...m.expensesPaid,
+            status: "ok",
+            coverage: hasPaid && b.totalDue > 0n ? "Saldo contratual em aberto separado (n\xE3o somado aos pagamentos): " + formatMoneyBig(b.totalDue) : !hasPaid && b.totalDue > 0n ? "R$ 0,00 pagos at\xE9 o momento \xB7 saldo em aberto exibido abaixo" : "",
+            title: hasPaid ? b.name + " \xB7 Pagamentos efetivos" : b.name + " \xB7 Obriga\xE7\xF5es em aberto (sem pagamento efetivo)",
+            entries: hasPaid ? b.paidEntries : b.dueEntries,
+            value: hasPaid ? b.totalPaid : b.totalDue
+          }
+        };
+      });
       const byDesc = /* @__PURE__ */ new Map();
       for (const e of m.expensesPaid.entries) {
+        if (e.v == null) continue;
         const k = e.description || "Sem descri\xE7\xE3o";
         if (!byDesc.has(k)) byDesc.set(k, []);
         byDesc.get(k).push(e);
