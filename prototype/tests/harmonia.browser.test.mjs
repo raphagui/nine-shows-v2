@@ -25,7 +25,7 @@ test('HARM-01 · cabeçalho, alinhamento e largura externa unificados em Agenda,
       await page.locator('.topbar').waitFor();
       await fits(page);
       assert.equal(await page.locator('.future-area').count(), 0, route + ' sem área futura inerte');
-      assert.equal(await page.locator('.top-nav a').count(), 8, route + ' 8 links UX-03B para ADMIN');
+      assert.equal(await page.locator('.top-nav a').count(), 9, route + ' 9 links UX-03B+UX-04 para ADMIN');
       const box = await page.evaluate(() => {
         const brand = document.querySelector('.brand').getBoundingClientRect();
         const profile = document.querySelector('.profile').getBoundingClientRect();
@@ -57,7 +57,7 @@ test('HARM-01 · cabeçalho, alinhamento e largura externa unificados em Agenda,
       await page.goto(base + '/#' + route);
       await page.locator('.topbar').waitFor();
       await fits(page);
-      assert.equal(await page.locator('.top-nav a:visible').count(), 8, route + ' todos 8 links UX-03B visíveis em 320px');
+      assert.equal(await page.locator('.top-nav a:visible').count(), 9, route + ' todos 9 links UX-03B+UX-04 visíveis em 320px');
     }
   });
 });

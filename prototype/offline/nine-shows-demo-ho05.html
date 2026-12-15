@@ -14256,7 +14256,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ${restrictions.map((block) => {
         const canEditBlock = canManageUnavailability(state2, effActor, block.artist);
         const blockKey = block.id || block.artist + "|" + block.date;
-        return `<article class="restriction">${icon("block", 18)}<div><strong>${esc(block.artist)} \xB7 Indispon\xEDvel</strong><p>Dia inteiro \xB7 restri\xE7\xE3o de disponibilidade</p>${canEditBlock && block.note ? '<p class="muted">Motivo registrado: ' + esc(block.note) + "</p>" : ""}${canEditBlock ? '<p style="margin-top:6px"><button type="button" class="button quiet" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(blockKey) + '" data-artist="' + esc(block.artist) + '" data-date="' + esc(block.date) + '">Remover indisponibilidade</button></p>' : ""}</div></article>`;
+        return `<article class="restriction">${icon("block", 18)}<div><strong>${esc(block.artist)} \xB7 Indispon\xEDvel</strong><p>Dia inteiro \xB7 restri\xE7\xE3o de disponibilidade</p>${canEditBlock && block.note ? '<p class="muted">Motivo registrado: ' + esc(block.note) + "</p>" : ""}${canEditBlock ? '<p style="margin-top:6px"><button type="button" class="button quiet" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(blockKey) + '" data-artist="' + esc(block.artist) + '" data-unav-date="' + esc(block.date) + '">Remover indisponibilidade</button></p>' : ""}</div></article>`;
       }).join("")}
       ${!shows.length && !restrictions.length ? empty2("Nenhuma apresenta\xE7\xE3o", "Escolha outro dia ou revise os filtros.") : ""}`;
     };
@@ -14288,7 +14288,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="day-list">${program(ui2.day, selectedDay)}</div>
   </section>`;
     const canDeclareUnav = canManageUnavailability(state2, effActor);
-    const unavBtn = canDeclareUnav ? `<button type="button" class="button secondary" data-action="ux3-dialog" data-kind="add-unavailability" data-date="${esc(ui2.day)}">${icon("block", 16)} Indisponibilidade</button>` : "";
+    const unavBtn = canDeclareUnav ? `<button type="button" class="button secondary" data-action="ux3-dialog" data-kind="add-unavailability" data-unav-date="${esc(ui2.day)}">${icon("block", 16)} Indisponibilidade</button>` : "";
     const agendaHeadAction = [unavBtn, newLink(effActor, ui2.day, state2)].filter(Boolean).join(" ");
     return `
     ${heading("Agenda", ownArtist ? "Suas apresenta\xE7\xF5es e negocia\xE7\xF5es em andamento." : "Disponibilidade, negocia\xE7\xF5es e Shows em uma s\xF3 vis\xE3o.", agendaHeadAction, "Vis\xE3o da opera\xE7\xE3o")}
@@ -17667,10 +17667,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const valueDetail = fee.applicable ? [
         "Devido: <strong>" + fmt2(fee.due) + "</strong>",
         fee.declaredPending > 0n ? "Informado (a conferir): <strong>" + fmt2(fee.declaredPending) + "</strong>" : "",
-        fee.confirmedPaid > 0n ? "Conferido: <strong>" + fmt2(fee.confirmedPaid) + "</strong>" : "",
+        fee.confirmedPaid > 0n ? "Recebido: <strong>" + fmt2(fee.confirmedPaid) + "</strong>" : "",
         fee.confirmedExcess > 0n ? "Excedente confirmado: <strong>" + fmt2(fee.confirmedExcess) + "</strong>" : "",
         fee.declaredExcess > 0n ? "Excedente informado: <strong>" + fmt2(fee.declaredExcess) + "</strong>" : "",
-        fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null ? "Saldo a receber: <strong>" + fmt2(fee.balance) + "</strong>" : "",
+        fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null ? "Saldo: <strong>" + fmt2(fee.balance) + "</strong>" : "",
         notLocNote ? "Obs.: " + esc(notLocNote) : ""
       ].filter(Boolean).join(" \xB7 ") : fee.status === "exempt" ? "Sem cobran\xE7a nem pend\xEAncia" : fee.status === "not_applicable" ? "N\xE3o aplic\xE1vel (Fee gerido no Financeiro Nine)" : fee.status === "unknown_team" ? "Equipe externa n\xE3o identificada \xB7 conferir v\xEDnculo" : fee.status === "unconfirmed" ? "Negocia\xE7\xE3o em aberto \xB7 sem cobran\xE7a antes da confirma\xE7\xE3o" : "Sem obriga\xE7\xE3o ativa";
       return '<div class="item r-team-fee-row" data-team-fee-show="' + esc(show.id) + '" data-team-fee-status="' + esc(fee.status) + '"><a class="r-team-fee-link" href="#financeiro/' + esc(show.id) + '"><b>' + esc(show.artist) + "</b> \xB7 " + esc(show.title) + "<small>" + esc(formatDate(show.date)) + " \xB7 " + esc(fee.debtorTeamName) + " \xB7 " + esc(fee.ruleLabel) + '</small><small class="r-team-fee-nums">' + valueDetail + '</small></a><div class="actions">' + pill(fee.statusLabel, statusPillKind(fee.status)) + editBtn + confirmBtn + notLocatedBtn + directBtn + menu + "</div></div>";
@@ -20445,7 +20445,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ).join("") + "</div></div>";
     }).join("") : '<p class="empty">Nenhum Show confirmado encontrado.</p>') + '</section><section class="panel pad" style="margin-top:16px"><div class="sectionhead"><div><h2>Minha disponibilidade (D01)</h2><p class="muted">Datas declaradas como indispon\xEDveis bloqueiam novas confirma\xE7\xF5es e aparecem como "Indispon\xEDvel" na Agenda interna sem expor seu motivo pessoal a vendedores.</p></div><button type="button" class="small" data-action="ux3-dialog" data-kind="add-unavailability" data-artist="' + esc(ctx.artistName) + '">+ Nova indisponibilidade</button></div>' + (myBlocks.length ? myBlocks.map((b) => {
       const key = b.id || b.artist + "|" + b.date;
-      return '<div class="item"><div><b>' + esc(formatDate(b.date)) + ' \xB7 Dia inteiro</b><small style="display:block">' + esc(b.note || "Restri\xE7\xE3o de disponibilidade") + '</small></div><button type="button" class="small" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(key) + '" data-artist="' + esc(b.artist) + '" data-date="' + esc(b.date) + '">Remover</button></div>';
+      return '<div class="item"><div><b>' + esc(formatDate(b.date)) + ' \xB7 Dia inteiro</b><small style="display:block">' + esc(b.note || "Restri\xE7\xE3o de disponibilidade") + '</small></div><button type="button" class="small" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(key) + '" data-artist="' + esc(b.artist) + '" data-unav-date="' + esc(b.date) + '">Remover</button></div>';
     }).join("") : '<p class="subtitle">Nenhuma indisponibilidade ativa registrada.</p>') + (myBlockHistory.length ? '<p class="note" style="margin-top:10px">Hist\xF3rico recente: ' + myBlockHistory.map((h) => (h.action === "created" ? "Declarada " : "Removida ") + formatDate(h.date)).join(" \xB7 ") + "</p>" : "") + "</section>";
   }
   function notificationsView(state2, ui2, actor) {
@@ -20577,13 +20577,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       submitLabel = "Salvar acesso";
     } else if (kind === "add-unavailability") {
       const fixedArtist = ctx.isArtist ? ctx.artistName : artistArg || "";
-      const defaultDate = trigger.dataset.date || DEMO_DAY;
+      const defaultDate = trigger.dataset.unavDate || trigger.dataset.date || DEMO_DAY;
       if (!canManageUnavailability(state2, actor, fixedArtist || null)) return;
       title = "Declarar indisponibilidade (D01)";
       body = '<p class="subtitle">Bloqueia novas confirma\xE7\xF5es incompat\xEDveis na data escolhida sem cancelar nem adiar Shows j\xE1 confirmados. Na Agenda p\xFAblica para vendedores aparece apenas "Indispon\xEDvel".</p>' + (ctx.isArtist ? '<input type="hidden" name="artist" value="' + esc(ctx.artistName) + '"><p class="note"><strong>Artista:</strong> ' + esc(ctx.artistName) + "</p>" : '<label>Artista<select name="artist" required>' + ARTISTS.map((a) => '<option value="' + esc(a) + '"' + (a === fixedArtist ? " selected" : "") + ">" + esc(a) + "</option>").join("") + "</select></label>") + '<label>Data indispon\xEDvel (dia inteiro)<input type="date" name="date" value="' + esc(defaultDate) + '" required></label><label>Motivo (uso restrito ao Artista e ADMIN Nine)<input name="note" required placeholder="Ex.: Compromisso pessoal, viagem ou descanso"></label>';
       submitLabel = "Salvar indisponibilidade";
     } else if (kind === "remove-unavailability") {
-      const dateArg = trigger.dataset.date || "";
+      const dateArg = trigger.dataset.unavDate || trigger.dataset.date || "";
       if (!canManageUnavailability(state2, actor, artistArg || null)) return;
       title = "Remover indisponibilidade";
       body = '<p class="subtitle">Libera a data ' + esc(dateArg ? formatDate(dateArg) : "") + " para " + esc(artistArg) + '. O registro original permanece preservado no hist\xF3rico audit\xE1vel.</p><label>Motivo da remo\xE7\xE3o (opcional)<input name="reason" placeholder="Ex.: Compromisso remarcado"></label>';

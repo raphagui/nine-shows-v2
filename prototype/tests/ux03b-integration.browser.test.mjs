@@ -397,16 +397,17 @@ test('T02/T01/T06 · Venda conjunta R$ 30.000 entre 3 equipes na UI (Nine 5k / A
     await activeDialog(page).waitFor({ state: 'detached' });
     await page.locator('.ux3-teamcard', { hasText: 'Equipe Litoral C' }).waitFor();
 
-    // 2. Vincular DJ Keevin (#artistas/3) à Equipe Litoral C (financeiro e produção externos)
+    // 2. Transferir gestão de DJ Keevin (#artistas/3) para Equipe Litoral C via fluxo canônico R15 (financeiro e produção externos)
     await page.goto(HO05_HTML.href + '#artistas/3');
     await page.getByRole('heading', { level: 1, name: 'DJ Keevin' }).waitFor();
-    await page.locator('[data-section="responsibility"]').click();
-    const respDlg = activeDialog(page);
-    await respDlg.locator('select[name="teamId"]').selectOption({ label: 'Equipe Litoral C' });
-    await respDlg.locator('select[name="production"]').selectOption('external');
-    await respDlg.locator('select[name="finance"]').selectOption('external');
-    await respDlg.getByRole('button', { name: 'Salvar' }).click();
-    await respDlg.waitFor({ state: 'detached' });
+    await page.locator('[data-section="transfer-team"]').click();
+    const transferDlg = activeDialog(page);
+    await transferDlg.locator('select[name="toTeamId"]').selectOption({ label: 'Equipe Litoral C' });
+    await transferDlg.locator('select[name="production"]').selectOption('external');
+    await transferDlg.locator('select[name="finance"]').selectOption('external');
+    await transferDlg.locator('input[name="reason"]').fill('Setup T02 venda conjunta entre 3 equipes');
+    await transferDlg.getByRole('button', { name: 'Salvar' }).click();
+    await transferDlg.waitFor({ state: 'detached' });
     assert.match(await page.locator('main').innerText(), /Equipe Litoral C/);
 
     // 3. Criar venda conjunta R$ 30.000 entre 3 equipes (Jhow 5k Nine + DJ Alexia 10k + DJ Keevin 15k)

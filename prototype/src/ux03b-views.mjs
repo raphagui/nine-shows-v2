@@ -1467,7 +1467,7 @@ export function myShowsView(state, ui, actor) {
               esc(key) +
               '" data-artist="' +
               esc(b.artist) +
-              '" data-date="' +
+              '" data-unav-date="' +
               esc(b.date) +
               '">Remover</button></div>'
             );
@@ -1842,7 +1842,7 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
     submitLabel = 'Salvar acesso';
   } else if (kind === 'add-unavailability') {
     const fixedArtist = ctx.isArtist ? ctx.artistName : artistArg || '';
-    const defaultDate = trigger.dataset.date || DEMO_DAY;
+    const defaultDate = trigger.dataset.unavDate || trigger.dataset.date || DEMO_DAY;
     if (!canManageUnavailability(state, actor, fixedArtist || null)) return;
     title = 'Declarar indisponibilidade (D01)';
     body =
@@ -1856,7 +1856,7 @@ export function openUx3Dialog(trigger, state, actor, ui, saveChange, update) {
       '<label>Motivo (uso restrito ao Artista e ADMIN Nine)<input name="note" required placeholder="Ex.: Compromisso pessoal, viagem ou descanso"></label>';
     submitLabel = 'Salvar indisponibilidade';
   } else if (kind === 'remove-unavailability') {
-    const dateArg = trigger.dataset.date || '';
+    const dateArg = trigger.dataset.unavDate || trigger.dataset.date || '';
     if (!canManageUnavailability(state, actor, artistArg || null)) return;
     title = 'Remover indisponibilidade';
     body =

@@ -317,7 +317,7 @@ export function agendaView(state, ui, visible, actor = null) {
       ${restrictions.map(block => {
         const canEditBlock = canManageUnavailability(state, effActor, block.artist);
         const blockKey = block.id || (block.artist + '|' + block.date);
-        return `<article class="restriction">${icon('block', 18)}<div><strong>${esc(block.artist)} · Indisponível</strong><p>Dia inteiro · restrição de disponibilidade</p>${canEditBlock && block.note ? '<p class="muted">Motivo registrado: ' + esc(block.note) + '</p>' : ''}${canEditBlock ? '<p style="margin-top:6px"><button type="button" class="button quiet" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(blockKey) + '" data-artist="' + esc(block.artist) + '" data-date="' + esc(block.date) + '">Remover indisponibilidade</button></p>' : ''}</div></article>`;
+        return `<article class="restriction">${icon('block', 18)}<div><strong>${esc(block.artist)} · Indisponível</strong><p>Dia inteiro · restrição de disponibilidade</p>${canEditBlock && block.note ? '<p class="muted">Motivo registrado: ' + esc(block.note) + '</p>' : ''}${canEditBlock ? '<p style="margin-top:6px"><button type="button" class="button quiet" data-action="ux3-dialog" data-kind="remove-unavailability" data-id="' + esc(blockKey) + '" data-artist="' + esc(block.artist) + '" data-unav-date="' + esc(block.date) + '">Remover indisponibilidade</button></p>' : ''}</div></article>`;
       }).join('')}
       ${!shows.length && !restrictions.length ? empty('Nenhuma apresentação', 'Escolha outro dia ou revise os filtros.') : ''}`;
   };
@@ -350,7 +350,7 @@ export function agendaView(state, ui, visible, actor = null) {
   </section>`;
   const canDeclareUnav = canManageUnavailability(state, effActor);
   const unavBtn = canDeclareUnav
-    ? `<button type="button" class="button secondary" data-action="ux3-dialog" data-kind="add-unavailability" data-date="${esc(ui.day)}">${icon('block', 16)} Indisponibilidade</button>`
+    ? `<button type="button" class="button secondary" data-action="ux3-dialog" data-kind="add-unavailability" data-unav-date="${esc(ui.day)}">${icon('block', 16)} Indisponibilidade</button>`
     : '';
   const agendaHeadAction = [unavBtn, newLink(effActor, ui.day, state)].filter(Boolean).join(' ');
   return `

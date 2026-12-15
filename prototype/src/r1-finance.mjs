@@ -253,13 +253,13 @@ function teamFeesPanel(state, ui, actor) {
               ? [
                   'Devido: <strong>' + fmt(fee.due) + '</strong>',
                   fee.declaredPending > 0n ? 'Informado (a conferir): <strong>' + fmt(fee.declaredPending) + '</strong>' : '',
-                  fee.confirmedPaid > 0n ? 'Conferido: <strong>' + fmt(fee.confirmedPaid) + '</strong>' : '',
+                  fee.confirmedPaid > 0n ? 'Recebido: <strong>' + fmt(fee.confirmedPaid) + '</strong>' : '',
                   fee.confirmedExcess > 0n ? 'Excedente confirmado: <strong>' + fmt(fee.confirmedExcess) + '</strong>' : '',
                   fee.declaredExcess > 0n ? 'Excedente informado: <strong>' + fmt(fee.declaredExcess) + '</strong>' : '',
                   fee.divergentConfirmed > 0n
                     ? 'Titular divergente: <strong>' + fmt(fee.divergentConfirmed) + '</strong>'
                     : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null
-                      ? 'Saldo a receber: <strong>' + fmt(fee.balance) + '</strong>'
+                      ? 'Saldo: <strong>' + fmt(fee.balance) + '</strong>'
                       : '',
                   notLocNote ? 'Obs.: ' + esc(notLocNote) : '',
                 ]
