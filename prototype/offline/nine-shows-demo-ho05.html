@@ -1694,6 +1694,7 @@ a.p-btn:focus-visible{outline:3px solid #668b37;outline-offset:2px}
 .p-align-creditor label.check{display:flex;align-items:flex-start;gap:8px;margin:0;font-weight:600;font-size:13px;cursor:pointer}
 .p-align-creditor input[type=checkbox]{width:17px;height:17px;min-height:17px;flex:0 0 17px;margin-top:2px}
 .p-row-note{display:block;font-size:11.5px;color:var(--amber);margin-top:3px;line-height:1.35}
+.r-cell-sub{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:2px;line-height:1.3;white-space:nowrap}
 .r-intake-inline{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 10px;margin-top:6px}
 .r-intake-check{display:inline-flex!important;align-items:center;gap:6px;margin:0!important;font-size:12px!important;font-weight:500!important;color:var(--ink);cursor:pointer;text-align:left}
 .r-intake-check input[type=checkbox]{width:16px;height:16px;min-height:16px;flex:0 0 16px;margin:0;padding:0}
@@ -3869,8 +3870,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (["external", "none"].includes(profile.production)) {
         show.productionAssignment = profile.production;
         if (profile.production === "external" && resolvedTeamId) show.productionTeamId = resolvedTeamId;
-      } else if (profile.production === "internal" && profile.defaultProducer && ROLES[profile.defaultProducer]?.producer) {
-        show.productionAssignment = profile.defaultProducer;
+      } else if (profile.production === "internal") {
+        if (profile.defaultProducer && ROLES[profile.defaultProducer]?.producer) {
+          show.productionAssignment = profile.defaultProducer;
+        }
         show.productionTeamId = "team-nine";
       }
     } else if (extTeam) {
@@ -5044,9 +5047,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return (targetPerson.links ?? []).some((l) => canAccessTeam(state2, actor, l.org)) || !(targetPerson.links ?? []).length;
     }
     if (ctx.isManager) {
-      return (targetPerson.links ?? []).some((l) => l.org === ctx.ctx);
+      if (targetPerson.id === ctx.personId) return true;
+      const teamLinks = (targetPerson.links ?? []).filter((l) => l.org === ctx.ctx);
+      if (!teamLinks.length) return false;
+      if (ctx.artistScopeMode === "all") return true;
+      return teamLinks.some((l) => {
+        const artists = l.artists ?? [];
+        if (artists.some((a) => actorArtistAuthorized(ctx, a))) return true;
+        return !(l.active && l.roles?.length) && artists.length === 0;
+      });
     }
     return targetPerson.id === ctx.personId;
+  }
+  function linkablePeopleForTeam(state2, actor, teamId) {
+    const ctx = resolveActor(state2, actor);
+    if (!ctx.active || !canAccessTeam(state2, actor, teamId)) return [];
+    return peopleOf(state2).filter((p) => {
+      const links = p.links ?? [];
+      if (links.length && !links.some((l) => teamById(state2, l.org)?.participating !== false)) return false;
+      if (ctx.isNineAdmin) return true;
+      const activeInTeam = links.some((l) => l.org === teamId && l.active && l.roles?.length);
+      return !activeInTeam;
+    }).map((p) => ({ id: p.id, name: p.name }));
   }
   function canSellInContext(state2, actor) {
     const ctx = resolveActor(state2, actor);
@@ -5329,17 +5351,43 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const nextArtists = Array.isArray(input2.artists) ? [...new Set(input2.artists.filter((a) => ARTISTS.includes(a)))] : null;
     if (nextArtists) {
+      const removedArtists = (team.artists ?? []).filter((a) => !nextArtists.includes(a));
+      if (removedArtists.length) {
+        fail(
+          "N\xE3o remova artistas pela edi\xE7\xE3o da equipe (" + removedArtists.join(", ") + '). Para alterar o pertencimento preservando o hist\xF3rico, use "Transferir gest\xE3o".',
+          "artists"
+        );
+      }
       assertNoArtistOwnershipConflict(state2, nextArtists, teamId);
+      const addedArtists = nextArtists.filter((a) => !(team.artists ?? []).includes(a));
+      for (const artist of addedArtists) {
+        const latestTeamId = state2.artistProfiles?.[artist]?.at(-1)?.teamId;
+        const hadOtherTeam = latestTeamId && latestTeamId !== teamId || (state2.managementHistory ?? []).some((h) => h.artist === artist);
+        if (hadOtherTeam) {
+          fail(
+            "Para alterar a gest\xE3o do artista " + artist + ' entre equipes preservando o hist\xF3rico, use a a\xE7\xE3o "Transferir gest\xE3o".',
+            "artists"
+          );
+        }
+      }
     }
     const beforeName = team.name;
     team.name = name;
     if (input2.description != null) team.description = String(input2.description).trim();
     if (nextArtists) {
+      const addedArtists = nextArtists.filter((a) => !(team.artists ?? []).includes(a));
       team.artists = nextArtists;
-      if (team.kind === "external") {
-        for (const artist of team.artists) {
+      if (team.kind === "external" && addedArtists.length) {
+        for (const artist of addedArtists) {
           const latest = state2.artistProfiles?.[artist]?.at(-1);
-          if (latest) latest.teamId = team.id;
+          if (latest && !latest.teamId) {
+            (state2.artistProfiles[artist] ??= []).push({
+              ...latest,
+              teamId: team.id,
+              version: (latest.version ?? 0) + 1,
+              ...stamp(actorHandle(actor), resolveActor(state2, actor).name)
+            });
+          }
         }
       }
     }
@@ -5348,6 +5396,84 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     logAccess(state2, actor, "Equipe atualizada", team.name + " \xB7 artistas: " + (team.artists.join(", ") || "nenhum"), team.id);
     return team;
+  }
+  function transferArtistTeam(state2, actor, artist, toTeamId, input2 = {}) {
+    ensureTeamsModel(state2);
+    if (!canManageTeam(state2, actor, toTeamId)) {
+      fail("Mudan\xE7a de gest\xE3o do artista entre equipes exige ADMIN Nine.");
+    }
+    if (!ARTISTS.includes(artist)) fail("Artista inv\xE1lido.");
+    const targetTeam = teamById(state2, toTeamId);
+    if (!targetTeam || targetTeam.participating === false) fail("Equipe de destino indispon\xEDvel.");
+    if ((targetTeam.artists ?? []).includes(artist)) {
+      fail("O artista " + artist + " j\xE1 pertence \xE0 equipe " + targetTeam.name + ".", "toTeamId");
+    }
+    const reason = String(input2.reason ?? "").trim();
+    if (!reason) fail("Informe o motivo da mudan\xE7a de gest\xE3o do artista.", "reason");
+    const prevTeams = state2.teams.filter((t) => t.id !== toTeamId && (t.artists ?? []).includes(artist));
+    const fromTeamIds = prevTeams.map((t) => t.id);
+    const fromNames = prevTeams.map((t) => t.name).join(", ") || "Sem equipe";
+    const fallbackPrevTeamId = fromTeamIds[0] || artistTeamId(state2, artist);
+    for (const deal of state2.deals ?? []) {
+      for (const s of deal.shows ?? []) {
+        if (s.artist !== artist) continue;
+        const preFinTeam = showFinanceTeamId(state2, s);
+        const preProdTeam = showProductionTeamId(state2, s);
+        if (s.financeTeamId === void 0) {
+          if (preFinTeam) {
+            s.financeTeamId = preFinTeam;
+            if (!s.financeScope) s.financeScope = preFinTeam === NINE_TEAM_ID ? "internal" : "external";
+          } else if (fallbackPrevTeamId && s.financeScope === "external") {
+            s.financeTeamId = fallbackPrevTeamId;
+          }
+        }
+        if (s.productionTeamId === void 0 && preProdTeam) {
+          s.productionTeamId = preProdTeam;
+        }
+        if (!s.financeTeamId && !s.productionTeamId && !s.commercialTeamId && fallbackPrevTeamId && fallbackPrevTeamId !== NINE_TEAM_ID) {
+          s.commercialTeamId = fallbackPrevTeamId;
+        }
+      }
+    }
+    for (const prev of prevTeams) {
+      prev.artists = (prev.artists ?? []).filter((a) => a !== artist);
+    }
+    if (!(targetTeam.artists ?? []).includes(artist)) {
+      targetTeam.artists = [...targetTeam.artists ?? [], artist];
+    }
+    if (input2.updateProfile !== false) {
+      const prior = state2.artistProfiles?.[artist]?.at(-1) ?? {};
+      const targetScope = input2.scope || (targetTeam.id === NINE_TEAM_ID ? "internal" : "external");
+      state2.artistProfiles ??= {};
+      (state2.artistProfiles[artist] ??= []).push({
+        ...prior,
+        teamId: targetTeam.id,
+        finance: input2.finance ?? targetScope,
+        production: input2.production ?? targetScope,
+        ...targetScope === "external" && !Object.hasOwn(prior, "externalFeeMode") ? { externalFeeMode: "exempt", externalFeeEffective: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) } : {},
+        version: (prior.version ?? 0) + 1,
+        ...stamp(actorHandle(actor), resolveActor(state2, actor).name)
+      });
+    }
+    const ev = stamp(actorHandle(actor), resolveActor(state2, actor).name);
+    state2.managementHistory ??= [];
+    const record2 = {
+      id: uid(),
+      artist,
+      fromTeamIds,
+      toTeamId: targetTeam.id,
+      reason,
+      ...ev
+    };
+    state2.managementHistory.unshift(record2);
+    logAccess(
+      state2,
+      actor,
+      "Gest\xE3o de artista transferida",
+      artist + " \xB7 " + fromNames + " \u2192 " + targetTeam.name + " \xB7 " + reason,
+      targetTeam.id
+    );
+    return record2;
   }
   function registerOrLinkPerson(state2, actor, input2) {
     ensureTeamsModel(state2);
@@ -5369,7 +5495,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (existingId) {
       target = state2.people.find((p) => p.id === existingId);
       if (!target) fail("Pessoa n\xE3o encontrada.");
-      if (!canSeePerson(state2, actor, target) && !actorCtx.isNineAdmin) {
+      const links = target.links ?? [];
+      const inParticipating = !links.length || links.some((l) => teamById(state2, l.org)?.participating !== false);
+      if (!inParticipating && !actorCtx.isNineAdmin) {
         fail("Pessoa fora do seu escopo.");
       }
       const existingLink = target.links.find((l) => l.org === teamId);
@@ -5469,13 +5597,39 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!actorCtx.isNineAdmin && options2.artistScopeMode === "all") {
       fail("Conceder escopo total de artistas da equipe exige ADMIN Nine.");
     }
-    const next = [...new Set((artists ?? []).filter((a) => (team.artists ?? []).includes(a)))];
-    if (!actorCtx.isNineAdmin && actorCtx.artistScopeMode !== "all") {
-      const unauthorizedArtist = next.find((a) => !actorArtistAuthorized(actorCtx, a));
-      if (unauthorizedArtist) {
+    const rawRequested = Array.isArray(artists) ? artists : [];
+    const restrictedManager = !actorCtx.isNineAdmin && actorCtx.artistScopeMode !== "all";
+    if (restrictedManager) {
+      const currentValid = (link2.artists ?? []).filter((a) => (team.artists ?? []).includes(a));
+      const outsideExisting = currentValid.filter((a) => !actorArtistAuthorized(actorCtx, a));
+      if (options2.replaceAll && outsideExisting.length > 0) {
+        fail("Gestor restrito n\xE3o pode remover ou modificar v\xEDnculos de artistas fora de sua autoriza\xE7\xE3o.", "artists");
+      }
+      if (Array.isArray(options2.removeArtists) && options2.removeArtists.some((a) => !actorArtistAuthorized(actorCtx, a))) {
+        fail("Gestor restrito n\xE3o pode remover ou modificar v\xEDnculos de artistas fora de sua autoriza\xE7\xE3o.", "artists");
+      }
+      const unauthorizedRequested = rawRequested.find(
+        (a) => (team.artists ?? []).includes(a) && !actorArtistAuthorized(actorCtx, a)
+      );
+      if (unauthorizedRequested) {
         fail("Voc\xEA s\xF3 pode vincular profissionais aos artistas do seu pr\xF3prio escopo autorizado.", "artists");
       }
+      const authorizedNext = [
+        ...new Set(rawRequested.filter((a) => (team.artists ?? []).includes(a) && actorArtistAuthorized(actorCtx, a)))
+      ];
+      link2.artistScopeMode = "selected";
+      link2.artists = [.../* @__PURE__ */ new Set([...outsideExisting, ...authorizedNext])];
+      logAccess(
+        state2,
+        actor,
+        "V\xEDnculos atualizados",
+        target.name + " \xB7 " + team.name + " (" + (authorizedNext.join(", ") || "nenhum artista no escopo autorizado") + ")",
+        teamId,
+        target.id
+      );
+      return link2;
     }
+    const next = [...new Set(rawRequested.filter((a) => (team.artists ?? []).includes(a)))];
     const nextMode = actorCtx.isNineAdmin && options2.artistScopeMode === "all" ? "all" : "selected";
     link2.artistScopeMode = nextMode;
     link2.artists = nextMode === "all" ? [...team.artists ?? []] : next;
@@ -13613,9 +13767,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!show || actorCtx.isExternalCtx) return [];
       const fee = teamFeeSummary(state2, d, show);
       if (!fee.applicable) return [];
-      title = "Registrar recebimento \xB7 Taxa Nine Shows";
+      const hasDecl = fee.declaredEntries.length > 0;
+      title = (hasDecl ? "Registrar outro recebimento" : "Registrar recebimento") + " \xB7 Taxa Nine Shows";
       submit = "Registrar recebimento confirmado";
-      body = '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Saldo a receber: " + fmt(fee.balance ?? fee.due) + "</strong><small>Registra diretamente o recebimento confirmado (inclusive para equipes sem usu\xE1rios externos) e reflete imediatamente na vis\xE3o da equipe.</small></div>" + amountField("Valor recebido (R$)", "amount", fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) + dateField2("Data do recebimento", "paidDate", localToday()) + nineFeeHoldersField(state2, "Conta recebedora Nine", "holder", "nine-organization") + check("allowDivergentHolder", false, "Registrar em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") + textField("Observa\xE7\xE3o (opcional)", "note", "", 'placeholder="Ex.: Recebido via Pix"') + textField("Motivo (obrigat\xF3rio somente em titular divergente)", "reason", "");
+      body = '<div class="p-rate-summary"><small>' + esc(fee.debtorTeamName + " \xB7 " + show.artist + " \xB7 " + show.title) + "</small><strong>Saldo a receber: " + fmt(fee.balance ?? fee.due) + "</strong><small>" + (hasDecl ? "J\xE1 existe pagamento informado de " + fmt(fee.declaredPending) + ' aguardando confer\xEAncia. Para validar o mesmo pagamento, use "Conferir recebimento"; use este formul\xE1rio apenas para outro recebimento adicional efetivamente ocorrido.' : "Registra diretamente o recebimento confirmado (inclusive para equipes sem usu\xE1rios externos) e reflete imediatamente na vis\xE3o da equipe.") + "</small></div>" + amountField(
+        "Valor recebido (R$)",
+        "amount",
+        hasDecl && fee.remainingToInform != null && fee.remainingToInform > 0n ? fee.remainingToInform : fee.balance != null && fee.balance > 0n ? fee.balance : fee.due
+      ) + dateField2("Data do recebimento", "paidDate", localToday()) + nineFeeHoldersField(state2, "Conta recebedora Nine", "holder", "nine-organization") + check("allowDivergentHolder", false, "Registrar em titular divergente da Nine (mant\xE9m saldo pendente at\xE9 concilia\xE7\xE3o)") + textField("Observa\xE7\xE3o (opcional)", "note", "", 'placeholder="Ex.: Recebido via Pix"') + textField("Motivo (obrigat\xF3rio somente em titular divergente)", "reason", "");
     } else if (cmd === "team-fee-correct") {
       if (!show) return [];
       const fee = teamFeeSummary(state2, d, show);
@@ -14993,8 +15152,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
     const hasTeamFee = Boolean(p.teamFee?.applicable && p.teamFee.debtorTeamId === p.viewTeamId);
     const teamFeeUnknown = hasTeamFee && p.teamFee.due == null;
-    const teamFeeDue = hasTeamFee && p.teamFee.balance != null && p.teamFee.balance > 0n ? p.teamFee.balance : 0n;
+    const teamFeeDue = hasTeamFee && p.teamFee.remainingToInform != null && p.teamFee.remainingToInform > 0n ? p.teamFee.remainingToInform : 0n;
     const teamFeePaid = hasTeamFee ? p.teamFee.confirmedPaid : 0n;
+    const awaitingNineCheck = hasTeamFee ? p.teamFee.declaredPending : 0n;
+    const teamFeeNotLocated = hasTeamFee ? p.teamFee.notLocatedPending ?? 0n : 0n;
     const unknown = teamFeeUnknown || costs.some((c) => c.amount == null) || repasses.some((x) => x == null) || !external(p) && (!p.terms.agreed && !p.rights || p.agreementIssues.length);
     return {
       due: unknown ? null : sum2([...costDue, ...repasses, teamFeeDue].map((x) => x > 0n ? x : 0)),
@@ -15003,7 +15164,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ...p.rows.map((r) => r.externalPaid ?? r.paid),
         teamFeePaid
       ]),
-      ownSettled: sum2(p.rows.map((r) => r.ownSettled ?? 0n))
+      ownSettled: sum2(p.rows.map((r) => r.ownSettled ?? 0n)),
+      awaitingNineCheck,
+      teamFeeNotLocated
     };
   }
   function formatPeriodOption(ym) {
@@ -15022,7 +15185,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     });
     const totals2 = res.totals;
     const statusPillKind = (st) => st === "paid" ? "ok" : ["declared", "not_located", "excess", "declared_excess", "divergent", "awaiting_base", "unknown_team"].includes(st) ? "warn" : "";
-    const summaryCards = '<div class="summary" data-team-fees-summary><div class="metric"><small>Apresenta\xE7\xF5es externas</small><strong>' + totals2.externalCount + "</strong><small>" + totals2.exemptCount + (totals2.exemptCount === 1 ? " isenta" : " isentas") + " \xB7 " + totals2.count + ' com taxa</small></div><div class="metric"><small>Previsto em taxas</small><strong>' + fmt2(totals2.due) + "</strong><small>" + (totals2.declaredPending > 0n ? "Informado p/ conferir: " + fmt2(totals2.declaredPending) : totals2.exemptCount > 0 && totals2.count === 0 ? "Sem cobran\xE7as ativas (isentas)" : totals2.count ? totals2.count + (totals2.count === 1 ? " Show com taxa" : " Shows com taxa") : "Sem cobran\xE7as ativas") + '</small></div><div class="metric"><small>Recebido confirmado</small><strong>' + fmt2(totals2.confirmedPaid) + '</strong><small>Receita confirmada Nine</small></div><div class="metric"><small>Saldo a receber</small><strong>' + fmt2(totals2.pending) + "</strong><small>" + (totals2.awaitingBaseCount > 0 ? totals2.awaitingBaseCount + " aguardando base de cach\xEA" : totals2.excessCount > 0 ? totals2.excessCount + " com excedente/diferen\xE7a" : totals2.openCount > 0 ? totals2.openCount + (totals2.openCount === 1 ? " taxa em aberto" : " taxas em aberto") : "Nenhuma pend\xEAncia em aberto") + "</small></div></div>";
+    const summaryCards = '<div class="summary" data-team-fees-summary><div class="metric"><small>Apresenta\xE7\xF5es externas</small><strong>' + totals2.externalCount + "</strong><small>" + totals2.exemptCount + (totals2.exemptCount === 1 ? " isenta" : " isentas") + " \xB7 " + totals2.count + ' com taxa</small></div><div class="metric"><small>Previsto em taxas</small><strong>' + fmt2(totals2.due) + "</strong><small>" + (totals2.declaredPending > 0n ? "Informado p/ conferir: " + fmt2(totals2.declaredPending) : totals2.exemptCount > 0 && totals2.count === 0 ? "Sem cobran\xE7as ativas (isentas)" : totals2.count ? totals2.count + (totals2.count === 1 ? " Show com taxa" : " Shows com taxa") : "Sem cobran\xE7as ativas") + '</small></div><div class="metric"><small>Recebido confirmado</small><strong>' + fmt2(totals2.confirmedPaid) + '</strong><small>Receita confirmada Nine</small></div><div class="metric"><small>Saldo a receber</small><strong>' + fmt2(totals2.pending) + "</strong><small>" + (totals2.declaredPending > 0n ? "Inclui " + fmt2(totals2.declaredPending) + " informado \xB7 a conferir" : totals2.awaitingBaseCount > 0 ? totals2.awaitingBaseCount + " aguardando base de cach\xEA" : totals2.excessCount > 0 ? totals2.excessCount + " com excedente/diferen\xE7a" : totals2.openCount > 0 ? totals2.openCount + (totals2.openCount === 1 ? " taxa em aberto" : " taxas em aberto") : "Nenhuma pend\xEAncia em aberto") + "</small></div></div>";
     return summaryCards + '<div class="filter r-team-fee-filters"><input type="search" name="teamFeeQuery" placeholder="Buscar Show, artista ou equipe" aria-label="Buscar Show, artista ou equipe" value="' + esc(ui2.teamFeeQuery || "") + '"><select data-filter name="teamFeeTeam" aria-label="Equipe externa"><option value="">Todas as equipes</option>' + res.teams.map(
       (t) => '<option value="' + esc(t.id) + '" ' + ((ui2.teamFeeTeam || "") === t.id ? "selected" : "") + ">" + esc(t.name) + "</option>"
     ).join("") + '</select><select data-filter name="teamFeePeriod" aria-label="Per\xEDodo"><option value="">Todos os per\xEDodos</option>' + res.periods.map(
@@ -15042,14 +15205,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ([v, t]) => '<option value="' + v + '" ' + ((ui2.teamFeeStatus || "") === v ? "selected" : "") + ">" + t + "</option>"
     ).join("") + '</select></div><div class="panel" data-team-fees-panel>' + (res.items.length ? res.items.map(({ show, fee }) => {
       const editBtn = ctx.isNineAdmin && fee.editableRule ? modal2("team-fee-override", "Editar taxa", show.id, "", "p03-dialog", "small") : "";
-      const confirmBtn = fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", show.id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "";
-      const notLocatedBtn = fee.applicable && fee.declaredEntries.length && !fee.notLocatedEntries?.length ? modal2("team-fee-not-located", "N\xE3o localizado", show.id, fee.declaredEntries[0].id, "p03-dialog", "small") : "";
-      const directBtn = fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", show.id, "", "p03-dialog", confirmBtn ? "small" : "primary small") : "";
+      const hasDeclaration = fee.applicable && fee.declaredEntries.length > 0;
+      const hasRemainingToInform = fee.remainingToInform == null || fee.remainingToInform > 0n;
+      const confirmBtn = hasDeclaration ? modal2("team-fee-confirm", "Conferir recebimento", show.id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "";
+      const notLocatedBtn = hasDeclaration && !fee.notLocatedEntries?.length ? modal2("team-fee-not-located", "N\xE3o localizado", show.id, fee.declaredEntries[0].id, "p03-dialog", "small") : "";
+      const canRecordDirect = fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n);
+      const directBtn = canRecordDirect && (!hasDeclaration || hasRemainingToInform) ? modal2(
+        "team-fee-direct",
+        hasDeclaration ? "Registrar outro recebimento" : "Registrar recebimento",
+        show.id,
+        "",
+        "p03-dialog",
+        hasDeclaration ? "small" : "primary small"
+      ) : "";
       const menu = rowMenu(
         "Taxa " + show.artist,
         show.id,
         [
-          ...fee.applicable && fee.declaredEntries.length ? [["Sinalizar n\xE3o localizado", "team-fee-not-located"]] : [],
+          ...hasDeclaration ? [["Sinalizar n\xE3o localizado", "team-fee-not-located"]] : [],
+          ...canRecordDirect && hasDeclaration && !hasRemainingToInform ? [["Registrar outro recebimento", "team-fee-direct"]] : [],
           ["Hist\xF3rico da taxa", "team-fee-history"],
           ["Abrir ficha do Show", "open-show-finance"]
         ],
@@ -15059,11 +15233,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const notLocNote = fee.notLocatedEntries?.[0]?.notLocatedNote || "";
       const valueDetail = fee.applicable ? [
         "Devido: <strong>" + fmt2(fee.due) + "</strong>",
-        fee.declaredPending > 0n ? "Informado: <strong>" + fmt2(fee.declaredPending) + "</strong>" : "",
-        fee.confirmedPaid > 0n ? "Recebido: <strong>" + fmt2(fee.confirmedPaid) + "</strong>" : "",
+        fee.declaredPending > 0n ? "Informado (a conferir): <strong>" + fmt2(fee.declaredPending) + "</strong>" : "",
+        fee.confirmedPaid > 0n ? "Conferido: <strong>" + fmt2(fee.confirmedPaid) + "</strong>" : "",
         fee.confirmedExcess > 0n ? "Excedente confirmado: <strong>" + fmt2(fee.confirmedExcess) + "</strong>" : "",
         fee.declaredExcess > 0n ? "Excedente informado: <strong>" + fmt2(fee.declaredExcess) + "</strong>" : "",
-        fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null ? "Saldo: <strong>" + fmt2(fee.balance) + "</strong>" : "",
+        fee.divergentConfirmed > 0n ? "Titular divergente: <strong>" + fmt2(fee.divergentConfirmed) + "</strong>" : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null ? "Saldo a receber: <strong>" + fmt2(fee.balance) + "</strong>" : "",
         notLocNote ? "Obs.: " + esc(notLocNote) : ""
       ].filter(Boolean).join(" \xB7 ") : fee.status === "exempt" ? "Sem cobran\xE7a nem pend\xEAncia" : fee.status === "not_applicable" ? "N\xE3o aplic\xE1vel (Fee gerido no Financeiro Nine)" : fee.status === "unknown_team" ? "Equipe externa n\xE3o identificada \xB7 conferir v\xEDnculo" : fee.status === "unconfirmed" ? "Negocia\xE7\xE3o em aberto \xB7 sem cobran\xE7a antes da confirma\xE7\xE3o" : "Sem obriga\xE7\xE3o ativa";
       return '<div class="item r-team-fee-row" data-team-fee-show="' + esc(show.id) + '" data-team-fee-status="' + esc(fee.status) + '"><a class="r-team-fee-link" href="#financeiro/' + esc(show.id) + '"><b>' + esc(show.artist) + "</b> \xB7 " + esc(show.title) + "<small>" + esc(formatDate(show.date)) + " \xB7 " + esc(fee.debtorTeamName) + " \xB7 " + esc(fee.ruleLabel) + '</small><small class="r-team-fee-nums">' + valueDetail + '</small></a><div class="actions">' + pill(fee.statusLabel, statusPillKind(fee.status)) + editBtn + confirmBtn + notLocatedBtn + directBtn + menu + "</div></div>";
@@ -15262,6 +15436,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const declareBtn = editable && fee.status !== "paid" && fee.status !== "canceled" && (fee.remainingToInform == null || fee.remainingToInform > 0n) ? modal2("team-fee-declare", "Informar pagamento", id, "", "p03-dialog", "primary small") : canHandleDeclared && fee.notLocatedEntries.length ? modal2("team-fee-complement", "Complementar", id, fee.notLocatedEntries[0].id, "p03-dialog", "primary small") : "";
         const firstNotLoc = fee.notLocatedEntries[0];
         const feeNote = fee.confirmedExcess > 0n ? "Pagamento confirmado acima da taxa atual (" + fmt2(fee.confirmedExcess) + ") \xB7 conferir diferen\xE7a" : fee.declaredExcess > 0n ? "Excedente informado de " + fmt2(fee.declaredExcess) + " \xB7 corrija ou regularize antes de fechar" : firstNotLoc ? "Nine sinalizou n\xE3o localizado" + (firstNotLoc.notLocatedNote ? ": " + firstNotLoc.notLocatedNote : " \xB7 confira dados ou anexe refer\xEAncia") : fee.declaredPending > 0n ? "Informado " + fmt2(fee.declaredPending) + " \xB7 aguarda confer\xEAncia da Nine" : fee.status === "awaiting_base" ? "Valor calculado assim que o cach\xEA original for definido" : fee.status === "paid" ? "Recebimento confirmado pela Nine Shows" : "";
+        const feePaidHtml = fee.declaredPending > 0n ? "<span>Informado: " + fmt2(fee.declaredPending) + '</span><small class="r-cell-sub">Conferido Nine: ' + fmt2(fee.confirmedPaid) + "</small>" : fmt2(fee.confirmedPaid);
+        const feeLeftHtml = "<b>" + fmt2(fee.remainingToInform) + "</b>" + (fee.declaredPending > 0n ? '<small class="r-cell-sub">A conferir Nine: ' + fmt2(fee.declaredPending) + "</small>" : "") + (fee.declaredExcess > 0n ? '<small class="r-cell-sub">Excedente informado: ' + fmt2(fee.declaredExcess) + "</small>" : "");
         rows.push({
           group: 0,
           id: "team-fee:" + id,
@@ -15271,7 +15447,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           rate: "",
           value: fee.due,
           paid: fee.confirmedPaid,
-          left: fee.balance,
+          paidHtml: feePaidHtml,
+          left: fee.remainingToInform,
+          leftHtml: feeLeftHtml,
           warn: ["excess", "declared_excess", "divergent", "not_located"].includes(fee.status),
           ownFee: false,
           ownSettled: 0n,
@@ -15360,7 +15538,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         (r.payInfo.current.destinationType === "other" ? "destino" : "Pix") + " atual",
         r.name
       ) + "</div>" : copyLine(pix, r.payee?.destinationType, "", "", r.name);
-      return '<tr class="line" data-entry="' + esc(r.id) + '"><td><span class="person">' + esc(r.name) + "</span><small>" + esc(r.why) + " " + (r.rate || "") + "</small>" + (r.note ? '<small class="p-row-note">' + esc(r.note) + "</small>" : "") + "</td><td>" + pixCell + '</td><td class="num" data-label="Valor">' + fmt2(r.value) + '</td><td class="num" data-label="Pago">' + fmt2(r.paid) + '</td><td class="num" data-label="Saldo"><b>' + fmt2(r.left) + "</b></td><td>" + pill(
+      return '<tr class="line" data-entry="' + esc(r.id) + '"><td><span class="person">' + esc(r.name) + "</span><small>" + esc(r.why) + " " + (r.rate || "") + "</small>" + (r.note ? '<small class="p-row-note">' + esc(r.note) + "</small>" : "") + "</td><td>" + pixCell + '</td><td class="num" data-label="Valor">' + fmt2(r.value) + '</td><td class="num" data-label="Pago">' + (r.paidHtml ?? fmt2(r.paid)) + '</td><td class="num" data-label="Saldo">' + (r.leftHtml ?? "<b>" + fmt2(r.left) + "</b>") + "</td><td>" + pill(
         r.customStatusLabel ? r.customStatusLabel : r.external ? "Externo" : r.selfPayBlocked ? "Conferir" : r.preRightPaid ? "Registrado" : r.estimated ? "Previs\xE3o" : r.warn || r.left < 0n ? "Conferir" : r.left === 0n ? r.ownFee && r.ownSettled > 0n ? "Acertado" : "Pago" : r.paid ? "Parcial" : r.left == null ? "A conferir" : "A pagar",
         r.customStatusLabel ? r.customStatusKind : r.selfPayBlocked || r.warn || r.left != null && r.left < 0n ? "warn" : r.preRightPaid || r.left === 0n ? "ok" : ""
       ) + (r.needsClass ? ' <span class="pill warn">A classificar</span>' : "") + '</td><td><div class="actions">' + r.pay + r.menu + "</div></td></tr>";
@@ -15687,7 +15865,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return head + (isExternal ? '<div class="panel pad"><h2>' + (p.terms.scope === "none" ? "Financeiro n\xE3o aplic\xE1vel" : "Financeiro sob responsabilidade externa") + '</h2><p class="subtitle">Este Show n\xE3o exige fechamento financeiro da Nine.' + (fee.exempt ? " \xB7 Taxa Nine Shows: Isento (padr\xE3o inicial)." : "") + "</p>" + (p.disputed || p.pendingAssignment ? "<p>Recebimento individual a conferir \xB7 Subtotal atribu\xEDdo v\xE1lido " + fmt2(p.validReceived) + "</p>" : "") + (isNineContext && (fee.applicable || fee.exempt) ? '<div class="r-transfer-card" data-show-team-fee style="margin-top:12px"><div class="r-transfer-head"><div><strong>Taxa Nine Shows</strong> \xB7 ' + esc(fee.ruleLabel) + "<br><small>" + (fee.applicable ? "Devido: <strong>" + fmt2(fee.due) + "</strong> \xB7 Informado: <strong>" + fmt2(fee.declaredPending) + "</strong> \xB7 Recebido confirmado: <strong>" + fmt2(fee.confirmedPaid) + "</strong> \xB7 Saldo: <strong>" + fmt2(fee.balance) + "</strong>" + (fee.confirmedExcess > 0n ? " \xB7 Excedente confirmado: <strong>" + fmt2(fee.confirmedExcess) + "</strong>" : "") + (fee.declaredExcess > 0n ? " \xB7 Excedente informado: <strong>" + fmt2(fee.declaredExcess) + "</strong>" : "") + (fee.notLocatedEntries?.[0]?.notLocatedNote ? " \xB7 N\xE3o localizado: " + esc(fee.notLocatedEntries[0].notLocatedNote) : "") : "Sem cobran\xE7a nem pend\xEAncia nesta apresenta\xE7\xE3o.") + '</small></div><div class="actions">' + pill(
       fee.statusLabel,
       fee.status === "paid" ? "ok" : ["declared", "not_located", "excess", "declared_excess", "divergent", "awaiting_base"].includes(fee.status) ? "warn" : ""
-    ) + (actorCtx.isNineAdmin && p.show.phase !== "canceled" ? modal2("team-fee-override", "Editar taxa", id, "", "p03-dialog", "small") : "") + (fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "") + (fee.applicable && fee.declaredEntries.length && !fee.notLocatedEntries?.length ? modal2("team-fee-not-located", "N\xE3o localizado", id, fee.declaredEntries[0].id, "p03-dialog", "small") : "") + (fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) ? modal2("team-fee-direct", "Registrar recebimento", id, "", "p03-dialog", fee.declaredEntries.length ? "small" : "primary small") : "") + modal2("team-fee-history", "Hist\xF3rico", id, "", "p03-dialog", "small ghost") + "</div></div></div>" : "") + "</div>" : summary2([
+    ) + (actorCtx.isNineAdmin && p.show.phase !== "canceled" ? modal2("team-fee-override", "Editar taxa", id, "", "p03-dialog", "small") : "") + (fee.applicable && fee.declaredEntries.length ? modal2("team-fee-confirm", "Conferir recebimento", id, fee.declaredEntries[0].id, "p03-dialog", "primary small") : "") + (fee.applicable && fee.declaredEntries.length && !fee.notLocatedEntries?.length ? modal2("team-fee-not-located", "N\xE3o localizado", id, fee.declaredEntries[0].id, "p03-dialog", "small") : "") + (fee.applicable && fee.status !== "paid" && fee.status !== "canceled" && (fee.balance == null || fee.balance > 0n) && (!fee.declaredEntries.length || fee.remainingToInform == null || fee.remainingToInform > 0n) ? modal2(
+      "team-fee-direct",
+      fee.declaredEntries.length ? "Registrar outro recebimento" : "Registrar recebimento",
+      id,
+      "",
+      "p03-dialog",
+      fee.declaredEntries.length ? "small" : "primary small"
+    ) : "") + (fee.applicable && fee.declaredEntries.length && fee.remainingToInform === 0n && fee.status !== "paid" && fee.status !== "canceled" ? rowMenu(
+      "Taxa " + show.artist,
+      id,
+      [
+        ["Registrar outro recebimento", "team-fee-direct"],
+        ["Hist\xF3rico da taxa", "team-fee-history"]
+      ],
+      "p03-dialog",
+      fee.declaredEntries[0]?.id || ""
+    ) : modal2("team-fee-history", "Hist\xF3rico", id, "", "p03-dialog", "small ghost")) + "</div></div></div>" : "") + "</div>" : summary2([
       ["Contratado", p.gross, "Cach\xEA + log\xEDstica"],
       [
         "Recebido",
@@ -15698,12 +15892,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       [
         "Pago registrado",
         account.paid,
-        account.ownSettled > 0n ? "Sa\xEDdas externas \xB7 + " + fmt2(account.ownSettled) + " Fee pr\xF3prio acertado" : "Pagamentos externos"
+        account.awaitingNineCheck > 0n ? (account.ownSettled > 0n ? "+ " + fmt2(account.ownSettled) + " Fee pr\xF3prio \xB7 " : "") + "+ " + fmt2(account.awaitingNineCheck) + " informado (a conferir pela Nine)" : account.ownSettled > 0n ? "Sa\xEDdas externas \xB7 + " + fmt2(account.ownSettled) + " Fee pr\xF3prio acertado" : "Pagamentos externos"
       ],
       [
         "Falta pagar",
         account.due,
-        p.agreementIssues.length ? "Condi\xE7\xF5es a conferir" : "Condi\xE7\xF5es acordadas"
+        account.teamFeeNotLocated > 0n && account.due === 0n ? "Taxa informada (" + fmt2(account.teamFeeNotLocated) + ") \xB7 n\xE3o localizada pela Nine (conferir / complementar)" : account.awaitingNineCheck > 0n && account.due === 0n ? "Taxa informada (" + fmt2(account.awaitingNineCheck) + ") \xB7 aguarda confer\xEAncia da Nine" : account.awaitingNineCheck > 0n && account.due != null && account.due > 0n ? "Saldo a pagar \xB7 + " + fmt2(account.awaitingNineCheck) + " informado \xE0 Nine" : p.agreementIssues.length ? "Condi\xE7\xF5es a conferir" : "Condi\xE7\xF5es acordadas"
       ]
     ]) + composition(p) + (editable && p.deal.shows.length > 1 && p.gross == null ? '<div class="panel pad" style="margin-bottom:14px"><div class="row"><div><b>Pacote com valor global</b><br><small>Defina uma \xFAnica vez o valor de cada Show para liberar recebimentos e apura\xE7\xE3o individual.</small></div>' + modal2("prices", "Definir valores dos Shows", id, "", "p03-dialog", "primary small") + "</div></div>" : "") + (editable && p.gross != null && p.base == null ? '<div class="panel pad r-comp-prompt" data-composition-prompt style="margin-bottom:14px"><div class="row"><div><b>' + fmt2(p.gross) + ' \xE9 tudo cach\xEA?</b><br><small>Confirme para calcular Fee, comiss\xE3o e carreira, ou informe cach\xEA e log\xEDstica separadamente.</small></div><div class="actions">' + action("p03-all-fee", "Sim, tudo \xE9 cach\xEA", 'data-id="' + esc(id) + '"', "primary small") + modal2("terms", "Informar cach\xEA e log\xEDstica", id, "", "p03-dialog", "small") + "</div></div></div>" : "")) + (isExternal && !p.rows.length && !p.costs.length ? '<details class="note"><summary>Entrada comprovada ou obriga\xE7\xE3o espec\xEDfica</summary>' + tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId)) + "</details>" : tabs + (ui2.financeTab === "payments" ? payments(state2, p, editable, viewTeamId) : receipts2(state2, p, editable, viewTeamId))) + (!isExternal ? '<div class="panel closing" style="margin-top:16px"><div class="r52-closing-body"><h2>' + (frozen ? "Fechamento conclu\xEDdo" : activeReview ? "Revis\xE3o financeira em aberto \xB7 v" + activeReview.version : canClose ? "Pronto para concluir" : "Fechamento do Show") + "</h2>" + (activeReview ? '<p class="note warnnote" data-closing-review-notice>' + esc(activeReview.reason || "Altera\xE7\xE3o material ap\xF3s fechamento anterior. Regularize os fatos para emitir nova vers\xE3o preservando os PDFs anteriores.") + "</p>" : "") + (frozen ? '<p class="muted">Demonstrativo dispon\xEDvel para consulta.</p>' + (!isNineContext && fee.applicable && fee.debtorTeamId === viewTeamId && fee.notLocatedPending > 0n ? '<p class="note warnnote" data-team-fee-not-located-notice>Fechamento v' + closures.at(-1).version + " preservado \xB7 A Nine marcou o pagamento da Taxa Nine Shows como <strong>n\xE3o localizado</strong>" + (fee.notLocatedEntries[0]?.notLocatedNote ? " (" + esc(fee.notLocatedEntries[0].notLocatedNote) + ")" : "") + ". Confira os dados ou complemente o comprovante sem reabrir o fechamento. " + modal2("team-fee-complement", "Responder / complementar", id, fee.notLocatedEntries[0]?.id || "", "p03-dialog", "small") + "</p>" : "") : canClose ? '<p class="muted">Recebimentos, pagamentos e repasses conferidos para emiss\xE3o do demonstrativo.</p>' : (groupedIssues.length ? '<ul class="r52-closing-issues">' + groupedIssues.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<p class="muted">Confira os pagamentos e recebimentos.</p>') + (closingActions.length ? '<div class="r52-closing-actions">' + closingActions.join("") + "</div>" : "")) + (teamPos?.isMixed && teamPos.pendingOutbound > 0n ? '<p class="note warnnote" data-deal-outbound-notice style="margin-top:10px">Pend\xEAncia do acordo: ainda h\xE1 <strong>' + fmt2(teamPos.pendingOutbound) + "</strong> de terceiros no caixa Nine a repassar para " + esc(teamPos.externalTeamLabel) + ". " + modal2("team-transfer", "Registrar sa\xEDda realizada", id, "internal_to_external", "p03-dialog", "small") + "</p>" : "") + '</div><div class="r52-closing-cta">' + (frozen && closures.length ? action(
       "p03-pdf",
@@ -15792,6 +15986,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (Object.hasOwn(input2, "teamId")) {
           if (input2.teamId) {
             requireValue(teamById(state2, input2.teamId), "Equipe respons\xE1vel inv\xE1lida.");
+            const rosterTeam = (state2.teams ?? []).find((t) => (t.artists ?? []).includes(artist));
+            const isTransferBypass = rosterTeam && input2.teamId !== rosterTeam.id || !rosterTeam && prior.teamId && input2.teamId !== prior.teamId;
+            requireValue(
+              !isTransferBypass,
+              'Para alterar a equipe vinculada do artista preservando o hist\xF3rico, use a a\xE7\xE3o "Transferir gest\xE3o" com motivo audit\xE1vel.'
+            );
             fields.teamId = input2.teamId;
           } else {
             fields.teamId = null;
@@ -16213,7 +16413,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ) + item(
       "<h3>Rider de camarim padr\xE3o</h3><small>" + esc(p.camarimRider || "N\xE3o cadastrado") + " " + fileLink(p.camarimRiderFile) + "</small>",
       btn("camarim-rider", p.camarimRider ? "Editar" : "Cadastrar")
-    ) + '<p class="note">Rider t\xE9cnico e rider de camarim s\xE3o independentes e podem ser personalizados ou dispensados por Show sem alterar refer\xEAncias anteriores.</p></div><div class="panel pad"><div class="row"><h2>Responsabilidades</h2>' + (supervisors(role, state2) ? command("responsibility", "Editar", id) : "") + "</div>" + item("Equipe vinculada", pill(teamName(state2, assignedTeamId), assignedTeamId === NINE_TEAM_ID ? "ok" : "")) + item("Produ\xE7\xE3o", pill(scope(p.production), p.production === "internal" ? "ok" : "")) + item("Financeiro", pill(scope(p.finance), p.finance === "internal" ? "ok" : "")) + (p.finance === "external" ? item(
+    ) + '<p class="note">Rider t\xE9cnico e rider de camarim s\xE3o independentes e podem ser personalizados ou dispensados por Show sem alterar refer\xEAncias anteriores.</p></div><div class="panel pad"><div class="row"><h2>Responsabilidades</h2>' + (supervisors(role, state2) ? command("responsibility", "Editar", id) : "") + "</div>" + item(
+      "Equipe vinculada",
+      '<div class="actions">' + pill(teamName(state2, assignedTeamId), assignedTeamId === NINE_TEAM_ID ? "ok" : "") + (isNineAdmin && teamsOf(state2).filter((t) => t.participating !== false).length > 1 ? command("transfer-team", "Transferir gest\xE3o", id, "small") : "") + "</div>"
+    ) + item("Produ\xE7\xE3o", pill(scope(p.production), p.production === "internal" ? "ok" : "")) + item("Financeiro", pill(scope(p.finance), p.finance === "internal" ? "ok" : "")) + (p.finance === "external" ? item(
       "<h3>Taxa Nine Shows (padr\xE3o)</h3><small>" + esc(formatTeamFeeRule(p)) + (p.externalFeeEffective ? " \xB7 vig\xEAncia " + formatDate(p.externalFeeEffective) : "") + "</small>",
       isNineAdmin ? command("external-fee", "Configurar taxa", id) : pill(p.externalFeeMode === "fixed" || p.externalFeeMode === "percent" ? "Ativa" : "Isento")
     ) : "") + '<p class="note">Configura\xE7\xE3o para novas vendas. Equipes externas n\xE3o geram presta\xE7\xF5es ou fechamentos internos obrigat\xF3rios.</p></div></div>' : "") + (finance ? '<div class="panel pad" style="margin-top:16px"><div class="row"><div><h2>Divis\xE3o da carreira</h2><small>Benefici\xE1rios e participa\xE7\xF5es em novas vendas</small></div>' + btn("shares", "Editar participa\xE7\xF5es") + "</div>" + (v ? '<div class="bar" style="height:13px;margin-top:18px">' + v.shares.map(
@@ -16244,11 +16447,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           )
         ).join("") : "") + (isPackage && !needsPrice && canPrice ? rowMenu(s.title, s.id, [["Revisar valores do pacote", "prices"]], "p03-dialog", "") : "") + "</div>"
       );
-    }).join("") + "</div>" + (!own ? '<details class="note"><summary>Hist\xF3rico de configura\xE7\xF5es</summary>' + [...state2.artistProfiles?.[artist] || [], ...finance ? versions(state2, artist) : []].map(
-      (e) => "<p>" + esc(
-        (e.effective ? "Carreira vigente em " + formatDate(e.effective) : "Perfil v" + e.version) + " \xB7 " + (ROLES[e.by]?.name || e.by) + " \xB7 " + e.at
-      ) + "</p>"
-    ).join("") + "</details>" : "");
+    }).join("") + "</div>" + (!own ? '<details class="note"><summary>Hist\xF3rico de configura\xE7\xF5es</summary>' + [
+      ...(state2.managementHistory || []).filter((h) => h.artist === artist).map(
+        (h) => "<p><strong>Transfer\xEAncia de gest\xE3o</strong> \xB7 " + esc(
+          (h.fromTeamIds?.length ? h.fromTeamIds.map((tid) => teamName(state2, tid)).join(", ") : "Sem equipe") + " \u2192 " + teamName(state2, h.toTeamId) + " \xB7 " + h.reason + " \xB7 " + (h.byName || ROLES[h.by]?.name || h.by) + " \xB7 " + h.at
+        ) + "</p>"
+      ),
+      ...[...state2.artistProfiles?.[artist] || [], ...finance ? versions(state2, artist) : []].map(
+        (e) => "<p>" + esc(
+          (e.effective ? "Carreira vigente em " + formatDate(e.effective) : "Perfil v" + e.version) + " \xB7 " + (ROLES[e.by]?.name || e.by) + " \xB7 " + e.at
+        ) + "</p>"
+      )
+    ].join("") + "</details>" : "");
   }
   function minimumNoticeHtml(state2, show, role) {
     if (!show) return "";
@@ -16273,6 +16483,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     "camarim-rider": "Rider de camarim padr\xE3o",
     "external-fee": "Taxa Nine Shows (padr\xE3o do artista)",
     responsibility: "Responsabilidades",
+    "transfer-team": "Transferir gest\xE3o do artista",
     shares: "Editar participa\xE7\xF5es",
     "show-scope": "Responsabilidades do Show",
     "show-rider": "Adaptar rider t\xE9cnico do Show",
@@ -16300,10 +16511,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         body = select2("Modalidade para novos Shows", "mode", TEAM_FEE_MODES, p.externalFeeMode || "exempt") + field2("Valor fixo por Show (R$, se Fixo)", "amount", p.externalFeeAmount != null ? amountInput(p.externalFeeAmount) : "", 'inputmode="decimal" placeholder="Ex.: 500,00"') + field2("Percentual sobre cach\xEA original (%, se Percentual)", "percent", p.externalFeePercent ?? "", 'inputmode="decimal" placeholder="Ex.: 5"') + field2("Vig\xEAncia a partir de", "effective", p.externalFeeEffective || localToday(), 'type="date" required') + '<p class="note">Padr\xE3o inicial \xE9 Isento (n\xE3o gera obriga\xE7\xE3o de R$ 0). Altera\xE7\xF5es valem somente para novos Shows confirmados a partir da vig\xEAncia, preservando Shows passados. Nunca incide sobre log\xEDstica protegida.</p>';
         break;
       case "responsibility": {
-        const teamChoices = Object.fromEntries(
-          teamsOf(state2).filter((t) => t.participating !== false).map((t) => [t.id, t.name])
-        );
-        body = select2("Equipe respons\xE1vel padr\xE3o", "teamId", teamChoices, p.teamId || artistTeamId(state2, artist)) + select2("Produ\xE7\xE3o", "production", scopes, p.production) + select2("Financeiro", "finance", scopes, p.finance) + (financeAccess(role, state2) ? '<div class="two">' + field2("Fee padr\xE3o para novos Shows (%)", "defaultFee", p.defaultFee ?? "", 'inputmode="decimal" placeholder="Ex.: 10"') + field2("Comiss\xE3o padr\xE3o para novos Shows (%)", "defaultCommission", p.defaultCommission ?? "", 'inputmode="decimal" placeholder="Ex.: 10"') + '</div><p class="note">Taxas padr\xE3o valem somente para novos Shows confirmados a partir de agora. Shows j\xE1 confirmados mant\xEAm suas condi\xE7\xF5es originais.</p>' : "");
+        const currentTeamId = p.teamId || artistTeamId(state2, artist);
+        body = '<input type="hidden" name="teamId" value="' + esc(currentTeamId) + '"><p class="note">Equipe vinculada atual: <strong>' + esc(teamName(state2, currentTeamId)) + "</strong>. Para transferir o artista para outra equipe preservando o hist\xF3rico, use a a\xE7\xE3o <strong>Transferir gest\xE3o</strong>.</p>" + select2("Produ\xE7\xE3o", "production", scopes, p.production) + select2("Financeiro", "finance", scopes, p.finance) + (financeAccess(role, state2) ? '<div class="two">' + field2("Fee padr\xE3o para novos Shows (%)", "defaultFee", p.defaultFee ?? "", 'inputmode="decimal" placeholder="Ex.: 10"') + field2("Comiss\xE3o padr\xE3o para novos Shows (%)", "defaultCommission", p.defaultCommission ?? "", 'inputmode="decimal" placeholder="Ex.: 10"') + '</div><p class="note">Taxas padr\xE3o valem somente para novos Shows confirmados a partir de agora. Shows j\xE1 confirmados mant\xEAm suas condi\xE7\xF5es originais.</p>' : "");
+        break;
+      }
+      case "transfer-team": {
+        const currentTeamId = p.teamId || artistTeamId(state2, artist);
+        const destinations = teamsOf(state2).filter((t) => t.participating !== false && t.id !== currentTeamId);
+        if (!destinations.length) {
+          body = '<p class="note">Cadastre outra equipe participante antes de transferir a gest\xE3o deste artista.</p>';
+          break;
+        }
+        const firstDest = destinations[0];
+        const defaultScope = firstDest.id === NINE_TEAM_ID ? "internal" : "external";
+        const destEntries = Object.fromEntries(destinations.map((t) => [t.id, t.name]));
+        body = '<div class="p-rate-summary"><small>Artista \xB7 equipe atual</small><strong>' + esc((p.name || artist) + " \xB7 " + teamName(state2, currentTeamId)) + "</strong><small>A transfer\xEAncia versiona o perfil futuro e registra motivo audit\xE1vel no hist\xF3rico de gest\xE3o.</small></div>" + select2("Nova equipe de gest\xE3o", "toTeamId", destEntries, firstDest.id) + field2("Motivo da transfer\xEAncia", "reason", "", 'required placeholder="Ex.: Mudan\xE7a contratual de escrit\xF3rio para 2027"') + '<div class="two">' + select2("Produ\xE7\xE3o para novos Shows", "production", scopes, defaultScope) + select2("Financeiro para novos Shows", "finance", scopes, defaultScope) + '</div><div class="note" data-transfer-preview><strong>Pr\xE9via do efeito:</strong><br>\u2022 <b>Novos Shows futuros:</b> herdar\xE3o a nova equipe e o novo perfil versionado.<br>\u2022 <b>Hist\xF3rico preservado:</b> Shows j\xE1 cadastrados ou confirmados (abertos, em tr\xE2nsito, futuros j\xE1 contratados ou fechados), contratos, recebimentos, pagamentos, repasses, Taxa Nine, autorias e PDFs permanecem na equipe hist\xF3rica sem reatribui\xE7\xE3o.</div>';
         break;
       }
       case "show-scope": {
@@ -16373,6 +16595,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       form3.oninput = total;
       total();
     }
+    if (section === "transfer-team") {
+      const destSelect = form3.querySelector('[name="toTeamId"]');
+      if (destSelect) {
+        destSelect.onchange = () => {
+          const nextScope = destSelect.value === NINE_TEAM_ID ? "internal" : "external";
+          const prodSel = form3.querySelector('[name="production"]');
+          const finSel = form3.querySelector('[name="finance"]');
+          if (prodSel) prodSel.value = nextScope;
+          if (finSel) finSel.value = nextScope;
+        };
+      }
+    }
     form3.onsubmit = async (event2) => {
       event2.preventDefault();
       const data = Object.fromEntries(new FormData(form3));
@@ -16380,6 +16614,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         data.file = await readProfileFile(data.file, section === "identity");
         await saveChange2(
           (next) => {
+            if (section === "transfer-team") {
+              return transferArtistTeam(next, role, artist, data.toTeamId, {
+                reason: data.reason,
+                production: data.production,
+                finance: data.finance
+              });
+            }
             if (section === "shares") return saveShares(next, artist, role, rows(), data.effective);
             if (section === "show-scope") return changeScopes(next, target, role, data);
             if (section === "show-rider") return adaptRider(next, target, role, data.note, data.file, "technical");
@@ -17468,8 +17709,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return '<div class="panel pad"><h1>Equipe indispon\xEDvel</h1><p class="subtitle">Esta equipe n\xE3o pertence ao seu escopo autorizado.</p></div>';
     }
     const team = teamById(state2, teamId);
-    const ps = peopleOf(state2).filter((p) => (p.links ?? []).some((l) => l.org === teamId));
+    const ps = peopleOf(state2).filter((p) => (p.links ?? []).some((l) => l.org === teamId) && canSeePerson(state2, actor, p));
     const activeUsers = ps.filter((p) => p.links.some((l) => l.org === teamId && l.active && l.roles?.length));
+    const restrictedManager = !ctx.isNineAdmin && ctx.artistScopeMode !== "all";
+    const visibleTeamArtists = restrictedManager ? (team.artists ?? []).filter((a) => actorArtistAuthorized(ctx, a)) : team.artists ?? [];
+    const canTransferArtist = ctx.isNineAdmin && !ctx.isExternalCtx && teamsOf(state2).filter((t) => t.participating !== false).length > 1;
     const teamShows = allShows(state2).filter((s) => {
       if (!canSeeShow(state2, actor, s)) return false;
       if (teamId === NINE_TEAM_ID) {
@@ -17482,7 +17726,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     });
     const tab = ["shows", "people", "access"].includes(ui2.teamTab) ? ui2.teamTab : "shows";
     const canSwitchHere = ctx.availableContexts.some((c) => c.org === teamId) && ctx.ctx !== teamId;
-    return '<button type="button" class="back" data-action="r1-link" data-hash="#equipes">\u2039 Equipes</button><div class="head"><div><div class="eyebrow">Ambiente de trabalho</div><h1>' + esc(team.name) + '</h1><p class="subtitle">' + esc(team.description || "") + '</p></div><div class="ux3-head-actions">' + (canSwitchHere ? '<button type="button" class="primary small" data-action="ux3-switch-ctx" data-id="' + esc(teamId) + '">Entrar no contexto desta equipe</button>' : "") + (canManageTeam(state2, actor, teamId) ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-team" data-id="' + esc(teamId) + '">Editar equipe</button>' : "") + '</div></div><div class="ux3-summary"><div class="metric"><small>Artistas</small><strong>' + (team.artists ?? []).length + '</strong><small>V\xEDnculos da equipe</small></div><div class="metric"><small>Pessoas</small><strong>' + ps.length + "</strong><small>" + (activeUsers.length === 0 ? "Sem login externo ativo" : activeUsers.length + " com acesso ativo") + '</small></div><div class="metric"><small>Shows</small><strong>' + teamShows.length + '</strong><small>Apresenta\xE7\xF5es autorizadas</small></div></div><div class="tabs r-segmented-tabs is-top" role="tablist" aria-label="Se\xE7\xF5es da equipe">' + [
+    return '<button type="button" class="back" data-action="r1-link" data-hash="#equipes">\u2039 Equipes</button><div class="head"><div><div class="eyebrow">Ambiente de trabalho</div><h1>' + esc(team.name) + '</h1><p class="subtitle">' + esc(team.description || "") + '</p></div><div class="ux3-head-actions">' + (canSwitchHere ? '<button type="button" class="primary small" data-action="ux3-switch-ctx" data-id="' + esc(teamId) + '">Entrar no contexto desta equipe</button>' : "") + (canManageTeam(state2, actor, teamId) ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-team" data-id="' + esc(teamId) + '">Editar equipe</button>' : "") + '</div></div><div class="ux3-summary"><div class="metric"><small>Artistas</small><strong>' + visibleTeamArtists.length + '</strong><small>V\xEDnculos da equipe</small></div><div class="metric"><small>Pessoas</small><strong>' + ps.length + "</strong><small>" + (activeUsers.length === 0 ? "Sem login externo ativo" : activeUsers.length + " com acesso ativo") + '</small></div><div class="metric"><small>Shows</small><strong>' + teamShows.length + "</strong><small>Apresenta\xE7\xF5es autorizadas</small></div></div>" + (visibleTeamArtists.length ? '<section class="panel pad" style="margin-bottom:14px" data-team-artists-panel><div class="row"><div><h2>Artistas vinculados</h2><p class="muted">A gest\xE3o de cada artista pode ser transferida com hist\xF3rico preservado (ADMIN Nine).</p></div></div>' + visibleTeamArtists.map(
+      (a) => '<div class="item"><div><b>' + esc(a) + '</b></div><div class="actions"><button type="button" class="small" data-action="r1-link" data-hash="#artistas/' + ARTISTS.indexOf(a) + '">Ver perfil</button>' + (canTransferArtist ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="transfer-team" data-id="' + esc(teamId) + '" data-artist="' + esc(a) + '">Transferir gest\xE3o</button>' : "") + "</div></div>"
+    ).join("") + "</section>" : "") + '<div class="tabs r-segmented-tabs is-top" role="tablist" aria-label="Se\xE7\xF5es da equipe">' + [
       ["shows", "Shows"],
       ["people", "Pessoas e v\xEDnculos"],
       ["access", "Acessos"]
@@ -17510,9 +17756,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return '<div class="panel pad"><h1>Pessoas indispon\xEDveis</h1><p class="subtitle">Esta vis\xE3o est\xE1 dispon\xEDvel para ADMIN Nine e Gestores.</p></div>';
     }
     const q = norm2(ui2.ux3Query || "");
+    const restrictedManager = !ctx.isNineAdmin && ctx.artistScopeMode !== "all";
     const list = peopleOf(state2).filter((p) => canSeePerson(state2, actor, p)).filter((p) => {
       if (!q) return true;
-      const text3 = p.name + " " + (p.links ?? []).filter((l) => canAccessTeam(state2, actor, l.org)).map((l) => teamName(state2, l.org) + " " + (l.artists ?? []).join(" ")).join(" ");
+      const text3 = p.name + " " + (p.links ?? []).filter((l) => canAccessTeam(state2, actor, l.org)).map((l) => {
+        const visibleArtists = restrictedManager ? (l.artists ?? []).filter((a) => actorArtistAuthorized(ctx, a)) : l.artists ?? [];
+        return teamName(state2, l.org) + " " + visibleArtists.join(" ");
+      }).join(" ");
       return norm2(text3).includes(q);
     });
     return '<div class="head"><div><div class="eyebrow">Gest\xE3o</div><h1>Pessoas e v\xEDnculos</h1><p class="subtitle">Cadastre uma vez. Vincule a v\xE1rias equipes e artistas sem duplicar a identidade.</p></div><button type="button" class="primary" data-action="ux3-dialog" data-kind="link-person" data-id="' + esc(ctx.ctx || NINE_TEAM_ID) + '">' + uxIco("plus", 16) + ' Pessoa ou v\xEDnculo</button></div><div class="filter"><input type="search" name="ux3Query" value="' + esc(ui2.ux3Query || "") + '" placeholder="Buscar pessoa, equipe ou artista" aria-label="Buscar pessoa, equipe ou artista" data-ux3-search></div><section class="panel"><div class="sectionhead"><div><h2>Pessoas</h2><p class="muted">' + list.length + " registros no escopo autorizado</p></div></div>" + (list.length ? list.map((p) => personRowHtml(state2, actor, p)).join("") : '<p class="empty">Nenhuma pessoa encontrada.</p>') + "</section>";
@@ -17524,14 +17774,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return '<div class="panel pad"><h1>Pessoa indispon\xEDvel</h1><p class="subtitle">Este cadastro n\xE3o pertence ao seu escopo autorizado.</p></div>';
     }
     const ls = (target.links ?? []).filter((l) => canAccessTeam(state2, actor, l.org));
-    const auditItems = (state2.accessLog ?? []).filter(
-      (h) => h.personId === target.id && canAccessTeam(state2, actor, h.org)
-    );
+    const restrictedManager = !ctx.isNineAdmin && ctx.artistScopeMode !== "all";
+    const foreignArtists = restrictedManager ? ARTISTS.filter((a) => !actorArtistAuthorized(ctx, a)) : [];
+    const auditItems = (state2.accessLog ?? []).filter((h) => {
+      if (h.personId !== target.id || !canAccessTeam(state2, actor, h.org)) return false;
+      if (!restrictedManager) return true;
+      const det = String(h.detail || "");
+      return !foreignArtists.some((a) => det.includes(a));
+    });
     return '<button type="button" class="back" data-action="r1-link" data-hash="#pessoas">\u2039 Pessoas</button><div class="head"><div><div class="eyebrow">Cadastro de pessoa</div><h1>' + esc(target.name) + '</h1><p class="subtitle">Uma identidade \xFAnica reutiliz\xE1vel em diferentes equipes e fun\xE7\xF5es.</p></div></div><div class="ux3-grid"><div class="ux3-stack"><section class="panel pad"><div class="row"><div class="ux3-personname">' + av(target.name) + '<div><h2>Identidade</h2><p class="muted">' + esc(target.artist ? "Artista \xB7 " + target.artist : target.professional ? "Profissional" : "Usu\xE1rio cadastrado") + "</p></div></div>" + (ctx.isNineAdmin ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-person" data-id="' + esc(target.id) + '">Editar nome</button>' : "") + '</div><p class="note">Uma pessoa pode atuar em equipes e lan\xE7amentos financeiros sem possuir login. Quando o acesso for concedido depois, os mesmos Shows e hist\xF3ricos s\xE3o mantidos.</p></section>' + ls.map((l) => {
       const team = teamById(state2, l.org);
       const hasActiveLogin = Boolean(l.active && l.roles?.length);
       const canEditLinkArtists = ctx.isNineAdmin || canAccessTeam(state2, actor, l.org) && !hasActiveLogin;
-      const scopeChips = l.artistScopeMode === "all" ? pill2("Todos os artistas da equipe", "ok") + ((team?.artists ?? []).length ? (team.artists ?? []).map((a) => pill2(a)).join("") : "") : (l.artists ?? []).length ? l.artists.map((a) => pill2(a)).join("") : '<small class="muted">Nenhum artista vinculado</small>';
+      const visibleArtists = restrictedManager ? (l.artists ?? []).filter((a) => actorArtistAuthorized(ctx, a)) : l.artists ?? [];
+      const outsideCount = restrictedManager ? (l.artists ?? []).filter((a) => !actorArtistAuthorized(ctx, a)).length : 0;
+      const scopeChips = l.artistScopeMode === "all" && !restrictedManager ? pill2("Todos os artistas da equipe", "ok") + ((team?.artists ?? []).length ? (team.artists ?? []).map((a) => pill2(a)).join("") : "") : (visibleArtists.length ? visibleArtists.map((a) => pill2(a)).join("") : '<small class="muted">Nenhum artista vinculado no seu escopo</small>') + (outsideCount > 0 ? " " + pill2("Outros v\xEDnculos na equipe (fora do seu escopo)") : "");
       return '<section class="panel pad"><div class="row"><h2>' + esc(team?.name || l.org) + "</h2>" + pill2(linkStatus(l), hasActiveLogin ? "ok" : "") + '</div><div class="item"><div><b>' + (hasActiveLogin ? "Escopo de artistas do acesso" : "Artistas vinculados (profissional)") + '</b><div class="ux3-chips" style="margin-top:6px">' + scopeChips + "</div></div>" + (canEditLinkArtists ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-links" data-id="' + esc(target.id) + '" data-org="' + esc(l.org) + '">Editar v\xEDnculos</button>' : '<small class="muted">Escopo gerido por ADMIN Nine</small>') + '</div><div class="item"><div><b>Fun\xE7\xF5es de acesso</b><div class="ux3-chips" style="margin-top:6px">' + (l.roles.length ? l.roles.map((r) => pill2(ROLE_LABELS[r] || r)).join("") : '<small class="muted">Sem login concedido</small>') + "</div></div>" + (canGrantAccess(state2, actor, l.org) ? '<button type="button" class="small" data-action="ux3-dialog" data-kind="edit-access" data-id="' + esc(target.id) + '" data-org="' + esc(l.org) + '">' + (hasActiveLogin ? "Gerenciar acesso" : "Conceder acesso") + "</button>" : "") + "</div></section>";
     }).join("") + '</div><aside class="ux3-stack"><section class="panel pad"><h2>Hist\xF3rico de gest\xE3o</h2>' + (auditItems.length ? auditItems.slice(0, 10).map(
       (h) => '<div class="item"><div><b>' + esc(h.action) + '</b><small style="display:block">' + esc(h.detail + " \xB7 " + (h.byName || h.by)) + "</small></div></div>"
@@ -17587,6 +17844,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const id = trigger.dataset.id || "";
     const org = trigger.dataset.org || "";
     const personArg = trigger.dataset.person || "";
+    const artistArg = trigger.dataset.artist || "";
     const ctx = resolveActor(state2, actor);
     let title = "";
     let body = "";
@@ -17607,22 +17865,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       title = existing ? "Editar equipe \xB7 " + existing.name : "Nova equipe";
       body = '<label>Nome da equipe<input name="name" value="' + esc(existing?.name || "") + '" required placeholder="Ex.: Equipe Sol Nascente"></label><label>Descri\xE7\xE3o (opcional)<input name="description" value="' + esc(existing?.description || "") + '" placeholder="Ex.: Equipe externa participante"></label><fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Artistas vinculados (opcional)</legend><div class="ux3-checks">' + ARTISTS.map((a) => {
         const otherOwner = teamsOf(state2).find((t) => t.id !== existing?.id && (t.artists ?? []).includes(a));
-        return '<label><input type="checkbox" name="artists" value="' + esc(a) + '"' + ((existing?.artists ?? []).includes(a) ? " checked" : "") + (otherOwner ? " disabled" : "") + "> " + esc(a + (otherOwner ? " (em " + otherOwner.name + ")" : "")) + "</label>";
-      }).join("") + '</div></fieldset><p class="note">N\xE3o exige gestor, convite ou usu\xE1rio externo para existir. Alterar equipe n\xE3o transfere Shows ou hist\xF3ricos anteriores.</p>';
+        const lockedInTeam = Boolean(existing && (existing.artists ?? []).includes(a));
+        return '<label><input type="checkbox" name="artists" value="' + esc(a) + '"' + (lockedInTeam ? " checked disabled" : "") + (otherOwner ? " disabled" : "") + "> " + (lockedInTeam ? '<input type="hidden" name="artists" value="' + esc(a) + '">' : "") + esc(a + (otherOwner ? " (em " + otherOwner.name + ")" : lockedInTeam ? " (use Transferir gest\xE3o para mover)" : "")) + "</label>";
+      }).join("") + '</div></fieldset><p class="note">N\xE3o exige gestor, convite ou usu\xE1rio externo para existir. Para mover artistas entre equipes preservando o hist\xF3rico, use "Transferir gest\xE3o".</p>';
       submitLabel = existing ? "Salvar equipe" : "Criar equipe";
+    } else if (kind === "transfer-team") {
+      if (!ctx.isNineAdmin || !ARTISTS.includes(artistArg)) return;
+      const currentTeamId = id || (teamsOf(state2).find((t) => (t.artists ?? []).includes(artistArg))?.id || NINE_TEAM_ID);
+      const destinations = teamsOf(state2).filter((t) => t.participating !== false && t.id !== currentTeamId);
+      if (!destinations.length) return;
+      const firstDest = destinations[0];
+      const defaultScope = firstDest.id === NINE_TEAM_ID ? "internal" : "external";
+      title = "Transferir gest\xE3o \xB7 " + artistArg;
+      body = '<div class="p-rate-summary"><small>Artista \xB7 equipe atual</small><strong>' + esc(artistArg + " \xB7 " + teamName(state2, currentTeamId)) + '</strong><small>Versiona o perfil futuro e registra motivo audit\xE1vel no hist\xF3rico de gest\xE3o.</small></div><label>Nova equipe de gest\xE3o<select name="toTeamId">' + destinations.map((t) => '<option value="' + esc(t.id) + '">' + esc(t.name) + "</option>").join("") + '</select></label><label>Motivo da transfer\xEAncia<input name="reason" required placeholder="Ex.: Mudan\xE7a contratual de escrit\xF3rio para 2027"></label><div class="two"><label>Produ\xE7\xE3o para novos Shows<select name="production"><option value="internal"' + (defaultScope === "internal" ? " selected" : "") + '>Nine</option><option value="external"' + (defaultScope === "external" ? " selected" : "") + '>Externa</option><option value="unknown">A definir</option><option value="none">N\xE3o aplic\xE1vel</option></select></label><label>Financeiro para novos Shows<select name="finance"><option value="internal"' + (defaultScope === "internal" ? " selected" : "") + '>Nine</option><option value="external"' + (defaultScope === "external" ? " selected" : "") + '>Externa</option><option value="unknown">A definir</option><option value="none">N\xE3o aplic\xE1vel</option></select></label></div><div class="note" data-transfer-preview><strong>Pr\xE9via do efeito:</strong><br>\u2022 <b>Novos Shows futuros:</b> herdar\xE3o a nova equipe e o novo perfil versionado.<br>\u2022 <b>Hist\xF3rico preservado:</b> Shows j\xE1 cadastrados ou confirmados (abertos, em tr\xE2nsito, futuros j\xE1 contratados ou fechados), contratos, recebimentos, pagamentos, repasses, Taxa Nine, autorias e PDFs permanecem intactos.</div>';
+      submitLabel = "Confirmar transfer\xEAncia";
     } else if (kind === "link-person") {
       const allowedTeams = teamsOf(state2).filter((t) => canAccessTeam(state2, actor, t.id));
       const defaultTeamId = allowedTeams.some((t) => t.id === id) ? id : allowedTeams[0]?.id || NINE_TEAM_ID;
       const defaultTeam = teamById(state2, defaultTeamId);
-      const existingPeople = peopleOf(state2).filter((p) => {
-        if (!canSeePerson(state2, actor, p)) return false;
-        if (ctx.isNineAdmin) return true;
-        const activeInTeam = (p.links ?? []).some((l) => l.org === defaultTeamId && l.active && l.roles?.length);
-        return !activeInTeam;
-      });
+      const existingPeople = linkablePeopleForTeam(state2, actor, defaultTeamId);
       const selectableArtists = ctx.isNineAdmin || ctx.artistScopeMode === "all" ? defaultTeam?.artists?.length ? defaultTeam.artists : [] : (defaultTeam?.artists ?? []).filter((a) => (ctx.scopedArtists ?? []).includes(a));
       title = personArg ? "Vincular pessoa a outra equipe" : "Cadastrar pessoa ou vincular existente";
-      body = '<label>Equipe<select name="teamId">' + allowedTeams.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === defaultTeamId ? " selected" : "") + ">" + esc(t.name) + "</option>").join("") + '</select></label><label>Pessoa existente (opcional \u2014 evita duplicidade)<select name="personId"><option value="">+ Cadastrar nova pessoa</option>' + existingPeople.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === personArg ? " selected" : "") + ">" + esc(p.name) + "</option>").join("") + '</select></label><label>Nome da nova pessoa (se nova)<input name="name" placeholder="Nome completo"></label><label>Chave Pix (opcional, para pagamentos)<input name="destination" placeholder="Ex.: PIX-EXEMPLO"></label><fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Artistas do v\xEDnculo profissional</legend><div class="ux3-checks">' + (selectableArtists.length ? selectableArtists.map((a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '" checked> ' + esc(a) + "</label>").join("") : '<small class="muted">Nenhum artista dispon\xEDvel no seu escopo para esta equipe.</small>') + '</div></fieldset><p class="note">O v\xEDnculo nasce sem login autom\xE1tico e respeita o escopo autorizado. Para liberar acesso ao sistema, use "Gerenciar acesso" (ADMIN Nine).</p>';
+      body = '<label>Equipe<select name="teamId">' + allowedTeams.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === defaultTeamId ? " selected" : "") + ">" + esc(t.name) + "</option>").join("") + '</select></label><label>Pessoa existente (opcional \u2014 evita duplicidade)<select name="personId"><option value="">+ Cadastrar nova pessoa</option>' + existingPeople.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === personArg ? " selected" : "") + ">" + esc(p.name) + "</option>").join("") + '</select></label><label>Nome da nova pessoa (se nova)<input name="name" placeholder="Nome completo"></label><label>Chave Pix (opcional, para pagamentos)<input name="destination" placeholder="Ex.: PIX-EXEMPLO"></label><fieldset style="border:0;padding:0;margin:12px 0 0"><legend style="font-size:12px;font-weight:650">Artistas do v\xEDnculo profissional</legend><div class="ux3-checks" data-link-artists>' + (selectableArtists.length ? selectableArtists.map((a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '" checked> ' + esc(a) + "</label>").join("") : '<small class="muted">Nenhum artista dispon\xEDvel no seu escopo para esta equipe.</small>') + '</div></fieldset><p class="note">O v\xEDnculo nasce sem login autom\xE1tico e preserva eventuais v\xEDnculos com outros artistas. Para liberar acesso ao sistema, use "Gerenciar acesso" (ADMIN Nine).</p>';
       submitLabel = "Salvar v\xEDnculo";
     } else if (kind === "edit-person") {
       const target = findPerson(state2, id);
@@ -17636,10 +17900,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!target || !team || !link2) return;
       if (!ctx.isNineAdmin && link2.active && link2.roles?.length) return;
       const allowedArtistList = ctx.isNineAdmin || ctx.artistScopeMode === "all" ? team.artists ?? [] : (team.artists ?? []).filter((a) => (ctx.scopedArtists ?? []).includes(a));
+      const hasOutsideLinks = !ctx.isNineAdmin && ctx.artistScopeMode !== "all" && (link2.artists ?? []).some((a) => !actorArtistAuthorized(ctx, a));
       title = "Artistas vinculados \xB7 " + target.name;
       body = '<p class="subtitle">Equipe: <strong>' + esc(team.name) + "</strong></p>" + (ctx.isNineAdmin ? '<div class="ux3-checks" style="margin-bottom:10px"><label><input type="checkbox" name="allTeamArtists"' + (link2.artistScopeMode === "all" ? " checked" : "") + "> <strong>Todos os artistas da equipe</strong> (escopo total autorizado)</label></div>" : "") + '<div class="ux3-checks">' + allowedArtistList.map(
         (a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '"' + ((link2.artists ?? []).includes(a) ? " checked" : "") + "> " + esc(a) + "</label>"
-      ).join("") + '</div><p class="note">Desmarcar todos os artistas significa nenhum artista vinculado (n\xE3o amplia acesso para a equipe inteira).</p>';
+      ).join("") + "</div>" + (hasOutsideLinks ? '<p class="note">V\xEDnculos desta pessoa com outros artistas fora do seu escopo ser\xE3o preservados automaticamente.</p>' : "") + '<p class="note">Desmarcar todos os artistas no seu escopo afeta apenas os artistas que voc\xEA gerencia (nunca amplia acesso).</p>';
     } else if (kind === "edit-access") {
       const target = findPerson(state2, id);
       const team = teamById(state2, org);
@@ -17669,6 +17934,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       '<div class="row"><h2 id="ux3-modal-title">' + esc(title) + '</h2><button type="button" class="ghost small" data-action="close-overlay" aria-label="Fechar">\xD7</button></div><form>' + body + '<p class="error" role="alert" hidden></p><div class="modalfoot"><button type="button" data-action="close-overlay">Cancelar</button>' + (readOnly ? "" : '<button type="submit" class="primary">' + esc(submitLabel) + "</button>") + "</div></form>"
     );
     const form3 = dialog.querySelector("form");
+    if (kind === "transfer-team") {
+      const destSelect = form3.querySelector('[name="toTeamId"]');
+      if (destSelect) {
+        destSelect.onchange = () => {
+          const nextScope = destSelect.value === NINE_TEAM_ID ? "internal" : "external";
+          const prodSel = form3.querySelector('[name="production"]');
+          const finSel = form3.querySelector('[name="finance"]');
+          if (prodSel) prodSel.value = nextScope;
+          if (finSel) finSel.value = nextScope;
+        };
+      }
+    }
+    if (kind === "link-person") {
+      const teamSelect = form3.querySelector('[name="teamId"]');
+      const personSelect = form3.querySelector('[name="personId"]');
+      const artistsBox = form3.querySelector("[data-link-artists]");
+      if (teamSelect && artistsBox) {
+        teamSelect.onchange = () => {
+          const nextTeam = teamById(state2, teamSelect.value);
+          const nextArtists = ctx.isNineAdmin || ctx.artistScopeMode === "all" ? nextTeam?.artists?.length ? nextTeam.artists : [] : (nextTeam?.artists ?? []).filter((a) => (ctx.scopedArtists ?? []).includes(a));
+          artistsBox.innerHTML = nextArtists.length ? nextArtists.map((a) => '<label><input type="checkbox" name="artists" value="' + esc(a) + '" checked> ' + esc(a) + "</label>").join("") : '<small class="muted">Nenhum artista dispon\xEDvel no seu escopo para esta equipe.</small>';
+          if (personSelect) {
+            const prevVal = personSelect.value;
+            const nextPeople = linkablePeopleForTeam(state2, actor, teamSelect.value);
+            personSelect.innerHTML = '<option value="">+ Cadastrar nova pessoa</option>' + nextPeople.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === prevVal ? " selected" : "") + ">" + esc(p.name) + "</option>").join("");
+          }
+        };
+      }
+    }
     form3.onsubmit = async (event2) => {
       event2.preventDefault();
       const fd = new FormData(form3);
@@ -17702,6 +17996,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               name: fd.get("name"),
               description: fd.get("description"),
               artists: fd.getAll("artists")
+            });
+          } else if (kind === "transfer-team") {
+            transferArtistTeam(next, actor, artistArg, fd.get("toTeamId"), {
+              reason: fd.get("reason"),
+              production: fd.get("production"),
+              finance: fd.get("finance")
             });
           } else if (kind === "link-person") {
             registerOrLinkPerson(next, actor, {

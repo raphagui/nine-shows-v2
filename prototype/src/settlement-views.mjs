@@ -907,15 +907,30 @@ export function economicDialog(state, role, cmd, id, item) {
     if (!show || actorCtx.isExternalCtx) return [];
     const fee = teamFeeSummary(state, d, show);
     if (!fee.applicable) return [];
-    title = 'Registrar recebimento · Taxa Nine Shows';
+    const hasDecl = fee.declaredEntries.length > 0;
+    title = (hasDecl ? 'Registrar outro recebimento' : 'Registrar recebimento') + ' · Taxa Nine Shows';
     submit = 'Registrar recebimento confirmado';
     body =
       '<div class="p-rate-summary"><small>' +
       esc(fee.debtorTeamName + ' · ' + show.artist + ' · ' + show.title) +
       '</small><strong>Saldo a receber: ' +
       fmt(fee.balance ?? fee.due) +
-      '</strong><small>Registra diretamente o recebimento confirmado (inclusive para equipes sem usuários externos) e reflete imediatamente na visão da equipe.</small></div>' +
-      amountField('Valor recebido (R$)', 'amount', fee.balance != null && fee.balance > 0n ? fee.balance : fee.due) +
+      '</strong><small>' +
+      (hasDecl
+        ? 'Já existe pagamento informado de ' +
+          fmt(fee.declaredPending) +
+          ' aguardando conferência. Para validar o mesmo pagamento, use "Conferir recebimento"; use este formulário apenas para outro recebimento adicional efetivamente ocorrido.'
+        : 'Registra diretamente o recebimento confirmado (inclusive para equipes sem usuários externos) e reflete imediatamente na visão da equipe.') +
+      '</small></div>' +
+      amountField(
+        'Valor recebido (R$)',
+        'amount',
+        hasDecl && fee.remainingToInform != null && fee.remainingToInform > 0n
+          ? fee.remainingToInform
+          : fee.balance != null && fee.balance > 0n
+            ? fee.balance
+            : fee.due,
+      ) +
       dateField('Data do recebimento', 'paidDate', localToday()) +
       nineFeeHoldersField(state, 'Conta recebedora Nine', 'holder', 'nine-organization') +
       check('allowDivergentHolder', false, 'Registrar em titular divergente da Nine (mantém saldo pendente até conciliação)') +

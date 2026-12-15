@@ -78,8 +78,14 @@ function balances(p) {
   );
   const hasTeamFee = Boolean(p.teamFee?.applicable && p.teamFee.debtorTeamId === p.viewTeamId);
   const teamFeeUnknown = hasTeamFee && p.teamFee.due == null;
-  const teamFeeDue = hasTeamFee && p.teamFee.balance != null && p.teamFee.balance > 0n ? p.teamFee.balance : 0n;
+  // H14: na visão externa, taxa já informada integralmente aguarda conferência da Nine (NÃO é nova dívida a pagar!)
+  const teamFeeDue =
+    hasTeamFee && p.teamFee.remainingToInform != null && p.teamFee.remainingToInform > 0n
+      ? p.teamFee.remainingToInform
+      : 0n;
   const teamFeePaid = hasTeamFee ? p.teamFee.confirmedPaid : 0n;
+  const awaitingNineCheck = hasTeamFee ? p.teamFee.declaredPending : 0n;
+  const teamFeeNotLocated = hasTeamFee ? (p.teamFee.notLocatedPending ?? 0n) : 0n;
   const unknown =
     teamFeeUnknown ||
     costs.some((c) => c.amount == null) ||
@@ -93,6 +99,8 @@ function balances(p) {
       teamFeePaid,
     ]),
     ownSettled: sum(p.rows.map((r) => r.ownSettled ?? 0n)),
+    awaitingNineCheck,
+    teamFeeNotLocated,
   };
 }
 function formatPeriodOption(ym) {
@@ -143,13 +151,15 @@ function teamFeesPanel(state, ui, actor) {
     '<div class="metric"><small>Saldo a receber</small><strong>' +
     fmt(totals.pending) +
     '</strong><small>' +
-    (totals.awaitingBaseCount > 0
-      ? totals.awaitingBaseCount + ' aguardando base de cachê'
-      : totals.excessCount > 0
-        ? totals.excessCount + ' com excedente/diferença'
-        : totals.openCount > 0
-          ? totals.openCount + (totals.openCount === 1 ? ' taxa em aberto' : ' taxas em aberto')
-          : 'Nenhuma pendência em aberto') +
+    (totals.declaredPending > 0n
+      ? 'Inclui ' + fmt(totals.declaredPending) + ' informado · a conferir'
+      : totals.awaitingBaseCount > 0
+        ? totals.awaitingBaseCount + ' aguardando base de cachê'
+        : totals.excessCount > 0
+          ? totals.excessCount + ' com excedente/diferença'
+          : totals.openCount > 0
+            ? totals.openCount + (totals.openCount === 1 ? ' taxa em aberto' : ' taxas em aberto')
+            : 'Nenhuma pendência em aberto') +
     '</small></div></div>';
 
   return (
@@ -199,24 +209,38 @@ function teamFeesPanel(state, ui, actor) {
               ctx.isNineAdmin && fee.editableRule
                 ? modal('team-fee-override', 'Editar taxa', show.id, '', 'p03-dialog', 'small')
                 : '';
+            const hasDeclaration = fee.applicable && fee.declaredEntries.length > 0;
+            const hasRemainingToInform = fee.remainingToInform == null || fee.remainingToInform > 0n;
             const confirmBtn =
-              fee.applicable && fee.declaredEntries.length
+              hasDeclaration
                 ? modal('team-fee-confirm', 'Conferir recebimento', show.id, fee.declaredEntries[0].id, 'p03-dialog', 'primary small')
                 : '';
             const notLocatedBtn =
-              fee.applicable && fee.declaredEntries.length && !(fee.notLocatedEntries?.length)
+              hasDeclaration && !(fee.notLocatedEntries?.length)
                 ? modal('team-fee-not-located', 'Não localizado', show.id, fee.declaredEntries[0].id, 'p03-dialog', 'small')
                 : '';
+            const canRecordDirect =
+              fee.applicable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n);
+            // H14: se já existe declaração integral aguardando conferência, não competir lado a lado com "Registrar recebimento";
+            // mover "Registrar outro recebimento" para o menu contextual. Em parcial, manter botão secundário rotulado claramente.
             const directBtn =
-              fee.applicable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n)
-                ? modal('team-fee-direct', 'Registrar recebimento', show.id, '', 'p03-dialog', confirmBtn ? 'small' : 'primary small')
+              canRecordDirect && (!hasDeclaration || hasRemainingToInform)
+                ? modal(
+                    'team-fee-direct',
+                    hasDeclaration ? 'Registrar outro recebimento' : 'Registrar recebimento',
+                    show.id,
+                    '',
+                    'p03-dialog',
+                    hasDeclaration ? 'small' : 'primary small',
+                  )
                 : '';
             const menu = rowMenu(
               'Taxa ' + show.artist,
               show.id,
               [
-                ...(fee.applicable && fee.declaredEntries.length
-                  ? [['Sinalizar não localizado', 'team-fee-not-located']]
+                ...(hasDeclaration ? [['Sinalizar não localizado', 'team-fee-not-located']] : []),
+                ...(canRecordDirect && hasDeclaration && !hasRemainingToInform
+                  ? [['Registrar outro recebimento', 'team-fee-direct']]
                   : []),
                 ['Histórico da taxa', 'team-fee-history'],
                 ['Abrir ficha do Show', 'open-show-finance'],
@@ -228,14 +252,14 @@ function teamFeesPanel(state, ui, actor) {
             const valueDetail = fee.applicable
               ? [
                   'Devido: <strong>' + fmt(fee.due) + '</strong>',
-                  fee.declaredPending > 0n ? 'Informado: <strong>' + fmt(fee.declaredPending) + '</strong>' : '',
-                  fee.confirmedPaid > 0n ? 'Recebido: <strong>' + fmt(fee.confirmedPaid) + '</strong>' : '',
+                  fee.declaredPending > 0n ? 'Informado (a conferir): <strong>' + fmt(fee.declaredPending) + '</strong>' : '',
+                  fee.confirmedPaid > 0n ? 'Conferido: <strong>' + fmt(fee.confirmedPaid) + '</strong>' : '',
                   fee.confirmedExcess > 0n ? 'Excedente confirmado: <strong>' + fmt(fee.confirmedExcess) + '</strong>' : '',
                   fee.declaredExcess > 0n ? 'Excedente informado: <strong>' + fmt(fee.declaredExcess) + '</strong>' : '',
                   fee.divergentConfirmed > 0n
                     ? 'Titular divergente: <strong>' + fmt(fee.divergentConfirmed) + '</strong>'
                     : fee.confirmedExcess === 0n && fee.declaredExcess === 0n && fee.balance != null
-                      ? 'Saldo: <strong>' + fmt(fee.balance) + '</strong>'
+                      ? 'Saldo a receber: <strong>' + fmt(fee.balance) + '</strong>'
                       : '',
                   notLocNote ? 'Obs.: ' + esc(notLocNote) : '',
                 ]
@@ -708,6 +732,24 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
                   : fee.status === 'paid'
                     ? 'Recebimento confirmado pela Nine Shows'
                     : '';
+      const feePaidHtml =
+        fee.declaredPending > 0n
+          ? '<span>Informado: ' +
+            fmt(fee.declaredPending) +
+            '</span><small class="r-cell-sub">Conferido Nine: ' +
+            fmt(fee.confirmedPaid) +
+            '</small>'
+          : fmt(fee.confirmedPaid);
+      const feeLeftHtml =
+        '<b>' +
+        fmt(fee.remainingToInform) +
+        '</b>' +
+        (fee.declaredPending > 0n
+          ? '<small class="r-cell-sub">A conferir Nine: ' + fmt(fee.declaredPending) + '</small>'
+          : '') +
+        (fee.declaredExcess > 0n
+          ? '<small class="r-cell-sub">Excedente informado: ' + fmt(fee.declaredExcess) + '</small>'
+          : '');
       rows.push({
         group: 0,
         id: 'team-fee:' + id,
@@ -717,7 +759,9 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
         rate: '',
         value: fee.due,
         paid: fee.confirmedPaid,
-        left: fee.balance,
+        paidHtml: feePaidHtml,
+        left: fee.remainingToInform,
+        leftHtml: feeLeftHtml,
         warn: ['excess', 'declared_excess', 'divergent', 'not_located'].includes(fee.status),
         ownFee: false,
         ownSettled: 0n,
@@ -870,10 +914,10 @@ function payments(state, p, editable, viewTeamId = NINE_TEAM_ID) {
       '</td><td class="num" data-label="Valor">' +
       fmt(r.value) +
       '</td><td class="num" data-label="Pago">' +
-      fmt(r.paid) +
-      '</td><td class="num" data-label="Saldo"><b>' +
-      fmt(r.left) +
-      '</b></td><td>' +
+      (r.paidHtml ?? fmt(r.paid)) +
+      '</td><td class="num" data-label="Saldo">' +
+      (r.leftHtml ?? ('<b>' + fmt(r.left) + '</b>')) +
+      '</td><td>' +
       pill(
         r.customStatusLabel
           ? r.customStatusLabel
@@ -1639,10 +1683,36 @@ export function financeShow(state, ui, show) {
             (fee.applicable && fee.declaredEntries.length && !(fee.notLocatedEntries?.length)
               ? modal('team-fee-not-located', 'Não localizado', id, fee.declaredEntries[0].id, 'p03-dialog', 'small')
               : '') +
-            (fee.applicable && fee.status !== 'paid' && fee.status !== 'canceled' && (fee.balance == null || fee.balance > 0n)
-              ? modal('team-fee-direct', 'Registrar recebimento', id, '', 'p03-dialog', fee.declaredEntries.length ? 'small' : 'primary small')
+            (fee.applicable &&
+            fee.status !== 'paid' &&
+            fee.status !== 'canceled' &&
+            (fee.balance == null || fee.balance > 0n) &&
+            (!fee.declaredEntries.length || fee.remainingToInform == null || fee.remainingToInform > 0n)
+              ? modal(
+                  'team-fee-direct',
+                  fee.declaredEntries.length ? 'Registrar outro recebimento' : 'Registrar recebimento',
+                  id,
+                  '',
+                  'p03-dialog',
+                  fee.declaredEntries.length ? 'small' : 'primary small',
+                )
               : '') +
-            modal('team-fee-history', 'Histórico', id, '', 'p03-dialog', 'small ghost') +
+            (fee.applicable &&
+            fee.declaredEntries.length &&
+            fee.remainingToInform === 0n &&
+            fee.status !== 'paid' &&
+            fee.status !== 'canceled'
+              ? rowMenu(
+                  'Taxa ' + show.artist,
+                  id,
+                  [
+                    ['Registrar outro recebimento', 'team-fee-direct'],
+                    ['Histórico da taxa', 'team-fee-history'],
+                  ],
+                  'p03-dialog',
+                  fee.declaredEntries[0]?.id || '',
+                )
+              : modal('team-fee-history', 'Histórico', id, '', 'p03-dialog', 'small ghost')) +
             '</div></div></div>'
           : '') +
         '</div>'
@@ -1667,14 +1737,27 @@ export function financeShow(state, ui, show) {
           [
             'Pago registrado',
             account.paid,
-            account.ownSettled > 0n
-              ? 'Saídas externas · + ' + fmt(account.ownSettled) + ' Fee próprio acertado'
-              : 'Pagamentos externos',
+            account.awaitingNineCheck > 0n
+              ? (account.ownSettled > 0n ? '+ ' + fmt(account.ownSettled) + ' Fee próprio · ' : '') +
+                '+ ' +
+                fmt(account.awaitingNineCheck) +
+                ' informado (a conferir pela Nine)'
+              : account.ownSettled > 0n
+                ? 'Saídas externas · + ' + fmt(account.ownSettled) + ' Fee próprio acertado'
+                : 'Pagamentos externos',
           ],
           [
             'Falta pagar',
             account.due,
-            p.agreementIssues.length ? 'Condições a conferir' : 'Condições acordadas',
+            account.teamFeeNotLocated > 0n && account.due === 0n
+              ? 'Taxa informada (' + fmt(account.teamFeeNotLocated) + ') · não localizada pela Nine (conferir / complementar)'
+              : account.awaitingNineCheck > 0n && account.due === 0n
+                ? 'Taxa informada (' + fmt(account.awaitingNineCheck) + ') · aguarda conferência da Nine'
+                : account.awaitingNineCheck > 0n && account.due != null && account.due > 0n
+                  ? 'Saldo a pagar · + ' + fmt(account.awaitingNineCheck) + ' informado à Nine'
+                  : p.agreementIssues.length
+                    ? 'Condições a conferir'
+                    : 'Condições acordadas',
           ],
         ]) + composition(p) +
         (editable && p.deal.shows.length > 1 && p.gross == null

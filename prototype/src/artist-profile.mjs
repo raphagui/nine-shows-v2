@@ -95,6 +95,14 @@ export function saveProfile(state, artist, role, section, input) {
       if (Object.hasOwn(input, 'teamId')) {
         if (input.teamId) {
           requireValue(teamById(state, input.teamId), 'Equipe responsável inválida.');
+          const rosterTeam = (state.teams ?? []).find((t) => (t.artists ?? []).includes(artist));
+          const isTransferBypass =
+            (rosterTeam && input.teamId !== rosterTeam.id) ||
+            (!rosterTeam && prior.teamId && input.teamId !== prior.teamId);
+          requireValue(
+            !isTransferBypass,
+            'Para alterar a equipe vinculada do artista preservando o histórico, use a ação "Transferir gestão" com motivo auditável.',
+          );
           fields.teamId = input.teamId;
         } else {
           fields.teamId = null;

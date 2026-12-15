@@ -22,6 +22,7 @@ import {
   showClosuresForTeam,
   teamName,
   teamsOf,
+  transferArtistTeam,
 } from './teams.mjs';
 import {
   adaptRider,
@@ -172,7 +173,15 @@ export function artistIndex(state, role, id) {
         '<div class="panel pad"><div class="row"><h2>Responsabilidades</h2>' +
         (supervisors(role, state) ? command('responsibility', 'Editar', id) : '') +
         '</div>' +
-        item('Equipe vinculada', pill(teamName(state, assignedTeamId), assignedTeamId === NINE_TEAM_ID ? 'ok' : '')) +
+        item(
+          'Equipe vinculada',
+          '<div class="actions">' +
+            pill(teamName(state, assignedTeamId), assignedTeamId === NINE_TEAM_ID ? 'ok' : '') +
+            (isNineAdmin && teamsOf(state).filter((t) => t.participating !== false).length > 1
+              ? command('transfer-team', 'Transferir gestão', id, 'small')
+              : '') +
+            '</div>',
+        ) +
         item('Produção', pill(scope(p.production), p.production === 'internal' ? 'ok' : '')) +
         item('Financeiro', pill(scope(p.finance), p.finance === 'internal' ? 'ok' : '')) +
         (p.finance === 'external'
@@ -272,8 +281,26 @@ export function artistIndex(state, role, id) {
     '</div>' +
     (!own
       ? '<details class="note"><summary>Histórico de configurações</summary>' +
-        [...(state.artistProfiles?.[artist] || []), ...(finance ? versions(state, artist) : [])]
-          .map(
+        [
+          ...(state.managementHistory || [])
+            .filter((h) => h.artist === artist)
+            .map(
+              (h) =>
+                '<p><strong>Transferência de gestão</strong> · ' +
+                esc(
+                  (h.fromTeamIds?.length ? h.fromTeamIds.map((tid) => teamName(state, tid)).join(', ') : 'Sem equipe') +
+                    ' → ' +
+                    teamName(state, h.toTeamId) +
+                    ' · ' +
+                    h.reason +
+                    ' · ' +
+                    (h.byName || ROLES[h.by]?.name || h.by) +
+                    ' · ' +
+                    h.at,
+                ) +
+                '</p>',
+            ),
+          ...[...(state.artistProfiles?.[artist] || []), ...(finance ? versions(state, artist) : [])].map(
             (e) =>
               '<p>' +
               esc(
@@ -284,8 +311,8 @@ export function artistIndex(state, role, id) {
                   e.at,
               ) +
               '</p>',
-          )
-          .join('') +
+          ),
+        ].join('') +
         '</details>'
       : '')
   );
@@ -355,6 +382,7 @@ const sections = {
   'camarim-rider': 'Rider de camarim padrão',
   'external-fee': 'Taxa Nine Shows (padrão do artista)',
   responsibility: 'Responsabilidades',
+  'transfer-team': 'Transferir gestão do artista',
   shares: 'Editar participações',
   'show-scope': 'Responsabilidades do Show',
   'show-rider': 'Adaptar rider técnico do Show',
@@ -406,13 +434,14 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
         '<p class="note">Padrão inicial é Isento (não gera obrigação de R$ 0). Alterações valem somente para novos Shows confirmados a partir da vigência, preservando Shows passados. Nunca incide sobre logística protegida.</p>';
       break;
     case 'responsibility': {
-      const teamChoices = Object.fromEntries(
-        teamsOf(state)
-          .filter((t) => t.participating !== false)
-          .map((t) => [t.id, t.name]),
-      );
+      const currentTeamId = p.teamId || artistTeamId(state, artist);
       body =
-        select('Equipe responsável padrão', 'teamId', teamChoices, p.teamId || artistTeamId(state, artist)) +
+        '<input type="hidden" name="teamId" value="' +
+        esc(currentTeamId) +
+        '">' +
+        '<p class="note">Equipe vinculada atual: <strong>' +
+        esc(teamName(state, currentTeamId)) +
+        '</strong>. Para transferir o artista para outra equipe preservando o histórico, use a ação <strong>Transferir gestão</strong>.</p>' +
         select('Produção', 'production', scopes, p.production) +
         select('Financeiro', 'finance', scopes, p.finance) +
         (financeAccess(role, state)
@@ -421,6 +450,33 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
             field('Comissão padrão para novos Shows (%)', 'defaultCommission', p.defaultCommission ?? '', 'inputmode="decimal" placeholder="Ex.: 10"') +
             '</div><p class="note">Taxas padrão valem somente para novos Shows confirmados a partir de agora. Shows já confirmados mantêm suas condições originais.</p>'
           : '');
+      break;
+    }
+    case 'transfer-team': {
+      const currentTeamId = p.teamId || artistTeamId(state, artist);
+      const destinations = teamsOf(state).filter((t) => t.participating !== false && t.id !== currentTeamId);
+      if (!destinations.length) {
+        body = '<p class="note">Cadastre outra equipe participante antes de transferir a gestão deste artista.</p>';
+        break;
+      }
+      const firstDest = destinations[0];
+      const defaultScope = firstDest.id === NINE_TEAM_ID ? 'internal' : 'external';
+      const destEntries = Object.fromEntries(destinations.map((t) => [t.id, t.name]));
+      body =
+        '<div class="p-rate-summary"><small>Artista · equipe atual</small><strong>' +
+        esc((p.name || artist) + ' · ' + teamName(state, currentTeamId)) +
+        '</strong><small>A transferência versiona o perfil futuro e registra motivo auditável no histórico de gestão.</small></div>' +
+        select('Nova equipe de gestão', 'toTeamId', destEntries, firstDest.id) +
+        field('Motivo da transferência', 'reason', '', 'required placeholder="Ex.: Mudança contratual de escritório para 2027"') +
+        '<div class="two">' +
+        select('Produção para novos Shows', 'production', scopes, defaultScope) +
+        select('Financeiro para novos Shows', 'finance', scopes, defaultScope) +
+        '</div>' +
+        '<div class="note" data-transfer-preview>' +
+        '<strong>Prévia do efeito:</strong><br>' +
+        '• <b>Novos Shows futuros:</b> herdarão a nova equipe e o novo perfil versionado.<br>' +
+        '• <b>Histórico preservado:</b> Shows já cadastrados ou confirmados (abertos, em trânsito, futuros já contratados ou fechados), contratos, recebimentos, pagamentos, repasses, Taxa Nine, autorias e PDFs permanecem na equipe histórica sem reatribuição.' +
+        '</div>';
       break;
     }
     case 'show-scope': {
@@ -517,6 +573,18 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
     form.oninput = total;
     total();
   }
+  if (section === 'transfer-team') {
+    const destSelect = form.querySelector('[name="toTeamId"]');
+    if (destSelect) {
+      destSelect.onchange = () => {
+        const nextScope = destSelect.value === NINE_TEAM_ID ? 'internal' : 'external';
+        const prodSel = form.querySelector('[name="production"]');
+        const finSel = form.querySelector('[name="finance"]');
+        if (prodSel) prodSel.value = nextScope;
+        if (finSel) finSel.value = nextScope;
+      };
+    }
+  }
   form.onsubmit = async (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(form));
@@ -524,6 +592,13 @@ export function openProfileDialog(trigger, state, role, saveChange, update) {
       data.file = await readProfileFile(data.file, section === 'identity');
       await saveChange(
         (next) => {
+          if (section === 'transfer-team') {
+            return transferArtistTeam(next, role, artist, data.toTeamId, {
+              reason: data.reason,
+              production: data.production,
+              finance: data.finance,
+            });
+          }
           if (section === 'shares') return saveShares(next, artist, role, rows(), data.effective);
           if (section === 'show-scope') return changeScopes(next, target, role, data);
           if (section === 'show-rider') return adaptRider(next, target, role, data.note, data.file, 'technical');

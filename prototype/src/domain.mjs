@@ -702,8 +702,10 @@ function preparePresentation(state, input, client) {
     if (['external','none'].includes(profile.production)) {
       show.productionAssignment = profile.production;
       if (profile.production === 'external' && resolvedTeamId) show.productionTeamId = resolvedTeamId;
-    } else if (profile.production === 'internal' && profile.defaultProducer && ROLES[profile.defaultProducer]?.producer) {
-      show.productionAssignment = profile.defaultProducer;
+    } else if (profile.production === 'internal') {
+      if (profile.defaultProducer && ROLES[profile.defaultProducer]?.producer) {
+        show.productionAssignment = profile.defaultProducer;
+      }
       show.productionTeamId = 'team-nine';
     }
   } else if (extTeam) {

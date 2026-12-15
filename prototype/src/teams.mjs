@@ -500,9 +500,38 @@ export function canSeePerson(state, actor, targetPerson) {
     return (targetPerson.links ?? []).some((l) => canAccessTeam(state, actor, l.org)) || !(targetPerson.links ?? []).length;
   }
   if (ctx.isManager) {
-    return (targetPerson.links ?? []).some((l) => l.org === ctx.ctx);
+    if (targetPerson.id === ctx.personId) return true;
+    const teamLinks = (targetPerson.links ?? []).filter((l) => l.org === ctx.ctx);
+    if (!teamLinks.length) return false;
+    if (ctx.artistScopeMode === 'all') return true;
+    // R14: gestor restrito só acessa ficha de quem compartilha artista autorizado ou profissional sem login e sem artistas
+    return teamLinks.some((l) => {
+      const artists = l.artists ?? [];
+      if (artists.some((a) => actorArtistAuthorized(ctx, a))) return true;
+      return !(l.active && l.roles?.length) && artists.length === 0;
+    });
   }
   return targetPerson.id === ctx.personId;
+}
+
+/**
+ * R14: Identidade mínima visível ({ id, name }) para reutilizar cadastro sem duplicar pessoa,
+ * sem vazar artistas fora do escopo, Pix ou vínculos de outras equipes.
+ */
+export function linkablePeopleForTeam(state, actor, teamId) {
+  const ctx = resolveActor(state, actor);
+  if (!ctx.active || !canAccessTeam(state, actor, teamId)) return [];
+  return peopleOf(state)
+    .filter((p) => {
+      const links = p.links ?? [];
+      // Exclui cadastros exclusivamente ligados a equipes não participantes
+      if (links.length && !links.some((l) => teamById(state, l.org)?.participating !== false)) return false;
+      if (ctx.isNineAdmin) return true;
+      // Gestor não altera usuário com login ativo na própria equipe
+      const activeInTeam = links.some((l) => l.org === teamId && l.active && l.roles?.length);
+      return !activeInTeam;
+    })
+    .map((p) => ({ id: p.id, name: p.name }));
 }
 
 export function canSellInContext(state, actor) {
@@ -848,17 +877,51 @@ export function updateTeam(state, actor, teamId, input) {
     ? [...new Set(input.artists.filter((a) => ARTISTS.includes(a)))]
     : null;
   if (nextArtists) {
+    // R15: impedir contorno da transferência versionada removendo artista da equipe via updateTeam
+    const removedArtists = (team.artists ?? []).filter((a) => !nextArtists.includes(a));
+    if (removedArtists.length) {
+      fail(
+        'Não remova artistas pela edição da equipe (' +
+          removedArtists.join(', ') +
+          '). Para alterar o pertencimento preservando o histórico, use "Transferir gestão".',
+        'artists',
+      );
+    }
     assertNoArtistOwnershipConflict(state, nextArtists, teamId);
+    const addedArtists = nextArtists.filter((a) => !(team.artists ?? []).includes(a));
+    for (const artist of addedArtists) {
+      const latestTeamId = state.artistProfiles?.[artist]?.at(-1)?.teamId;
+      const hadOtherTeam =
+        (latestTeamId && latestTeamId !== teamId) ||
+        (state.managementHistory ?? []).some((h) => h.artist === artist);
+      if (hadOtherTeam) {
+        fail(
+          'Para alterar a gestão do artista ' +
+            artist +
+            ' entre equipes preservando o histórico, use a ação "Transferir gestão".',
+          'artists',
+        );
+      }
+    }
   }
   const beforeName = team.name;
   team.name = name;
   if (input.description != null) team.description = String(input.description).trim();
   if (nextArtists) {
+    const addedArtists = nextArtists.filter((a) => !(team.artists ?? []).includes(a));
     team.artists = nextArtists;
-    if (team.kind === 'external') {
-      for (const artist of team.artists) {
+    if (team.kind === 'external' && addedArtists.length) {
+      // R15: nunca mutar latest.teamId in-place; versionar perfil apenas para artista recém-vinculado sem equipe anterior
+      for (const artist of addedArtists) {
         const latest = state.artistProfiles?.[artist]?.at(-1);
-        if (latest) latest.teamId = team.id;
+        if (latest && !latest.teamId) {
+          (state.artistProfiles[artist] ??= []).push({
+            ...latest,
+            teamId: team.id,
+            version: (latest.version ?? 0) + 1,
+            ...stamp(actorHandle(actor), resolveActor(state, actor).name),
+          });
+        }
       }
     }
   }
@@ -870,8 +933,9 @@ export function updateTeam(state, actor, teamId, input) {
 }
 
 /**
- * R12: Mudança autorizada de gestão futura de um artista entre equipes (ADMIN Nine ONLY).
- * Remove do roster anterior, adiciona ao novo, versiona perfil futuro e registra histórico.
+ * R12 / R15: Mudança autorizada de gestão futura de um artista entre equipes (ADMIN Nine ONLY).
+ * Ancora Shows pré-existentes na equipe histórica, remove do roster anterior, adiciona ao novo,
+ * versiona perfil futuro e registra histórico.
  * NUNCA altera Shows históricos, contratos, titularidades, pagamentos, repasses, obrigações ou fechamentos/PDFs!
  */
 export function transferArtistTeam(state, actor, artist, toTeamId, input = {}) {
@@ -882,12 +946,47 @@ export function transferArtistTeam(state, actor, artist, toTeamId, input = {}) {
   if (!ARTISTS.includes(artist)) fail('Artista inválido.');
   const targetTeam = teamById(state, toTeamId);
   if (!targetTeam || targetTeam.participating === false) fail('Equipe de destino indisponível.');
+  if ((targetTeam.artists ?? []).includes(artist)) {
+    fail('O artista ' + artist + ' já pertence à equipe ' + targetTeam.name + '.', 'toTeamId');
+  }
   const reason = String(input.reason ?? '').trim();
   if (!reason) fail('Informe o motivo da mudança de gestão do artista.', 'reason');
 
   const prevTeams = state.teams.filter((t) => t.id !== toTeamId && (t.artists ?? []).includes(artist));
   const fromTeamIds = prevTeams.map((t) => t.id);
   const fromNames = prevTeams.map((t) => t.name).join(', ') || 'Sem equipe';
+
+  // R15: antes de alterar roster/perfil, ancorar a equipe registrada nos Shows pré-existentes
+  // (inclusive Shows futuros já cadastrados/contratados) para que nunca herdem a nova equipe retroativamente!
+  const fallbackPrevTeamId = fromTeamIds[0] || artistTeamId(state, artist);
+  for (const deal of state.deals ?? []) {
+    for (const s of deal.shows ?? []) {
+      if (s.artist !== artist) continue;
+      const preFinTeam = showFinanceTeamId(state, s);
+      const preProdTeam = showProductionTeamId(state, s);
+      if (s.financeTeamId === undefined) {
+        if (preFinTeam) {
+          s.financeTeamId = preFinTeam;
+          if (!s.financeScope) s.financeScope = preFinTeam === NINE_TEAM_ID ? 'internal' : 'external';
+        } else if (fallbackPrevTeamId && s.financeScope === 'external') {
+          s.financeTeamId = fallbackPrevTeamId;
+        }
+      }
+      if (s.productionTeamId === undefined && preProdTeam) {
+        s.productionTeamId = preProdTeam;
+      }
+      if (
+        !s.financeTeamId &&
+        !s.productionTeamId &&
+        !s.commercialTeamId &&
+        fallbackPrevTeamId &&
+        fallbackPrevTeamId !== NINE_TEAM_ID
+      ) {
+        s.commercialTeamId = fallbackPrevTeamId;
+      }
+    }
+  }
+
   for (const prev of prevTeams) {
     prev.artists = (prev.artists ?? []).filter((a) => a !== artist);
   }
@@ -962,7 +1061,9 @@ export function registerOrLinkPerson(state, actor, input) {
   if (existingId) {
     target = state.people.find((p) => p.id === existingId);
     if (!target) fail('Pessoa não encontrada.');
-    if (!canSeePerson(state, actor, target) && !actorCtx.isNineAdmin) {
+    const links = target.links ?? [];
+    const inParticipating = !links.length || links.some((l) => teamById(state, l.org)?.participating !== false);
+    if (!inParticipating && !actorCtx.isNineAdmin) {
       fail('Pessoa fora do seu escopo.');
     }
     const existingLink = target.links.find((l) => l.org === teamId);
@@ -1071,13 +1172,49 @@ export function updatePersonArtists(state, actor, personId, teamId, artists, opt
     fail('Conceder escopo total de artistas da equipe exige ADMIN Nine.');
   }
 
-  const next = [...new Set((artists ?? []).filter((a) => (team.artists ?? []).includes(a)))];
-  if (!actorCtx.isNineAdmin && actorCtx.artistScopeMode !== 'all') {
-    const unauthorizedArtist = next.find((a) => !actorArtistAuthorized(actorCtx, a));
-    if (unauthorizedArtist) {
+  const rawRequested = Array.isArray(artists) ? artists : [];
+  const restrictedManager = !actorCtx.isNineAdmin && actorCtx.artistScopeMode !== 'all';
+
+  if (restrictedManager) {
+    const currentValid = (link.artists ?? []).filter((a) => (team.artists ?? []).includes(a));
+    const outsideExisting = currentValid.filter((a) => !actorArtistAuthorized(actorCtx, a));
+
+    if (options.replaceAll && outsideExisting.length > 0) {
+      fail('Gestor restrito não pode remover ou modificar vínculos de artistas fora de sua autorização.', 'artists');
+    }
+    if (Array.isArray(options.removeArtists) && options.removeArtists.some((a) => !actorArtistAuthorized(actorCtx, a))) {
+      fail('Gestor restrito não pode remover ou modificar vínculos de artistas fora de sua autorização.', 'artists');
+    }
+    const unauthorizedRequested = rawRequested.find(
+      (a) => (team.artists ?? []).includes(a) && !actorArtistAuthorized(actorCtx, a),
+    );
+    if (unauthorizedRequested) {
       fail('Você só pode vincular profissionais aos artistas do seu próprio escopo autorizado.', 'artists');
     }
+
+    // R14: gestor restrito atualiza SOMENTE seu subconjunto autorizado e PRESERVA integralmente vínculos fora de sua alçada!
+    const authorizedNext = [
+      ...new Set(rawRequested.filter((a) => (team.artists ?? []).includes(a) && actorArtistAuthorized(actorCtx, a))),
+    ];
+    link.artistScopeMode = 'selected';
+    link.artists = [...new Set([...outsideExisting, ...authorizedNext])];
+    logAccess(
+      state,
+      actor,
+      'Vínculos atualizados',
+      target.name +
+        ' · ' +
+        team.name +
+        ' (' +
+        (authorizedNext.join(', ') || 'nenhum artista no escopo autorizado') +
+        ')',
+      teamId,
+      target.id,
+    );
+    return link;
   }
+
+  const next = [...new Set(rawRequested.filter((a) => (team.artists ?? []).includes(a)))];
 
   // R11: Lista vazia [] grava explicitamente artistScopeMode='selected' (ZERO artistas, nunca todos!)
   const nextMode = actorCtx.isNineAdmin && options.artistScopeMode === 'all' ? 'all' : 'selected';
