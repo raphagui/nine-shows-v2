@@ -11,6 +11,7 @@ import { individual, requireValue, stamp, sum } from './economics.mjs';
 import { person } from './production.mjs';
 import {
   NINE_TEAM_ID,
+  actorArtistAuthorized,
   actorHandle,
   artistTeamId,
   canOpenShowFinance,
@@ -448,6 +449,7 @@ export function listTeamFees(state, actor, filters = {}) {
   for (const deal of state.deals ?? []) {
     for (const show of deal.shows ?? []) {
       if (!isShowParticipating(state, show)) continue;
+      if (!ctx.isNineAdmin && !actorArtistAuthorized(ctx, show.artist)) continue;
       const artTeam = artistTeamId(state, show.artist);
       const finTeam = showFinanceTeamId(state, show);
       const hasOb = Boolean(show.teamFeeObligation);

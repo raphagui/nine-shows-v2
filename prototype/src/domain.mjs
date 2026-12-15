@@ -129,6 +129,13 @@ function domainLinkArtistAuthorized(info, team, artist) {
   if (link.artistScopeMode === 'selected' || Array.isArray(link.artists)) {
     return Array.isArray(link.artists) && link.artists.includes(artist);
   }
+  if (
+    link.org === 'team-nine' &&
+    link.active &&
+    (link.roles ?? []).some(r => ['admin', 'seller', 'finance', 'manager'].includes(r))
+  ) {
+    return true;
+  }
   return false;
 }
 function showBelongsToTeamInfo(state, show, info, deal = null) {
@@ -184,7 +191,13 @@ export const canRead = (role, deal, state = null) => {
     if (info.isNineAdmin) {
       return !(deal.shows ?? []).some(s => isShowNonParticipating(state, s));
     }
-    return Boolean(roles.includes('seller') && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner));
+    const nineTeam = (state.teams ?? []).find(t => t.id === 'team-nine');
+    return Boolean(
+      roles.includes('seller') &&
+      !deal.externalSale &&
+      (info.role === deal.owner || info.person?.id === deal.owner) &&
+      (deal.shows ?? []).some(s => domainLinkArtistAuthorized(info, nineTeam, s.artist)),
+    );
   }
   return isAdmin(key) || (canSell(key) && key === deal.owner);
 };
@@ -195,6 +208,10 @@ export const canReadShow = (role, deal, show, state = null) => {
     if (!info.active) return false;
     if (info.ctx && info.ctx !== 'team-nine') {
       return showBelongsToTeamInfo(state, show, info, deal);
+    }
+    if (!info.isNineAdmin) {
+      const nineTeam = (state.teams ?? []).find(t => t.id === 'team-nine');
+      return domainLinkArtistAuthorized(info, nineTeam, show.artist);
     }
   }
   return true;
@@ -252,11 +269,13 @@ export const canSee = (role, show, state = null) => {
       return showBelongsToTeamInfo(state, show, info, d);
     }
     if (isShowNonParticipating(state, show)) return false;
-    if (roles.includes('seller') || roles.includes('finance') || roles.includes('manager')) return true;
+    const nineTeam = (state.teams ?? []).find(t => t.id === 'team-nine');
+    if (roles.includes('seller') || roles.includes('finance') || roles.includes('manager')) {
+      return domainLinkArtistAuthorized(info, nineTeam, show.artist);
+    }
     if (roles.includes('producer')) {
-      const nineTeam = (state.teams ?? []).find(t => t.id === 'team-nine');
       const assigned = show.productionAssignment === info.role || show.productionAssignment === info.person?.id;
-      return (assigned && domainLinkArtistAuthorized(info, nineTeam, show.artist)) || (roles.includes('seller') && show.owner === info.role);
+      return (assigned && domainLinkArtistAuthorized(info, nineTeam, show.artist)) || (roles.includes('seller') && show.owner === info.role && domainLinkArtistAuthorized(info, nineTeam, show.artist));
     }
     return false;
   }

@@ -3508,6 +3508,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (link2.artistScopeMode === "selected" || Array.isArray(link2.artists)) {
       return Array.isArray(link2.artists) && link2.artists.includes(artist);
     }
+    if (link2.org === "team-nine" && link2.active && (link2.roles ?? []).some((r) => ["admin", "seller", "finance", "manager"].includes(r))) {
+      return true;
+    }
     return false;
   }
   function showBelongsToTeamInfo(state2, show, info, deal = null) {
@@ -3554,7 +3557,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (info.isNineAdmin) {
         return !(deal.shows ?? []).some((s) => isShowNonParticipating(state2, s));
       }
-      return Boolean(roles.includes("seller") && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner));
+      const nineTeam = (state2.teams ?? []).find((t) => t.id === "team-nine");
+      return Boolean(
+        roles.includes("seller") && !deal.externalSale && (info.role === deal.owner || info.person?.id === deal.owner) && (deal.shows ?? []).some((s) => domainLinkArtistAuthorized(info, nineTeam, s.artist))
+      );
     }
     return isAdmin(key) || canSell(key) && key === deal.owner;
   };
@@ -3565,6 +3571,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!info.active) return false;
       if (info.ctx && info.ctx !== "team-nine") {
         return showBelongsToTeamInfo(state2, show, info, deal);
+      }
+      if (!info.isNineAdmin) {
+        const nineTeam = (state2.teams ?? []).find((t) => t.id === "team-nine");
+        return domainLinkArtistAuthorized(info, nineTeam, show.artist);
       }
     }
     return true;
@@ -3617,11 +3627,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         return showBelongsToTeamInfo(state2, show, info, d);
       }
       if (isShowNonParticipating(state2, show)) return false;
-      if (roles.includes("seller") || roles.includes("finance") || roles.includes("manager")) return true;
+      const nineTeam = (state2.teams ?? []).find((t) => t.id === "team-nine");
+      if (roles.includes("seller") || roles.includes("finance") || roles.includes("manager")) {
+        return domainLinkArtistAuthorized(info, nineTeam, show.artist);
+      }
       if (roles.includes("producer")) {
-        const nineTeam = (state2.teams ?? []).find((t) => t.id === "team-nine");
         const assigned = show.productionAssignment === info.role || show.productionAssignment === info.person?.id;
-        return assigned && domainLinkArtistAuthorized(info, nineTeam, show.artist) || roles.includes("seller") && show.owner === info.role;
+        return assigned && domainLinkArtistAuthorized(info, nineTeam, show.artist) || roles.includes("seller") && show.owner === info.role && domainLinkArtistAuthorized(info, nineTeam, show.artist);
       }
       return false;
     }
@@ -5355,11 +5367,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     if (!ctx.isExternalCtx) {
       if (!isShowParticipating(state2, show)) return false;
-      if (ctx.isSeller || ctx.isFinance || ctx.isManager) return true;
+      if (ctx.isSeller || ctx.isFinance || ctx.isManager) return actorArtistAuthorized(ctx, show.artist);
       if (ctx.isProducer) {
         const assigned = show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId;
         const inScopedArtists = actorArtistAuthorized(ctx, show.artist);
-        return assigned && inScopedArtists || ctx.isSeller && owner === ctx.id;
+        return assigned && inScopedArtists || ctx.isSeller && owner === ctx.id && inScopedArtists;
       }
       return false;
     }
@@ -5389,7 +5401,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return (targetDeal.shows ?? []).every((s) => isShowParticipating(state2, s));
     }
     return Boolean(
-      ctx.isSeller && !targetDeal.externalSale && (targetDeal.owner === ctx.id || targetDeal.owner === ctx.personId)
+      ctx.isSeller && !targetDeal.externalSale && (targetDeal.owner === ctx.id || targetDeal.owner === ctx.personId) && actorArtistAuthorized(ctx, show.artist)
     );
   }
   function canReadCommercial(state2, actor, deal) {
@@ -5402,7 +5414,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (ctx.isNineAdmin) {
       return (deal.shows ?? []).every((s) => isShowParticipating(state2, s));
     }
-    return Boolean(ctx.isSeller && !deal.externalSale && (deal.owner === ctx.id || deal.owner === ctx.personId));
+    return Boolean(
+      ctx.isSeller && !deal.externalSale && (deal.owner === ctx.id || deal.owner === ctx.personId) && (deal.shows ?? []).some((s) => actorArtistAuthorized(ctx, s.artist))
+    );
   }
   function canAccessProductionArea(state2, actor) {
     const ctx = resolveActor(state2, actor);
@@ -5422,9 +5436,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return Boolean(show.confirmedWith && show.artist === ctx.artistName);
     }
     if (!ctx.isExternalCtx) {
-      if (ctx.isManager) return true;
+      if (ctx.isManager) return actorArtistAuthorized(ctx, show.artist);
       return Boolean(
-        show.confirmedWith && prodTeam === NINE_TEAM_ID && (show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId)
+        show.confirmedWith && prodTeam === NINE_TEAM_ID && (show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId) && actorArtistAuthorized(ctx, show.artist)
       );
     }
     return Boolean(
@@ -5467,7 +5481,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return finTeam === ctx.ctx;
     }
     if (!ctx.isExternalCtx) {
-      return ctx.isFinance;
+      return Boolean(ctx.isFinance && actorArtistAuthorized(ctx, show.artist));
     }
     return Boolean(finTeam === ctx.ctx && actorArtistAuthorized(ctx, show.artist));
   }
@@ -5493,7 +5507,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!ctx.isExternalCtx) {
       const t = teamById(state2, artistTeamId(state2, artist));
       if (t?.participating === false) return false;
-      return ctx.isFinance || ctx.isManager;
+      return Boolean((ctx.isFinance || ctx.isManager) && actorArtistAuthorized(ctx, artist));
     }
     return (ctx.isManager || ctx.isFinance) && (ctx.team?.artists ?? []).includes(artist) && actorArtistAuthorized(ctx, artist);
   }
@@ -6273,7 +6287,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const entryTeamId = ctx?.ctx || NINE_TEAM_ID;
     const isOwnExternalTeam = Boolean(entryTeamId !== NINE_TEAM_ID);
     const record2 = productionRecord(state2, id);
-    const old = input2.id ? activeEntries(record2, isOwnExternalTeam ? entryTeamId : null).find((item2) => item2.id === input2.id) : void 0;
+    const old = input2.id ? activeEntries(record2, entryTeamId).find((item2) => item2.id === input2.id) : void 0;
     if (input2.id && !old) fail2("Lan\xE7amento indispon\xEDvel.");
     const entryId = old?.id ?? identifier(input2);
     if (!old && record2.entries.some((item2) => item2.id === entryId)) return;
@@ -6462,7 +6476,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const ctx = state2?.people ? resolveActor(state2, role) : null;
     const entryTeamId = ctx?.ctx || NINE_TEAM_ID;
     const record2 = productionRecord(state2, id);
-    const entry = activeEntries(record2, entryTeamId !== NINE_TEAM_ID ? entryTeamId : null).find((item2) => item2.id === entryId);
+    const entry = activeEntries(record2, entryTeamId).find((item2) => item2.id === entryId);
     if (!entry || activePayments(entry).length || !externalDue(entry) || entry.funding === "refund" || entry.shared) {
       fail2("H\xE1 um fato de pagamento informado ou o custo j\xE1 foi retirado. Use a corre\xE7\xE3o contextual.");
     }
@@ -6559,7 +6573,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const ctx = state2?.people ? resolveActor(state2, role) : null;
     const teamId = ctx?.ctx || NINE_TEAM_ID;
     const record2 = productionRecord(state2, id);
-    const entry = activeEntries(record2, teamId !== NINE_TEAM_ID ? teamId : null).find((item2) => item2.id === entryId);
+    const entry = activeEntries(record2, teamId).find((item2) => item2.id === entryId);
     if (!entry || !externalDue(entry)) fail2("Selecione um custo com pagamento ou reembolso a registrar.");
     return { record: record2, entry };
   }
@@ -7027,6 +7041,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     for (const deal of state2.deals ?? []) {
       for (const show of deal.shows ?? []) {
         if (!isShowParticipating(state2, show)) continue;
+        if (!ctx.isNineAdmin && !actorArtistAuthorized(ctx, show.artist)) continue;
         const artTeam = artistTeamId(state2, show.artist);
         const finTeam = showFinanceTeamId(state2, show);
         const hasOb = Boolean(show.teamFeeObligation);
@@ -12065,10 +12080,103 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (id === "nine-organization") return "Nine Shows";
     return fallback || id;
   }
-  function canonicalPersonId(state2, id) {
-    if (!id) return "";
-    const p = findPerson(state2, id);
-    return p?.id || id;
+  function buildIdentityIndex(state2) {
+    const aliasMap = /* @__PURE__ */ new Map();
+    const register = (ident, aliases) => {
+      for (const raw of aliases) {
+        const k = String(raw ?? "").trim();
+        if (k && !aliasMap.has(k)) aliasMap.set(k, ident);
+      }
+    };
+    const nineIdent = {
+      canonicalId: "org:nine-organization",
+      personId: "nine-organization",
+      receiverId: "nine-organization",
+      name: "Nine Shows"
+    };
+    register(nineIdent, ["nine-organization"]);
+    if (Array.isArray(state2?.people) && state2.people.length > 0) {
+      for (const p of state2.people) {
+        const ident = {
+          canonicalId: "person:" + p.id,
+          personId: p.id,
+          roleKey: p.roleKey || p.id,
+          receiverId: p.receiverId || null,
+          artist: p.artist || null,
+          name: p.name || p.id
+        };
+        const artistPayees = p.artist ? (state2.artistEconomics?.[p.artist] ?? []).map((v) => v.artistPayee).filter(Boolean) : [];
+        register(ident, [
+          p.id,
+          p.roleKey,
+          p.receiverId,
+          ROLES[p.roleKey]?.beneficiaryId,
+          ROLES[p.id]?.beneficiaryId,
+          state2.roleBeneficiaries?.[p.roleKey],
+          state2.roleBeneficiaries?.[p.id],
+          ...artistPayees
+        ]);
+      }
+    } else {
+      for (const [roleKey, entry] of Object.entries(ROLES)) {
+        const ident = {
+          canonicalId: "role:" + roleKey,
+          personId: roleKey,
+          roleKey,
+          receiverId: entry.beneficiaryId || null,
+          artist: entry.artist || null,
+          name: entry.name || roleKey
+        };
+        const artistPayees = entry.artist ? (state2?.artistEconomics?.[entry.artist] ?? []).map((v) => v.artistPayee).filter(Boolean) : [];
+        register(ident, [
+          roleKey,
+          entry.beneficiaryId,
+          state2?.roleBeneficiaries?.[roleKey],
+          ...artistPayees
+        ]);
+      }
+    }
+    for (const item2 of peopleCatalog(state2 || {})) {
+      if (!item2?.id || aliasMap.has(item2.id)) continue;
+      const ident = {
+        canonicalId: "receiver:" + item2.id,
+        personId: null,
+        roleKey: null,
+        receiverId: item2.id,
+        artist: null,
+        name: item2.name || item2.id
+      };
+      register(ident, [item2.id]);
+    }
+    return {
+      resolve(rawId, fallbackText = "") {
+        const id = String(rawId ?? "").trim();
+        if (id && aliasMap.has(id)) return aliasMap.get(id);
+        if (id) {
+          return {
+            canonicalId: "id:" + id,
+            personId: null,
+            receiverId: id,
+            name: String(fallbackText || personDisplayName(state2, id, id)).trim()
+          };
+        }
+        const txt = String(fallbackText ?? "").trim();
+        if (txt) {
+          return {
+            canonicalId: "unregistered:" + norm2(txt),
+            personId: null,
+            receiverId: null,
+            name: txt
+          };
+        }
+        return {
+          canonicalId: "unknown",
+          personId: null,
+          receiverId: null,
+          name: "Destinat\xE1rio n\xE3o identificado"
+        };
+      }
+    };
   }
   function isShowAuthorizedForMode(state2, actor, ctx, viewMode, deal, show) {
     if (state2?.people && !isShowParticipating(state2, show)) return false;
@@ -12100,6 +12208,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (state2?.people) {
         if (canOpenShowFinance(state2, actor, show)) return true;
         if (!ctx.isExternalCtx && show.confirmedWith) {
+          if (!ctx.isNineAdmin && !actorArtistAuthorized(ctx, show.artist)) return false;
           const finTeam = showFinanceTeamId(state2, show);
           if (finTeam !== NINE_TEAM_ID) {
             const fee = teamFeeSummary(state2, deal, show);
@@ -12155,7 +12264,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     const viewMode = modes.includes(options2.viewMode) ? options2.viewMode : modes[0];
     const cutoff = resolveObservationDate(state2, options2.cutoff);
-    const viewTeamId = viewMode === "team" || ctx.isExternalCtx ? ctx.ctx || actorTeamId(state2, actor) : NINE_TEAM_ID;
+    const isExternalScope = Boolean(ctx.isExternalCtx || viewMode === "team");
+    const viewTeamId = isExternalScope ? ctx.ctx || actorTeamId(state2, actor) : NINE_TEAM_ID;
+    const identityIndex = buildIdentityIndex(state2);
+    const actorIdentity = identityIndex.resolve(ctx.personId || ctx.id, ctx.name);
     const allowClients = ["institutional", "team", "seller"].includes(viewMode);
     const allowFinancials = ["institutional", "team", "finance", "artist"].includes(viewMode);
     const allowCosts = ["institutional", "team", "finance", "producer"].includes(viewMode);
@@ -12190,10 +12302,113 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const seenTransfers = /* @__PURE__ */ new Set();
     const seenPlans = /* @__PURE__ */ new Set();
     const seenDealIds = /* @__PURE__ */ new Set();
+    const projectShowCommissions = (show, rec, pos, saleDate) => {
+      if (!pos) return;
+      const allowCommMode = isExternalScope ? viewMode === "team" || viewMode === "finance" : ["institutional", "finance", "seller"].includes(viewMode);
+      if (!allowCommMode) return;
+      const commRow = pos.rows.find((r) => r.kind === "commission");
+      if (!commRow) return;
+      const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || "", commRow.payee?.name || "");
+      const sellerOwnsObligation = viewMode !== "seller" || creditor.canonicalId === actorIdentity.canonicalId;
+      if (!rec.canceled && sellerOwnsObligation) {
+        const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
+        commEstimated.push({
+          show: rec,
+          amount: estAmt != null ? toBig(estAmt) : null,
+          date: saleDate,
+          kind: commRow.right ? "Comiss\xE3o constitu\xEDda" : "Comiss\xE3o prevista",
+          extra: creditor.name,
+          beneficiaryId: creditor.canonicalId,
+          beneficiaryName: creditor.name
+        });
+        const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - toBig(commRow.paid ?? 0n) : null;
+        if (remAmt == null || remAmt > 0n) {
+          commDue.push({
+            show: rec,
+            amount: remAmt,
+            date: saleDate,
+            kind: "Comiss\xE3o devida (posi\xE7\xE3o vigente hoje)",
+            extra: creditor.name,
+            beneficiaryId: creditor.canonicalId,
+            beneficiaryName: creditor.name
+          });
+        }
+      }
+      for (const pay of commRow.facts ?? []) {
+        if (pay.voided) continue;
+        const isDivergentPay = Boolean(
+          pay.divergence || pay.recipient && creditor.name && norm2(pay.recipient) !== norm2(creditor.name)
+        );
+        const payRecipient = isDivergentPay ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : identityIndex.resolve(pay.personId || commRow.personId || commRow.payee?.id || "", pay.recipient || creditor.name);
+        if (viewMode === "seller" && payRecipient.canonicalId !== actorIdentity.canonicalId) {
+          continue;
+        }
+        commPaid.push({
+          show: rec,
+          amount: toBig(pay.amount),
+          date: dateSlice(pay.date || pay.paidAt || pay.at),
+          kind: "Comiss\xE3o paga",
+          extra: payRecipient.name,
+          beneficiaryId: payRecipient.canonicalId,
+          beneficiaryName: payRecipient.name
+        });
+      }
+    };
     for (const deal of state2.deals ?? []) {
       const authShows = (deal.shows ?? []).filter(
         (s) => isShowAuthorizedForMode(state2, actor, ctx, viewMode, deal, s)
       );
+      if (viewMode === "seller" && !ctx.isExternalCtx) {
+        const authIdsLocal = new Set(authShows.map((s) => s.id));
+        for (const s of deal.shows ?? []) {
+          if (authIdsLocal.has(s.id)) continue;
+          if (state2?.people && !isShowParticipating(state2, s)) continue;
+          if (!s.confirmedWith) continue;
+          if (!(ctx.artistScopeMode === "all" || actorArtistAuthorized(ctx, s.artist))) continue;
+          const finTeamId = showFinanceTeamId(state2, s);
+          const fallbackTeam = finTeamId || artistTeamId(state2, s.artist) || NINE_TEAM_ID;
+          const isNineManaged = finTeamId === NINE_TEAM_ID || !finTeamId && fallbackTeam === NINE_TEAM_ID;
+          if (!isNineManaged) continue;
+          let thirdPartyPos = null;
+          try {
+            thirdPartyPos = position(state2, s.id, { viewTeamId: NINE_TEAM_ID });
+          } catch {
+            thirdPartyPos = null;
+          }
+          if (!thirdPartyPos) continue;
+          const loc = parseVenueLocation(state2, s);
+          const sSaleDate = extractConfirmationDate(deal, s);
+          const sanitizedRec = {
+            id: s.id,
+            dealId: deal.id,
+            artist: s.artist,
+            title: s.title,
+            teamId: NINE_TEAM_ID,
+            team: teamName(state2, NINE_TEAM_ID),
+            isNineManaged: true,
+            isExternalSale: false,
+            opCategory: "full",
+            sellerId: "",
+            seller: "Outro vendedor",
+            clientId: "",
+            client: "",
+            city: loc.city,
+            uf: loc.uf,
+            venueId: loc.venueId,
+            venue: loc.venue,
+            saleDate: sSaleDate,
+            showDate: dateSlice(effectiveDate(s) || s.date),
+            cancelDate: extractCancellationDate(s),
+            confirmedEver: true,
+            canceled: s.phase === "canceled",
+            gross: null,
+            cache: null,
+            routeHash: "",
+            isOwnCommissionOnly: true
+          };
+          projectShowCommissions(s, sanitizedRec, thirdPartyPos, sSaleDate);
+        }
+      }
       if (!authShows.length) continue;
       const clientObj = (state2.clients ?? []).find((c) => c.id === deal.clientId);
       const clientName = allowClients ? clientObj?.name || "Contratante n\xE3o informado" : "";
@@ -12341,7 +12556,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           }
         }
         if (allowFinancials && viewMode !== "artist" && confirmedEver && feeInfo?.applicable) {
-          const allowThisFee = viewMode === "institutional" || viewMode === "finance" || viewMode === "team" && feeInfo.debtorTeamId === viewTeamId;
+          const allowThisFee = isExternalScope ? feeInfo.debtorTeamId === viewTeamId : viewMode === "institutional" || viewMode === "finance";
           if (allowThisFee && !canceled) {
             taxesDue.push({
               show: rec,
@@ -12400,72 +12615,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             }
           }
         }
-        if (confirmedEver && pos && !canceled && (viewMode === "institutional" || viewMode === "finance" || viewMode === "seller" || viewMode === "team")) {
-          const commRow = pos.rows.find((r) => r.kind === "commission");
-          if (commRow) {
-            const payeeId = canonicalPersonId(state2, commRow.payee?.id || commRow.personId || deal.owner);
-            const sellerOwnsComm = viewMode !== "seller" || payeeId === ctx.personId || payeeId === ctx.id || deal.owner === ctx.id;
-            if (sellerOwnsComm) {
-              const payeeName = personDisplayName(state2, payeeId, sellerName);
-              const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
-              commEstimated.push({
-                show: rec,
-                amount: estAmt != null ? toBig(estAmt) : null,
-                date: saleDate,
-                kind: commRow.right ? "Comiss\xE3o constitu\xEDda" : "Comiss\xE3o prevista",
-                extra: payeeName,
-                beneficiaryId: payeeId,
-                beneficiaryName: payeeName
-              });
-              const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - toBig(commRow.paid ?? 0n) : null;
-              if (remAmt == null || remAmt > 0n) {
-                commDue.push({
-                  show: rec,
-                  amount: remAmt,
-                  date: saleDate,
-                  kind: "Comiss\xE3o devida (posi\xE7\xE3o vigente hoje)",
-                  extra: payeeName,
-                  beneficiaryId: payeeId,
-                  beneficiaryName: payeeName
-                });
-              }
-              for (const pay of commRow.facts ?? []) {
-                if (pay.voided) continue;
-                const pBenId = canonicalPersonId(state2, pay.recipient || pay.payeeId || payeeId);
-                commPaid.push({
-                  show: rec,
-                  amount: toBig(pay.amount),
-                  date: dateSlice(pay.date || pay.paidAt || pay.at) || saleDate,
-                  kind: "Comiss\xE3o paga",
-                  extra: personDisplayName(state2, pBenId, payeeName),
-                  beneficiaryId: pBenId,
-                  beneficiaryName: personDisplayName(state2, pBenId, payeeName)
-                });
-              }
-            }
-          }
+        if (confirmedEver && pos) {
+          projectShowCommissions(show, rec, pos, saleDate);
         }
         if (allowCosts && confirmedEver) {
           const prod = productionRecord(state2, show.id);
-          const teamFilter = viewMode === "team" ? viewTeamId : isNineManaged ? NINE_TEAM_ID : null;
+          const teamFilter = isExternalScope ? viewTeamId : NINE_TEAM_ID;
           const entries = activeEntries(prod, teamFilter).filter(
-            (e) => e.classifications?.at(-1)?.category !== "external"
+            (e) => e.classifications?.at(-1)?.category !== "external" && (!isExternalScope || (e.teamId || NINE_TEAM_ID) === viewTeamId && e.funding !== "nine")
           );
           for (const e of entries) {
             const recObj = receiver(state2, e);
-            const benId = canonicalPersonId(state2, recObj?.id || e.personId || "desc:" + (e.description || e.id));
-            const benName = recObj?.name || entryName(state2, e) || e.description || "Fornecedor avulso";
+            const hasLinkedCreditor = Boolean(e.receiverId || e.personId || e.recipient);
+            const creditorIdent = identityIndex.resolve(
+              e.receiverId || (!e.recipient ? e.personId : "") || "",
+              recObj?.name || entryName(state2, e) || e.recipient || e.description || "Fornecedor avulso"
+            );
             const desc = e.description || (e.kind === "team" ? "Equipe de produ\xE7\xE3o" : "Despesa de produ\xE7\xE3o");
             for (const pay of activePayments(e)) {
+              const payIdent = pay.divergence || !hasLinkedCreditor ? identityIndex.resolve(pay.receiverId || pay.payeeId || "", pay.recipient || creditorIdent.name) : creditorIdent;
               expensesPaid.push({
                 show: rec,
                 amount: toBig(pay.amount),
                 date: dateSlice(pay.date || pay.at) || showDate || saleDate,
-                kind: "Despesa paga",
-                extra: benName,
+                kind: pay.divergence ? "Despesa paga (destinat\xE1rio divergente)" : "Despesa paga",
+                extra: payIdent.name,
                 description: desc,
-                beneficiaryId: benId,
-                beneficiaryName: benName
+                beneficiaryId: payIdent.canonicalId,
+                beneficiaryName: payIdent.name
               });
             }
             const prevPaid = knownPreviouslyPaid(e);
@@ -12475,10 +12652,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 amount: toBig(prevPaid),
                 date: dateSlice(e.date || e.at) || showDate || saleDate,
                 kind: "Despesa paga (pr\xE9via)",
-                extra: benName,
+                extra: creditorIdent.name,
                 description: desc,
-                beneficiaryId: benId,
-                beneficiaryName: benName
+                beneficiaryId: creditorIdent.canonicalId,
+                beneficiaryName: creditorIdent.name
               });
             }
             if (externalDue(e)) {
@@ -12489,10 +12666,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   amount: bal != null ? toBig(bal) : null,
                   date: showDate || saleDate,
                   kind: "Despesa a pagar (posi\xE7\xE3o vigente hoje)",
-                  extra: benName,
+                  extra: creditorIdent.name,
                   description: desc,
-                  beneficiaryId: benId,
-                  beneficiaryName: benName
+                  beneficiaryId: creditorIdent.canonicalId,
+                  beneficiaryName: creditorIdent.name
                 });
               }
             }
@@ -12501,22 +12678,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (allowFinancials && confirmedEver && pos) {
           const shareRows = pos.rows.filter((r) => r.kind === "share");
           for (const sr of shareRows) {
-            const benId = canonicalPersonId(state2, sr.payee?.id || sr.personId);
-            const benName = personDisplayName(state2, benId, sr.name || show.artist);
+            const shareIdent = identityIndex.resolve(sr.personId || sr.payee?.id || "", sr.name || show.artist);
             if (viewMode === "artist") {
-              const isArtistSelf = benId === ctx.personId || benId === ctx.person?.receiverId || norm2(benName) === norm2(ctx.artistName);
+              const isArtistSelf = shareIdent.canonicalId === actorIdentity.canonicalId || shareIdent.artist && shareIdent.artist === ctx.artistName;
               if (!isArtistSelf) continue;
             }
             for (const pay of sr.facts ?? []) {
               if (pay.voided) continue;
+              const isDivShare = Boolean(
+                pay.divergence || pay.recipient && shareIdent.name && norm2(pay.recipient) !== norm2(shareIdent.name)
+              );
+              const payShareIdent = isDivShare ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : shareIdent;
               sharesPaid.push({
                 show: rec,
                 amount: toBig(pay.amount),
                 date: dateSlice(pay.date || pay.paidAt || pay.at) || closeDate || saleDate,
                 kind: "Carreira paga",
-                extra: benName,
-                beneficiaryId: benId,
-                beneficiaryName: benName
+                extra: payShareIdent.name,
+                beneficiaryId: payShareIdent.canonicalId,
+                beneficiaryName: payShareIdent.name
               });
             }
             const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
@@ -12527,9 +12707,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   amount: shareVal != null ? toBig(shareVal) : null,
                   date: closeDate || saleDate,
                   kind: "Resultado carreira fechado (v" + latestClosure.version + ")",
-                  extra: benName,
-                  beneficiaryId: benId,
-                  beneficiaryName: benName
+                  extra: shareIdent.name,
+                  beneficiaryId: shareIdent.canonicalId,
+                  beneficiaryName: shareIdent.name
                 });
               } else {
                 sharesProvisional.push({
@@ -12537,9 +12717,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                   amount: shareVal != null ? toBig(shareVal) : null,
                   date: saleDate,
                   kind: "Resultado carreira provis\xF3rio (em andamento)",
-                  extra: benName,
-                  beneficiaryId: benId,
-                  beneficiaryName: benName
+                  extra: shareIdent.name,
+                  beneficiaryId: shareIdent.canonicalId,
+                  beneficiaryName: shareIdent.name
                 });
               }
             }
@@ -12561,36 +12741,85 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!seenDealIds.has(deal.id)) {
         seenDealIds.add(deal.id);
         const repShow = dealRecords[0];
+        const dealRecordById = new Map(dealRecords.map((r) => [r.id, r]));
         const allDealShows = deal.shows ?? [];
         const activeDealShows = allDealShows.filter((s) => s.phase !== "canceled");
+        const activeConfirmedDealIds = activeDealShows.filter((s) => Boolean(s.confirmedWith)).map((s) => s.id);
         const confirmedActiveAuth = dealRecords.filter((r) => r.confirmedEver && !r.canceled);
         const pg = priceGroups(deal);
         const agVal = agreementValue(deal);
-        let unattributedGlobal = 0n;
-        if (allDealShows.length > 1 && confirmedActiveAuth.length > 0 && viewMode !== "team") {
+        const makePackageAggregateRec = (memberRecs, fallbackRec = repShow, countOverride = null) => {
+          const recs = memberRecs.length ? memberRecs : [fallbackRec];
+          const uniqField = (field3, multiLabel) => {
+            const u = [...new Set(recs.map((r) => r?.[field3]).filter(Boolean))];
+            return u.length === 1 ? u[0] : multiLabel;
+          };
+          const base = recs[0] || fallbackRec;
+          return {
+            ...base,
+            id: "",
+            packageCount: countOverride ?? recs.length,
+            isPackageAggregate: true,
+            artist: uniqField("artist", "Pacote global (sem divis\xE3o por artista)"),
+            title: deal.terms || recs.map((r) => r?.title).filter(Boolean).join(" + ") || base?.title || "Pacote comercial",
+            city: uniqField("city", "M\xFAltiplas cidades (pacote)"),
+            uf: uniqField("uf", "M\xFAltiplas UFs (pacote)"),
+            venue: uniqField("venue", "M\xFAltiplos locais (pacote)"),
+            team: uniqField("team", "M\xFAltiplas equipes (pacote)"),
+            gross: null,
+            cache: null,
+            routeHash: base?.routeHash || ""
+          };
+        };
+        const packageGroups = [];
+        if (allDealShows.length > 1) {
           for (const group of pg) {
             if (group.total == null) continue;
-            const groupMembers = group.shows.filter((s) => s.phase !== "canceled" && s.confirmedWith);
-            if (!groupMembers.length) continue;
-            const allHaveInd = groupMembers.every((s) => individual(deal, s) != null);
-            if (!allHaveInd) {
-              const sumKnownInd = bigSum(groupMembers.map((s) => individual(deal, s) ?? 0));
-              const diff = BigInt(group.total) - sumKnownInd;
-              if (diff > 0n) unattributedGlobal += diff;
-            }
+            const everMembers = group.shows.filter((s) => Boolean(s.confirmedWith));
+            if (!everMembers.length) continue;
+            const allEverHaveInd = everMembers.every((s) => individual(deal, s) != null);
+            if (allEverHaveInd) continue;
+            const activeMembers = everMembers.filter((s) => s.phase !== "canceled");
+            const canceledMembers = everMembers.filter((s) => s.phase === "canceled");
+            const sumInd = (arr) => bigSum(arr.map((s) => individual(deal, s) ?? 0));
+            const everIds = everMembers.map((s) => s.id);
+            const authMemberRecs = everIds.map((id) => dealRecordById.get(id)).filter(Boolean);
+            const groupSaleDates = everMembers.map((s) => extractConfirmationDate(deal, s)).filter(Boolean).sort();
+            const groupCancelDates = canceledMembers.map((s) => extractCancellationDate(s)).filter(Boolean).sort();
+            packageGroups.push({
+              dealId: deal.id,
+              groupTotal: BigInt(group.total),
+              everConfirmedIds: everIds,
+              activeConfirmedIds: activeMembers.map((s) => s.id),
+              canceledConfirmedIds: canceledMembers.map((s) => s.id),
+              unknownEverIds: everMembers.filter((s) => individual(deal, s) == null).map((s) => s.id),
+              unknownActiveIds: activeMembers.filter((s) => individual(deal, s) == null).map((s) => s.id),
+              unknownCanceledIds: canceledMembers.filter((s) => individual(deal, s) == null).map((s) => s.id),
+              knownEverSum: sumInd(everMembers),
+              knownActiveSum: sumInd(activeMembers),
+              knownCanceledSum: sumInd(canceledMembers),
+              saleDate: groupSaleDates[0] || repShow?.saleDate || null,
+              latestCancelDate: groupCancelDates.at(-1) || null,
+              aggregateRec: makePackageAggregateRec(authMemberRecs, repShow, everMembers.length)
+            });
           }
         }
         dealsMap.set(deal.id, {
           dealId: deal.id,
           repShow,
+          packageAggregateRec: makePackageAggregateRec(dealRecords, repShow, allDealShows.length),
           shows: dealRecords,
+          allDealShowIds: allDealShows.map((s) => s.id),
+          allActiveConfirmedIds: activeConfirmedDealIds,
           agreementTotal: agVal?.total != null ? toBig(agVal.total) : null,
-          unattributedGlobal,
-          allActiveCount: activeDealShows.length
+          packageGroups,
+          allActiveCount: activeDealShows.length,
+          datedPlanSum: 0n
         });
         if (allowFinancials && viewMode !== "artist") {
           for (const rf of deal.refunds ?? []) {
             if (rf.voided) continue;
+            if (isExternalScope && rf.teamId && rf.teamId !== viewTeamId) continue;
             const targetRec = dealRecords.find((r) => r.id === rf.showId) || repShow;
             refunds.push({
               show: targetRec,
@@ -12609,33 +12838,64 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             if (seenReceipts.has(rk)) continue;
             seenReceipts.add(rk);
             const custodian = receiptCustodianTeamId(state2, deal, entry);
-            if (viewMode === "team") {
-              const authIds = new Set(dealRecords.map((r) => r.id));
-              const attrToUs = (entry.attributions ?? []).some((a) => authIds.has(a.showId));
-              const heldByUs = custodian === viewTeamId;
-              if (!heldByUs && !attrToUs) continue;
-            }
-            const targetShow = dealRecords.find((r) => (entry.attributions ?? []).some((a) => a.showId === r.id)) || repShow;
-            const isUnknownOrigin = !entry.book || entry.book === "unknown" || entry.book === "internal" && !entry.holder;
+            const isUnknownOrigin = !entry.book || entry.book === "unknown" || entry.book === "internal" && !entry.holder || entry.book === "external" && !custodian;
             const holderTeam = isUnknownOrigin ? null : custodian;
-            const holderLabel = isUnknownOrigin ? "Origem pendente de confer\xEAncia" : holderTeam === NINE_TEAM_ID ? "Nine Shows (" + personDisplayName(state2, entry.holder, "Nine") + ")" : teamName(state2, holderTeam || entry.holderTeamId) + (entry.holder ? " \xB7 " + personDisplayName(state2, entry.holder, "") : "");
+            if (isExternalScope && holderTeam !== viewTeamId) {
+              continue;
+            }
+            const link2 = receiptLink(deal, entry);
+            const rawScopeIds = !link2.issue && Array.isArray(link2.scope) && link2.scope.length ? link2.scope : allDealShows.map((s) => s.id);
+            const allocByShow = {};
+            let unallocated = 0n;
+            const totalAmt = toBig(entry.amount);
+            if (allDealShows.length === 1) {
+              allocByShow[allDealShows[0].id] = totalAmt;
+            } else if (rawScopeIds.length === 1) {
+              allocByShow[rawScopeIds[0]] = totalAmt;
+            } else {
+              const assignedVals = receiptAssignments(entry, deal);
+              let sumAssigned = 0n;
+              for (const [sId, rawV] of Object.entries(assignedVals)) {
+                if (rawV == null) continue;
+                const bv = toBig(rawV);
+                if (bv > 0n) {
+                  allocByShow[sId] = bv;
+                  sumAssigned += bv;
+                } else if (bv === 0n) {
+                  allocByShow[sId] = 0n;
+                }
+              }
+              if (sumAssigned <= totalAmt) {
+                unallocated = totalAmt - sumAssigned;
+              } else {
+                unallocated = totalAmt;
+              }
+            }
+            const scopeTouchesAuth = rawScopeIds.some((id) => dealRecordById.has(id));
+            if (!scopeTouchesAuth) continue;
+            const holderLabel = isUnknownOrigin ? "Titular pendente de identifica\xE7\xE3o" : holderTeam === NINE_TEAM_ID ? "Nine Shows (" + personDisplayName(state2, entry.holder, "Nine") + ")" : teamName(state2, holderTeam || entry.holderTeamId) + (entry.holder ? " \xB7 " + personDisplayName(state2, entry.holder, "") : "");
             receipts3.push({
               id: rk,
-              show: targetShow,
               dealId: deal.id,
-              amount: toBig(entry.amount),
-              date: dateSlice(entry.date || entry.at) || targetShow.saleDate,
+              packageRec: dealsMap.get(deal.id).packageAggregateRec,
+              scopeShowIds: rawScopeIds,
+              allocByShow,
+              unallocated,
+              hasExplicitAttribution: Object.keys(allocByShow).length > 0,
+              amount: totalAmt,
+              date: dateSlice(entry.date || entry.at),
               custodianTeamId: holderTeam,
               isNineCustody: holderTeam === NINE_TEAM_ID,
               isExternalCustody: Boolean(holderTeam && holderTeam !== NINE_TEAM_ID),
               isUnknownOrigin,
-              kind: isUnknownOrigin ? "Recebimento sem origem confirmada" : "Recebimento de contratante",
+              kind: isUnknownOrigin ? "Recebimento com titular n\xE3o identificado" : "Recebimento de contratante",
               extra: holderLabel
             });
           }
           if (confirmedActiveAuth.length > 0) {
             const dealInst = deal.installments ?? [];
             let datedSum = 0n;
+            const planScopeIds = activeConfirmedDealIds.length ? activeConfirmedDealIds : allDealShows.map((s) => s.id);
             for (const inst of dealInst) {
               if (inst.amount == null || BigInt(inst.amount) <= 0n) continue;
               const ik = deal.id + "::" + (inst.id || inst.date + ":" + inst.amount);
@@ -12644,12 +12904,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               const dIso = dateSlice(inst.date);
               if (!dIso) continue;
               datedSum += toBig(inst.amount);
-              if (viewMode === "team" && deal.shows.length > authShows.length) {
-                continue;
-              }
               plans.push({
                 id: ik,
-                show: confirmedActiveAuth[0],
+                show: planScopeIds.length === 1 ? dealRecordById.get(planScopeIds[0]) || confirmedActiveAuth[0] : dealsMap.get(deal.id).packageAggregateRec,
+                scopeShowIds: planScopeIds,
                 dealId: deal.id,
                 amount: toBig(inst.amount),
                 date: dIso,
@@ -12664,19 +12922,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             const tk = deal.id + "::" + tr.id;
             if (seenTransfers.has(tk)) continue;
             seenTransfers.add(tk);
-            if (viewMode === "team" && tr.fromTeamId !== viewTeamId && tr.toTeamId !== viewTeamId) {
-              continue;
+            if (isExternalScope) {
+              if (tr.fromTeamId !== viewTeamId && tr.toTeamId !== viewTeamId) continue;
+              if (!dealRecords.some((r) => r.teamId === viewTeamId)) continue;
             }
-            const targetShow = dealRecords.find((r) => r.teamId === tr.toTeamId || r.teamId === tr.fromTeamId) || repShow;
+            const matchingShows = dealRecords.filter(
+              (r) => isExternalScope ? r.teamId === viewTeamId : r.teamId === tr.toTeamId || r.teamId === tr.fromTeamId
+            );
+            if (!matchingShows.length) continue;
+            const targetShow = matchingShows.length === 1 ? matchingShows[0] : makePackageAggregateRec(matchingShows, matchingShows[0]);
             transfers.push({
               id: tk,
               show: targetShow,
+              scopeShowIds: matchingShows.map((r) => r.id),
               dealId: deal.id,
               amount: toBig(tr.amount),
-              date: dateSlice(tr.date || tr.at) || targetShow.saleDate,
+              date: dateSlice(tr.date || tr.at),
               fromTeamId: tr.fromTeamId,
               toTeamId: tr.toTeamId,
-              kind: viewMode === "team" ? tr.toTeamId === viewTeamId ? "Repasse recebido de outra equipe" : "Repasse enviado a outra equipe" : "Repasse realizado entre equipes",
+              kind: isExternalScope ? tr.toTeamId === viewTeamId ? "Repasse recebido de outra equipe" : "Repasse enviado a outra equipe" : "Repasse realizado entre equipes",
               extra: teamName(state2, tr.fromTeamId) + " \u2192 " + teamName(state2, tr.toTeamId)
             });
           }
@@ -12685,12 +12949,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             if (tPos?.isMixed && Array.isArray(tPos.obligations)) {
               for (const ob of tPos.obligations) {
                 if (!ob.pending || ob.pending <= 0n) continue;
-                if (viewMode === "team" && ob.fromTeamId !== viewTeamId && ob.toTeamId !== viewTeamId) {
-                  continue;
+                if (isExternalScope) {
+                  if (ob.fromTeamId !== viewTeamId && ob.toTeamId !== viewTeamId) continue;
+                  if (!dealRecords.some((r) => r.teamId === viewTeamId)) continue;
                 }
-                const targetShow = dealRecords.find((r) => r.teamId === ob.toTeamId || r.teamId === ob.fromTeamId) || repShow;
+                const matchingShows = dealRecords.filter(
+                  (r) => isExternalScope ? r.teamId === viewTeamId : r.teamId === ob.toTeamId || r.teamId === ob.fromTeamId
+                );
+                if (!matchingShows.length) continue;
+                const targetShow = matchingShows.length === 1 ? matchingShows[0] : makePackageAggregateRec(matchingShows, matchingShows[0]);
                 transitPending.push({
                   show: targetShow,
+                  scopeShowIds: matchingShows.map((r) => r.id),
                   dealId: deal.id,
                   amount: toBig(ob.pending),
                   date: targetShow.saleDate || cutoff,
@@ -13001,34 +13271,131 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const soldExtAcc = soldActive.filter((s) => s.isExternalSale);
     const soldCanceledCohort = authShows.filter((s) => s.confirmedEver && s.canceled && inRange(s.saleDate, range));
     const canceledEvents = authShows.filter((s) => s.confirmedEver && s.canceled && inRange(s.cancelDate, range));
-    const unattrEntriesFor = (showSubset, kindLabel) => {
-      const subIds = new Set(showSubset.map((s) => s.id));
+    const toSaleEntries = (subset, kindLabel, mode = "active") => {
+      const subIds = new Set(subset.map((s) => s.id));
       const list = [];
+      const coveredUnknownIds = /* @__PURE__ */ new Set();
+      for (const s of subset) {
+        if (s.gross != null) {
+          list.push({
+            s,
+            v: s.gross,
+            d: mode === "cancelEvent" ? s.cancelDate : s.saleDate,
+            kind: kindLabel,
+            extra: s.seller
+          });
+        }
+      }
       for (const d of projection.deals) {
-        if (!d.unattributedGlobal || d.unattributedGlobal <= 0n) continue;
-        const matched = d.shows.filter((s) => subIds.has(s.id));
-        if (!matched.length) continue;
-        const rep = matched[0];
-        list.push({
-          s: rep,
-          v: d.unattributedGlobal,
-          d: rep.saleDate,
-          kind: kindLabel + " (valor global do pacote)",
-          extra: rep.seller + " \xB7 " + matched.length + " apresenta\xE7\xF5es sem pre\xE7o individual"
-        });
+        for (const pg of d.packageGroups ?? []) {
+          const allEverInAuthFilter = pg.everConfirmedIds.every((id) => authShowSet.has(id));
+          if (mode === "active") {
+            const matchedUnknown = pg.unknownActiveIds.filter((id) => subIds.has(id));
+            if (!matchedUnknown.length) continue;
+            matchedUnknown.forEach((id) => coveredUnknownIds.add(id));
+            const allActiveInSubset = pg.activeConfirmedIds.length > 0 && pg.activeConfirmedIds.every((id) => subIds.has(id));
+            if (allEverInAuthFilter && allActiveInSubset) {
+              const diff = pg.groupTotal - pg.knownActiveSum;
+              if (diff >= 0n) {
+                list.push({
+                  s: pg.aggregateRec,
+                  v: diff,
+                  d: pg.saleDate,
+                  kind: kindLabel + " (valor global do pacote)",
+                  extra: pg.aggregateRec.seller + " \xB7 " + pg.activeConfirmedIds.length + " apresenta\xE7\xF5es vigentes no pacote"
+                });
+              }
+            } else {
+              for (const id of matchedUnknown) {
+                const rec = showById.get(id);
+                if (rec) {
+                  list.push({
+                    s: rec,
+                    v: null,
+                    d: rec.saleDate,
+                    kind: "Pacote global sem valor individual atribu\xEDdo",
+                    extra: "Valor global compartilhado com outra apresenta\xE7\xE3o fora deste recorte"
+                  });
+                }
+              }
+            }
+          } else if (mode === "original") {
+            const matchedUnknown = pg.unknownEverIds.filter((id) => subIds.has(id));
+            if (!matchedUnknown.length) continue;
+            matchedUnknown.forEach((id) => coveredUnknownIds.add(id));
+            const allEverInSubset = pg.everConfirmedIds.every((id) => subIds.has(id));
+            if (allEverInAuthFilter && allEverInSubset) {
+              const diff = pg.groupTotal - pg.knownEverSum;
+              if (diff >= 0n) {
+                list.push({
+                  s: pg.aggregateRec,
+                  v: diff,
+                  d: pg.saleDate,
+                  kind: kindLabel + " (valor global do pacote)",
+                  extra: pg.aggregateRec.seller + " \xB7 " + pg.everConfirmedIds.length + " apresenta\xE7\xF5es no pacote original"
+                });
+              }
+            } else {
+              for (const id of matchedUnknown) {
+                const rec = showById.get(id);
+                if (rec) {
+                  list.push({
+                    s: rec,
+                    v: null,
+                    d: rec.saleDate,
+                    kind: "Pacote global sem valor individual atribu\xEDdo",
+                    extra: "Valor global compartilhado fora deste recorte"
+                  });
+                }
+              }
+            }
+          } else {
+            const matchedUnknown = pg.unknownCanceledIds.filter((id) => subIds.has(id));
+            if (!matchedUnknown.length) continue;
+            matchedUnknown.forEach((id) => coveredUnknownIds.add(id));
+            const isTotalGroupCanceled = pg.canceledConfirmedIds.length === pg.everConfirmedIds.length && pg.everConfirmedIds.length > 0;
+            const allCanceledInSubset = pg.canceledConfirmedIds.every((id) => subIds.has(id));
+            if (isTotalGroupCanceled && allEverInAuthFilter && allCanceledInSubset) {
+              const diff = pg.groupTotal - pg.knownCanceledSum;
+              if (diff >= 0n) {
+                list.push({
+                  s: pg.aggregateRec,
+                  v: diff,
+                  d: mode === "cancelEvent" ? pg.latestCancelDate : pg.saleDate,
+                  kind: kindLabel + " (pacote global integralmente cancelado)",
+                  extra: pg.aggregateRec.seller + " \xB7 " + pg.canceledConfirmedIds.length + " apresenta\xE7\xF5es canceladas"
+                });
+              }
+            } else {
+              for (const id of matchedUnknown) {
+                const rec = showById.get(id);
+                if (rec) {
+                  list.push({
+                    s: rec,
+                    v: null,
+                    d: mode === "cancelEvent" ? rec.cancelDate : rec.saleDate,
+                    kind: "Cancelamento parcial em pacote global sem valor individual",
+                    extra: "Valor individual n\xE3o discriminado no pacote"
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+      for (const s of subset) {
+        if (s.gross == null && !coveredUnknownIds.has(s.id)) {
+          list.push({
+            s,
+            v: null,
+            d: mode === "cancelEvent" ? s.cancelDate : s.saleDate,
+            kind: kindLabel + " (sem valor informado)",
+            extra: "Apresenta\xE7\xE3o confirmada sem valor comercial registrado"
+          });
+        }
       }
       return list;
     };
-    const toSaleEntries = (subset, kindLabel) => [
-      ...subset.filter((s) => s.gross != null).map((s) => ({
-        s,
-        v: s.gross,
-        d: s.saleDate,
-        kind: kindLabel,
-        extra: s.seller
-      })),
-      ...unattrEntriesFor(subset, kindLabel)
-    ];
     const feeApplicable = vm === "institutional" && (scope === "full" || scope === "all") || vm === "finance" && !projection.ctx.isExternalCtx;
     const taxApplicable = vm === "institutional" && scope !== "full" || vm === "team" || vm === "finance";
     const soldOwnApplicable = !(vm === "institutional" && scope === "external_accompanied") && vm !== "producer";
@@ -13040,13 +13407,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const commApplicable = ["institutional", "team", "finance", "seller"].includes(vm);
     const conversionApplicable = ["institutional", "team", "seller"].includes(vm);
     const soldBaseShows = vm === "team" || vm === "artist" ? soldActive : soldOwn;
-    const soldEntries = toSaleEntries(soldBaseShows, "Venda vigente");
-    const volumeEntries = toSaleEntries(soldActive, "Volume acompanhado vigente");
-    const extEntries = toSaleEntries(soldExtAcc, "Venda externa acompanhada");
-    const cancelCohortEntries = toSaleEntries(soldCanceledCohort, "Cancelamento (coorte de venda)");
-    const cancelEventEntries = toSaleEntries(canceledEvents, "Cancelamento ocorrido no per\xEDodo");
+    const soldEntries = toSaleEntries(soldBaseShows, "Venda vigente", "active");
+    const volumeEntries = toSaleEntries(soldActive, "Volume acompanhado vigente", "active");
+    const extEntries = toSaleEntries(soldExtAcc, "Venda externa acompanhada", "active");
+    const cancelCohortEntries = toSaleEntries(soldCanceledCohort, "Cancelamento (coorte de venda)", "cancelCohort");
+    const cancelEventEntries = toSaleEntries(canceledEvents, "Cancelamento ocorrido no per\xEDodo", "cancelEvent");
     const origShows = [...soldBaseShows, ...soldCanceledCohort.filter((s) => vm === "team" || vm === "artist" || !s.isExternalSale)];
-    const origEntries = toSaleEntries(origShows, "Volume originalmente vendido");
+    const origEntries = toSaleEntries(origShows, "Volume originalmente vendido", "original");
     const cacheEntries = soldActive.map((s) => ({
       s,
       v: s.cache,
@@ -13131,31 +13498,127 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       kind: "Negocia\xE7\xE3o em aberto (fora do denominador da convers\xE3o)",
       extra: n.show.seller
     }));
-    const inAuthFact = (f) => authShowSet.has(f.show.id);
-    const periodReceipts = projection.receipts.filter((r) => inAuthFact(r) && inRange(r.date, range));
-    const nineRecEntries = periodReceipts.filter((r) => r.isNineCustody).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
-    const extRecEntries = periodReceipts.filter((r) => r.isExternalCustody && (vm !== "team" || r.custodianTeamId === projection.viewTeamId)).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
-    const unknownRecEntries = periodReceipts.filter((r) => r.isUnknownOrigin).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
-    const allClientRecEntries = periodReceipts.filter((r) => vm !== "team" || r.custodianTeamId === projection.viewTeamId).map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    const isExternalCtx = Boolean(projection.ctx?.isExternalCtx || vm === "team");
+    const inAuthFact = (f) => (Array.isArray(f.scopeShowIds) && f.scopeShowIds.length ? f.scopeShowIds.some((id) => authShowSet.has(id)) : Boolean(f.show && authShowSet.has(f.show.id))) || Boolean(f.show?.isOwnCommissionOnly && matchesFilters(f.show, effectiveFilters, vm));
+    const expandReceiptEntries = (r) => {
+      if (!inRange(r.date, range)) return [];
+      const matchedIds = (r.scopeShowIds ?? []).filter((id) => authShowSet.has(id));
+      if (!matchedIds.length) return [];
+      const allScopeInSlice = (r.scopeShowIds ?? []).every((id) => authShowSet.has(id));
+      const out = [];
+      for (const id of matchedIds) {
+        const rec = showById.get(id);
+        if (!rec) continue;
+        const allocVal = r.allocByShow?.[id];
+        if (allocVal != null && allocVal > 0n) {
+          out.push({ s: rec, v: allocVal, d: r.date, kind: r.kind, extra: r.extra });
+        }
+      }
+      if (r.unallocated > 0n) {
+        if (allScopeInSlice) {
+          const targetRec = matchedIds.length === 1 ? showById.get(matchedIds[0]) : r.packageRec;
+          out.push({
+            s: targetRec,
+            v: r.unallocated,
+            d: r.date,
+            kind: matchedIds.length > 1 ? r.kind + " (pacote sem divis\xE3o por apresenta\xE7\xE3o)" : r.kind,
+            extra: r.extra
+          });
+        } else {
+          const firstRec = showById.get(matchedIds[0]);
+          if (firstRec) {
+            out.push({
+              s: firstRec,
+              v: null,
+              d: r.date,
+              kind: "Recebimento de pacote sem atribui\xE7\xE3o individual",
+              extra: r.extra + " \xB7 valor compartilhado com apresenta\xE7\xE3o fora do recorte"
+            });
+          }
+        }
+      }
+      return out;
+    };
+    const periodReceipts = projection.receipts.filter(
+      (r) => (r.scopeShowIds ?? []).some((id) => authShowSet.has(id))
+    );
+    const nineRecEntries = periodReceipts.filter((r) => r.isNineCustody).flatMap(expandReceiptEntries);
+    const extRecEntries = periodReceipts.filter((r) => r.isExternalCustody && (!isExternalCtx || r.custodianTeamId === projection.viewTeamId)).flatMap(expandReceiptEntries);
+    const unknownRecEntries = periodReceipts.filter((r) => r.isUnknownOrigin).flatMap(expandReceiptEntries);
+    const allClientRecEntries = periodReceipts.filter((r) => !isExternalCtx || r.custodianTeamId === projection.viewTeamId).flatMap(expandReceiptEntries);
     const periodRefunds = projection.refunds.filter((rf) => inAuthFact(rf) && inRange(rf.date, range)).map((rf) => ({ s: rf.show, v: rf.amount, d: rf.date, kind: rf.kind, extra: rf.extra }));
-    const periodPlanEntries = projection.plans.filter((pl) => inAuthFact(pl) && inRange(pl.date, range)).map((pl) => ({ s: pl.show, v: pl.amount, d: pl.date, kind: pl.kind, extra: pl.extra }));
-    const futurePlanEntries = projection.plans.filter((pl) => inAuthFact(pl) && pl.date >= projection.cutoff).map((pl) => ({ s: pl.show, v: pl.amount, d: pl.date, kind: "Previs\xE3o negociada futura", extra: pl.extra }));
+    const expandPlanEntry = (pl, kindOverride = null) => {
+      const scopeIds = pl.scopeShowIds ?? (pl.show?.id ? [pl.show.id] : []);
+      const matchedIds = scopeIds.filter((id) => authShowSet.has(id));
+      if (!matchedIds.length) return [];
+      const allInSlice = scopeIds.every((id) => authShowSet.has(id));
+      if (allInSlice) {
+        return [{ s: pl.show, v: pl.amount, d: pl.date, kind: kindOverride || pl.kind, extra: pl.extra }];
+      }
+      const firstRec = showById.get(matchedIds[0]);
+      return firstRec ? [
+        {
+          s: firstRec,
+          v: null,
+          d: pl.date,
+          kind: "Parcela de pacote compartilhado (sem divis\xE3o por apresenta\xE7\xE3o)",
+          extra: pl.extra
+        }
+      ] : [];
+    };
+    const periodPlanEntries = projection.plans.filter((pl) => inRange(pl.date, range)).flatMap((pl) => expandPlanEntry(pl));
+    const futureRange = rangeOverride ? [range[0] > projection.cutoff ? range[0] : projection.cutoff, range[1]] : [projection.cutoff, "2999-12-31"];
+    const futurePlanEntries = futureRange[0] <= futureRange[1] ? projection.plans.filter((pl) => inRange(pl.date, futureRange)).flatMap((pl) => expandPlanEntry(pl, "Previs\xE3o negociada futura")) : [];
+    const soldActiveSet = new Set(soldActive.map((s) => s.id));
     const soldDealIds = new Set(soldActive.map((s) => s.dealId));
     const unknownPlanEntries = [];
     for (const d of projection.deals) {
       if (!soldDealIds.has(d.dealId)) continue;
-      const matchedShows = d.shows.filter((s) => soldActive.some((a) => a.id === s.id));
+      const matchedShows = d.shows.filter((s) => soldActiveSet.has(s.id));
       if (!matchedShows.length) continue;
-      const dealContracted = vm === "team" ? bigSum(matchedShows.map((s) => s.gross ?? 0n)) : d.agreementTotal ?? bigSum(matchedShows.map((s) => s.gross ?? 0n));
+      const allDealActiveInSlice = (d.allActiveConfirmedIds ?? []).length > 0 && d.allActiveConfirmedIds.every((id) => soldActiveSet.has(id));
       const dated = d.datedPlanSum ?? 0n;
-      const uncovered = dealContracted - dated;
-      if (uncovered > 0n) {
+      if (dated === 0n && matchedShows.every((s) => s.gross != null)) {
+        for (const s of matchedShows) {
+          if (s.gross > 0n) {
+            unknownPlanEntries.push({
+              s,
+              v: s.gross,
+              d: s.saleDate,
+              kind: "Saldo contratado sem previs\xE3o datada (coorte)",
+              extra: "Condi\xE7\xE3o comercial sem datas de parcela"
+            });
+          }
+        }
+      } else if (allDealActiveInSlice) {
+        if (d.agreementTotal == null) {
+          unknownPlanEntries.push({
+            s: d.packageAggregateRec,
+            v: null,
+            d: matchedShows[0].saleDate,
+            kind: "Saldo contratado sem base conhecida",
+            extra: "Valor comercial n\xE3o definido"
+          });
+        } else {
+          const uncovered = d.agreementTotal - dated;
+          if (uncovered > 0n) {
+            const targetRec = matchedShows.length === 1 ? matchedShows[0] : d.packageAggregateRec;
+            unknownPlanEntries.push({
+              s: targetRec,
+              v: uncovered,
+              d: matchedShows[0].saleDate,
+              kind: "Saldo contratado sem previs\xE3o datada (coorte)",
+              extra: "Condi\xE7\xE3o comercial sem datas de parcela"
+            });
+          }
+        }
+      } else if (d.agreementTotal == null || dated < d.agreementTotal) {
         unknownPlanEntries.push({
           s: matchedShows[0],
-          v: uncovered,
+          v: null,
           d: matchedShows[0].saleDate,
-          kind: "Saldo contratado sem previs\xE3o datada (coorte)",
-          extra: "Condi\xE7\xE3o comercial sem datas de parcela"
+          kind: "Pacote com previs\xE3o parcial sem divis\xE3o por apresenta\xE7\xE3o",
+          extra: "Parcelas pactuadas no acordo global"
         });
       }
     }
@@ -13987,7 +14450,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       spec.title,
       scopeText,
       stateCol,
-      ...includeAgreementIds ? [e.s?.id || "", e.s?.dealId || ""] : [],
+      ...includeAgreementIds ? [
+        e.s?.isPackageAggregate ? "Pacote (" + (e.s.packageCount || "") + ")" : e.s?.id || "",
+        e.s?.dealId || ""
+      ] : [],
       e.s?.artist || "",
       e.s?.title || "",
       e.s?.city || "",
@@ -17541,7 +18007,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ${canOpenProduction(ui2.role, show) ? '<a class="button secondary" href="#producao/' + esc(show.id) + '">Abrir Produ\xE7\xE3o</a>' : ""}</div>
     </header>
     <div class="r1-stack r2-ficha">
-      ${!artist ? summaryAmounts(state2, record2, finance, deal, show) : ""}
+      ${(() => {
+      const scopedFinanceRecord = { ...record2, entries: activeEntries(record2, viewTeamId), delivery: teamDelivery };
+      return `${!artist ? summaryAmounts(state2, scopedFinanceRecord, finance, deal, show, viewTeamId) : ""}
       <nav class="r1-section-links" aria-label="Se\xE7\xF5es desta ficha">
         <button type="button" class="button quiet" data-action="operation-jump" data-section="p02-context">Dados do Show</button>
         <button type="button" class="button quiet" data-action="operation-jump" data-section="p03-heading">Apura\xE7\xE3o e fechamento</button>
@@ -17551,11 +18019,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="r2-section-tabs" role="group" aria-label="Mesa financeira">
         <button type="button" class="button quiet" data-action="finance-tab" data-tab="payments" aria-pressed="${ui2.financeTab !== "receipts"}">Pagamentos</button>
         <button type="button" class="button quiet" data-action="finance-tab" data-tab="receipts" aria-pressed="${ui2.financeTab === "receipts"}">Recebimentos</button>
-      </div>${(ui2.financeTab === "receipts" ? receipts(state2, deal, show, ui2.role, editable) : financeLedger(state2, show, record2, editable)) + legacyPanel(state2, show, record2)}
-      ${settlementPanel(state2, show, ui2.role, ui2.financeTab)}
-      ${deliveryBlock(state2, show, record2, false, artist)}
-      <div class="r1-show-info">${showContext(state2, deal, show, ui2.role, finance)}${negotiated(deal, show, ui2.financeTab === "receipts")}</div>
-      ${operationHistory(show, record2, artist)}
+      </div>${(ui2.financeTab === "receipts" ? receipts(state2, deal, show, actor, editable) : financeLedger(state2, show, scopedFinanceRecord, editable)) + legacyPanel(state2, show, scopedFinanceRecord)}
+      ${settlementPanel(state2, show, actor, ui2.financeTab)}
+      ${deliveryBlock(state2, show, scopedFinanceRecord, false, artist)}
+      <div class="r1-show-info">${showContext(state2, deal, show, actor, finance)}${negotiated(deal, show, ui2.financeTab === "receipts")}</div>
+      ${operationHistory(show, scopedFinanceRecord, artist)}`;
+    })()}
     </div>`;
   }
 
@@ -21218,6 +21687,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         [m.count, "Confirmados na coorte"],
         [m.expensesPaid, "Custos pagos conhecidos"],
         [m.expensesDue, "Custos a pagar"]
+      ] : Boolean(projection.ctx?.isExternalCtx) ? [
+        [m.extReceipts, "Entradas na equipe"],
+        [m.transitPending, "Terceiros em tr\xE2nsito"],
+        [m.planFuture, "Horizonte futuro"],
+        [m.taxPaid, "Taxa confirmada Nine"],
+        [m.expensesPaid, "Despesas pagas"]
       ] : [
         [m.clientReceipts, "Entradas de clientes"],
         [m.planFuture, "Horizonte futuro"],
@@ -21225,7 +21700,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         [m.taxPaid, "Taxas confirmadas"],
         [m.expensesPaid, "Despesas pagas"]
       ];
-      const others = vm === "institutional" ? [m.volume, m.external, m.nineReceipts, m.extReceipts, m.rep, m.transitPending, m.feeDue, m.feeOpen, m.taxDue, m.taxDeclared, m.taxOpen, m.commPaid, m.cancelEvents] : vm === "team" ? [m.extReceipts, m.rep, m.transitPending, m.taxDue, m.taxDeclared, m.taxOpen, m.expensesPaid, m.sharesClosed, m.cancel] : vm === "seller" ? [m.soldOriginal, m.bruto, m.openNegotiations, m.commDue, m.cancel, m.cancelEvents] : vm === "artist" ? [m.sold, m.bruto, m.closedShows, m.sharesProvisional] : vm === "producer" ? [m.artists, m.expensesPaid, m.expensesDue] : [m.nineReceipts, m.extReceipts, m.rep, m.plan, m.unknownPlan, m.feeDue, m.taxDue, m.commDue, m.sharesClosed, m.sharesProvisional];
+      const others = vm === "institutional" ? [m.volume, m.external, m.nineReceipts, m.extReceipts, m.rep, m.transitPending, m.feeDue, m.feeOpen, m.taxDue, m.taxDeclared, m.taxOpen, m.commPaid, m.cancelEvents] : vm === "team" || Boolean(projection.ctx?.isExternalCtx && vm === "finance") ? [m.extReceipts, m.rep, m.transitPending, m.taxDue, m.taxDeclared, m.taxOpen, m.expensesPaid, m.sharesClosed, ...vm === "team" ? [m.cancel] : [m.sharesProvisional]] : vm === "seller" ? [m.soldOriginal, m.bruto, m.openNegotiations, m.commDue, m.cancel, m.cancelEvents] : vm === "artist" ? [m.sold, m.bruto, m.closedShows, m.sharesProvisional] : vm === "producer" ? [m.artists, m.expensesPaid, m.expensesDue] : [m.nineReceipts, m.extReceipts, m.rep, m.plan, m.unknownPlan, m.feeDue, m.taxDue, m.commDue, m.sharesClosed, m.sharesProvisional];
       const nineOwnPanel = vm === "institutional" && model.nineOwnSummary ? '<div class="ux04-own-summary" data-nine-own-summary><div><small>Fee Nine acertado (Full)</small><b>' + esc(formatMoneyBig(model.nineOwnSummary.feePaidFull)) + "</b></div><div><small>Taxas de equipes confirmadas (Externas)</small><b>" + esc(formatMoneyBig(model.nineOwnSummary.taxPaidExternal)) + "</b></div><div><small>Remunera\xE7\xE3o pr\xF3pria Nine (separada de caixa)</small><b>" + esc(formatMoneyBig(model.nineOwnSummary.totalOwnRealized)) + "</b></div></div>" : "";
       bodyHtml = kpiList(topKpis) + renderEvolutionChart(projection, repUi, model, priorModel, activeKey, compareRange) + '<div class="ux04-grid">' + renderDistribution(projection, repUi, model, activeKey) + renderPanel(
         "Outros indicadores",
@@ -21350,7 +21825,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         [m.sharesPaid, "Repasses recebidos"],
         [m.sharesProvisional, "Shows em andamento (provis\xF3rio)"],
         [m.closedShows, "Shows fechados"]
-      ] : vm === "team" ? [
+      ] : vm === "team" || Boolean(projection.ctx?.isExternalCtx) ? [
         [m.extReceipts, "Entradas na equipe"],
         [m.rep, "Repasses entre equipes"],
         [m.planFuture, "Horizonte futuro"],
@@ -21384,7 +21859,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         "Fee Nine Shows e Taxas de equipes",
         "Posi\xE7\xE3o vigente hoje para a coorte comercial e fatos efetivos no per\xEDodo.",
         renderBreakdown([
-          ...vm !== "team" ? [m.feePaid, m.feeDue, m.feeOpen] : [],
+          ...vm !== "team" && !projection.ctx?.isExternalCtx ? [m.feePaid, m.feeDue, m.feeOpen] : [],
           m.taxPaid,
           m.taxDue,
           m.taxDeclared,
@@ -21400,7 +21875,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           m.planFuture,
           m.unknownPlan,
           m.clientReceipts,
-          ...vm !== "team" ? [m.nineReceipts] : [],
+          ...vm !== "team" && !projection.ctx?.isExternalCtx ? [m.nineReceipts] : [],
           m.extReceipts,
           m.rep,
           m.transitPending,

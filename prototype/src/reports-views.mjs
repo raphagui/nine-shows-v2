@@ -975,6 +975,14 @@ export function reportsView(state, ui, actor) {
                     [m.expensesPaid, 'Custos pagos conhecidos'],
                     [m.expensesDue, 'Custos a pagar'],
                   ]
+              : Boolean(projection.ctx?.isExternalCtx)
+                ? [
+                    [m.extReceipts, 'Entradas na equipe'],
+                    [m.transitPending, 'Terceiros em trânsito'],
+                    [m.planFuture, 'Horizonte futuro'],
+                    [m.taxPaid, 'Taxa confirmada Nine'],
+                    [m.expensesPaid, 'Despesas pagas'],
+                  ]
                 : [
                     [m.clientReceipts, 'Entradas de clientes'],
                     [m.planFuture, 'Horizonte futuro'],
@@ -986,8 +994,8 @@ export function reportsView(state, ui, actor) {
     const others =
       vm === 'institutional'
         ? [m.volume, m.external, m.nineReceipts, m.extReceipts, m.rep, m.transitPending, m.feeDue, m.feeOpen, m.taxDue, m.taxDeclared, m.taxOpen, m.commPaid, m.cancelEvents]
-        : vm === 'team'
-          ? [m.extReceipts, m.rep, m.transitPending, m.taxDue, m.taxDeclared, m.taxOpen, m.expensesPaid, m.sharesClosed, m.cancel]
+        : vm === 'team' || Boolean(projection.ctx?.isExternalCtx && vm === 'finance')
+          ? [m.extReceipts, m.rep, m.transitPending, m.taxDue, m.taxDeclared, m.taxOpen, m.expensesPaid, m.sharesClosed, ...(vm === 'team' ? [m.cancel] : [m.sharesProvisional])]
           : vm === 'seller'
             ? [m.soldOriginal, m.bruto, m.openNegotiations, m.commDue, m.cancel, m.cancelEvents]
             : vm === 'artist'
@@ -1180,7 +1188,7 @@ export function reportsView(state, ui, actor) {
             [m.sharesProvisional, 'Shows em andamento (provisório)'],
             [m.closedShows, 'Shows fechados'],
           ]
-        : vm === 'team'
+        : vm === 'team' || Boolean(projection.ctx?.isExternalCtx)
           ? [
               [m.extReceipts, 'Entradas na equipe'],
               [m.rep, 'Repasses entre equipes'],
@@ -1225,7 +1233,7 @@ export function reportsView(state, ui, actor) {
             'Fee Nine Shows e Taxas de equipes',
             'Posição vigente hoje para a coorte comercial e fatos efetivos no período.',
             renderBreakdown([
-              ...(vm !== 'team' ? [m.feePaid, m.feeDue, m.feeOpen] : []),
+              ...(vm !== 'team' && !projection.ctx?.isExternalCtx ? [m.feePaid, m.feeDue, m.feeOpen] : []),
               m.taxPaid,
               m.taxDue,
               m.taxDeclared,
@@ -1242,7 +1250,7 @@ export function reportsView(state, ui, actor) {
               m.planFuture,
               m.unknownPlan,
               m.clientReceipts,
-              ...(vm !== 'team' ? [m.nineReceipts] : []),
+              ...(vm !== 'team' && !projection.ctx?.isExternalCtx ? [m.nineReceipts] : []),
               m.extReceipts,
               m.rep,
               m.transitPending,

@@ -560,11 +560,11 @@ export function canSeeShow(state, actor, show, deal = null) {
   if (!ctx.isExternalCtx) {
     // Nine Shows institutional context
     if (!isShowParticipating(state, show)) return false;
-    if (ctx.isSeller || ctx.isFinance || ctx.isManager) return true;
+    if (ctx.isSeller || ctx.isFinance || ctx.isManager) return actorArtistAuthorized(ctx, show.artist);
     if (ctx.isProducer) {
       const assigned = show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId;
       const inScopedArtists = actorArtistAuthorized(ctx, show.artist);
-      return (assigned && inScopedArtists) || (ctx.isSeller && owner === ctx.id);
+      return (assigned && inScopedArtists) || (ctx.isSeller && owner === ctx.id && inScopedArtists);
     }
     return false;
   }
@@ -600,7 +600,8 @@ export function canReadShowCommercial(state, actor, show, deal = null) {
   return Boolean(
     ctx.isSeller &&
     !targetDeal.externalSale &&
-    (targetDeal.owner === ctx.id || targetDeal.owner === ctx.personId),
+    (targetDeal.owner === ctx.id || targetDeal.owner === ctx.personId) &&
+    actorArtistAuthorized(ctx, show.artist),
   );
 }
 
@@ -614,7 +615,12 @@ export function canReadCommercial(state, actor, deal) {
   if (ctx.isNineAdmin) {
     return (deal.shows ?? []).every((s) => isShowParticipating(state, s));
   }
-  return Boolean(ctx.isSeller && !deal.externalSale && (deal.owner === ctx.id || deal.owner === ctx.personId));
+  return Boolean(
+    ctx.isSeller &&
+    !deal.externalSale &&
+    (deal.owner === ctx.id || deal.owner === ctx.personId) &&
+    (deal.shows ?? []).some((s) => actorArtistAuthorized(ctx, s.artist)),
+  );
 }
 
 export function canAccessProductionArea(state, actor) {
@@ -638,11 +644,12 @@ export function canOpenShowProduction(state, actor, show) {
   }
   if (!ctx.isExternalCtx) {
     // Nine context
-    if (ctx.isManager) return true;
+    if (ctx.isManager) return actorArtistAuthorized(ctx, show.artist);
     return Boolean(
       show.confirmedWith &&
         prodTeam === NINE_TEAM_ID &&
-        (show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId),
+        (show.productionAssignment === ctx.id || show.productionAssignment === ctx.personId) &&
+        actorArtistAuthorized(ctx, show.artist),
     );
   }
   // External team context
@@ -698,7 +705,7 @@ export function canOpenShowFinance(state, actor, show) {
     return finTeam === ctx.ctx;
   }
   if (!ctx.isExternalCtx) {
-    return ctx.isFinance;
+    return Boolean(ctx.isFinance && actorArtistAuthorized(ctx, show.artist));
   }
   return Boolean(finTeam === ctx.ctx && actorArtistAuthorized(ctx, show.artist));
 }
@@ -726,7 +733,7 @@ export function canOpenArtistProfile(state, actor, artist) {
   if (!ctx.isExternalCtx) {
     const t = teamById(state, artistTeamId(state, artist));
     if (t?.participating === false) return false;
-    return ctx.isFinance || ctx.isManager;
+    return Boolean((ctx.isFinance || ctx.isManager) && actorArtistAuthorized(ctx, artist));
   }
   return (ctx.isManager || ctx.isFinance) && (ctx.team?.artists ?? []).includes(artist) && actorArtistAuthorized(ctx, artist);
 }

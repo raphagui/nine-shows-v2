@@ -324,7 +324,7 @@ export function saveEntry(state, id, role, area, input) {
   const entryTeamId = ctx?.ctx || NINE_TEAM_ID;
   const isOwnExternalTeam = Boolean(entryTeamId !== NINE_TEAM_ID);
   const record = productionRecord(state, id);
-  const old = input.id ? activeEntries(record, isOwnExternalTeam ? entryTeamId : null).find(item => item.id === input.id) : undefined;
+  const old = input.id ? activeEntries(record, entryTeamId).find(item => item.id === input.id) : undefined;
   if (input.id && !old) fail('Lançamento indisponível.');
   const entryId = old?.id ?? identifier(input);
   if (!old && record.entries.some(item => item.id === entryId)) return;
@@ -536,7 +536,7 @@ export function removeEntry(state, id, role, area, entryId, note) {
   const ctx = state?.people ? resolveActor(state, role) : null;
   const entryTeamId = ctx?.ctx || NINE_TEAM_ID;
   const record = productionRecord(state, id);
-  const entry = activeEntries(record, entryTeamId !== NINE_TEAM_ID ? entryTeamId : null).find(item => item.id === entryId);
+  const entry = activeEntries(record, entryTeamId).find(item => item.id === entryId);
   if (!entry || activePayments(entry).length || !externalDue(entry) || entry.funding === 'refund' || entry.shared) {
     fail('Há um fato de pagamento informado ou o custo já foi retirado. Use a correção contextual.');
   }
@@ -628,7 +628,7 @@ function paymentEntry(state, id, role, entryId) {
   const ctx = state?.people ? resolveActor(state, role) : null;
   const teamId = ctx?.ctx || NINE_TEAM_ID;
   const record = productionRecord(state, id);
-  const entry = activeEntries(record, teamId !== NINE_TEAM_ID ? teamId : null).find(item => item.id === entryId);
+  const entry = activeEntries(record, teamId).find(item => item.id === entryId);
   if (!entry || !externalDue(entry)) fail('Selecione um custo com pagamento ou reembolso a registrar.');
   return { record, entry };
 }

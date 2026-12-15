@@ -19,14 +19,17 @@ import {
   entryName,
   externalDue,
   knownPreviouslyPaid,
+  peopleCatalog,
   productionRecord,
   receiver as costReceiver,
 } from './production.mjs';
 import {
   accountReceipts,
+  receiptAssignments,
   receiptCustodianTeamId,
   receiptKey,
 } from './receipts.mjs';
+import { receiptLink } from './signals.mjs';
 import { dealTeamPosition, position } from './settlement.mjs';
 import { teamFeeSummary } from './team-fees.mjs';
 import {
@@ -297,10 +300,117 @@ function personDisplayName(state, id, fallback = '') {
   return fallback || id;
 }
 
-function canonicalPersonId(state, id) {
-  if (!id) return '';
-  const p = findPerson(state, id);
-  return p?.id || id;
+/**
+ * Canonical Identity Resolver (ADV03 / ADV08 / RP06):
+ * Unifies person.id, roleKey, receiverId, roleBeneficiaries, ROLES[k].beneficiaryId,
+ * artistEconomics artistPayee, and registered catalog receivers strictly by canonical ID.
+ * NEVER merges or attributes ownership by free-text display name!
+ */
+export function buildIdentityIndex(state) {
+  const aliasMap = new Map();
+  const register = (ident, aliases) => {
+    for (const raw of aliases) {
+      const k = String(raw ?? '').trim();
+      if (k && !aliasMap.has(k)) aliasMap.set(k, ident);
+    }
+  };
+
+  const nineIdent = {
+    canonicalId: 'org:nine-organization',
+    personId: 'nine-organization',
+    receiverId: 'nine-organization',
+    name: 'Nine Shows',
+  };
+  register(nineIdent, ['nine-organization']);
+
+  if (Array.isArray(state?.people) && state.people.length > 0) {
+    for (const p of state.people) {
+      const ident = {
+        canonicalId: 'person:' + p.id,
+        personId: p.id,
+        roleKey: p.roleKey || p.id,
+        receiverId: p.receiverId || null,
+        artist: p.artist || null,
+        name: p.name || p.id,
+      };
+      const artistPayees = p.artist
+        ? (state.artistEconomics?.[p.artist] ?? []).map((v) => v.artistPayee).filter(Boolean)
+        : [];
+      register(ident, [
+        p.id,
+        p.roleKey,
+        p.receiverId,
+        ROLES[p.roleKey]?.beneficiaryId,
+        ROLES[p.id]?.beneficiaryId,
+        state.roleBeneficiaries?.[p.roleKey],
+        state.roleBeneficiaries?.[p.id],
+        ...artistPayees,
+      ]);
+    }
+  } else {
+    for (const [roleKey, entry] of Object.entries(ROLES)) {
+      const ident = {
+        canonicalId: 'role:' + roleKey,
+        personId: roleKey,
+        roleKey,
+        receiverId: entry.beneficiaryId || null,
+        artist: entry.artist || null,
+        name: entry.name || roleKey,
+      };
+      const artistPayees = entry.artist
+        ? (state?.artistEconomics?.[entry.artist] ?? []).map((v) => v.artistPayee).filter(Boolean)
+        : [];
+      register(ident, [
+        roleKey,
+        entry.beneficiaryId,
+        state?.roleBeneficiaries?.[roleKey],
+        ...artistPayees,
+      ]);
+    }
+  }
+
+  for (const item of peopleCatalog(state || {})) {
+    if (!item?.id || aliasMap.has(item.id)) continue;
+    const ident = {
+      canonicalId: 'receiver:' + item.id,
+      personId: null,
+      roleKey: null,
+      receiverId: item.id,
+      artist: null,
+      name: item.name || item.id,
+    };
+    register(ident, [item.id]);
+  }
+
+  return {
+    resolve(rawId, fallbackText = '') {
+      const id = String(rawId ?? '').trim();
+      if (id && aliasMap.has(id)) return aliasMap.get(id);
+      if (id) {
+        return {
+          canonicalId: 'id:' + id,
+          personId: null,
+          receiverId: id,
+          name: String(fallbackText || personDisplayName(state, id, id)).trim(),
+        };
+      }
+      const txt = String(fallbackText ?? '').trim();
+      if (txt) {
+        return {
+          canonicalId: 'unregistered:' + norm(txt),
+          personId: null,
+          receiverId: null,
+          name: txt,
+        };
+      }
+      return {
+        canonicalId: 'unknown',
+        personId: null,
+        receiverId: null,
+        name: 'Destinatário não identificado',
+      };
+    },
+  };
 }
 
 function isShowAuthorizedForMode(state, actor, ctx, viewMode, deal, show) {
@@ -335,6 +445,7 @@ function isShowAuthorizedForMode(state, actor, ctx, viewMode, deal, show) {
     if (state?.people) {
       if (canOpenShowFinance(state, actor, show)) return true;
       if (!ctx.isExternalCtx && show.confirmedWith) {
+        if (!ctx.isNineAdmin && !actorArtistAuthorized(ctx, show.artist)) return false;
         const finTeam = showFinanceTeamId(state, show);
         if (finTeam !== NINE_TEAM_ID) {
           const fee = teamFeeSummary(state, deal, show);
@@ -396,8 +507,10 @@ export function buildReportProjection(state, actor, options = {}) {
 
   const viewMode = modes.includes(options.viewMode) ? options.viewMode : modes[0];
   const cutoff = resolveObservationDate(state, options.cutoff);
-  const viewTeamId =
-    viewMode === 'team' || ctx.isExternalCtx ? (ctx.ctx || actorTeamId(state, actor)) : NINE_TEAM_ID;
+  const isExternalScope = Boolean(ctx.isExternalCtx || viewMode === 'team');
+  const viewTeamId = isExternalScope ? (ctx.ctx || actorTeamId(state, actor)) : NINE_TEAM_ID;
+  const identityIndex = buildIdentityIndex(state);
+  const actorIdentity = identityIndex.resolve(ctx.personId || ctx.id, ctx.name);
   const allowClients = ['institutional', 'team', 'seller'].includes(viewMode);
   const allowFinancials = ['institutional', 'team', 'finance', 'artist'].includes(viewMode);
   const allowCosts = ['institutional', 'team', 'finance', 'producer'].includes(viewMode);
@@ -435,10 +548,132 @@ export function buildReportProjection(state, actor, options = {}) {
   const seenPlans = new Set();
   const seenDealIds = new Set();
 
+  const projectShowCommissions = (show, rec, pos, saleDate) => {
+    if (!pos) return;
+    const allowCommMode = isExternalScope
+      ? viewMode === 'team' || viewMode === 'finance'
+      : ['institutional', 'finance', 'seller'].includes(viewMode);
+    if (!allowCommMode) return;
+    const commRow = pos.rows.find((r) => r.kind === 'commission');
+    if (!commRow) return;
+
+    // ADV03 / RP06: Contractual creditor is strictly commRow.personId / payee.id (NEVER deal.owner!)
+    const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || '', commRow.payee?.name || '');
+    const sellerOwnsObligation =
+      viewMode !== 'seller' || creditor.canonicalId === actorIdentity.canonicalId;
+
+    if (!rec.canceled && sellerOwnsObligation) {
+      const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
+      commEstimated.push({
+        show: rec,
+        amount: estAmt != null ? toBig(estAmt) : null,
+        date: saleDate,
+        kind: commRow.right ? 'Comissão constituída' : 'Comissão prevista',
+        extra: creditor.name,
+        beneficiaryId: creditor.canonicalId,
+        beneficiaryName: creditor.name,
+      });
+      const remAmt =
+        commRow.remaining != null
+          ? toBig(commRow.remaining)
+          : estAmt != null
+            ? toBig(estAmt) - toBig(commRow.paid ?? 0n)
+            : null;
+      if (remAmt == null || remAmt > 0n) {
+        commDue.push({
+          show: rec,
+          amount: remAmt,
+          date: saleDate,
+          kind: 'Comissão devida (posição vigente hoje)',
+          extra: creditor.name,
+          beneficiaryId: creditor.canonicalId,
+          beneficiaryName: creditor.name,
+        });
+      }
+    }
+
+    for (const pay of commRow.facts ?? []) {
+      if (pay.voided) continue;
+      const isDivergentPay = Boolean(
+        pay.divergence ||
+          (pay.recipient && creditor.name && norm(pay.recipient) !== norm(creditor.name)),
+      );
+      const payRecipient = isDivergentPay
+        ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
+        : identityIndex.resolve(pay.personId || commRow.personId || commRow.payee?.id || '', pay.recipient || creditor.name);
+      if (viewMode === 'seller' && payRecipient.canonicalId !== actorIdentity.canonicalId) {
+        continue;
+      }
+      commPaid.push({
+        show: rec,
+        amount: toBig(pay.amount),
+        date: dateSlice(pay.date || pay.paidAt || pay.at),
+        kind: 'Comissão paga',
+        extra: payRecipient.name,
+        beneficiaryId: payRecipient.canonicalId,
+        beneficiaryName: payRecipient.name,
+      });
+    }
+  };
+
   for (const deal of state.deals ?? []) {
     const authShows = (deal.shows ?? []).filter((s) =>
       isShowAuthorizedForMode(state, actor, ctx, viewMode, deal, s),
     );
+
+    // ADV03: Seller who is NOT deal.owner may still be contractual creditor or effective payee of a commission on a participating Show!
+    if (viewMode === 'seller' && !ctx.isExternalCtx) {
+      const authIdsLocal = new Set(authShows.map((s) => s.id));
+      for (const s of deal.shows ?? []) {
+        if (authIdsLocal.has(s.id)) continue;
+        if (state?.people && !isShowParticipating(state, s)) continue;
+        if (!s.confirmedWith) continue;
+        if (!(ctx.artistScopeMode === 'all' || actorArtistAuthorized(ctx, s.artist))) continue;
+        const finTeamId = showFinanceTeamId(state, s);
+        const fallbackTeam = finTeamId || artistTeamId(state, s.artist) || NINE_TEAM_ID;
+        const isNineManaged = finTeamId === NINE_TEAM_ID || (!finTeamId && fallbackTeam === NINE_TEAM_ID);
+        if (!isNineManaged) continue;
+        let thirdPartyPos = null;
+        try {
+          thirdPartyPos = position(state, s.id, { viewTeamId: NINE_TEAM_ID });
+        } catch {
+          thirdPartyPos = null;
+        }
+        if (!thirdPartyPos) continue;
+        const loc = parseVenueLocation(state, s);
+        const sSaleDate = extractConfirmationDate(deal, s);
+        const sanitizedRec = {
+          id: s.id,
+          dealId: deal.id,
+          artist: s.artist,
+          title: s.title,
+          teamId: NINE_TEAM_ID,
+          team: teamName(state, NINE_TEAM_ID),
+          isNineManaged: true,
+          isExternalSale: false,
+          opCategory: 'full',
+          sellerId: '',
+          seller: 'Outro vendedor',
+          clientId: '',
+          client: '',
+          city: loc.city,
+          uf: loc.uf,
+          venueId: loc.venueId,
+          venue: loc.venue,
+          saleDate: sSaleDate,
+          showDate: dateSlice(effectiveDate(s) || s.date),
+          cancelDate: extractCancellationDate(s),
+          confirmedEver: true,
+          canceled: s.phase === 'canceled',
+          gross: null,
+          cache: null,
+          routeHash: '',
+          isOwnCommissionOnly: true,
+        };
+        projectShowCommissions(s, sanitizedRec, thirdPartyPos, sSaleDate);
+      }
+    }
+
     if (!authShows.length) continue;
 
     const clientObj = (state.clients ?? []).find((c) => c.id === deal.clientId);
@@ -633,10 +868,9 @@ export function buildReportProjection(state, actor, options = {}) {
 
       // Team Fees (D05.5 — external shows with applicable fee; exempt NEVER creates R$ 0 obligation!)
       if (allowFinancials && viewMode !== 'artist' && confirmedEver && feeInfo?.applicable) {
-        const allowThisFee =
-          viewMode === 'institutional' ||
-          viewMode === 'finance' ||
-          (viewMode === 'team' && feeInfo.debtorTeamId === viewTeamId);
+        const allowThisFee = isExternalScope
+          ? feeInfo.debtorTeamId === viewTeamId
+          : viewMode === 'institutional' || viewMode === 'finance';
         if (allowThisFee && !canceled) {
           taxesDue.push({
             show: rec,
@@ -697,85 +931,43 @@ export function buildReportProjection(state, actor, options = {}) {
         }
       }
 
-      // Commissions (UX4-Q05 — seller sees ONLY own commissions!)
-      if (confirmedEver && pos && !canceled && (viewMode === 'institutional' || viewMode === 'finance' || viewMode === 'seller' || viewMode === 'team')) {
-        const commRow = pos.rows.find((r) => r.kind === 'commission');
-        if (commRow) {
-          const payeeId = canonicalPersonId(state, commRow.payee?.id || commRow.personId || deal.owner);
-          const sellerOwnsComm =
-            viewMode !== 'seller' ||
-            payeeId === ctx.personId ||
-            payeeId === ctx.id ||
-            deal.owner === ctx.id;
-          if (sellerOwnsComm) {
-            const payeeName = personDisplayName(state, payeeId, sellerName);
-            const estAmt = commRow.right?.amount ?? commRow.forecast?.amount ?? null;
-            commEstimated.push({
-              show: rec,
-              amount: estAmt != null ? toBig(estAmt) : null,
-              date: saleDate,
-              kind: commRow.right ? 'Comissão constituída' : 'Comissão prevista',
-              extra: payeeName,
-              beneficiaryId: payeeId,
-              beneficiaryName: payeeName,
-            });
-            const remAmt =
-              commRow.remaining != null
-                ? toBig(commRow.remaining)
-                : estAmt != null
-                  ? toBig(estAmt) - toBig(commRow.paid ?? 0n)
-                  : null;
-            if (remAmt == null || remAmt > 0n) {
-              commDue.push({
-                show: rec,
-                amount: remAmt,
-                date: saleDate,
-                kind: 'Comissão devida (posição vigente hoje)',
-                extra: payeeName,
-                beneficiaryId: payeeId,
-                beneficiaryName: payeeName,
-              });
-            }
-            for (const pay of commRow.facts ?? []) {
-              if (pay.voided) continue;
-              const pBenId = canonicalPersonId(state, pay.recipient || pay.payeeId || payeeId);
-              commPaid.push({
-                show: rec,
-                amount: toBig(pay.amount),
-                date: dateSlice(pay.date || pay.paidAt || pay.at) || saleDate,
-                kind: 'Comissão paga',
-                extra: personDisplayName(state, pBenId, payeeName),
-                beneficiaryId: pBenId,
-                beneficiaryName: personDisplayName(state, pBenId, payeeName),
-              });
-            }
-          }
-        }
+      // Commissions (UX4-Q05 & ADV03 / RP06 — strictly by canonical creditor vs effective payment recipient!)
+      if (confirmedEver && pos) {
+        projectShowCommissions(show, rec, pos, saleDate);
       }
 
-      // Production costs & expenses (D06.5 — excludes legacy 'external' category; no mandatory classification)
+      // Production costs & expenses (D06.5 & ADV10 — strict team ledger boundary; excludes Nine internal costs from external roles!)
       if (allowCosts && confirmedEver) {
         const prod = productionRecord(state, show.id);
-        const teamFilter = viewMode === 'team' ? viewTeamId : isNineManaged ? NINE_TEAM_ID : null;
+        const teamFilter = isExternalScope ? viewTeamId : NINE_TEAM_ID;
         const entries = activeEntries(prod, teamFilter).filter(
-          (e) => e.classifications?.at(-1)?.category !== 'external',
+          (e) =>
+            e.classifications?.at(-1)?.category !== 'external' &&
+            (!isExternalScope || ((e.teamId || NINE_TEAM_ID) === viewTeamId && e.funding !== 'nine')),
         );
         for (const e of entries) {
           const recObj = costReceiver(state, e);
-          const benId = canonicalPersonId(state, recObj?.id || e.personId || ('desc:' + (e.description || e.id)));
-          const benName = recObj?.name || entryName(state, e) || e.description || 'Fornecedor avulso';
+          const hasLinkedCreditor = Boolean(e.receiverId || e.personId || e.recipient);
+          const creditorIdent = identityIndex.resolve(
+            e.receiverId || (!e.recipient ? e.personId : '') || '',
+            recObj?.name || entryName(state, e) || e.recipient || e.description || 'Fornecedor avulso',
+          );
           const desc = e.description || (e.kind === 'team' ? 'Equipe de produção' : 'Despesa de produção');
-          // Paid via activePayments
+          // Paid via activePayments (ADV08: separate redirected/divergent payment recipient from contractual creditor!)
           for (const pay of activePayments(e)) {
+            const payIdent =
+              pay.divergence || !hasLinkedCreditor
+                ? identityIndex.resolve(pay.receiverId || pay.payeeId || '', pay.recipient || creditorIdent.name)
+                : creditorIdent;
             expensesPaid.push({
               show: rec,
               amount: toBig(pay.amount),
               date: dateSlice(pay.date || pay.at) || showDate || saleDate,
-              kind: 'Despesa paga',
-              extra: benName,
+              kind: pay.divergence ? 'Despesa paga (destinatário divergente)' : 'Despesa paga',
+              extra: payIdent.name,
               description: desc,
-              beneficiaryId: benId,
-              beneficiaryName: benName,
+              beneficiaryId: payIdent.canonicalId,
+              beneficiaryName: payIdent.name,
             });
           }
           // Known previously paid (funding === 'nine' or 'other')
@@ -786,13 +978,13 @@ export function buildReportProjection(state, actor, options = {}) {
               amount: toBig(prevPaid),
               date: dateSlice(e.date || e.at) || showDate || saleDate,
               kind: 'Despesa paga (prévia)',
-              extra: benName,
+              extra: creditorIdent.name,
               description: desc,
-              beneficiaryId: benId,
-              beneficiaryName: benName,
+              beneficiaryId: creditorIdent.canonicalId,
+              beneficiaryName: creditorIdent.name,
             });
           }
-          // Remaining unpaid balance
+          // Remaining unpaid balance stays with contractual creditor
           if (externalDue(e)) {
             const bal = costBalance(e);
             if (bal == null || bal > 0n) {
@@ -801,10 +993,10 @@ export function buildReportProjection(state, actor, options = {}) {
                 amount: bal != null ? toBig(bal) : null,
                 date: showDate || saleDate,
                 kind: 'Despesa a pagar (posição vigente hoje)',
-                extra: benName,
+                extra: creditorIdent.name,
                 description: desc,
-                beneficiaryId: benId,
-                beneficiaryName: benName,
+                beneficiaryId: creditorIdent.canonicalId,
+                beneficiaryName: creditorIdent.name,
               });
             }
           }
@@ -815,26 +1007,31 @@ export function buildReportProjection(state, actor, options = {}) {
       if (allowFinancials && confirmedEver && pos) {
         const shareRows = pos.rows.filter((r) => r.kind === 'share');
         for (const sr of shareRows) {
-          const benId = canonicalPersonId(state, sr.payee?.id || sr.personId);
-          const benName = personDisplayName(state, benId, sr.name || show.artist);
-          // For Artist view: strictly own participation (or show artist's own share)
+          const shareIdent = identityIndex.resolve(sr.personId || sr.payee?.id || '', sr.name || show.artist);
+          // For Artist view: strictly own participation by canonical identity
           if (viewMode === 'artist') {
             const isArtistSelf =
-              benId === ctx.personId ||
-              benId === ctx.person?.receiverId ||
-              norm(benName) === norm(ctx.artistName);
+              shareIdent.canonicalId === actorIdentity.canonicalId ||
+              (shareIdent.artist && shareIdent.artist === ctx.artistName);
             if (!isArtistSelf) continue;
           }
           for (const pay of sr.facts ?? []) {
             if (pay.voided) continue;
+            const isDivShare = Boolean(
+              pay.divergence ||
+                (pay.recipient && shareIdent.name && norm(pay.recipient) !== norm(shareIdent.name)),
+            );
+            const payShareIdent = isDivShare
+              ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
+              : shareIdent;
             sharesPaid.push({
               show: rec,
               amount: toBig(pay.amount),
               date: dateSlice(pay.date || pay.paidAt || pay.at) || closeDate || saleDate,
               kind: 'Carreira paga',
-              extra: benName,
-              beneficiaryId: benId,
-              beneficiaryName: benName,
+              extra: payShareIdent.name,
+              beneficiaryId: payShareIdent.canonicalId,
+              beneficiaryName: payShareIdent.name,
             });
           }
           const shareVal = sr.right?.amount ?? sr.forecast?.amount ?? null;
@@ -845,9 +1042,9 @@ export function buildReportProjection(state, actor, options = {}) {
                 amount: shareVal != null ? toBig(shareVal) : null,
                 date: closeDate || saleDate,
                 kind: 'Resultado carreira fechado (v' + latestClosure.version + ')',
-                extra: benName,
-                beneficiaryId: benId,
-                beneficiaryName: benName,
+                extra: shareIdent.name,
+                beneficiaryId: shareIdent.canonicalId,
+                beneficiaryName: shareIdent.name,
               });
             } else {
               sharesProvisional.push({
@@ -855,9 +1052,9 @@ export function buildReportProjection(state, actor, options = {}) {
                 amount: shareVal != null ? toBig(shareVal) : null,
                 date: saleDate,
                 kind: 'Resultado carreira provisório (em andamento)',
-                extra: benName,
-                beneficiaryId: benId,
-                beneficiaryName: benName,
+                extra: shareIdent.name,
+                beneficiaryId: shareIdent.canonicalId,
+                beneficiaryName: shareIdent.name,
               });
             }
           }
@@ -879,46 +1076,97 @@ export function buildReportProjection(state, actor, options = {}) {
       }
     }
 
-    // Deal-level facts (deduplicated ONCE per deal so packages NEVER double-count!)
+    // Deal-level facts (ADV01 / ADV02 / ADV04 / ADV05: strict canonical granularity — NEVER elect shows[0] as representative!)
     if (!seenDealIds.has(deal.id)) {
       seenDealIds.add(deal.id);
       const repShow = dealRecords[0];
+      const dealRecordById = new Map(dealRecords.map((r) => [r.id, r]));
       const allDealShows = deal.shows ?? [];
       const activeDealShows = allDealShows.filter((s) => s.phase !== 'canceled');
+      const activeConfirmedDealIds = activeDealShows.filter((s) => Boolean(s.confirmedWith)).map((s) => s.id);
       const confirmedActiveAuth = dealRecords.filter((r) => r.confirmedEver && !r.canceled);
       const pg = priceGroups(deal);
       const agVal = agreementValue(deal);
 
-      // Compute unattributed global agreement volume (when package has total but shows lack individual prices)
-      let unattributedGlobal = 0n;
-      if (allDealShows.length > 1 && confirmedActiveAuth.length > 0 && viewMode !== 'team') {
-        // Check each price group with a total where not all member shows have individual prices
+      const makePackageAggregateRec = (memberRecs, fallbackRec = repShow, countOverride = null) => {
+        const recs = memberRecs.length ? memberRecs : [fallbackRec];
+        const uniqField = (field, multiLabel) => {
+          const u = [...new Set(recs.map((r) => r?.[field]).filter(Boolean))];
+          return u.length === 1 ? u[0] : multiLabel;
+        };
+        const base = recs[0] || fallbackRec;
+        return {
+          ...base,
+          id: '',
+          packageCount: countOverride ?? recs.length,
+          isPackageAggregate: true,
+          artist: uniqField('artist', 'Pacote global (sem divisão por artista)'),
+          title: deal.terms || recs.map((r) => r?.title).filter(Boolean).join(' + ') || base?.title || 'Pacote comercial',
+          city: uniqField('city', 'Múltiplas cidades (pacote)'),
+          uf: uniqField('uf', 'Múltiplas UFs (pacote)'),
+          venue: uniqField('venue', 'Múltiplos locais (pacote)'),
+          team: uniqField('team', 'Múltiplas equipes (pacote)'),
+          gross: null,
+          cache: null,
+          routeHash: base?.routeHash || '',
+        };
+      };
+
+      // ADV04 / RP01: Canonical global package groups (preserves original, active, partial-cancel & total-cancel without individual proration!)
+      const packageGroups = [];
+      if (allDealShows.length > 1) {
         for (const group of pg) {
           if (group.total == null) continue;
-          const groupMembers = group.shows.filter((s) => s.phase !== 'canceled' && s.confirmedWith);
-          if (!groupMembers.length) continue;
-          const allHaveInd = groupMembers.every((s) => individual(deal, s) != null);
-          if (!allHaveInd) {
-            const sumKnownInd = bigSum(groupMembers.map((s) => individual(deal, s) ?? 0));
-            const diff = BigInt(group.total) - sumKnownInd;
-            if (diff > 0n) unattributedGlobal += diff;
-          }
+          const everMembers = group.shows.filter((s) => Boolean(s.confirmedWith));
+          if (!everMembers.length) continue;
+          const allEverHaveInd = everMembers.every((s) => individual(deal, s) != null);
+          if (allEverHaveInd) continue;
+
+          const activeMembers = everMembers.filter((s) => s.phase !== 'canceled');
+          const canceledMembers = everMembers.filter((s) => s.phase === 'canceled');
+          const sumInd = (arr) => bigSum(arr.map((s) => individual(deal, s) ?? 0));
+          const everIds = everMembers.map((s) => s.id);
+          const authMemberRecs = everIds.map((id) => dealRecordById.get(id)).filter(Boolean);
+          const groupSaleDates = everMembers.map((s) => extractConfirmationDate(deal, s)).filter(Boolean).sort();
+          const groupCancelDates = canceledMembers.map((s) => extractCancellationDate(s)).filter(Boolean).sort();
+
+          packageGroups.push({
+            dealId: deal.id,
+            groupTotal: BigInt(group.total),
+            everConfirmedIds: everIds,
+            activeConfirmedIds: activeMembers.map((s) => s.id),
+            canceledConfirmedIds: canceledMembers.map((s) => s.id),
+            unknownEverIds: everMembers.filter((s) => individual(deal, s) == null).map((s) => s.id),
+            unknownActiveIds: activeMembers.filter((s) => individual(deal, s) == null).map((s) => s.id),
+            unknownCanceledIds: canceledMembers.filter((s) => individual(deal, s) == null).map((s) => s.id),
+            knownEverSum: sumInd(everMembers),
+            knownActiveSum: sumInd(activeMembers),
+            knownCanceledSum: sumInd(canceledMembers),
+            saleDate: groupSaleDates[0] || repShow?.saleDate || null,
+            latestCancelDate: groupCancelDates.at(-1) || null,
+            aggregateRec: makePackageAggregateRec(authMemberRecs, repShow, everMembers.length),
+          });
         }
       }
 
       dealsMap.set(deal.id, {
         dealId: deal.id,
         repShow,
+        packageAggregateRec: makePackageAggregateRec(dealRecords, repShow, allDealShows.length),
         shows: dealRecords,
+        allDealShowIds: allDealShows.map((s) => s.id),
+        allActiveConfirmedIds: activeConfirmedDealIds,
         agreementTotal: agVal?.total != null ? toBig(agVal.total) : null,
-        unattributedGlobal,
+        packageGroups,
         allActiveCount: activeDealShows.length,
+        datedPlanSum: 0n,
       });
 
       // Deal-level refunds (if stored at deal level)
       if (allowFinancials && viewMode !== 'artist') {
         for (const rf of deal.refunds ?? []) {
           if (rf.voided) continue;
+          if (isExternalScope && rf.teamId && rf.teamId !== viewTeamId) continue;
           const targetRec = dealRecords.find((r) => r.id === rf.showId) || repShow;
           refunds.push({
             show: targetRec,
@@ -930,7 +1178,7 @@ export function buildReportProjection(state, actor, options = {}) {
         }
       }
 
-      // Effective Client Receipts (deduplicated strictly by receiptKey!)
+      // Effective Client Receipts (ADV01 / ADV02 / ADV05: deduplicated by receiptKey, custodian-guarded & per-show allocation invariant to show order!)
       if (allowFinancials && viewMode !== 'artist') {
         const acc = accountReceipts(deal, authShows[0], state);
         for (const entry of acc.entries ?? []) {
@@ -940,25 +1188,57 @@ export function buildReportProjection(state, actor, options = {}) {
           seenReceipts.add(rk);
 
           const custodian = receiptCustodianTeamId(state, deal, entry);
-          // In external team view, include only receipts held by this team or attributed to this team's shows
-          if (viewMode === 'team') {
-            const authIds = new Set(dealRecords.map((r) => r.id));
-            const attrToUs = (entry.attributions ?? []).some((a) => authIds.has(a.showId));
-            const heldByUs = custodian === viewTeamId;
-            if (!heldByUs && !attrToUs) continue;
-            // If attributed to our shows in a mixed package held by Nine, only our attributed slice counts in extReceipts/clientReceipts?
-            // Wait: client receipt custodian is Nine (not team)! So in team view, extReceipts ONLY counts custodian === viewTeamId!
-          }
-
-          const targetShow =
-            dealRecords.find((r) => (entry.attributions ?? []).some((a) => a.showId === r.id)) || repShow;
           const isUnknownOrigin =
             !entry.book ||
             entry.book === 'unknown' ||
-            (entry.book === 'internal' && !entry.holder);
+            (entry.book === 'internal' && !entry.holder) ||
+            (entry.book === 'external' && !custodian);
           const holderTeam = isUnknownOrigin ? null : custodian;
+
+          // ADV01: External context (manager OR finance) ONLY sees client deposits held in its own team's custody!
+          if (isExternalScope && holderTeam !== viewTeamId) {
+            continue;
+          }
+
+          // Canonical per-show receipt allocation (order-invariant!)
+          const link = receiptLink(deal, entry);
+          const rawScopeIds =
+            !link.issue && Array.isArray(link.scope) && link.scope.length
+              ? link.scope
+              : allDealShows.map((s) => s.id);
+          const allocByShow = {};
+          let unallocated = 0n;
+          const totalAmt = toBig(entry.amount);
+          if (allDealShows.length === 1) {
+            allocByShow[allDealShows[0].id] = totalAmt;
+          } else if (rawScopeIds.length === 1) {
+            allocByShow[rawScopeIds[0]] = totalAmt;
+          } else {
+            const assignedVals = receiptAssignments(entry, deal);
+            let sumAssigned = 0n;
+            for (const [sId, rawV] of Object.entries(assignedVals)) {
+              if (rawV == null) continue;
+              const bv = toBig(rawV);
+              if (bv > 0n) {
+                allocByShow[sId] = bv;
+                sumAssigned += bv;
+              } else if (bv === 0n) {
+                allocByShow[sId] = 0n;
+              }
+            }
+            if (sumAssigned <= totalAmt) {
+              unallocated = totalAmt - sumAssigned;
+            } else {
+              unallocated = totalAmt;
+            }
+          }
+
+          // Ensure receipt pertains to at least one authorized show of this actor
+          const scopeTouchesAuth = rawScopeIds.some((id) => dealRecordById.has(id));
+          if (!scopeTouchesAuth) continue;
+
           const holderLabel = isUnknownOrigin
-            ? 'Origem pendente de conferência'
+            ? 'Titular pendente de identificação'
             : holderTeam === NINE_TEAM_ID
               ? 'Nine Shows (' + personDisplayName(state, entry.holder, 'Nine') + ')'
               : teamName(state, holderTeam || entry.holderTeamId) +
@@ -966,23 +1246,30 @@ export function buildReportProjection(state, actor, options = {}) {
 
           receipts.push({
             id: rk,
-            show: targetShow,
             dealId: deal.id,
-            amount: toBig(entry.amount),
-            date: dateSlice(entry.date || entry.at) || targetShow.saleDate,
+            packageRec: dealsMap.get(deal.id).packageAggregateRec,
+            scopeShowIds: rawScopeIds,
+            allocByShow,
+            unallocated,
+            hasExplicitAttribution: Object.keys(allocByShow).length > 0,
+            amount: totalAmt,
+            date: dateSlice(entry.date || entry.at),
             custodianTeamId: holderTeam,
             isNineCustody: holderTeam === NINE_TEAM_ID,
             isExternalCustody: Boolean(holderTeam && holderTeam !== NINE_TEAM_ID),
             isUnknownOrigin,
-            kind: isUnknownOrigin ? 'Recebimento sem origem confirmada' : 'Recebimento de contratante',
+            kind: isUnknownOrigin ? 'Recebimento com titular não identificado' : 'Recebimento de contratante',
             extra: holderLabel,
           });
         }
 
-        // Negotiated Installment Forecast (UX4-Q04: preserves future dates!)
+        // Negotiated Installment Forecast (UX4-Q04 & ADV01: preserves future dates; never attributes mixed-package total to a partial external slice!)
         if (confirmedActiveAuth.length > 0) {
           const dealInst = deal.installments ?? [];
           let datedSum = 0n;
+          const planScopeIds = activeConfirmedDealIds.length
+            ? activeConfirmedDealIds
+            : allDealShows.map((s) => s.id);
           for (const inst of dealInst) {
             if (inst.amount == null || BigInt(inst.amount) <= 0n) continue;
             const ik = deal.id + '::' + (inst.id || (inst.date + ':' + inst.amount));
@@ -991,13 +1278,10 @@ export function buildReportProjection(state, actor, options = {}) {
             const dIso = dateSlice(inst.date);
             if (!dIso) continue;
             datedSum += toBig(inst.amount);
-            // In external team view on mixed package, do not attribute other team's installments
-            if (viewMode === 'team' && deal.shows.length > authShows.length) {
-              continue;
-            }
             plans.push({
               id: ik,
-              show: confirmedActiveAuth[0],
+              show: planScopeIds.length === 1 ? (dealRecordById.get(planScopeIds[0]) || confirmedActiveAuth[0]) : dealsMap.get(deal.id).packageAggregateRec,
+              scopeShowIds: planScopeIds,
               dealId: deal.id,
               amount: toBig(inst.amount),
               date: dIso,
@@ -1005,30 +1289,39 @@ export function buildReportProjection(state, actor, options = {}) {
               extra: inst.label || 'Parcela pactuada',
             });
           }
-          // Store dated sum on dealMeta for unknownPlan computation
           dealsMap.get(deal.id).datedPlanSum = datedSum;
         }
 
-        // Inter-team transfers (actual transfers done!)
+        // Inter-team transfers (ADV01: external context strictly restricted to transfers involving viewTeamId AND authorized shows!)
         for (const tr of deal.teamTransfers ?? []) {
           if (tr.voided) continue;
           const tk = deal.id + '::' + tr.id;
           if (seenTransfers.has(tk)) continue;
           seenTransfers.add(tk);
-          if (viewMode === 'team' && tr.fromTeamId !== viewTeamId && tr.toTeamId !== viewTeamId) {
-            continue;
+          if (isExternalScope) {
+            if (tr.fromTeamId !== viewTeamId && tr.toTeamId !== viewTeamId) continue;
+            if (!dealRecords.some((r) => r.teamId === viewTeamId)) continue;
           }
-          const targetShow = dealRecords.find((r) => r.teamId === tr.toTeamId || r.teamId === tr.fromTeamId) || repShow;
+          const matchingShows = dealRecords.filter(
+            (r) =>
+              isExternalScope
+                ? r.teamId === viewTeamId
+                : r.teamId === tr.toTeamId || r.teamId === tr.fromTeamId,
+          );
+          if (!matchingShows.length) continue;
+          const targetShow =
+            matchingShows.length === 1 ? matchingShows[0] : makePackageAggregateRec(matchingShows, matchingShows[0]);
           transfers.push({
             id: tk,
             show: targetShow,
+            scopeShowIds: matchingShows.map((r) => r.id),
             dealId: deal.id,
             amount: toBig(tr.amount),
-            date: dateSlice(tr.date || tr.at) || targetShow.saleDate,
+            date: dateSlice(tr.date || tr.at),
             fromTeamId: tr.fromTeamId,
             toTeamId: tr.toTeamId,
             kind:
-              viewMode === 'team'
+              isExternalScope
                 ? tr.toTeamId === viewTeamId
                   ? 'Repasse recebido de outra equipe'
                   : 'Repasse enviado a outra equipe'
@@ -1037,18 +1330,28 @@ export function buildReportProjection(state, actor, options = {}) {
           });
         }
 
-        // Pending inter-team transit (current live position)
+        // Pending inter-team transit (current live position; ADV01 strictly isolated by viewTeamId in external context!)
         try {
           const tPos = dealTeamPosition(state, deal);
           if (tPos?.isMixed && Array.isArray(tPos.obligations)) {
             for (const ob of tPos.obligations) {
               if (!ob.pending || ob.pending <= 0n) continue;
-              if (viewMode === 'team' && ob.fromTeamId !== viewTeamId && ob.toTeamId !== viewTeamId) {
-                continue;
+              if (isExternalScope) {
+                if (ob.fromTeamId !== viewTeamId && ob.toTeamId !== viewTeamId) continue;
+                if (!dealRecords.some((r) => r.teamId === viewTeamId)) continue;
               }
-              const targetShow = dealRecords.find((r) => r.teamId === ob.toTeamId || r.teamId === ob.fromTeamId) || repShow;
+              const matchingShows = dealRecords.filter(
+                (r) =>
+                  isExternalScope
+                    ? r.teamId === viewTeamId
+                    : r.teamId === ob.toTeamId || r.teamId === ob.fromTeamId,
+              );
+              if (!matchingShows.length) continue;
+              const targetShow =
+                matchingShows.length === 1 ? matchingShows[0] : makePackageAggregateRec(matchingShows, matchingShows[0]);
               transitPending.push({
                 show: targetShow,
+                scopeShowIds: matchingShows.map((r) => r.id),
                 dealId: deal.id,
                 amount: toBig(ob.pending),
                 date: targetShow.saleDate || cutoff,
@@ -1409,38 +1712,148 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
   const soldCanceledCohort = authShows.filter((s) => s.confirmedEver && s.canceled && inRange(s.saleDate, range));
   const canceledEvents = authShows.filter((s) => s.confirmedEver && s.canceled && inRange(s.cancelDate, range));
 
-  // Unattributed global package values (counted ONCE per deal, never prorated!)
-  const unattrEntriesFor = (showSubset, kindLabel) => {
-    const subIds = new Set(showSubset.map((s) => s.id));
+  // ADV04 / RP01: Canonical package-group & individual sale entry builder (zero individual invention, preserves partial/total cancel!)
+  const toSaleEntries = (subset, kindLabel, mode = 'active') => {
+    const subIds = new Set(subset.map((s) => s.id));
     const list = [];
-    for (const d of projection.deals) {
-      if (!d.unattributedGlobal || d.unattributedGlobal <= 0n) continue;
-      const matched = d.shows.filter((s) => subIds.has(s.id));
-      if (!matched.length) continue;
-      const rep = matched[0];
-      list.push({
-        s: rep,
-        v: d.unattributedGlobal,
-        d: rep.saleDate,
-        kind: kindLabel + ' (valor global do pacote)',
-        extra: rep.seller + ' · ' + matched.length + ' apresentações sem preço individual',
-      });
+    const coveredUnknownIds = new Set();
+
+    // 1) Individually priced presentations in subset
+    for (const s of subset) {
+      if (s.gross != null) {
+        list.push({
+          s,
+          v: s.gross,
+          d: mode === 'cancelEvent' ? s.cancelDate : s.saleDate,
+          kind: kindLabel,
+          extra: s.seller,
+        });
+      }
     }
+
+    // 2) Global package groups without complete individual prices
+    for (const d of projection.deals) {
+      for (const pg of d.packageGroups ?? []) {
+        const allEverInAuthFilter = pg.everConfirmedIds.every((id) => authShowSet.has(id));
+        if (mode === 'active') {
+          const matchedUnknown = pg.unknownActiveIds.filter((id) => subIds.has(id));
+          if (!matchedUnknown.length) continue;
+          matchedUnknown.forEach((id) => coveredUnknownIds.add(id));
+
+          const allActiveInSubset =
+            pg.activeConfirmedIds.length > 0 &&
+            pg.activeConfirmedIds.every((id) => subIds.has(id));
+          if (allEverInAuthFilter && allActiveInSubset) {
+            const diff = pg.groupTotal - pg.knownActiveSum;
+            if (diff >= 0n) {
+              list.push({
+                s: pg.aggregateRec,
+                v: diff,
+                d: pg.saleDate,
+                kind: kindLabel + ' (valor global do pacote)',
+                extra: pg.aggregateRec.seller + ' · ' + pg.activeConfirmedIds.length + ' apresentações vigentes no pacote',
+              });
+            }
+          } else {
+            for (const id of matchedUnknown) {
+              const rec = showById.get(id);
+              if (rec) {
+                list.push({
+                  s: rec,
+                  v: null,
+                  d: rec.saleDate,
+                  kind: 'Pacote global sem valor individual atribuído',
+                  extra: 'Valor global compartilhado com outra apresentação fora deste recorte',
+                });
+              }
+            }
+          }
+        } else if (mode === 'original') {
+          const matchedUnknown = pg.unknownEverIds.filter((id) => subIds.has(id));
+          if (!matchedUnknown.length) continue;
+          matchedUnknown.forEach((id) => coveredUnknownIds.add(id));
+
+          const allEverInSubset = pg.everConfirmedIds.every((id) => subIds.has(id));
+          if (allEverInAuthFilter && allEverInSubset) {
+            const diff = pg.groupTotal - pg.knownEverSum;
+            if (diff >= 0n) {
+              list.push({
+                s: pg.aggregateRec,
+                v: diff,
+                d: pg.saleDate,
+                kind: kindLabel + ' (valor global do pacote)',
+                extra: pg.aggregateRec.seller + ' · ' + pg.everConfirmedIds.length + ' apresentações no pacote original',
+              });
+            }
+          } else {
+            for (const id of matchedUnknown) {
+              const rec = showById.get(id);
+              if (rec) {
+                list.push({
+                  s: rec,
+                  v: null,
+                  d: rec.saleDate,
+                  kind: 'Pacote global sem valor individual atribuído',
+                  extra: 'Valor global compartilhado fora deste recorte',
+                });
+              }
+            }
+          }
+        } else {
+          // mode === 'cancelCohort' or 'cancelEvent'
+          const matchedUnknown = pg.unknownCanceledIds.filter((id) => subIds.has(id));
+          if (!matchedUnknown.length) continue;
+          matchedUnknown.forEach((id) => coveredUnknownIds.add(id));
+
+          const isTotalGroupCanceled =
+            pg.canceledConfirmedIds.length === pg.everConfirmedIds.length &&
+            pg.everConfirmedIds.length > 0;
+          const allCanceledInSubset = pg.canceledConfirmedIds.every((id) => subIds.has(id));
+          if (isTotalGroupCanceled && allEverInAuthFilter && allCanceledInSubset) {
+            const diff = pg.groupTotal - pg.knownCanceledSum;
+            if (diff >= 0n) {
+              list.push({
+                s: pg.aggregateRec,
+                v: diff,
+                d: mode === 'cancelEvent' ? pg.latestCancelDate : pg.saleDate,
+                kind: kindLabel + ' (pacote global integralmente cancelado)',
+                extra: pg.aggregateRec.seller + ' · ' + pg.canceledConfirmedIds.length + ' apresentações canceladas',
+              });
+            }
+          } else {
+            // Partial cancellation without individual price -> indeterminate canceled value (NEVER duplicate active 30k + canceled 30k!)
+            for (const id of matchedUnknown) {
+              const rec = showById.get(id);
+              if (rec) {
+                list.push({
+                  s: rec,
+                  v: null,
+                  d: mode === 'cancelEvent' ? rec.cancelDate : rec.saleDate,
+                  kind: 'Cancelamento parcial em pacote global sem valor individual',
+                  extra: 'Valor individual não discriminado no pacote',
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 3) Confirmed presentations with NO price at all (neither individual nor global package -> Sem base / partial!)
+    for (const s of subset) {
+      if (s.gross == null && !coveredUnknownIds.has(s.id)) {
+        list.push({
+          s,
+          v: null,
+          d: mode === 'cancelEvent' ? s.cancelDate : s.saleDate,
+          kind: kindLabel + ' (sem valor informado)',
+          extra: 'Apresentação confirmada sem valor comercial registrado',
+        });
+      }
+    }
+
     return list;
   };
-
-  const toSaleEntries = (subset, kindLabel) => [
-    ...subset
-      .filter((s) => s.gross != null)
-      .map((s) => ({
-        s,
-        v: s.gross,
-        d: s.saleDate,
-        kind: kindLabel,
-        extra: s.seller,
-      })),
-    ...unattrEntriesFor(subset, kindLabel),
-  ];
 
   // Scope applicability flags (UX4-Q01 & UX4-Q03!)
   const feeApplicable =
@@ -1469,13 +1882,13 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
 
   // M01 / M02 / M03 / M04 — Volumes
   const soldBaseShows = vm === 'team' || vm === 'artist' ? soldActive : soldOwn;
-  const soldEntries = toSaleEntries(soldBaseShows, 'Venda vigente');
-  const volumeEntries = toSaleEntries(soldActive, 'Volume acompanhado vigente');
-  const extEntries = toSaleEntries(soldExtAcc, 'Venda externa acompanhada');
-  const cancelCohortEntries = toSaleEntries(soldCanceledCohort, 'Cancelamento (coorte de venda)');
-  const cancelEventEntries = toSaleEntries(canceledEvents, 'Cancelamento ocorrido no período');
+  const soldEntries = toSaleEntries(soldBaseShows, 'Venda vigente', 'active');
+  const volumeEntries = toSaleEntries(soldActive, 'Volume acompanhado vigente', 'active');
+  const extEntries = toSaleEntries(soldExtAcc, 'Venda externa acompanhada', 'active');
+  const cancelCohortEntries = toSaleEntries(soldCanceledCohort, 'Cancelamento (coorte de venda)', 'cancelCohort');
+  const cancelEventEntries = toSaleEntries(canceledEvents, 'Cancelamento ocorrido no período', 'cancelEvent');
   const origShows = [...soldBaseShows, ...soldCanceledCohort.filter((s) => vm === 'team' || vm === 'artist' || !s.isExternalSale)];
-  const origEntries = toSaleEntries(origShows, 'Volume originalmente vendido');
+  const origEntries = toSaleEntries(origShows, 'Volume originalmente vendido', 'original');
 
   // M10 / M11 — Tickets (D07.4: strictly per presentation with known base; NEVER impute 0 or prorate!)
   const cacheEntries = soldActive.map((s) => ({
@@ -1568,56 +1981,169 @@ export function evaluateReportModel(projection, filters = {}, rangeOverride = nu
     extra: n.show.seller,
   }));
 
-  // M16–M23 — Receipts, Forecast (UX4-Q04), Transfers & Transit
-  const inAuthFact = (f) => authShowSet.has(f.show.id);
-  const periodReceipts = projection.receipts.filter((r) => inAuthFact(r) && inRange(r.date, range));
+  // M16–M23 — Receipts, Forecast (UX4-Q04), Transfers & Transit (ADV01 / ADV02 / ADV05: order-invariant & fact-authorized!)
+  const isExternalCtx = Boolean(projection.ctx?.isExternalCtx || vm === 'team');
+  const inAuthFact = (f) =>
+    (Array.isArray(f.scopeShowIds) && f.scopeShowIds.length
+      ? f.scopeShowIds.some((id) => authShowSet.has(id))
+      : Boolean(f.show && authShowSet.has(f.show.id))) ||
+    Boolean(f.show?.isOwnCommissionOnly && matchesFilters(f.show, effectiveFilters, vm));
+
+  const expandReceiptEntries = (r) => {
+    if (!inRange(r.date, range)) return [];
+    const matchedIds = (r.scopeShowIds ?? []).filter((id) => authShowSet.has(id));
+    if (!matchedIds.length) return [];
+    const allScopeInSlice = (r.scopeShowIds ?? []).every((id) => authShowSet.has(id));
+    const out = [];
+
+    for (const id of matchedIds) {
+      const rec = showById.get(id);
+      if (!rec) continue;
+      const allocVal = r.allocByShow?.[id];
+      if (allocVal != null && allocVal > 0n) {
+        out.push({ s: rec, v: allocVal, d: r.date, kind: r.kind, extra: r.extra });
+      }
+    }
+
+    if (r.unallocated > 0n) {
+      if (allScopeInSlice) {
+        const targetRec = matchedIds.length === 1 ? showById.get(matchedIds[0]) : r.packageRec;
+        out.push({
+          s: targetRec,
+          v: r.unallocated,
+          d: r.date,
+          kind: matchedIds.length > 1 ? r.kind + ' (pacote sem divisão por apresentação)' : r.kind,
+          extra: r.extra,
+        });
+      } else {
+        const firstRec = showById.get(matchedIds[0]);
+        if (firstRec) {
+          out.push({
+            s: firstRec,
+            v: null,
+            d: r.date,
+            kind: 'Recebimento de pacote sem atribuição individual',
+            extra: r.extra + ' · valor compartilhado com apresentação fora do recorte',
+          });
+        }
+      }
+    }
+    return out;
+  };
+
+  const periodReceipts = projection.receipts.filter((r) =>
+    (r.scopeShowIds ?? []).some((id) => authShowSet.has(id)),
+  );
   const nineRecEntries = periodReceipts
     .filter((r) => r.isNineCustody)
-    .map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    .flatMap(expandReceiptEntries);
   const extRecEntries = periodReceipts
-    .filter((r) => r.isExternalCustody && (vm !== 'team' || r.custodianTeamId === projection.viewTeamId))
-    .map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    .filter((r) => r.isExternalCustody && (!isExternalCtx || r.custodianTeamId === projection.viewTeamId))
+    .flatMap(expandReceiptEntries);
   const unknownRecEntries = periodReceipts
     .filter((r) => r.isUnknownOrigin)
-    .map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    .flatMap(expandReceiptEntries);
   const allClientRecEntries = periodReceipts
-    .filter((r) => vm !== 'team' || r.custodianTeamId === projection.viewTeamId)
-    .map((r) => ({ s: r.show, v: r.amount, d: r.date, kind: r.kind, extra: r.extra }));
+    .filter((r) => !isExternalCtx || r.custodianTeamId === projection.viewTeamId)
+    .flatMap(expandReceiptEntries);
 
   const periodRefunds = projection.refunds
     .filter((rf) => inAuthFact(rf) && inRange(rf.date, range))
     .map((rf) => ({ s: rf.show, v: rf.amount, d: rf.date, kind: rf.kind, extra: rf.extra }));
 
+  const expandPlanEntry = (pl, kindOverride = null) => {
+    const scopeIds = pl.scopeShowIds ?? (pl.show?.id ? [pl.show.id] : []);
+    const matchedIds = scopeIds.filter((id) => authShowSet.has(id));
+    if (!matchedIds.length) return [];
+    const allInSlice = scopeIds.every((id) => authShowSet.has(id));
+    if (allInSlice) {
+      return [{ s: pl.show, v: pl.amount, d: pl.date, kind: kindOverride || pl.kind, extra: pl.extra }];
+    }
+    const firstRec = showById.get(matchedIds[0]);
+    return firstRec
+      ? [
+          {
+            s: firstRec,
+            v: null,
+            d: pl.date,
+            kind: 'Parcela de pacote compartilhado (sem divisão por apresentação)',
+            extra: pl.extra,
+          },
+        ]
+      : [];
+  };
+
   // Negotiated forecast in selected period (respects future dates!)
   const periodPlanEntries = projection.plans
-    .filter((pl) => inAuthFact(pl) && inRange(pl.date, range))
-    .map((pl) => ({ s: pl.show, v: pl.amount, d: pl.date, kind: pl.kind, extra: pl.extra }));
+    .filter((pl) => inRange(pl.date, range))
+    .flatMap((pl) => expandPlanEntry(pl));
 
-  // UX4-Q04 dedicated future forecast from observation date onward (all future dated installments regardless of past cutoff!)
-  const futurePlanEntries = projection.plans
-    .filter((pl) => inAuthFact(pl) && pl.date >= projection.cutoff)
-    .map((pl) => ({ s: pl.show, v: pl.amount, d: pl.date, kind: 'Previsão negociada futura', extra: pl.extra }));
+  // UX4-Q04 dedicated future forecast from observation date onward
+  const futureRange = rangeOverride
+    ? [range[0] > projection.cutoff ? range[0] : projection.cutoff, range[1]]
+    : [projection.cutoff, '2999-12-31'];
+  const futurePlanEntries =
+    futureRange[0] <= futureRange[1]
+      ? projection.plans
+          .filter((pl) => inRange(pl.date, futureRange))
+          .flatMap((pl) => expandPlanEntry(pl, 'Previsão negociada futura'))
+      : [];
 
-  // Contracted balance without dated forecast for the sales cohort
+  // Contracted balance without dated forecast for the sales cohort (ADV05: order-invariant per-show / deal!)
+  const soldActiveSet = new Set(soldActive.map((s) => s.id));
   const soldDealIds = new Set(soldActive.map((s) => s.dealId));
   const unknownPlanEntries = [];
   for (const d of projection.deals) {
     if (!soldDealIds.has(d.dealId)) continue;
-    const matchedShows = d.shows.filter((s) => soldActive.some((a) => a.id === s.id));
+    const matchedShows = d.shows.filter((s) => soldActiveSet.has(s.id));
     if (!matchedShows.length) continue;
-    const dealContracted =
-      vm === 'team'
-        ? bigSum(matchedShows.map((s) => s.gross ?? 0n))
-        : d.agreementTotal ?? bigSum(matchedShows.map((s) => s.gross ?? 0n));
+    const allDealActiveInSlice =
+      (d.allActiveConfirmedIds ?? []).length > 0 &&
+      d.allActiveConfirmedIds.every((id) => soldActiveSet.has(id));
     const dated = d.datedPlanSum ?? 0n;
-    const uncovered = dealContracted - dated;
-    if (uncovered > 0n) {
+
+    if (dated === 0n && matchedShows.every((s) => s.gross != null)) {
+      // Order-invariant per-show contribution when no dated installments exist
+      for (const s of matchedShows) {
+        if (s.gross > 0n) {
+          unknownPlanEntries.push({
+            s,
+            v: s.gross,
+            d: s.saleDate,
+            kind: 'Saldo contratado sem previsão datada (coorte)',
+            extra: 'Condição comercial sem datas de parcela',
+          });
+        }
+      }
+    } else if (allDealActiveInSlice) {
+      if (d.agreementTotal == null) {
+        unknownPlanEntries.push({
+          s: d.packageAggregateRec,
+          v: null,
+          d: matchedShows[0].saleDate,
+          kind: 'Saldo contratado sem base conhecida',
+          extra: 'Valor comercial não definido',
+        });
+      } else {
+        const uncovered = d.agreementTotal - dated;
+        if (uncovered > 0n) {
+          const targetRec = matchedShows.length === 1 ? matchedShows[0] : d.packageAggregateRec;
+          unknownPlanEntries.push({
+            s: targetRec,
+            v: uncovered,
+            d: matchedShows[0].saleDate,
+            kind: 'Saldo contratado sem previsão datada (coorte)',
+            extra: 'Condição comercial sem datas de parcela',
+          });
+        }
+      }
+    } else if (d.agreementTotal == null || dated < d.agreementTotal) {
       unknownPlanEntries.push({
         s: matchedShows[0],
-        v: uncovered,
+        v: null,
         d: matchedShows[0].saleDate,
-        kind: 'Saldo contratado sem previsão datada (coorte)',
-        extra: 'Condição comercial sem datas de parcela',
+        kind: 'Pacote com previsão parcial sem divisão por apresentação',
+        extra: 'Parcelas pactuadas no acordo global',
       });
     }
   }
@@ -2515,7 +3041,14 @@ export function buildMetricCompositionCsv(spec, scopeText, includeAgreementIds =
     spec.title,
     scopeText,
     stateCol,
-    ...(includeAgreementIds ? [e.s?.id || '', e.s?.dealId || ''] : []),
+    ...(includeAgreementIds
+      ? [
+          e.s?.isPackageAggregate
+            ? 'Pacote (' + (e.s.packageCount || '') + ')'
+            : (e.s?.id || ''),
+          e.s?.dealId || '',
+        ]
+      : []),
     e.s?.artist || '',
     e.s?.title || '',
     e.s?.city || '',

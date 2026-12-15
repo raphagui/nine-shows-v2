@@ -1356,7 +1356,9 @@ export function operationDetail(state, ui, area, deal, show) {
         ${canOpenProduction(ui.role, show) ? '<a class="button secondary" href="#producao/' + esc(show.id) + '">Abrir Produção</a>' : ''}</div>
     </header>
     <div class="r1-stack r2-ficha">
-      ${!artist ? summaryAmounts(state,record, finance, deal, show) : ''}
+      ${(() => {
+        const scopedFinanceRecord = { ...record, entries: activeEntries(record, viewTeamId), delivery: teamDelivery };
+        return `${!artist ? summaryAmounts(state, scopedFinanceRecord, finance, deal, show, viewTeamId) : ''}
       <nav class="r1-section-links" aria-label="Seções desta ficha">
         <button type="button" class="button quiet" data-action="operation-jump" data-section="p02-context">Dados do Show</button>
         <button type="button" class="button quiet" data-action="operation-jump" data-section="p03-heading">Apuração e fechamento</button>
@@ -1366,10 +1368,11 @@ export function operationDetail(state, ui, area, deal, show) {
       <div class="r2-section-tabs" role="group" aria-label="Mesa financeira">
         <button type="button" class="button quiet" data-action="finance-tab" data-tab="payments" aria-pressed="${ui.financeTab !== 'receipts'}">Pagamentos</button>
         <button type="button" class="button quiet" data-action="finance-tab" data-tab="receipts" aria-pressed="${ui.financeTab === 'receipts'}">Recebimentos</button>
-      </div>${(ui.financeTab === 'receipts' ? receipts(state, deal, show, ui.role, editable) : financeLedger(state, show, record, editable)) + legacyPanel(state, show, record)}
-      ${settlementPanel(state,show,ui.role,ui.financeTab)}
-      ${deliveryBlock(state, show, record, false, artist)}
-      <div class="r1-show-info">${showContext(state, deal, show, ui.role, finance)}${negotiated(deal, show, ui.financeTab === 'receipts')}</div>
-      ${operationHistory(show, record, artist)}
+      </div>${(ui.financeTab === 'receipts' ? receipts(state, deal, show, actor, editable) : financeLedger(state, show, scopedFinanceRecord, editable)) + legacyPanel(state, show, scopedFinanceRecord)}
+      ${settlementPanel(state, show, actor, ui.financeTab)}
+      ${deliveryBlock(state, show, scopedFinanceRecord, false, artist)}
+      <div class="r1-show-info">${showContext(state, deal, show, actor, finance)}${negotiated(deal, show, ui.financeTab === 'receipts')}</div>
+      ${operationHistory(show, scopedFinanceRecord, artist)}`;
+      })()}
     </div>`;
 }
