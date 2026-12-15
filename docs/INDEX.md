@@ -84,6 +84,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Missão corretiva UX-03B](../reviews/PROTOTYPE_UX_03B_REFINEMENT_MISSION.md) | R01–04/H06–12, aceites 14/12, execução experimental autorizada, dois checkpoints e testes; sem promoção E5 |
 | [Missão de integridade UX-03B](../reviews/PROTOTYPE_UX_03B_INTEGRITY_MISSION.md) | R05–13/H13; escopo preparado, execução condicionada a autorização; preserva Refinement |
 | [Entrega integridade UX-03B](https://github.com/raphagui/nine-shows-v2/blob/aec6c16f2f643d6442a28bfcb9507698921dffd3/reviews/PROTOTYPE_UX_03B_INTEGRITY_REPORT.md) | R05–13/H13, relatório/logs do executor; revisão independente no Registro UX-03, R14/R15/H14 pendentes |
+| [Missão integrada E5 consolidação/Relatórios](../reviews/PROTOTYPE_E5_CONSOLIDATION_REPORTS_MISSION.md) | Autorizada 14/12: A varredura/R14–15/H14; B UX-04 R3/D07; C lacunas aceitas/NT local; D regressão; homologação humana pendente |
 | [UX-04 R3 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R3.html) | Análise por indicador selecionado, Fee/taxa, gráficos e composição contextual; estudo para avaliação |
 | [UX-04 R2 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R2.html) | Estudo analítico, comparações, gráficos, organização em escala e composição rastreável; avaliação pendente |
 | [UX-04 R1 Relatórios](design/NINE_UX_STUDY_04_REPORTS_R1.html) | Rastreabilidade de indicadores, Fee separado, composição e origem clicáveis; estudo sintético em avaliação |
