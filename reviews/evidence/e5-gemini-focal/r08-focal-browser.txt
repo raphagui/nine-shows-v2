@@ -1,0 +1,9 @@
+✔ R05 + R08/D05.5 browser · bloqueio de fornecedor no seletor/domínio, fechamento externo autônomo -> Não localizado -> complementar -> confirmar exato sem novo fechamento (2944.671357ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3361.186182

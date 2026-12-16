@@ -8304,6 +8304,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     });
   }
   var legacyOriginIssue = "Origem do recebimento n\xE3o registrada. Confira o extrato antes do fechamento interno.";
+  var teamFeeNotLocatedIssue = "Conferir pagamento da Taxa Nine Shows n\xE3o localizado pela Nine";
   function exceedsOriginalPrice(deal, show, entries) {
     const basis = deal.priceBasis;
     if (basis?.amount == null || !basis.scope.includes(show.id)) return false;
@@ -8586,7 +8587,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         issues.push("Conferir titular divergente no recebimento da Taxa Nine Shows (" + money(tf.divergentConfirmed) + ").");
       }
       if (tf.notLocatedPending > 0n) {
-        issues.push("Conferir pagamento da Taxa Nine Shows n\xE3o localizado pela Nine (" + money(tf.notLocatedPending) + ").");
+        issues.push(teamFeeNotLocatedIssue + " (" + money(tf.notLocatedPending) + ").");
       }
       if (tf.due != null && tf.due > 0n && tf.remainingToInform != null && tf.remainingToInform > 0n) {
         issues.push("Falta pagar \xB7 Taxa Nine Shows (" + money(tf.remainingToInform) + ").");
@@ -8928,7 +8929,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         isNine3 ? show.economicPayments : show.teamEconomicPayments?.[viewTeamId]
       ],
       "Condi\xE7\xF5es da taxa aplic\xE1vel": String(p.teamFeeDue ?? 0n),
-      "Pend\xEAncias do fechamento": p.issues.filter((issue) => issue !== legacyOriginIssue).sort()
+      // D05.5: a conferência de localização por si só mantém a declaração externa vigente.
+      "Pend\xEAncias do fechamento": p.issues.filter((issue) => issue !== legacyOriginIssue && !issue.startsWith(teamFeeNotLocatedIssue)).sort()
     };
   }
   function closureTeams(show) {

@@ -1,0 +1,11 @@
+✔ G03 · auditoria por equipe mantém o fechamento neutro e rejeita alteração material sem alçada (23.256515ms)
+✔ G04 · correção de agenda cruza mês com PDF v1 e data de venda preservados (23.702229ms)
+✔ G03/G04 · taxa declarada e fechamento externo mantêm v1; ciência Nine exata e agenda são neutras (17.161022ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 145.780883

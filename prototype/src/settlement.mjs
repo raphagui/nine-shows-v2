@@ -988,6 +988,7 @@ export function undoTeamTransfer(state, id, role, input) {
   });
 }
 const legacyOriginIssue = 'Origem do recebimento não registrada. Confira o extrato antes do fechamento interno.';
+const teamFeeNotLocatedIssue = 'Conferir pagamento da Taxa Nine Shows não localizado pela Nine';
 
 // O teto anterior acompanha os fatos do extrato que já existiam quando o pacote foi ampliado.
 function exceedsOriginalPrice(deal, show, entries) {
@@ -1354,7 +1355,7 @@ export function position(state, id, options = {}) {
       issues.push('Conferir titular divergente no recebimento da Taxa Nine Shows (' + money(tf.divergentConfirmed) + ').');
     }
     if (tf.notLocatedPending > 0n) {
-      issues.push('Conferir pagamento da Taxa Nine Shows não localizado pela Nine (' + money(tf.notLocatedPending) + ').');
+      issues.push(teamFeeNotLocatedIssue + ' (' + money(tf.notLocatedPending) + ').');
     }
     if (tf.due != null && tf.due > 0n && tf.remainingToInform != null && tf.remainingToInform > 0n) {
       issues.push('Falta pagar · Taxa Nine Shows (' + money(tf.remainingToInform) + ').');
@@ -1694,7 +1695,9 @@ function closureInputs(state, id, viewTeamId) {
       isNine ? show.economicPayments : show.teamEconomicPayments?.[viewTeamId],
     ],
     'Condições da taxa aplicável': String(p.teamFeeDue ?? 0n),
-    'Pendências do fechamento': p.issues.filter(issue => issue !== legacyOriginIssue).sort(),
+    // D05.5: a conferência de localização por si só mantém a declaração externa vigente.
+    'Pendências do fechamento': p.issues.filter(issue =>
+      issue !== legacyOriginIssue && !issue.startsWith(teamFeeNotLocatedIssue)).sort(),
   };
 }
 

@@ -14,7 +14,7 @@ import {
   reviewImportedClosures, statement,
 } from '../src/settlement.mjs';
 import { economicCommand } from '../src/settlement-commands.mjs';
-import { confirmTeamFeePayment, declareTeamFeePayment, overrideShowTeamFee } from '../src/team-fees.mjs';
+import { complementTeamFeeDeclaration, confirmTeamFeePayment, declareTeamFeePayment, markTeamFeeNotLocated, overrideShowTeamFee } from '../src/team-fees.mjs';
 import { isClosedForTeam, NINE_TEAM_ID, updatePersonAccess } from '../src/teams.mjs';
 import { external, externalCommission, extTeam, fee, packageFixture, scope } from './e5-gemini-focal-support.mjs';
 import { acknowledgeImpact, impactFixture, payAvailable, withHo05 } from './commercial-impact-support.mjs';
@@ -313,6 +313,18 @@ test('G03/G04 · taxa declarada e fechamento externo mantêm v1; ciência Nine e
   const due = () => feeFacts().taxesDue.find(row => row.show.id === b.id);
   const obligation = b.teamFeeObligation;
   assert.deepEqual([due().amount, due().date], [20000n, '2026-11-15']);
+  const beforeNotice = structuredClone(state);
+  const entryId = obligation.entries[0].id;
+  markTeamFeeNotLocated(state, b.id, 'admin', { entryId, note: 'Conferência sintética pendente' });
+  auditClosedChanges(beforeNotice, state, 'admin');
+  assert.equal(isClosedForTeam(b, extTeam), true);
+  assert.equal(feeFacts().taxesNotLocated.find(r => r.show.id === b.id).amount, 20000n);
+
+  const beforeProof = structuredClone(state);
+  complementTeamFeeDeclaration(state, b.id, external, { entryId, note: 'Comprovante de ensaio conferido na equipe' });
+  auditClosedChanges(beforeProof, state, external);
+  assert.equal(isClosedForTeam(b, extTeam), true);
+
   const beforeConfirmation = structuredClone(state);
   confirmTeamFeePayment(state, b.id, 'admin', { entryId: obligation.entries[0].id, requestId: 'conferencia-focal' });
   auditClosedChanges(beforeConfirmation, state, 'admin');
