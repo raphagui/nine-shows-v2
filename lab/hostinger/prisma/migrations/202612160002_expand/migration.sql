@@ -1,0 +1,1 @@
+ALTER TABLE `LabShow` ADD COLUMN `labNote` VARCHAR(40) NULL;

@@ -1,0 +1,46 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model LabIdentity {
+  id    Int    @id
+  token String @db.VarChar(64)
+}
+
+model LabShow {
+  id          String       @id @db.VarChar(40)
+  budgetCents Int
+  revision    Int          @default(1)
+  state       String       @default("OPEN") @db.VarChar(12)
+  labNote     String?      @db.VarChar(40)
+  payments    LabPayment[]
+}
+
+model LabPayment {
+  intent String  @id @db.VarChar(40)
+  showId String  @db.VarChar(40)
+  cents  Int
+  show   LabShow @relation(fields: [showId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([showId])
+}
+
+model LabOutbox {
+  id       String   @id @db.VarChar(40)
+  mode     String   @db.VarChar(20)
+  status   String   @default("READY") @db.VarChar(10)
+  attempts Int      @default(0)
+  retryAt  DateTime @db.DateTime(3)
+
+  @@index([status, retryAt, id])
+}
+
+model LabReceipt {
+  id String @id @db.VarChar(40)
+}

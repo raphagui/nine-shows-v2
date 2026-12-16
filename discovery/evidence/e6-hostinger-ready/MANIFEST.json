@@ -1,0 +1,142 @@
+{
+  "format": "nine-shows-v17a-upload-1",
+  "base": "4a28de10898d7b9fabb72451ef1f2c799fcb476c",
+  "plan": "16641cebbf9ccdf49f65c54d5f3a98f281828e99",
+  "branch": "lab/e6-hostinger-ready",
+  "entrypoints": {
+    "install": "npm ci --ignore-scripts --include=dev",
+    "build": "npm run build",
+    "start": "npm start"
+  },
+  "http": [
+    "/",
+    "/prova"
+  ],
+  "files": [
+    {
+      "path": ".npmrc",
+      "bytes": 32,
+      "sha256": "55c3d2b9a0f6a0f5e7ed2696a4291e71478efeb2d4beab4a8c4350d16d188d99"
+    },
+    {
+      "path": "README.md",
+      "bytes": 16683,
+      "sha256": "17cbc429391dd7a19cd6c0cbf8984318c88106d83d1bfefb96bea64e5eddb8f8"
+    },
+    {
+      "path": "app/layout.tsx",
+      "bytes": 179,
+      "sha256": "eacab0dd1b5ad863ce5c7636c2e17fe5ca6447b20a62f3548ad9252492c3835f"
+    },
+    {
+      "path": "app/page.tsx",
+      "bytes": 99,
+      "sha256": "52b64fe18b46d0d5962e18eb69f435ac5522ce62351f86cf9e2ec15c566a5fd9"
+    },
+    {
+      "path": "app/prova/route.ts",
+      "bytes": 1593,
+      "sha256": "2f8e7caa2e40a5467907a36830a8c4d0a2f26320ce484f240ec89c1075be5248"
+    },
+    {
+      "path": "cli/config.mjs",
+      "bytes": 3357,
+      "sha256": "b43492f01eb8eaae8ba07fe38b4cf458fa86fe4c315e0ab40d64708349c395d5"
+    },
+    {
+      "path": "cli/database.mjs",
+      "bytes": 3683,
+      "sha256": "5820f0fc7e25485efb78863e2d7f6d624f16f091c5da23ae0af7e80cae03afdc"
+    },
+    {
+      "path": "cli/lab.mjs",
+      "bytes": 2742,
+      "sha256": "1d03ac39f9d87b4bf4743020590f53e4156694ddba4a48f6509612562f4b86b6"
+    },
+    {
+      "path": "cli/migrations.mjs",
+      "bytes": 6917,
+      "sha256": "4733866843923fe8bf29f6af783e1f7bc305afebfea74b5d818bbd56b7dceeec"
+    },
+    {
+      "path": "cli/objects.mjs",
+      "bytes": 3317,
+      "sha256": "8aed408dce645a66e4a2ddfe8c4163f878c62acf5070e7e6cf7a8cb0c6b9974a"
+    },
+    {
+      "path": "cli/probes.mjs",
+      "bytes": 9295,
+      "sha256": "04b8c03b8f77599ec8f013155361eeecf0661e4fd20bd763f39b8fafb38d0400"
+    },
+    {
+      "path": "cli/recovery.mjs",
+      "bytes": 6025,
+      "sha256": "8acb8194695073655e9b471027318804ae7cacde626f0f4ba2452405aa229f0c"
+    },
+    {
+      "path": "next.config.ts",
+      "bytes": 377,
+      "sha256": "c3f6a9063bf1712ad44da0bab1d16f242ce1d786861796c1ff894d9423d45d2f"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 118426,
+      "sha256": "4908efb94ef7018014b0a265477b5c7dc81655acf6e09be2c2447e97799fd05f"
+    },
+    {
+      "path": "package.json",
+      "bytes": 739,
+      "sha256": "241ce51fb43ad90ea658cfefa574a85fa69fca4d010b5f27a163ebf770022540"
+    },
+    {
+      "path": "prisma.config.ts",
+      "bytes": 289,
+      "sha256": "360c92b618c1a20ebea1b013a1ba354d9ffac279e1af39d5031c927f400c9229"
+    },
+    {
+      "path": "prisma/expanded.prisma",
+      "bytes": 1031,
+      "sha256": "1d930cd187ceff833c77e2bae519ebe007bb1b8df14be7d7065a66e8d89c449b"
+    },
+    {
+      "path": "prisma/migrations/202612160001_initial/migration.sql",
+      "bytes": 1556,
+      "sha256": "cb89a53226a508f6c51315b058fcdaa1df222d643233b9b49d69a61bf544435a"
+    },
+    {
+      "path": "prisma/migrations/202612160002_expand/migration.sql",
+      "bytes": 61,
+      "sha256": "bfe6b34eb2678a76f0c112b604184840688e744c695ca6a1ca47ef7b71cbf7fd"
+    },
+    {
+      "path": "prisma/migrations/migration_lock.toml",
+      "bytes": 19,
+      "sha256": "00969ee045a3c3f087a3460235a1a744c1e35bde4441e0c55e163225eb077608"
+    },
+    {
+      "path": "prisma/schema.prisma",
+      "bytes": 988,
+      "sha256": "600420d5b0d95876a5ef10bb13fe78f253f35141a1a578190d870c394b7018b5"
+    },
+    {
+      "path": "scripts/engine.sh",
+      "bytes": 1948,
+      "sha256": "a32ccbafc0c830c68b568dca20ce0bc7046c7e53f010850cc6df58539504b21c"
+    },
+    {
+      "path": "scripts/package.py",
+      "bytes": 4013,
+      "sha256": "72f449860dc05dece67335f90041fb6d8d46ff53a61a915a21f69ec35570b873"
+    },
+    {
+      "path": "scripts/smoke.mjs",
+      "bytes": 4594,
+      "sha256": "cd40442c6c5f6d6b1bc49cabe3ae836f330c2ecd60b0d52f90aade40d2515f3d"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 757,
+      "sha256": "7e876149bba348c6cd917e54e824dda23e00b4c8b2a7570035ad8da5ac787115"
+    }
+  ]
+}

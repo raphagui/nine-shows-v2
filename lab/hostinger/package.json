@@ -1,0 +1,36 @@
+{
+  "name": "nine-shows-v17a",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "build": "next build",
+    "start": "next start",
+    "check": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs",
+    "lab": "node cli/lab.mjs"
+  },
+  "dependencies": {
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "next": "16.5.2",
+    "pdfkit": "0.21.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "mariadb": "3.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "prisma": "7.10.1",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  },
+  "version": "0.1.0"
+}

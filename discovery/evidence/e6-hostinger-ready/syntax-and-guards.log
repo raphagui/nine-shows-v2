@@ -1,0 +1,13 @@
+OK node --check cli/config.mjs
+OK node --check cli/database.mjs
+OK node --check cli/lab.mjs
+OK node --check cli/migrations.mjs
+OK node --check cli/objects.mjs
+OK node --check cli/probes.mjs
+OK node --check cli/recovery.mjs
+OK node --check scripts/smoke.mjs
+OK bash -n scripts/engine.sh
+OK parse scripts/package.py
+OK 12 asserts do contrato de env, caminho privado e escopo de grants, sem conexões
+{"status":"interrompido","reason":"escopo_ou_papel_incorreto","code":"ERR_ASSERTION"}
+OK CLI interrompido antes de conexão sem escopo
