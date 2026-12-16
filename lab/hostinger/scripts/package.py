@@ -58,8 +58,9 @@ def payload():
         "base": BASE,
         "plan": PLAN,
         "branch": "lab/e6-hostinger-cli-compat",
-        "entrypoints": {"install": "npm ci --ignore-scripts --include=dev", "build": "npm run build", "start": "npm start"},
-        "http": ["/", "/prova"],
+        "deployment": "private-cli-only",
+        "entrypoints": {"install": "npm ci --ignore-scripts --include=dev", "test": "node scripts/test-provisioning.mjs", "cli": "npm run lab -- <operation>"},
+        "http": [],
         "files": [
             {"path": name, "bytes": len(blob), "sha256": digest(blob)}
             for name, blob in data.items()
