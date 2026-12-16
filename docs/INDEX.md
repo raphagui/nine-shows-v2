@@ -12,6 +12,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [D06.5](DECISIONS-D06.md#d065--retificação-após-avaliação-humana-p02-03122026) | Retificação P02: simplicidade, Pix, responsabilidade financeira, rejeição de alocação inter-Show |
 | [Complemento D01: disponibilidade](decisions/D01-DISPONIBILIDADE.md) | Aceite de indisponibilidade, limites, evidência focal 1.x e pendências; posterior ao baseline P01 |
 | [Complemento D01: condições especiais](decisions/D01-CONDICOES-ESPECIAIS.md) | Exclusividade, rider comercial, passagem/ensaio e D01-CON-01 gerador de contratos opcional; UX/implementação pendentes |
+| [UX-CON-01 R0 navegável](design/NINE_UX_STUDY_CONTRACTS_R0.html) | Estudo inicial de contratos, quatro tipos de evento, edição, prévia e versões simuladas; pesquisa/limites em D01-CON-01; avaliação humana e ensaio de navegador pendentes |
 | [Complemento D09.8: notificações e ações](decisions/D09-NOTIFICACOES-E-ACOES.md) | NT01–05, necessidade transversal expressa, proposta de UX/canais/segurança, avaliação UX-03B e E6/E7 pendentes |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
 | [SCENARIOS](SCENARIOS.md) | Índice modular S01–S102; S92–102 referencia revisões e retificações |
