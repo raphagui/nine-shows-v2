@@ -1,0 +1,62 @@
+✔ G05 · HO05 a 390 px: digitação, ciência, voltar, cancelar e confirmar por teclado (1847.156238ms)
+✔ Upgrade HO05 · 2eb1c19 → HTML final preserva os bytes persistidos e a v1 (1074.349321ms)
+✔ G01 · ficha restrita preserva ações locais, inclusive evidência, sem exibir o irmão (981.982202ms)
+✖ G06/G07 · baixa contextual HO05, credor distinto, identidade e exportação no período (8525.50452ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13246.17487
+
+✖ failing tests:
+
+test at tests/e5-gemini-focal.browser.test.mjs:145:20
+✖ G06/G07 · baixa contextual HO05, credor distinto, identidade e exportação no período (8525.50452ms)
+  locator.click: Timeout 8000ms exceeded.
+  Call log:
+  [2m  - waiting for locator('tr[data-entry="commission:ho05-peterson"]').getByRole('button', { name: /Mais ações/ })[22m
+  
+      at /workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.browser.test.mjs:154:66
+      at async offlineSession (/workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.browser.test.mjs:43:5)
+      at async TestContext.<anonymous> (/workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.browser.test.mjs:151:3) {
+    name: 'TimeoutError'
+  }
+✔ G05 · HO05 a 390 px: digitação, ciência, voltar, cancelar e confirmar por teclado (1775.567369ms)
+✔ Upgrade HO05 · 2eb1c19 → HTML final preserva os bytes persistidos e a v1 (1002.212418ms)
+✔ G01 · ficha restrita preserva ações locais, inclusive evidência, sem exibir o irmão (950.463478ms)
+✖ G06/G07 · baixa contextual HO05, credor distinto, identidade e exportação no período (795.314483ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4974.612163
+
+✖ failing tests:
+
+test at tests/e5-gemini-focal.browser.test.mjs:149:20
+✖ G06/G07 · baixa contextual HO05, credor distinto, identidade e exportação no período (795.314483ms)
+  locator.fill: Error: strict mode violation: locator('dialog[open]').getByLabel('Data do pagamento') resolved to 2 elements:
+      1) <input maxlength="10" name="paidDate" data-mask="date" value="15/12/2026" autocomplete="off" inputmode="numeric" id="field-label-28-input" aria-labelledby="field-label-28"/> aka getByRole('textbox', { name: 'Data do pagamento' })
+      2) <button type="button" aria-haspopup="dialog" data-action="pick-date" class="button secondary date-trigger" aria-label="Abrir calendário: data do pagamento">…</button> aka getByRole('button', { name: 'Abrir calendário: data do' })
+  
+  Call log:
+  [2m  - waiting for locator('dialog[open]').getByLabel('Data do pagamento')[22m
+  
+      at /workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.browser.test.mjs:167:51
+      at async offlineSession (/workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.browser.test.mjs:43:5)
+      at async TestContext.<anonymous> (/workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.browser.test.mjs:155:3)
+✔ G06/G07 · baixa contextual HO05, credor distinto, identidade e exportação no período (4025.037752ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5436.1491

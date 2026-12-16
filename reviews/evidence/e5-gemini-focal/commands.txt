@@ -1,0 +1,30 @@
+Base funcional: 2eb1c19199e4fdbf1fe6efdeb0aa0636a3329f17
+Fundação consultada: docs/preproduction-foundation @ 2d2726bdddc0f7fd108c52248281eea4644cbbea
+Branch de execução: prototype/e5-gemini-focal
+Runtime: Node v24.22.3, npm 11.19.1, Chromium 156.0.8078.79, Playwright 1.58.2
+
+No diretório prototype/:
+npm ci --cache /workspace/scratch/nine-focal/npm-cache
+node --test tests/e5-gemini-focal.test.mjs  # sobre a base, versão inicial dos casos focais
+E5_FOCAL_BASELINE=1 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test tests/e5-gemini-focal.browser.test.mjs
+node --test tests/e5-gemini-focal.test.mjs tests/e5-microprotections.test.mjs  # checkpoint A
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test tests/e5-gemini-focal.browser.test.mjs  # checkpoint A
+npm test
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:browser  # primeira regressão em worktree isolada com o mesmo diff de prototype/, final em fb43b4b
+npm run build:offline
+npm run build:offline:demo
+npm run build:offline -- /workspace/scratch/nine-focal/nine-shows-p03-r1.html
+npm run build:offline:demo -- /workspace/scratch/nine-focal/nine-shows-demo-ho05.html
+cmp offline/nine-shows-p03-r1.html /workspace/scratch/nine-focal/nine-shows-p03-r1.html
+cmp offline/nine-shows-demo-ho05.html /workspace/scratch/nine-focal/nine-shows-demo-ho05.html
+sha256sum offline/nine-shows-p03-r1.html offline/nine-shows-demo-ho05.html
+
+PDF no diretório prototype/, com arquivos de referência copiados para preservar a evidência histórica:
+cp ../reviews/evidence/p03-r1/demonstrativo-artista.pdf ../reviews/evidence/p03-r1/veredas-r1.pdf /workspace/scratch/nine-focal/pdf/
+P03_EVIDENCE=/workspace/scratch/nine-focal/pdf npm run test:pdf
+
+Terminais e Playwright usaram somente dados de ensaio. O Chromium Cloud bloqueia file:// em parte da suíte. O harness abre os mesmos bytes em memória, com rede desativada nos testes offline. O checkout da regressão recebeu o diff integral de prototype/ antes da execução para isolar os arquivos gerados pelos testes históricos.
+
+Reteste após corrigir G03 para preservar a autonomia externa durante a conferência da taxa:
+node --test --test-name-pattern 'G03|G04' tests/e5-gemini-focal.test.mjs
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test --test-name-pattern 'R05 \+ R08' tests/ux03b-integrity-a.browser.test.mjs

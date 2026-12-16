@@ -1,0 +1,33 @@
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+nine-shows-p01@ /workspace/scratch/nine-focal/final/prototype
+├── axe-core@4.11.1
+├── esbuild@0.28.2
+└── playwright@1.58.2
+
+fb43b4b204426b81d062000b3b80c6e3a8b9d3bc
+7ab40ebb21b5c973e6339f6f39b3f2f20b8285fa31342ee10aa354a2ebe26475  -
+8232445218c4526494aea793f0f505f3d88e1804b88f3c58d28b7f3fbc53a7f8  -
+
+> build:offline
+> node scripts/build-offline.mjs /workspace/scratch/nine-focal/final-builds/nine-shows-p03-r1.html
+
+/workspace/scratch/nine-focal/final-builds/nine-shows-p03-r1.html
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> build:offline:demo
+> node scripts/build-offline.mjs --demo=ho05 /workspace/scratch/nine-focal/final-builds/nine-shows-demo-ho05.html
+
+/workspace/scratch/nine-focal/final-builds/nine-shows-demo-ho05.html
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+1b95f43553711ec737c43d4497dac040e834a7c80e2ffa7f7a8adfa057fa983d  offline/nine-shows-p03-r1.html
+4c409d4ac08573ddcaea67deee99c9094c2bb6dfbd38a672254449cc87d2c74e  offline/nine-shows-demo-ho05.html
