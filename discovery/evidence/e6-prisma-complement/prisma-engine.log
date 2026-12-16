@@ -1,0 +1,12 @@
+utc=2026-12-16T16:12:11Z
+base=9a2744cda60f592571490439cbff4f63b17d36cd
+kernel=Linux x86_64
+distribution=Debian GNU/Linux 13 (trixie)
+node=v24.22.3 npm=11.19.1
+openssl=OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)
+prisma_locked=7.10.1 engines_version_locked=8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8 platform=debian-openssl-3.0.x
+GET https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/debian-openssl-3.0.x/schema-engine.gz.sha256
+curl: (22) The requested URL returned error: 403
+http_code=000 http_connect=403
+curl_exit=22
+script_exit=22
