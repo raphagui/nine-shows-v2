@@ -135,7 +135,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Proposta E6.2 de arquitetura](../discovery/E6_ARCHITECTURE.md) | Fronteiras de domínio, coordenação transacional, UX, alternativas e critérios de prova; não arquitetura aprovada |
 | [Proposta E6.3 de dados e segurança](../discovery/E6_DATA_SECURITY.md) | Identidades, relações conceituais, matriz mínima de autorização, invariantes e provas transacionais; sem schema/aceite definitivo |
 | [Proposta E6.4 de integrações e migração](../discovery/E6_INTEGRATIONS_MIGRATION.md) | Contratos conceituais Google/R2/PDF/e-mail/cron, exportação seletiva D08 e recuperação; sem execução |
-| [Plano E6.5 de provas tecnológicas](../discovery/E6_VALIDATION_PLAN.md) | Laboratório local e Hostinger separados, critérios de prova, V13–V15 retorno e parecer; V02 parcial, pré-voo Hostinger e versão segunda conta pendentes |
+| [Plano E6.5 de provas tecnológicas](../discovery/E6_VALIDATION_PLAN.md) | Laboratório local e Hostinger separados, critérios de prova, V13–V17 parecer e preparação; V02 parcial, primeira conta preferida e pacote hospedável pendente |
 | [Relatório E6.5 local](https://github.com/raphagui/nine-shows-v2/blob/9a2744cda60f592571490439cbff4f63b17d36cd/discovery/E6_LOCAL_VALIDATION_REPORT.md) | Execução local publicada em lab/e6-feasibility, evidência do executor; ver V13 para revisão e limites |
 | [Relatório complementar V14](https://github.com/raphagui/nine-shows-v2/blob/4a28de10898d7b9fabb72451ef1f2c799fcb476c/discovery/E6_PRISMA_COMPLEMENT_REPORT.md) | Prova focal bloqueada pelo proxy antes do download; V02 continua parcial, ver V15 |
 | [LEGACY_REFERENCES](LEGACY_REFERENCES.md) | Referências históricas e triagem de manutenção 1.x, não backlog 2.0 |
