@@ -1,6 +1,6 @@
 import { receiptLink, signalScope } from './signals.mjs';
 import { allShows, amountInput, cents, findShow, isDate, money, priceGroups, ROLES, status, uid } from './domain.mjs';
-import { activePayments, balance, canOpenFinance, financeAccess, knownPreviouslyPaid, paid, paymentDivergence, person, receiver } from './production.mjs';
+import { activeEntries, activePayments, balance, canEditFinance, canOpenFinance, financeAccess, knownPreviouslyPaid, paid, paymentDivergence, peopleCatalog, person, productionRecord, receiver } from './production.mjs';
 import { accountReceipts, receiptAssignments, receiptCustodianTeamId, receiptKey } from './receipts.mjs';
 import {
   actorTeamId,
@@ -1131,6 +1131,14 @@ export function receiptPosition(deal, show, state = null, options = {}) {
 }
 export const isOwnFeeFact = (payment) => payment?.settlementType === 'own_fee_settlement';
 const lineId = (line) => line.kind + ':' + line.personId;
+function paymentMatchesCreditor(payment, creditorId, creditorName) {
+  const recordedId = payment.receiverId || payment.payeeId;
+  if (recordedId) return recordedId === creditorId;
+  if (payment.recipientIdentification === 'free') return false;
+  // Mantém a conciliação histórica. A identidade efetiva sem ID segue a conferir no relatório.
+  return payment.recipient === creditorName;
+}
+
 export function position(state, id, options = {}) {
   const viewTeamId = options?.viewTeamId || NINE_TEAM_ID;
   const isLocalExternal = viewTeamId !== NINE_TEAM_ID;
@@ -1228,11 +1236,12 @@ export function position(state, id, options = {}) {
     const matched = active.filter((p) =>
       ownFee
         ? isOwnFeeFact(p) && p.payer === payer && p.personId === who.personId && p.recipient === payee?.name
-        : !isOwnFeeFact(p) && p.recipient === payee?.name && p.payer === payer,
+        : !isOwnFeeFact(p) && paymentMatchesCreditor(p, who.personId, payee?.name) && p.payer === effectivePayer,
     );
     const specificChanged = right?.termsId && (right.payer!==terms.payer || right.base!==calc.base);
     const difference = !!specificChanged || changedAgreement || !same(forecast?.amount, right?.amount) || forecast?.units !== right?.units;
-    const remaining = right ? BigInt(right.amount) - sum(matched.map((p) => p.amount)) : null;
+    const matchedPaid = sum(matched.map(p => p.amount));
+    const remaining = right ? BigInt(right.amount) - matchedPaid : null;
     const divergence = active.length > 0 && (!right || matched.length !== active.length);
     const ownFeeOverdrawn = Boolean(ownFee && ownSettled > 0n && availableCashBeforeOwnFee < ownSettled);
     const destinationChanged =
@@ -1284,6 +1293,7 @@ export function position(state, id, options = {}) {
       payee,
       facts,
       paid: paidTotal,
+      matchedPaid,
       externalPaid,
       ownSettled,
       ownFee,
@@ -1421,6 +1431,25 @@ export function recordRights(state, id, role, input) {
     (show.rights ??= []).push(entry);
   }
 }
+export function economicPaymentRecipients(state, id, role, contextualIds = []) {
+  const show = findShow(state, id)?.show;
+  if (!canEditFinance(role, show, state)) return [];
+  const teamId = actorTeamId(state, role);
+  const people = new Map((state.people ?? []).filter(p => p.receiverId).map(p => [p.receiverId, p]));
+  const onShow = new Set(contextualIds);
+  for (const entry of activeEntries(productionRecord(state, id), teamId)) {
+    onShow.add(entry.receiverId || entry.personId);
+  }
+  return peopleCatalog(state).filter(profile => {
+    if (onShow.has(profile.id)) return true;
+    if (profile.teamId && profile.teamId !== teamId) return false;
+    const linked = people.get(profile.id);
+    if (linked?.links?.length) return linked.links.some(link =>
+      link.org === teamId && (link.artistScopeMode === 'all' || !link.artists?.length || link.artists.includes(show.artist)));
+    return profile.teamId === teamId || teamId === NINE_TEAM_ID;
+  });
+}
+
 export function recordEconomicPayment(state, id, role, input) {
   const { show, teamId } = openAccount(state, id, role);
   const isLocalExternal = teamId !== NINE_TEAM_ID;
@@ -1443,7 +1472,7 @@ export function recordEconomicPayment(state, id, role, input) {
   requireValue(!input.paymentId || (prior && input.reason?.trim()), 'Confira o fato e informe o motivo da correção.');
   if (input.undo) {
     requireValue(
-      prior && input.onlyWrongRecord && prior.recipient === row.payee?.name,
+      prior && input.onlyWrongRecord && paymentMatchesCreditor(prior, row.personId, row.payee?.name),
       'Confirme que este registro específico não aconteceu.',
     );
     prior.voided = { ...stamp(role), reason: input.reason.trim() };
@@ -1453,10 +1482,12 @@ export function recordEconomicPayment(state, id, role, input) {
     (input.direct && row.ownFee) ||
       (!input.direct && (input.ownFeeSettlement === true || (prior && isOwnFeeFact(prior)))),
   );
-  let amount, destination, recipient, destinationType;
+  let amount, destination, recipient, destinationType, receiverId;
+  const explicitRecipient = Object.hasOwn(input, 'receiverId');
   if (input.direct) {
     requireValue(row.quote && row.quote === input.quote, 'Confira o saldo, a versão e o destino atual.');
     amount = cents(amountInput(row.remaining));
+    receiverId = row.personId;
     if (ownFeeMode) {
       recipient = row.payee.name;
       destination = '';
@@ -1476,12 +1507,23 @@ export function recordEconomicPayment(state, id, role, input) {
       'Recebimento disponível no titular insuficiente para acertar este valor de Fee.',
     );
     recipient = row.payee.name;
+    receiverId = row.personId;
     destination = '';
     destinationType = 'internal_settlement';
   } else {
     amount = cents(input.amount);
     destination = input.destination?.trim();
     recipient = input.recipient?.trim();
+    if (input.receiverId) {
+      const known = economicPaymentRecipients(state, id, role, [
+        row.personId, prior?.receiverId, prior?.payeeId,
+      ]).find(item => item.id === input.receiverId);
+      requireValue(known, 'Selecione um destinatário disponível nesta ficha.');
+      receiverId = known.id;
+      recipient = known.name;
+    } else if (!explicitRecipient && prior?.recipient === recipient) {
+      receiverId = prior?.receiverId || prior?.payeeId;
+    }
     destinationType = input.destinationType || 'other';
     requireValue(
       input.occurred && amount > 0 && recipient && destination,
@@ -1492,10 +1534,12 @@ export function recordEconomicPayment(state, id, role, input) {
   const payer = prior?.payer ?? (terms.scope === 'external' ? row.right?.payer ?? rights?.payer : null) ?? terms.payer;
   if (!ownFeeMode) {
     requireValue(
-      person(state, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
+      receiverId ? payer !== receiverId : person(state, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
       'Quitação entre contas do mesmo titular exige definição financeira.',
     );
   }
+  const preserveLegacyIdentity = prior && !prior.receiverId && !prior.payeeId &&
+    !prior.recipientIdentification && prior.recipient === recipient;
   const payment = {
     id: prior?.id || input.requestId || uid(),
     requestId: input.requestId,
@@ -1505,6 +1549,9 @@ export function recordEconomicPayment(state, id, role, input) {
     ...(ownFeeMode ? { settlementType: 'own_fee_settlement' } : {}),
     amount,
     recipient,
+    ...(receiverId ? { receiverId } :
+      (!preserveLegacyIdentity && explicitRecipient) || prior?.recipientIdentification === 'free'
+        ? { recipientIdentification: 'free' } : {}),
     destination,
     destinationType,
     date: input.date,

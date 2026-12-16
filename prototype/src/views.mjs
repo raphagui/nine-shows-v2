@@ -2102,7 +2102,7 @@ export function detailView(state, deal, show, visible, role, minimumNotice = '',
               <p class="form-error" role="alert" hidden></p>
               <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar horário</button></div>
             </form>` : ''}
-          ${canEditLocal && show.confirmedWith && ['active', 'postponed', 'historical'].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
+          ${canManageDeal && show.confirmedWith && ['active', 'postponed', 'historical'].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
             <form class="context-form" data-form="historical-schedule" novalidate>
               <p>Use para corrigir a data de uma apresentação anterior ao dia de teste. A ficha ficará no Histórico, com o mesmo ID e as evidências originais.</p>
               ${scheduleFields({})}

@@ -2926,6 +2926,13 @@ function openEconomicDialog(trigger, selection = trigger.dataset) {
   }
   trackOverlay(dialog,anchor,button => openEconomicDialog(button,selection));
   hydrateOperation(dialog);
+  const recipient = dialog.querySelector('[data-economic-recipient-name]');
+  if (recipient) {
+    const selectRecipient = recipient.closest('form').elements.receiverId;
+    selectRecipient.addEventListener('change', () => {
+      recipient.hidden = Boolean(selectRecipient.value);
+    });
+  }
   if (command === 'destination') {
     const form=dialog.querySelector('form'), picker=form.elements.personId;
     picker.addEventListener('change',() => {

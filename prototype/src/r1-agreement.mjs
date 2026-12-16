@@ -213,6 +213,7 @@ export function payAgreed(state, id, role, input) {
           }
         : {
             recipient: row.payee.name,
+            receiverId: row.personId,
             destination: row.payee.destination,
             destinationType: row.payee.destinationType || 'pix',
             reason: 'Pagamento registrado sobre base de cachê acordada',

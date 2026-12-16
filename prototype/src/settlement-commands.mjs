@@ -248,13 +248,7 @@ export function economicCommand(state, role, cmd, data) {
     case 'payment':
     case 'undo': {
       const [line, paymentId] = input.item.split('|');
-      const viewTeamId = actorTeamId(state, role);
-      if (cmd === 'payment' && !paymentId && data.has('occurred')) {
-        const p = position(state, id, { viewTeamId });
-        const row = p.rows.find((r) => r.line === line);
-        if (row && !row.right && agreedQuote(p, row)) recognizePaymentAgreement(state, id, role, p, row);
-      }
-      return recordEconomicPayment(state, id, role, {
+      const payment = {
         ...input,
         line,
         paymentId,
@@ -263,7 +257,22 @@ export function economicCommand(state, role, cmd, data) {
         occurred: data.has('occurred'),
         onlyWrongRecord: data.has('onlyWrongRecord'),
         ownFeeSettlement: data.get('ownFeeSettlement') === '1',
-      });
+      };
+      if (cmd === 'payment' && !paymentId && payment.occurred) {
+        const p = position(state, id, { viewTeamId: actorTeamId(state, role) });
+        const row = p.rows.find(r => r.line === line);
+        if (row && !row.right && agreedQuote(p, row)) {
+          // Publica o direito e o fato juntos depois de validar os dados efetivos.
+          const show = structuredClone(p.show);
+          const deal = { ...p.deal, shows: p.deal.shows.map(member => member === p.show ? show : member) };
+          const draft = { ...state, deals: state.deals.map(item => item === p.deal ? deal : item) };
+          recognizePaymentAgreement(draft, id, role, { ...p, show, deal }, row);
+          recordEconomicPayment(draft, id, role, payment);
+          Object.assign(p.show, show);
+          return;
+        }
+      }
+      return recordEconomicPayment(state, id, role, payment);
     }
     default:
       throw new Error('Ação financeira indisponível.');

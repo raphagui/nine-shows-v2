@@ -1011,7 +1011,8 @@ export function correctHistoricalSchedule(deal, show, role, input, note = '', st
 }
 
 function correctHistoricalScheduleDraft(deal, show, role, input, note = '', state = null) {
-  assertShowLocal(deal, show, role, state);
+  assertCommercial(deal, role, state);
+  assertCommercialMember(state, deal, show, role);
   if (!show.confirmedWith || !['active', 'postponed', 'historical'].includes(show.phase)) {
     throw new Error('A correção histórica está disponível para uma apresentação com confirmação registrada.');
   }

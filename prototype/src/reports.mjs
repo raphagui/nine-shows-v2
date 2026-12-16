@@ -10,7 +10,7 @@ import {
   money,
   priceGroups,
 } from './domain.mjs';
-import { actorTeamId, economic, individual } from './economics.mjs';
+import { actorTeamId, economic, individual, termsOf } from './economics.mjs';
 import {
   activeEntries,
   activePayments,
@@ -460,6 +460,21 @@ function isShowAuthorizedForMode(state, actor, ctx, viewMode, deal, show) {
   return false;
 }
 
+function identifyEconomicRecipient(identityIndex, payment, showId) {
+  const receiverId = payment.receiverId || payment.payeeId;
+  if (receiverId) return identityIndex.resolve(receiverId, payment.recipient);
+  const name = payment.recipient || 'Destinatário não identificado';
+  return {
+    canonicalId: 'payment:' + showId + ':' + payment.id,
+    name: name + (payment.recipientIdentification === 'free' ? ' · nome informado' : ' · identificação a conferir'),
+  };
+}
+
+function nineHasSpecificCommission(state, deal, show) {
+  const terms = termsOf(show, state, deal, NINE_TEAM_ID);
+  return terms.scope === 'external' && terms.agreed && terms.commission?.specific && Boolean(terms.commission.personId);
+}
+
 /**
  * Single-pass canonical projection of the operational state for an authorized actor/viewMode.
  * Pure read-only: NEVER mutates state. Runs authorization BEFORE computing anything!
@@ -549,19 +564,19 @@ export function buildReportProjection(state, actor, options = {}) {
   const seenPlans = new Set();
   const seenDealIds = new Set();
 
-  const projectShowCommissions = (show, rec, pos, econ, saleDate, ledgerPayments = null) => {
+  const projectShowCommissions = (rec, pos, econ, saleDate, ledgerPayments) => {
     const allowCommMode = isExternalScope
       ? viewMode === 'team' || viewMode === 'finance'
       : ['institutional', 'finance', 'seller'].includes(viewMode);
     if (!allowCommMode) return;
 
-    const commRow = pos?.rows?.find((r) => r.kind === 'commission') || null;
+    const commissionRows = pos?.rows?.filter(row => row.kind === 'commission' && (row.forecast || row.right)) ?? [];
     const commRule = econ?.terms?.commission || null;
 
     // 1) Current obligations (commEstimated & commDue) — active non-canceled shows under active team responsibility
-    const activeTeamMatches = isExternalScope ? rec.teamId === viewTeamId : rec.isNineManaged || Boolean(commRule?.specific);
+    const activeTeamMatches = isExternalScope ? rec.teamId === viewTeamId : rec.isNineManaged || Boolean(commRule?.specific && econ?.terms.agreed);
     if (!rec.canceled && activeTeamMatches) {
-      if (commRow) {
+      for (const commRow of commissionRows) {
         // ADV03 / RP06: Contractual creditor is strictly commRow.personId / payee.id (NEVER deal.owner!)
         const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || '', commRow.payee?.name || '');
         const sellerOwnsObligation =
@@ -581,7 +596,7 @@ export function buildReportProjection(state, actor, options = {}) {
             commRow.remaining != null
               ? toBig(commRow.remaining)
               : estAmt != null
-                ? toBig(estAmt) - toBig(commRow.paid ?? 0n)
+                ? toBig(estAmt) - commRow.matchedPaid
                 : null;
           if (remAmt == null || remAmt > 0n) {
             commDue.push({
@@ -595,7 +610,9 @@ export function buildReportProjection(state, actor, options = {}) {
             });
           }
         }
-      } else if (!rec.isOwnCommissionOnly && (!rec.isExternalSale || isExternalScope || commRule?.specific)) {
+      }
+      if (!commissionRows.length && (!rec.isOwnCommissionOnly || commRule?.personId) &&
+          (!rec.isExternalSale || isExternalScope || commRule?.specific)) {
         // ADV09 / RP04: Confirmed active show where commission rate > 0 or terms missing, but cachê base is unknown -> Sem base (unknown), NEVER R$ 0!
         const hasMissingBase =
           !econ ||
@@ -633,22 +650,10 @@ export function buildReportProjection(state, actor, options = {}) {
     }
 
     // 2) Historical effective commission payments (ADV06 / RP03: preserved across cancellation & subsequent scope transfer!)
-    const rawCommFacts =
-      ledgerPayments != null
-        ? ledgerPayments.filter((f) => f && !f.voided && f.kind === 'commission')
-        : (commRow?.facts ?? []).filter((f) => !f.voided);
-    for (const pay of rawCommFacts) {
-      const expectedCreditor = identityIndex.resolve(
-        pay.personId || commRow?.personId || commRow?.payee?.id || '',
-        commRow?.payee?.name || '',
-      );
-      const isDivergentPay = Boolean(
-        pay.divergence ||
-          (pay.recipient && expectedCreditor.name && expectedCreditor.canonicalId !== 'unknown' && norm(pay.recipient) !== norm(expectedCreditor.name)),
-      );
-      const payRecipient = isDivergentPay
-        ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
-        : identityIndex.resolve(pay.personId || commRow?.personId || commRow?.payee?.id || '', pay.recipient || expectedCreditor.name);
+    for (const pay of ledgerPayments) {
+      if (!pay || pay.voided || pay.kind !== 'commission') continue;
+      const expectedCreditor = identityIndex.resolve(pay.personId);
+      const payRecipient = identifyEconomicRecipient(identityIndex, pay, rec.id);
       if (viewMode === 'seller' && payRecipient.canonicalId !== actorIdentity.canonicalId) {
         continue;
       }
@@ -657,7 +662,9 @@ export function buildReportProjection(state, actor, options = {}) {
         amount: toBig(pay.amount),
         date: dateSlice(pay.date || pay.paidAt || pay.at),
         kind: 'Comissão paga',
-        extra: payRecipient.name,
+        extra: viewMode !== 'seller' && expectedCreditor.canonicalId !== payRecipient.canonicalId
+          ? payRecipient.name + ' · Direito de ' + expectedCreditor.name
+          : payRecipient.name,
         beneficiaryId: payRecipient.canonicalId,
         beneficiaryName: payRecipient.name,
       });
@@ -680,16 +687,12 @@ export function buildReportProjection(state, actor, options = {}) {
         const finTeamId = showFinanceTeamId(state, s);
         const fallbackTeam = finTeamId || artistTeamId(state, s.artist) || NINE_TEAM_ID;
         const isNineManaged = finTeamId === NINE_TEAM_ID || (!finTeamId && fallbackTeam === NINE_TEAM_ID);
-        let thirdPartyPos = null;
-        let thirdPartyEcon = null;
-        try {
-          thirdPartyEcon = isNineManaged ? economic(state, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
-          thirdPartyPos = isNineManaged ? position(state, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
-        } catch {
-          thirdPartyPos = null;
-        }
         const nineHistFacts = s.economicPayments ?? [];
-        if (!thirdPartyPos && !nineHistFacts.length) continue;
+        const hasNineCommission = isNineManaged || nineHasSpecificCommission(state, deal, s);
+        if (!hasNineCommission && !nineHistFacts.some(fact => fact.kind === 'commission' && !fact.voided)) continue;
+        const thirdPartyPos = hasNineCommission ? position(state, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
+        const isExternalSale = Boolean(deal.externalSale || (deal.originTeamId && deal.originTeamId !== NINE_TEAM_ID) ||
+          (s.commercialTeamId && s.commercialTeamId !== NINE_TEAM_ID));
         const loc = parseVenueLocation(state, s);
         const sSaleDate = extractConfirmationDate(deal, s);
         const sanitizedRec = {
@@ -697,11 +700,11 @@ export function buildReportProjection(state, actor, options = {}) {
           dealId: deal.id,
           artist: s.artist,
           title: s.title,
-          teamId: NINE_TEAM_ID,
-          team: teamName(state, NINE_TEAM_ID),
+          teamId: fallbackTeam,
+          team: teamName(state, fallbackTeam),
           isNineManaged,
-          isExternalSale: false,
-          opCategory: isNineManaged ? 'full' : 'external_intermediated',
+          isExternalSale,
+          opCategory: isNineManaged ? 'full' : (isExternalSale ? 'external_accompanied' : 'external_intermediated'),
           sellerId: '',
           seller: 'Outro vendedor',
           clientId: '',
@@ -720,7 +723,7 @@ export function buildReportProjection(state, actor, options = {}) {
           routeHash: '',
           isOwnCommissionOnly: true,
         };
-        projectShowCommissions(s, sanitizedRec, thirdPartyPos, thirdPartyEcon, sSaleDate, nineHistFacts);
+        projectShowCommissions(sanitizedRec, thirdPartyPos, thirdPartyPos, sSaleDate, nineHistFacts);
       }
     }
 
@@ -1015,7 +1018,12 @@ export function buildReportProjection(state, actor, options = {}) {
 
       // Commissions (UX4-Q05, ADV03, ADV06, ADV09 — canonical creditor vs effective payee; historical payments preserved!)
       if (confirmedEver) {
-        projectShowCommissions(show, rec, pos, econ, saleDate, authorizedEconomicLedger);
+        const useNinePosition = !isExternalScope && !isNineManaged && nineHasSpecificCommission(state, deal, show);
+        const readsCurrentLedger = isExternalScope || isNineManaged;
+        const commissionPos = useNinePosition ? position(state, show.id, { viewTeamId: NINE_TEAM_ID }) :
+          (readsCurrentLedger ? pos : null);
+        projectShowCommissions(rec, commissionPos, commissionPos ?? (readsCurrentLedger ? econ : null),
+          saleDate, authorizedEconomicLedger);
       }
 
       // Production costs & expenses (D06.5 & ADV10 — strict team ledger boundary; excludes Nine internal costs from external roles!)
@@ -1090,14 +1098,7 @@ export function buildReportProjection(state, actor, options = {}) {
         // 1) Historical paid career shares from authorized payment ledger (preserved across cancellation/scope transfer!)
         for (const pay of authorizedEconomicLedger) {
           if (!pay || pay.voided || pay.kind !== 'share') continue;
-          const expectedShareIdent = identityIndex.resolve(pay.personId || '', show.artist);
-          const isDivShare = Boolean(
-            pay.divergence ||
-              (pay.recipient && expectedShareIdent.name && expectedShareIdent.canonicalId !== 'unknown' && norm(pay.recipient) !== norm(expectedShareIdent.name)),
-          );
-          const payShareIdent = isDivShare
-            ? identityIndex.resolve(pay.payeeId || pay.receiverId || '', pay.recipient)
-            : expectedShareIdent;
+          const payShareIdent = identifyEconomicRecipient(identityIndex, pay, rec.id);
           if (viewMode === 'artist') {
             const isArtistSelf =
               payShareIdent.canonicalId === actorIdentity.canonicalId ||

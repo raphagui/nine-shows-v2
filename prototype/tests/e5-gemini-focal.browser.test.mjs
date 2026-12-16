@@ -4,7 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { desktop, fits, mobile, setup } from './browser-support.mjs';
 import { impactFixture, withHo05 } from './commercial-impact-support.mjs';
-import { packageFixture, scope } from './e5-gemini-focal-support.mjs';
+import { externalCommission, packageFixture, scope } from './e5-gemini-focal-support.mjs';
 import { addEvidence } from '../src/domain.mjs';
 import { HO05_STORAGE } from '../src/ho05-demo.mjs';
 
@@ -96,6 +96,10 @@ test('G05 · HO05 a 390 px: digitação, ciência, voltar, cancelar e confirmar 
 
 if (!baselineMode) test('Upgrade HO05 · 2eb1c19 → HTML final preserva os bytes persistidos e a v1', async () => {
   const fixture = withHo05(state => ({ state, ...impactFixture(state, { closure: true }) }));
+  for (const payment of fixture.show.economicPayments) delete payment.receiverId;
+  for (const closure of fixture.show.closures) {
+    for (const row of closure.rows) for (const payment of row.payments) delete payment.receiverId;
+  }
   await offlineSession(desktop, fixture, 'samyr', async (page, upgrade) => {
     await page.locator('#edit-agreement').click();
     await editor(page).getByLabel('Condições negociadas (opcional)').fill('Condição registrada no HTML anterior');
@@ -139,5 +143,52 @@ if (!baselineMode) test('G01 · ficha restrita preserva ações locais, inclusiv
     assert.equal(saved.shows[0].composition.fee, 950000);
     assert.deepEqual(saved.shows[1], fixture.b);
     assert.deepEqual(saved.evidence.at(-1).scope, [fixture.a.id]);
+  });
+});
+
+if (!baselineMode) test('G06/G07 · baixa contextual HO05, credor distinto, identidade e exportação no período', async () => {
+  const fixture = withHo05(state => {
+    const values = externalCommission(state);
+    state.receivers['focal-homonimo'] = { id: 'focal-homonimo', name: 'Samyr' };
+    return { state, ...values };
+  });
+  await offlineSession(desktop, fixture, 'admin', async page => {
+    await page.goto(url + '#financeiro/' + fixture.id);
+    await page.getByRole('button', { name: 'Pagamentos', exact: true }).click();
+    const commission = page.locator('tr[data-entry="commission:ho05-peterson"]');
+    await commission.getByRole('button', { name: /Mais ações/ }).click();
+    await commission.getByRole('menuitem', { name: /Registrar com outros dados|Registrar pagamento/ }).click();
+    const payment = page.locator('dialog[open]');
+    const recipient = payment.getByLabel('Destinatário efetivo');
+    assert.equal(await recipient.inputValue(), 'ho05-peterson');
+    await recipient.selectOption('ho05-samyr');
+    assert.match(await recipient.locator('option:checked').textContent(), /Samyr.*ho05-samyr/);
+    await payment.getByLabel('Valor pago').fill('300');
+    await payment.getByLabel('Data do pagamento', { exact: true }).fill('20/12/2026');
+    await payment.getByLabel('Destino efetivo').fill('Chave fictícia informada');
+    await payment.getByLabel(/Conferi o destinatário/).check();
+    await capture(page, 'g07-destinatario-1440.png');
+    await payment.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await payment.waitFor({ state: 'hidden' });
+    const saved = JSON.parse(await persisted(page)).deals.find(deal => deal.id === fixture.deal.id);
+    assert.equal(saved.shows[0].economicPayments[0].personId, 'ho05-peterson');
+    assert.equal(saved.shows[0].economicPayments[0].receiverId, 'ho05-samyr');
+
+    await page.evaluate(key => localStorage.setItem(key, 'samyr'), HO05_STORAGE.roleKey);
+    await page.goto(url + '#relatorios');
+    await page.reload();
+    const paid = page.locator('[data-report-kpi="commPaid"]');
+    await paid.locator('[data-action="report-open-source"]').click();
+    const body = page.locator('[data-ux04-modal-body]');
+    await body.getByText('Comissão em ensaio externo').waitFor();
+    assert.doesNotMatch(await body.innerText(), /Peterson|Chave fictícia/);
+    await capture(page, 'g06-composicao-1440.png');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-modal-action="export-all"]').click(),
+    ]);
+    const csv = await readFile(await download.path(), 'utf8');
+    assert.match(csv, /Comissão em ensaio externo.*Samyr.*300,00/);
+    assert.doesNotMatch(csv, /Peterson|Chave fictícia/);
   });
 });

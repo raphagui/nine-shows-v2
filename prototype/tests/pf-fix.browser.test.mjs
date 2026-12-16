@@ -344,7 +344,7 @@ test('PF-FIX-03 · PF-C01 conferência de Pix divergente (parcial + centavos), P
     await anaCommRow.getByRole('menuitem', { name: /Registrar pagamento/ }).click();
     const anaPayDlg = activeDialog(page);
     await anaPayDlg.getByLabel('Valor pago').fill('700');
-    await anaPayDlg.getByLabel('Destinatário efetivo').fill('Ana Torres');
+    assert.equal(await anaPayDlg.getByLabel('Destinatário efetivo').inputValue(), 'seller-ana');
     await anaPayDlg.getByLabel('Destino efetivo').fill('ANA-PIX-MANUAL');
     await anaPayDlg.locator('input[name="occurred"]').check();
     await anaPayDlg.getByRole('button', { name: 'Salvar', exact: true }).click();

@@ -1,7 +1,7 @@
 import { ARTISTS, ROLES, amountInput, formatDate, money, percentText, uid } from './domain.mjs';
 import { balance, canonicalCreditor, financeAccess, peopleCatalog, person, productionRecord, receiver } from './production.mjs';
 import { actorTeamId, closed, costClasses, individual, label, last, sum, termsOf, versions } from './economics.mjs';
-import { dealTeamPosition, isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
+import { dealTeamPosition, economicPaymentRecipients, isOwnFeeFact, position, receiptAllocation, suggestReceiptDistribution } from './settlement.mjs';
 import {
   TEAM_FEE_MODES,
   authorizedNineFeeHolders,
@@ -47,6 +47,26 @@ const choice = (title, name, items, selected) =>
   field(title, select(name, items.map(([k, v]) => option(k, v, selected)).join('')));
 const people = (state, title, name, selected) =>
   choice(title, name, [['', 'A definir'], ...peopleCatalog(state).map((p) => [p.id, p.name])], selected);
+function economicRecipientField(state, id, role, prior = null, creditor = null) {
+  const selected = prior ? (prior.receiverId || prior.payeeId || '') : (creditor?.id || '');
+  const people = economicPaymentRecipients(state, id, role, [selected, creditor?.id]);
+  const counts = new Map();
+  for (const profile of people) {
+    const name = profile.name.trim().toLocaleLowerCase('pt-BR');
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const linked = people.some(profile => profile.id === selected);
+  return choice('Destinatário efetivo', 'receiverId', [
+    ['', 'Informar nome'],
+    ...people.map(profile => [
+      profile.id,
+      counts.get(profile.name.trim().toLocaleLowerCase('pt-BR')) > 1 ? profile.name + ' · ' + profile.id : profile.name,
+    ]),
+  ], linked ? selected : '') +
+    `<div data-economic-recipient-name ${linked ? 'hidden' : ''}>` +
+    textField('Nome de quem recebeu', 'recipient', prior?.recipient ?? '') + '</div>';
+}
+
 const nineFeeHoldersField = (state, title, name, selected) => {
   const authorized = authorizedNineFeeHolders(state);
   const authIds = new Set(authorized.map((h) => h.id));
@@ -627,7 +647,7 @@ export function economicDialog(state, role, cmd, id, item) {
       people(state, 'Titular do direito', 'personId') +
       amountField('Valor pago', 'amount') +
       dateField('Data do pagamento', 'paidDate', localToday()) +
-      textField('Destinatário efetivo', 'recipient') +
+      economicRecipientField(state, id, role) +
       textField('Destino efetivo', 'destination') +
       choice(
         'Meio',
@@ -1191,7 +1211,7 @@ export function economicDialog(state, role, cmd, id, item) {
         body =
           amountField('Valor pago', 'amount', prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) +
           dateField('Data do pagamento', 'paidDate', prior?.date ?? localToday()) +
-          textField('Destinatário efetivo', 'recipient', prior?.recipient ?? row.payee.name) +
+          economicRecipientField(state, id, role, prior, row.payee) +
           textField('Destino efetivo', 'destination', prior?.destination ?? row.payee.destination) +
           choice(
             'Meio',

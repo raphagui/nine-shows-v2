@@ -8393,6 +8393,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   var isOwnFeeFact = (payment) => payment?.settlementType === "own_fee_settlement";
   var lineId = (line) => line.kind + ":" + line.personId;
+  function paymentMatchesCreditor(payment, creditorId, creditorName) {
+    const recordedId = payment.receiverId || payment.payeeId;
+    if (recordedId) return recordedId === creditorId;
+    if (payment.recipientIdentification === "free") return false;
+    return payment.recipient === creditorName;
+  }
   function position(state2, id, options2 = {}) {
     const viewTeamId = options2?.viewTeamId || NINE_TEAM_ID;
     const isLocalExternal = viewTeamId !== NINE_TEAM_ID;
@@ -8464,11 +8470,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const externalPaid = sum2(active3.filter((p) => !isOwnFeeFact(p)).map((p) => p.amount));
       const ownSettled = sum2(active3.filter((p) => isOwnFeeFact(p)).map((p) => p.amount));
       const matched = active3.filter(
-        (p) => ownFee ? isOwnFeeFact(p) && p.payer === payer && p.personId === who.personId && p.recipient === payee?.name : !isOwnFeeFact(p) && p.recipient === payee?.name && p.payer === payer
+        (p) => ownFee ? isOwnFeeFact(p) && p.payer === payer && p.personId === who.personId && p.recipient === payee?.name : !isOwnFeeFact(p) && paymentMatchesCreditor(p, who.personId, payee?.name) && p.payer === effectivePayer
       );
       const specificChanged = right?.termsId && (right.payer !== terms.payer || right.base !== calc.base);
       const difference2 = !!specificChanged || changedAgreement || !same2(forecast?.amount, right?.amount) || forecast?.units !== right?.units;
-      const remaining = right ? BigInt(right.amount) - sum2(matched.map((p) => p.amount)) : null;
+      const matchedPaid = sum2(matched.map((p) => p.amount));
+      const remaining = right ? BigInt(right.amount) - matchedPaid : null;
       const divergence = active3.length > 0 && (!right || matched.length !== active3.length);
       const ownFeeOverdrawn = Boolean(ownFee && ownSettled > 0n && availableCashBeforeOwnFee < ownSettled);
       const destinationChanged = !ownFee && !!right && Boolean(right.destination) && !same2([right.destination, right.destinationType], [payee?.destination || "", payee?.destinationType || "pix"]);
@@ -8497,6 +8504,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         payee,
         facts,
         paid: paidTotal,
+        matchedPaid,
         externalPaid,
         ownSettled,
         ownFee,
@@ -8622,6 +8630,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       (show.rights ??= []).push(entry);
     }
   }
+  function economicPaymentRecipients(state2, id, role, contextualIds = []) {
+    const show = findShow(state2, id)?.show;
+    if (!canEditFinance(role, show, state2)) return [];
+    const teamId = actorTeamId(state2, role);
+    const people2 = new Map((state2.people ?? []).filter((p) => p.receiverId).map((p) => [p.receiverId, p]));
+    const onShow = new Set(contextualIds);
+    for (const entry of activeEntries(productionRecord(state2, id), teamId)) {
+      onShow.add(entry.receiverId || entry.personId);
+    }
+    return peopleCatalog(state2).filter((profile) => {
+      if (onShow.has(profile.id)) return true;
+      if (profile.teamId && profile.teamId !== teamId) return false;
+      const linked = people2.get(profile.id);
+      if (linked?.links?.length) return linked.links.some((link2) => link2.org === teamId && (link2.artistScopeMode === "all" || !link2.artists?.length || link2.artists.includes(show.artist)));
+      return profile.teamId === teamId || teamId === NINE_TEAM_ID;
+    });
+  }
   function recordEconomicPayment(state2, id, role, input2) {
     const { show, teamId } = openAccount(state2, id, role);
     const isLocalExternal = teamId !== NINE_TEAM_ID;
@@ -8644,7 +8669,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     requireValue(!input2.paymentId || prior && input2.reason?.trim(), "Confira o fato e informe o motivo da corre\xE7\xE3o.");
     if (input2.undo) {
       requireValue(
-        prior && input2.onlyWrongRecord && prior.recipient === row.payee?.name,
+        prior && input2.onlyWrongRecord && paymentMatchesCreditor(prior, row.personId, row.payee?.name),
         "Confirme que este registro espec\xEDfico n\xE3o aconteceu."
       );
       prior.voided = { ...stamp3(role), reason: input2.reason.trim() };
@@ -8653,10 +8678,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const ownFeeMode = Boolean(
       input2.direct && row.ownFee || !input2.direct && (input2.ownFeeSettlement === true || prior && isOwnFeeFact(prior))
     );
-    let amount2, destination, recipient, destinationType;
+    let amount2, destination, recipient, destinationType, receiverId;
+    const explicitRecipient = Object.hasOwn(input2, "receiverId");
     if (input2.direct) {
       requireValue(row.quote && row.quote === input2.quote, "Confira o saldo, a vers\xE3o e o destino atual.");
       amount2 = cents(amountInput(row.remaining));
+      receiverId = row.personId;
       if (ownFeeMode) {
         recipient = row.payee.name;
         destination = "";
@@ -8676,12 +8703,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         "Recebimento dispon\xEDvel no titular insuficiente para acertar este valor de Fee."
       );
       recipient = row.payee.name;
+      receiverId = row.personId;
       destination = "";
       destinationType = "internal_settlement";
     } else {
       amount2 = cents(input2.amount);
       destination = input2.destination?.trim();
       recipient = input2.recipient?.trim();
+      if (input2.receiverId) {
+        const known = economicPaymentRecipients(state2, id, role, [
+          row.personId,
+          prior?.receiverId,
+          prior?.payeeId
+        ]).find((item2) => item2.id === input2.receiverId);
+        requireValue(known, "Selecione um destinat\xE1rio dispon\xEDvel nesta ficha.");
+        receiverId = known.id;
+        recipient = known.name;
+      } else if (!explicitRecipient && prior?.recipient === recipient) {
+        receiverId = prior?.receiverId || prior?.payeeId;
+      }
       destinationType = input2.destinationType || "other";
       requireValue(
         input2.occurred && amount2 > 0 && recipient && destination,
@@ -8692,10 +8732,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const payer = prior?.payer ?? (terms.scope === "external" ? row.right?.payer ?? rights?.payer : null) ?? terms.payer;
     if (!ownFeeMode) {
       requireValue(
-        person(state2, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
+        receiverId ? payer !== receiverId : person(state2, payer)?.name.toLocaleLowerCase() !== recipient.toLocaleLowerCase(),
         "Quita\xE7\xE3o entre contas do mesmo titular exige defini\xE7\xE3o financeira."
       );
     }
+    const preserveLegacyIdentity = prior && !prior.receiverId && !prior.payeeId && !prior.recipientIdentification && prior.recipient === recipient;
     const payment = {
       id: prior?.id || input2.requestId || uid(),
       requestId: input2.requestId,
@@ -8705,6 +8746,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ...ownFeeMode ? { settlementType: "own_fee_settlement" } : {},
       amount: amount2,
       recipient,
+      ...receiverId ? { receiverId } : !preserveLegacyIdentity && explicitRecipient || prior?.recipientIdentification === "free" ? { recipientIdentification: "free" } : {},
       destination,
       destinationType,
       date: input2.date,
@@ -10229,7 +10271,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
   }
   function correctHistoricalScheduleDraft(deal, show, role, input2, note2 = "", state2 = null) {
-    assertShowLocal(deal, show, role, state2);
+    assertCommercial(deal, role, state2);
+    assertCommercialMember(state2, deal, show, role);
     if (!show.confirmedWith || !["active", "postponed", "historical"].includes(show.phase)) {
       throw new Error("A corre\xE7\xE3o hist\xF3rica est\xE1 dispon\xEDvel para uma apresenta\xE7\xE3o com confirma\xE7\xE3o registrada.");
     }
@@ -12417,6 +12460,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           reason: "Acerto operacional de Fee pr\xF3prio sobre base de cach\xEA acordada"
         } : {
           recipient: row.payee.name,
+          receiverId: row.personId,
           destination: row.payee.destination,
           destinationType: row.payee.destinationType || "pix",
           reason: "Pagamento registrado sobre base de cach\xEA acordada"
@@ -12815,6 +12859,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return false;
   }
+  function identifyEconomicRecipient(identityIndex, payment, showId) {
+    const receiverId = payment.receiverId || payment.payeeId;
+    if (receiverId) return identityIndex.resolve(receiverId, payment.recipient);
+    const name = payment.recipient || "Destinat\xE1rio n\xE3o identificado";
+    return {
+      canonicalId: "payment:" + showId + ":" + payment.id,
+      name: name + (payment.recipientIdentification === "free" ? " \xB7 nome informado" : " \xB7 identifica\xE7\xE3o a conferir")
+    };
+  }
+  function nineHasSpecificCommission(state2, deal, show) {
+    const terms = termsOf(show, state2, deal, NINE_TEAM_ID);
+    return terms.scope === "external" && terms.agreed && terms.commission?.specific && Boolean(terms.commission.personId);
+  }
   function buildReportProjection(state2, actor, options2 = {}) {
     const ctx = state2?.people ? resolveActor(state2, actor) : legacyCtx(actor);
     const modes = availableViewModes(state2, actor);
@@ -12896,14 +12953,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const seenTransfers = /* @__PURE__ */ new Set();
     const seenPlans = /* @__PURE__ */ new Set();
     const seenDealIds = /* @__PURE__ */ new Set();
-    const projectShowCommissions = (show, rec, pos, econ, saleDate, ledgerPayments = null) => {
+    const projectShowCommissions = (rec, pos, econ, saleDate, ledgerPayments) => {
       const allowCommMode = isExternalScope ? viewMode === "team" || viewMode === "finance" : ["institutional", "finance", "seller"].includes(viewMode);
       if (!allowCommMode) return;
-      const commRow = pos?.rows?.find((r) => r.kind === "commission") || null;
+      const commissionRows = pos?.rows?.filter((row) => row.kind === "commission" && (row.forecast || row.right)) ?? [];
       const commRule = econ?.terms?.commission || null;
-      const activeTeamMatches = isExternalScope ? rec.teamId === viewTeamId : rec.isNineManaged || Boolean(commRule?.specific);
+      const activeTeamMatches = isExternalScope ? rec.teamId === viewTeamId : rec.isNineManaged || Boolean(commRule?.specific && econ?.terms.agreed);
       if (!rec.canceled && activeTeamMatches) {
-        if (commRow) {
+        for (const commRow of commissionRows) {
           const creditor = identityIndex.resolve(commRow.personId || commRow.payee?.id || "", commRow.payee?.name || "");
           const sellerOwnsObligation = viewMode !== "seller" || creditor.canonicalId === actorIdentity.canonicalId;
           if (sellerOwnsObligation) {
@@ -12917,7 +12974,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               beneficiaryId: creditor.canonicalId,
               beneficiaryName: creditor.name
             });
-            const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - toBig(commRow.paid ?? 0n) : null;
+            const remAmt = commRow.remaining != null ? toBig(commRow.remaining) : estAmt != null ? toBig(estAmt) - commRow.matchedPaid : null;
             if (remAmt == null || remAmt > 0n) {
               commDue.push({
                 show: rec,
@@ -12930,7 +12987,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               });
             }
           }
-        } else if (!rec.isOwnCommissionOnly && (!rec.isExternalSale || isExternalScope || commRule?.specific)) {
+        }
+        if (!commissionRows.length && (!rec.isOwnCommissionOnly || commRule?.personId) && (!rec.isExternalSale || isExternalScope || commRule?.specific)) {
           const hasMissingBase = !econ || commRule?.units == null || commRule.units > 0 && econ.deductions?.commission == null;
           if (hasMissingBase) {
             const creditor = identityIndex.resolve(commRule?.personId || "");
@@ -12958,16 +13016,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           }
         }
       }
-      const rawCommFacts = ledgerPayments != null ? ledgerPayments.filter((f) => f && !f.voided && f.kind === "commission") : (commRow?.facts ?? []).filter((f) => !f.voided);
-      for (const pay of rawCommFacts) {
-        const expectedCreditor = identityIndex.resolve(
-          pay.personId || commRow?.personId || commRow?.payee?.id || "",
-          commRow?.payee?.name || ""
-        );
-        const isDivergentPay = Boolean(
-          pay.divergence || pay.recipient && expectedCreditor.name && expectedCreditor.canonicalId !== "unknown" && norm2(pay.recipient) !== norm2(expectedCreditor.name)
-        );
-        const payRecipient = isDivergentPay ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : identityIndex.resolve(pay.personId || commRow?.personId || commRow?.payee?.id || "", pay.recipient || expectedCreditor.name);
+      for (const pay of ledgerPayments) {
+        if (!pay || pay.voided || pay.kind !== "commission") continue;
+        const expectedCreditor = identityIndex.resolve(pay.personId);
+        const payRecipient = identifyEconomicRecipient(identityIndex, pay, rec.id);
         if (viewMode === "seller" && payRecipient.canonicalId !== actorIdentity.canonicalId) {
           continue;
         }
@@ -12976,7 +13028,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           amount: toBig(pay.amount),
           date: dateSlice(pay.date || pay.paidAt || pay.at),
           kind: "Comiss\xE3o paga",
-          extra: payRecipient.name,
+          extra: viewMode !== "seller" && expectedCreditor.canonicalId !== payRecipient.canonicalId ? payRecipient.name + " \xB7 Direito de " + expectedCreditor.name : payRecipient.name,
           beneficiaryId: payRecipient.canonicalId,
           beneficiaryName: payRecipient.name
         });
@@ -12996,16 +13048,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           const finTeamId = showFinanceTeamId(state2, s);
           const fallbackTeam = finTeamId || artistTeamId(state2, s.artist) || NINE_TEAM_ID;
           const isNineManaged = finTeamId === NINE_TEAM_ID || !finTeamId && fallbackTeam === NINE_TEAM_ID;
-          let thirdPartyPos = null;
-          let thirdPartyEcon = null;
-          try {
-            thirdPartyEcon = isNineManaged ? economic(state2, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
-            thirdPartyPos = isNineManaged ? position(state2, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
-          } catch {
-            thirdPartyPos = null;
-          }
           const nineHistFacts = s.economicPayments ?? [];
-          if (!thirdPartyPos && !nineHistFacts.length) continue;
+          const hasNineCommission = isNineManaged || nineHasSpecificCommission(state2, deal, s);
+          if (!hasNineCommission && !nineHistFacts.some((fact2) => fact2.kind === "commission" && !fact2.voided)) continue;
+          const thirdPartyPos = hasNineCommission ? position(state2, s.id, { viewTeamId: NINE_TEAM_ID }) : null;
+          const isExternalSale = Boolean(deal.externalSale || deal.originTeamId && deal.originTeamId !== NINE_TEAM_ID || s.commercialTeamId && s.commercialTeamId !== NINE_TEAM_ID);
           const loc = parseVenueLocation(state2, s);
           const sSaleDate = extractConfirmationDate(deal, s);
           const sanitizedRec = {
@@ -13013,11 +13060,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             dealId: deal.id,
             artist: s.artist,
             title: s.title,
-            teamId: NINE_TEAM_ID,
-            team: teamName(state2, NINE_TEAM_ID),
+            teamId: fallbackTeam,
+            team: teamName(state2, fallbackTeam),
             isNineManaged,
-            isExternalSale: false,
-            opCategory: isNineManaged ? "full" : "external_intermediated",
+            isExternalSale,
+            opCategory: isNineManaged ? "full" : isExternalSale ? "external_accompanied" : "external_intermediated",
             sellerId: "",
             seller: "Outro vendedor",
             clientId: "",
@@ -13036,7 +13083,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             routeHash: "",
             isOwnCommissionOnly: true
           };
-          projectShowCommissions(s, sanitizedRec, thirdPartyPos, thirdPartyEcon, sSaleDate, nineHistFacts);
+          projectShowCommissions(sanitizedRec, thirdPartyPos, thirdPartyPos, sSaleDate, nineHistFacts);
         }
       }
       if (!authShows.length) continue;
@@ -13270,7 +13317,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           }
         }
         if (confirmedEver) {
-          projectShowCommissions(show, rec, pos, econ, saleDate, authorizedEconomicLedger);
+          const useNinePosition = !isExternalScope && !isNineManaged && nineHasSpecificCommission(state2, deal, show);
+          const readsCurrentLedger = isExternalScope || isNineManaged;
+          const commissionPos = useNinePosition ? position(state2, show.id, { viewTeamId: NINE_TEAM_ID }) : readsCurrentLedger ? pos : null;
+          projectShowCommissions(
+            rec,
+            commissionPos,
+            commissionPos ?? (readsCurrentLedger ? econ : null),
+            saleDate,
+            authorizedEconomicLedger
+          );
         }
         if (allowCosts && confirmedEver) {
           const prod = productionRecord(state2, show.id);
@@ -13332,11 +13388,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (allowFinancials && confirmedEver) {
           for (const pay of authorizedEconomicLedger) {
             if (!pay || pay.voided || pay.kind !== "share") continue;
-            const expectedShareIdent = identityIndex.resolve(pay.personId || "", show.artist);
-            const isDivShare = Boolean(
-              pay.divergence || pay.recipient && expectedShareIdent.name && expectedShareIdent.canonicalId !== "unknown" && norm2(pay.recipient) !== norm2(expectedShareIdent.name)
-            );
-            const payShareIdent = isDivShare ? identityIndex.resolve(pay.payeeId || pay.receiverId || "", pay.recipient) : expectedShareIdent;
+            const payShareIdent = identifyEconomicRecipient(identityIndex, pay, rec.id);
             if (viewMode === "artist") {
               const isArtistSelf = payShareIdent.canonicalId === actorIdentity.canonicalId || payShareIdent.artist && payShareIdent.artist === ctx.artistName;
               if (!isArtistSelf) continue;
@@ -17061,7 +17113,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               <p class="form-error" role="alert" hidden></p>
               <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar hor\xE1rio</button></div>
             </form>` : ""}
-          ${canEditLocal && show.confirmedWith && ["active", "postponed", "historical"].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
+          ${canManageDeal && show.confirmedWith && ["active", "postponed", "historical"].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
             <form class="context-form" data-form="historical-schedule" novalidate>
               <p>Use para corrigir a data de uma apresenta\xE7\xE3o anterior ao dia de teste. A ficha ficar\xE1 no Hist\xF3rico, com o mesmo ID e as evid\xEAncias originais.</p>
               ${scheduleFields({})}
@@ -17132,6 +17184,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   var amountField = (title, name, value) => textField(title, name, amountInput(value), 'inputmode="decimal"');
   var choice = (title, name, items, selected2) => field(title, select(name, items.map(([k, v]) => option(k, v, selected2)).join("")));
   var people = (state2, title, name, selected2) => choice(title, name, [["", "A definir"], ...peopleCatalog(state2).map((p) => [p.id, p.name])], selected2);
+  function economicRecipientField(state2, id, role, prior = null, creditor = null) {
+    const selected2 = prior ? prior.receiverId || prior.payeeId || "" : creditor?.id || "";
+    const people2 = economicPaymentRecipients(state2, id, role, [selected2, creditor?.id]);
+    const counts = /* @__PURE__ */ new Map();
+    for (const profile of people2) {
+      const name = profile.name.trim().toLocaleLowerCase("pt-BR");
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    const linked = people2.some((profile) => profile.id === selected2);
+    return choice("Destinat\xE1rio efetivo", "receiverId", [
+      ["", "Informar nome"],
+      ...people2.map((profile) => [
+        profile.id,
+        counts.get(profile.name.trim().toLocaleLowerCase("pt-BR")) > 1 ? profile.name + " \xB7 " + profile.id : profile.name
+      ])
+    ], linked ? selected2 : "") + `<div data-economic-recipient-name ${linked ? "hidden" : ""}>` + textField("Nome de quem recebeu", "recipient", prior?.recipient ?? "") + "</div>";
+  }
   var nineFeeHoldersField = (state2, title, name, selected2) => {
     const authorized = authorizedNineFeeHolders(state2);
     const authIds = new Set(authorized.map((h) => h.id));
@@ -17340,7 +17409,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       submit = "Confirmar tipo";
     } else if (cmd === "fact") {
       title = "Anotar pagamento j\xE1 ocorrido";
-      body = choice("Origem econ\xF4mica", "kind", Object.entries(label)) + people(state2, "Titular do direito", "personId") + amountField("Valor pago", "amount") + dateField2("Data do pagamento", "paidDate", localToday()) + textField("Destinat\xE1rio efetivo", "recipient") + textField("Destino efetivo", "destination") + choice(
+      body = choice("Origem econ\xF4mica", "kind", Object.entries(label)) + people(state2, "Titular do direito", "personId") + amountField("Valor pago", "amount") + dateField2("Data do pagamento", "paidDate", localToday()) + economicRecipientField(state2, id, role) + textField("Destino efetivo", "destination") + choice(
         "Meio",
         "destinationType",
         [
@@ -17588,7 +17657,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           body = hidden("ownFeeSettlement", "1") + '<div class="p-rate-summary"><small>Fee pr\xF3prio no caixa de ' + esc(row.payee?.name) + "</small><strong>Dispon\xEDvel: " + fmt(cap > 0n ? cap : 0n) + "</strong><small>Registra o acerto do Fee sem criar transfer\xEAncia banc\xE1ria externa.</small></div>" + amountField("Valor acertado", "amount", suggested) + dateField2("Data do acerto", "paidDate", prior?.date ?? localToday()) + (prior ? note() : "") + check("occurred", false, "Confirmo o valor efetivamente acertado de Fee pr\xF3prio.");
         } else {
           title = prior ? "Corrigir pagamento" : "Registrar pagamento ocorrido";
-          body = amountField("Valor pago", "amount", prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) + dateField2("Data do pagamento", "paidDate", prior?.date ?? localToday()) + textField("Destinat\xE1rio efetivo", "recipient", prior?.recipient ?? row.payee.name) + textField("Destino efetivo", "destination", prior?.destination ?? row.payee.destination) + choice(
+          body = amountField("Valor pago", "amount", prior?.amount ?? (row.remaining > 0n ? row.remaining : null)) + dateField2("Data do pagamento", "paidDate", prior?.date ?? localToday()) + economicRecipientField(state2, id, role, prior, row.payee) + textField("Destino efetivo", "destination", prior?.destination ?? row.payee.destination) + choice(
             "Meio",
             "destinationType",
             [
@@ -20890,13 +20959,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       case "payment":
       case "undo": {
         const [line, paymentId] = input2.item.split("|");
-        const viewTeamId = actorTeamId(state2, role);
-        if (cmd === "payment" && !paymentId && data.has("occurred")) {
-          const p = position(state2, id, { viewTeamId });
-          const row = p.rows.find((r) => r.line === line);
-          if (row && !row.right && agreedQuote(p, row)) recognizePaymentAgreement(state2, id, role, p, row);
-        }
-        return recordEconomicPayment(state2, id, role, {
+        const payment = {
           ...input2,
           line,
           paymentId,
@@ -20905,7 +20968,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           occurred: data.has("occurred"),
           onlyWrongRecord: data.has("onlyWrongRecord"),
           ownFeeSettlement: data.get("ownFeeSettlement") === "1"
-        });
+        };
+        if (cmd === "payment" && !paymentId && payment.occurred) {
+          const p = position(state2, id, { viewTeamId: actorTeamId(state2, role) });
+          const row = p.rows.find((r) => r.line === line);
+          if (row && !row.right && agreedQuote(p, row)) {
+            const show = structuredClone(p.show);
+            const deal = { ...p.deal, shows: p.deal.shows.map((member) => member === p.show ? show : member) };
+            const draft = { ...state2, deals: state2.deals.map((item2) => item2 === p.deal ? deal : item2) };
+            recognizePaymentAgreement(draft, id, role, { ...p, show, deal }, row);
+            recordEconomicPayment(draft, id, role, payment);
+            Object.assign(p.show, show);
+            return;
+          }
+        }
+        return recordEconomicPayment(state2, id, role, payment);
       }
       default:
         throw new Error("A\xE7\xE3o financeira indispon\xEDvel.");
@@ -25663,6 +25740,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     trackOverlay(dialog, anchor, (button2) => openEconomicDialog(button2, selection));
     hydrateOperation(dialog);
+    const recipient = dialog.querySelector("[data-economic-recipient-name]");
+    if (recipient) {
+      const selectRecipient = recipient.closest("form").elements.receiverId;
+      selectRecipient.addEventListener("change", () => {
+        recipient.hidden = Boolean(selectRecipient.value);
+      });
+    }
     if (command2 === "destination") {
       const form3 = dialog.querySelector("form"), picker = form3.elements.personId;
       picker.addEventListener("change", () => {
