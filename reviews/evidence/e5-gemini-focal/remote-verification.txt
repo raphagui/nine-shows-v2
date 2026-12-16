@@ -1,0 +1,11 @@
+Repositório: raphagui/nine-shows-v2
+Único ref de destino do push: refs/heads/prototype/e5-gemini-focal
+Commit de consolidação conferido no remoto: c513715b073ca6070a0e0408733cb6ac4c2d7f6a
+Base funcional exclusiva: 2eb1c19199e4fdbf1fe6efdeb0aa0636a3329f17
+Main e demais branches anteriores: SHAs iguais na comparação antes/depois.
+Atualização documental concorrente, lida sem gravar em refs/heads/docs/preproduction-foundation:
+  início 2d2726bdddc0f7fd108c52248281eea4644cbbea
+  conferência bf820eddf2728a4d5d15161f8d85ec851561330d
+  missão autorizada e AGENTS.md sem alterações nesse intervalo
+  D03 registra direção de G08 após mudança de equipe e preserva sua exclusão desta missão
+PR #1 continua aberta da fundação para main; nenhuma PR da branch desta missão.
