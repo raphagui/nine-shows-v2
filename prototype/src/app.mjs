@@ -1,10 +1,11 @@
 import { commercialConfirmation, showCommercialImpact } from './commercial-impact-view.mjs';
 import {
-  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignals, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canAccessCommercial, canEditShowLocal, canManageAgreement, canRead, canReadShow,
+  ARTISTS, DEMO_DAY, ROLES, SPECIAL_FIELDS, addDays, agreementValue, includePresentation, extendSignals, addDeal, addEvidence, allShows, attachDraft, availability, blankShow, canAccessCommercial, canEditShowLocal, canEditSharedAgreement, canManageAgreement, canRead, canReadShow,
   canSee, canSell, changePhase, clientsFor, commercialValue, configureEnvironment, amountInput, calculateInstallments, cents, componentTotal, correctHistoricalSchedule, createClient, createVenue,
   editAgreement, editIdentity, editLocation, editPactedShowValues, editPartialComposition, editSchedule, expirePastNegotiations, findShow, formatDate, isAdmin, isDate, isTime, money, normalizeTime, projectAgreementEdit, projectPackageQuote, radar, suggestsOvernight,
   incompleteQuote, inheritedInstallmentIssue, installmentBase, installmentsJointMode, parseLocalDate, paymentText, percentText, percentUnits, readQuote, replaceClient, scheduleText, shareOfTotal, summary, uid,
 } from './domain.mjs';
+import { signalScope } from './signals.mjs';
 import { RUNTIME } from './runtime-config.mjs';
 import { financeIndex, financeShow } from './r1-finance.mjs';
 import { artistIndex, minimumNoticeHtml, openProfileDialog, showSettings } from './r1-artists.mjs';
@@ -936,10 +937,10 @@ function packageQuoteInputFromForm(form) {
 
 function agreementEditInput(form, deal, show) {
   const packet = deal.shows.length > 1;
-  if (!packet) {
+  if (!packet || form.hasAttribute('data-local-quote')) {
     const group = form.querySelector('[data-draft-pricing]');
     return {
-      terms: form.elements.terms?.value ?? deal.terms ?? '',
+      ...(form.hasAttribute('data-local-quote') ? {} : { terms: form.elements.terms?.value ?? deal.terms ?? '' }),
       ...(group ? draftPricingInputs(group) : {}),
     };
   }
@@ -1021,7 +1022,8 @@ function refreshAgreementInstallmentNotice(form, proj, deal, show) {
 function refreshAgreementModal(form) {
   const found = currentShow();
   if (!form || !found || form.dataset.form !== 'agreement') return;
-  const { deal, show } = found;
+  const { show } = found;
+  const deal = form.hasAttribute('data-local-quote') ? { shows: [show] } : found.deal;
   refreshDraftPricingVisibility(form);
   const line = form.querySelector('[data-agreement-total]');
   const detail = form.querySelector('[data-agreement-detail]');
@@ -2611,7 +2613,7 @@ async function downloadDraft(deal, show, valid) {
     }),
   ].filter(Boolean).join('\n');
   const actor = currentActor();
-  if (!canManageAgreement(actor, deal, state)) return;
+  if (!canEditSharedAgreement(actor, deal, state)) return;
   await saveChange(next => attachDraft(findShow(next, show.id).deal, actor, name, client, next), { valid });
   const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
@@ -2641,12 +2643,14 @@ function openEvidence(type, trigger = null) {
   const actor = currentActor();
   if (!found || !canManageAgreement(actor, found.deal, state)) return;
   const { deal, show } = found;
+  const writable = deal.shows.filter(item => canEditShowLocal(actor, deal, item, state));
+  if (!writable.includes(show)) return;
   const historical = show.phase === 'expired';
-  const activeShows = historical ? [show] : deal.shows.filter(item => item.phase === 'active');
+  const activeShows = historical ? [show] : writable.filter(item => item.phase === 'active');
   const allowSignal = activeShows.some(item => !item.confirmedWith);
   if ((type === 'signal' && !allowSignal) || !activeShows.length) return;
   const anchor = trigger || app.querySelector('#confirmation [data-panel="' + type + '"]') || app.querySelector('#confirmation h2');
-  const dialog = openOverlay(anchor, 'r4-editor section-editor h-modal', 'evidence-modal-title', evidenceDialog(deal, show, type, uid()));
+  const dialog = openOverlay(anchor, 'r4-editor section-editor h-modal', 'evidence-modal-title', evidenceDialog(deal, show, type, uid(), writable));
   dialog.dataset.returnTo = '#confirmation [data-panel="' + type + '"]';
   dialog.querySelector('input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
 }
@@ -2657,8 +2661,9 @@ function openReuseSignal(signalId, trigger) {
   if (!found || !canManageAgreement(actor, found.deal, state)) return;
   const { deal, show } = found;
   const signal = deal.evidence.find(e => e.id === signalId);
-  if (!signal) return;
-  const dialog = openOverlay(trigger, 'r4-editor section-editor h-modal', 'reuse-signal-title', reuseSignalDialog(deal, show, signal, uid()));
+  const writable = deal.shows.filter(item => canEditShowLocal(actor, deal, item, state));
+  if (!signal || !writable.includes(show) || !signalScope(deal, signal).every(id => writable.some(item => item.id === id))) return;
+  const dialog = openOverlay(trigger, 'r4-editor section-editor h-modal', 'reuse-signal-title', reuseSignalDialog(deal, show, signal, uid(), writable));
   dialog.dataset.returnTo = '#confirmation h2';
   dialog.querySelector('input:not([type="hidden"]), button[type="submit"]')?.focus({ preventScroll: true });
 }
@@ -2670,11 +2675,14 @@ function openCommercialEditor(button) {
   if (!found) return;
   const { deal, show } = found;
   const actor = currentActor();
+  const shared = canEditSharedAgreement(actor, deal, state);
+  const localQuote = !shared && canManageAgreement(actor, deal, state) && deal.priceMode === 'individual' && deal.explicitTotal == null;
+  const localPrice = (section === 'agreement' || section === 'partial' && button.dataset.target === 'show') && localQuote;
   const agreementSections = new Set(['agreement', 'installments', 'partial', 'pacts', 'deal-conditions', 'client']);
-  if (agreementSections.has(section) && !canManageAgreement(actor, deal, state)) return;
-  if (!agreementSections.has(section) && !canEditShowLocal(actor, deal, show, state)) return;
+  if (!canEditShowLocal(actor, deal, show, state) || (agreementSections.has(section) && !shared && !localPrice)) return;
   if (section === 'agreement') {
-    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'r4-editor-heading', agreementDialog(deal, show));
+    const viewDeal = localQuote ? { shows: [show] } : deal;
+    const dialog = openOverlay(button, 'r4-editor section-editor h-modal', 'r4-editor-heading', agreementDialog(viewDeal, show, { localOnly: localQuote }));
     dialog.dataset.returnTo = '#edit-agreement';
     const form = dialog.querySelector('form');
     refreshAgreementModal(form);

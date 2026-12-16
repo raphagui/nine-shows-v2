@@ -1,4 +1,4 @@
-import { COMPOSITIONS, canReadShow, commercialValue, money, paymentText, priceGroups, status, uid } from './domain.mjs';
+import { COMPOSITIONS, canEditShowLocal, canReadShow, commercialValue, money, paymentText, priceGroups, status, uid } from './domain.mjs';
 import { actorTeamId, stamp } from './economics.mjs';
 import { activeEntries, canOpenFinance, knownPreviouslyPaid, productionRecord } from './production.mjs';
 import { accountReceipts, receiptAssignments } from './receipts.mjs';
@@ -122,26 +122,27 @@ function describeImpact(state, deal, draft, actor, impacts) {
   const formatParts = (parts) => parts ? parts.slice(1).map(money).join(' / ') : 'A definir';
   if (commercialAccess) {
     comparison('Valor do acordo', beforeTotal ?? null, afterTotal ?? null);
-    for (const { show, before, after, prior, current, oldTeam, newTeam } of impacts) {
-      const prefix = deal.shows.length > 1 ? show.artist + ' · ' : '';
-      if (deal.shows.length > 1) comparison(prefix + 'Valor individual', before.price, after.price);
-      if (deal.shows.length > 1 || before.composition[1] !== beforeTotal || after.composition[1] !== afterTotal) {
-        comparison(prefix + 'Cachê', before.composition[1], after.composition[1]);
-      }
-      comparison(prefix + 'Logística', before.composition[2], after.composition[2]);
-      comparison(prefix + 'Composição', before.composition[0], after.composition[0],
-        value => COMPOSITIONS[value] ?? value);
-      comparison(prefix + 'Valor do artista', before.artistValue, after.artistValue);
-      comparison('Cachê / logística do pacote', json(before.packageComposition), json(after.packageComposition),
-        value => formatParts(JSON.parse(value)));
-      if (different(before.identity, after.identity)) lines.add('O contratante ou a identidade do Show muda. Confira os compromissos vinculados.');
-      if (before.phase !== after.phase || before.eligibility !== after.eligibility) {
-        const updated = draft.shows.find(member => member.id === show.id);
-        comparison(prefix + 'Situação', show.phase, updated.phase, value => phaseLabels[value] ?? value);
-      }
-      if (oldTeam !== newTeam || prior.scope !== current.scope) {
-        lines.add('A responsabilidade financeira muda. Confira os compromissos vinculados.');
-      }
+  }
+  for (const { show, before, after, prior, current, oldTeam, newTeam } of impacts) {
+    if (!canReadShow(actor, deal, show, state)) continue;
+    const prefix = deal.shows.length > 1 ? show.artist + ' · ' : '';
+    if (deal.shows.length > 1) comparison(prefix + 'Valor individual', before.price, after.price);
+    if (deal.shows.length > 1 || before.composition[1] !== beforeTotal || after.composition[1] !== afterTotal) {
+      comparison(prefix + 'Cachê', before.composition[1], after.composition[1]);
+    }
+    comparison(prefix + 'Logística', before.composition[2], after.composition[2]);
+    comparison(prefix + 'Composição', before.composition[0], after.composition[0],
+      value => COMPOSITIONS[value] ?? value);
+    comparison(prefix + 'Valor do artista', before.artistValue, after.artistValue);
+    if (commercialAccess) comparison('Cachê / logística do pacote', json(before.packageComposition), json(after.packageComposition),
+      value => formatParts(JSON.parse(value)));
+    if (different(before.identity, after.identity)) lines.add('O contratante ou a identidade do Show muda. Confira os compromissos vinculados.');
+    if (before.phase !== after.phase || before.eligibility !== after.eligibility) {
+      const updated = draft.shows.find(member => member.id === show.id);
+      comparison(prefix + 'Situação', show.phase, updated.phase, value => phaseLabels[value] ?? value);
+    }
+    if (oldTeam !== newTeam || prior.scope !== current.scope) {
+      lines.add('A responsabilidade financeira muda. Confira os compromissos vinculados.');
     }
   }
   if (impacts.some(impact => impact.installmentsChanged)) {
@@ -167,6 +168,9 @@ function describeImpact(state, deal, draft, actor, impacts) {
   if (visibleFinance.some(({ facts }) => facts.hasPayments || facts.hasRights || facts.hasFee || facts.costs.length)) {
     lines.add('Confira os custos, repasses e pagamentos afetados.');
   }
+  if (!lines.size) {
+    lines.add('A alteração afeta condições registradas. A conferência dos valores e vínculos cabe ao Financeiro responsável.');
+  }
   return [...lines];
 }
 
@@ -177,12 +181,15 @@ function applyFields(target, draft) {
 }
 
 // Projeta somente o acordo afetado e publica a mesma alteração validada após a ciência.
-export function applyCommercialChange(state, deal, actor, intent, confirmation, change, { requireAwareness = true } = {}) {
+export function applyCommercialChange(state, deal, actor, intent, confirmation, change, { requireAwareness = true, requireCommercialScope = true } = {}) {
   if (!state?.deals?.includes(deal)) throw new Error('Abra o acordo atual antes de salvar.');
   const draft = structuredClone(deal);
   const next = { ...state, deals: state.deals.map(item => item === deal ? draft : item) };
   const result = change(next, draft);
   const impacts = impactsForDeal(state, next, deal, draft);
+  if (requireCommercialScope && impacts.some(({ show }) => !canEditShowLocal(actor, deal, show, state))) {
+    throw new Error('Alteração fora do seu escopo nesta apresentação.');
+  }
   const closed = impacts.filter(item => item.closed);
   if (closed.length) {
     const available = closed.find(({ show, teamId }) =>
@@ -194,7 +201,8 @@ export function applyCommercialChange(state, deal, actor, intent, confirmation, 
 
   if (impacts.length && requireAwareness) {
     const context = actorTeamId(state, actor);
-    const signature = json([parseActor(actor), context, intent, deal, impacts.map(({ show, teamId, prior, current }) =>
+    const writeScope = deal.shows.map(show => canEditShowLocal(actor, deal, show, state));
+    const signature = json([parseActor(actor), context, writeScope, intent, deal, impacts.map(({ show, teamId, prior, current }) =>
       [teamId, context === teamId && canOpenFinance(actor, show, state), prior, current])]);
     if (confirmations.get(confirmation) !== signature) {
       const token = Object.freeze({});

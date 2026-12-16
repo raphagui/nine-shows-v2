@@ -255,7 +255,7 @@ export function saveTerms(state, id, role, input) {
   if (teamId === NINE_TEAM_ID && (previous.scope !== input.scope ||
       (input.financeTeamId && input.financeTeamId !== showFinanceTeamId(state, show)))) {
     return applyCommercialChange(state, deal, role, ['financial-responsibility', id, input], null,
-      next => saveTermsDraft(next, id, role, input), { requireAwareness: false });
+      next => saveTermsDraft(next, id, role, input), { requireAwareness: false, requireCommercialScope: false });
   }
   return saveTermsDraft(state, id, role, input);
 }
@@ -364,7 +364,7 @@ export function savePrices(state, id, role, input) {
   const found = findShow(state, id);
   requireValue(found, 'Apresentação fora do seu escopo.');
   return applyCommercialChange(state, found.deal, role, ['financial-allocation', id, input], null,
-    next => savePricesDraft(next, id, role, input), { requireAwareness: false });
+    next => savePricesDraft(next, id, role, input), { requireAwareness: false, requireCommercialScope: false });
 }
 
 function savePricesDraft(state, id, role, input) {

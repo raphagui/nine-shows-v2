@@ -1,0 +1,321 @@
+✖ G01 · total (19.500212ms)
+✖ G01 · composition (3.357038ms)
+✖ G01 · client (1.875181ms)
+✖ G01 · installments (6.050665ms)
+✖ G01 · terms (2.697343ms)
+✖ G01 · specialConditions (3.117757ms)
+✖ G01 · signal (2.835511ms)
+✖ G01 · contract (1.25819ms)
+✖ G01 · inclusion (1.935722ms)
+✖ G01 · localOutside (1.522559ms)
+✖ G02 · ciência contextual para edição material local com irmão revogado; token revalidado ao gravar (7.405902ms)
+✖ G03 · auditoria por equipe mantém o fechamento neutro e rejeita alteração material sem alçada (6.023971ms)
+✔ G04 · correção de agenda cruza mês com PDF v1 e data de venda preservados (17.814346ms)
+✖ G06 · previsão e saldo de comissão Nine numa operação externa pertencem ao credor (3.414465ms)
+✖ G07 · destinatário efetivo cadastrado é identificado pelo ID, separado da obrigação (1.147572ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 1
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 204.201197
+
+✖ failing tests:
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · total (19.500212ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: total
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · composition (3.357038ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: composition
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · client (1.875181ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: client
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · installments (6.050665ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: installments
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · terms (2.697343ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: terms
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · specialConditions (3.117757ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: specialConditions
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · signal (2.835511ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: signal
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · contract (1.25819ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: contract
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · inclusion (1.935722ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: inclusion
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:78:5
+✖ G01 · localOutside (1.522559ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: localOutside
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:82:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:78:33)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /escopo/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:88:1
+✖ G02 · ciência contextual para edição material local com irmão revogado; token revalidado ao gravar (7.405902ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /10\.000,00.*9\.000,00/. Input:
+  
+  ''
+  
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:97:10
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:88:114)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /10\.000,00.*9\.000,00/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:111:1
+✖ G03 · auditoria por equipe mantém o fechamento neutro e rejeita alteração material sem alçada (6.023971ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:120:10
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:111:109)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /revisão do fechamento/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:159:1
+✖ G06 · previsão e saldo de comissão Nine numa operação externa pertencem ao credor (3.414465ms)
+  AssertionError [ERR_ASSERTION]: peterson:commEstimated
+  + actual - expected
+  
+  + []
+  - [
+  -   [
+  -     100000n,
+  -     'person:ho05-peterson'
+  -   ]
+  - ]
+  
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:165:14
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:159:97)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ [ 100000n, 'person:ho05-peterson' ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/e5-gemini-focal.test.mjs:171:1
+✖ G07 · destinatário efetivo cadastrado é identificado pelo ID, separado da obrigação (1.147572ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'ho05-samyr'
+  
+      at file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:178:10
+      at withHo05 (file:///workspace/nine-shows-v2/prototype/tests/commercial-impact-support.mjs:23:12)
+      at TestContext.<anonymous> (file:///workspace/nine-shows-v2/prototype/tests/e5-gemini-focal.test.mjs:171:99)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'ho05-samyr',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

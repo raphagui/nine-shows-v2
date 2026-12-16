@@ -171,7 +171,7 @@ export function changeScopes(state, id, role, input, confirmation) {
   const found = findShow(state, id);
   requireValue(found, 'Responsabilidade fora do seu escopo.');
   return applyCommercialChange(state, found.deal, role, ['responsibility', id, input], confirmation,
-    next => changeScopesDraft(next, id, role, input));
+    next => changeScopesDraft(next, id, role, input), { requireCommercialScope: false });
 }
 
 function changeScopesDraft(state, id, role, input) {

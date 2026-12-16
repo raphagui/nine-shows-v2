@@ -1,0 +1,30 @@
+✔ G01 · total (17.352881ms)
+✔ G01 · composition (4.561167ms)
+✔ G01 · client (1.600897ms)
+✔ G01 · installments (1.702711ms)
+✔ G01 · terms (1.639546ms)
+✔ G01 · specialConditions (2.323879ms)
+✔ G01 · signal (2.011878ms)
+✔ G01 · contract (1.256326ms)
+✔ G01 · inclusion (1.753107ms)
+✔ G01 · localOutside (1.577532ms)
+✔ G02 · ciência contextual para edição material local com irmão revogado; token revalidado ao gravar (12.639334ms)
+✔ G03 · auditoria por equipe mantém o fechamento neutro e rejeita alteração material sem alçada (7.131298ms)
+✔ G04 · correção de agenda cruza mês com PDF v1 e data de venda preservados (23.84916ms)
+✔ G01 · evidência e inclusão no escopo; reutilização exige permissão na origem e no destino (4.354725ms)
+✔ G01/G02 · revogação entre ciência e gravação impede alteração compartilhada, ADMIN preserva alçada (5.723031ms)
+✔ COM-FIN-01 · edição livre, no-op e ciência vinculada à revisão exata (14.618603ms)
+✔ COM-FIN-01 · 10k→12k, excedente, alçada do aviso, preservação e token vencido (18.016152ms)
+✔ COM-FIN-01 · sinal informado, parcelas, teto e composição sem mudança no bruto (8.479774ms)
+✔ COM-FIN-01 · fechado só muda após revisão competente. Pagamentos, direitos e PDF v1 preservados (35.806634ms)
+✔ COM-FIN-01 · composição de mesmo bruto após quitação exige conciliar os repasses afetados (5.929884ms)
+✔ COM-FIN-01 · pacote misto com irmão externo fechado, alçadas acumuladas e edição local independente (12.821318ms)
+✔ COM-FIN-01 · substituição do contratante e leitura de estado anterior divergente (5.404361ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 404.278085

@@ -3708,9 +3708,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const prodTeam = showProductionTeamId(state2, show);
     const originTeam = deal?.originTeamId || show.commercialTeamId || null;
     const feeDebtor = show.teamFeeObligation?.debtorTeamId || null;
-    const closureTeams = Object.keys(show.teamClosures ?? {}).filter((k) => show.teamClosures[k]?.length > 0);
+    const closureTeams2 = Object.keys(show.teamClosures ?? {}).filter((k) => show.teamClosures[k]?.length > 0);
     const explicitTeams = Array.isArray(show.authorizedTeams) ? show.authorizedTeams : [];
-    const recordedTeams = new Set([finTeam, prodTeam, originTeam, feeDebtor, ...closureTeams, ...explicitTeams].filter(Boolean));
+    const recordedTeams = new Set([finTeam, prodTeam, originTeam, feeDebtor, ...closureTeams2, ...explicitTeams].filter(Boolean));
     if (recordedTeams.has(teamId)) return true;
     if (recordedTeams.size > 0) return false;
     return (team.artists ?? []).includes(show.artist);
@@ -6381,7 +6381,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         ["financial-responsibility", id, input2],
         null,
         (next) => saveTermsDraft(next, id, role, input2),
-        { requireAwareness: false }
+        { requireAwareness: false, requireCommercialScope: false }
       );
     }
     return saveTermsDraft(state2, id, role, input2);
@@ -6491,7 +6491,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ["financial-allocation", id, input2],
       null,
       (next) => savePricesDraft(next, id, role, input2),
-      { requireAwareness: false }
+      { requireAwareness: false, requireCommercialScope: false }
     );
   }
   function savePricesDraft(state2, id, role, input2) {
@@ -8849,27 +8849,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return snapshot2;
   }
-  function financialInputs(state2, id) {
+  function closureInputs(state2, id, viewTeamId) {
     const { show, deal } = findShow(state2, id);
-    const p = economic(state2, id);
-    const intake = receiptPosition(deal, show, state2);
-    return JSON.stringify([
-      show.artist,
-      ["confirmed", "historical"].includes(status(show)),
-      [show.composition?.mode ?? "global", show.composition?.fee ?? null, show.composition?.logistics ?? null],
-      p.gross,
-      termsOf(show, state2, deal).id,
-      p.issues,
-      deal.clientId,
-      show.artistValue,
-      // Uma mudança de gestão do irmão pode motivar conferência numa conclusão futura.
-      // Só os fatos do depósito ou as condições deste Show alteram sua versão já fechada.
-      intake.issues.filter((issue) => issue !== legacyOriginIssue),
-      intake.receipts.map((r) => {
+    const p = position(state2, id, { viewTeamId });
+    const isNine3 = viewTeamId === NINE_TEAM_ID;
+    return {
+      "Condi\xE7\xF5es econ\xF4micas da apresenta\xE7\xE3o": [
+        show.artist,
+        ["confirmed", "historical"].includes(status(show)),
+        [show.composition?.mode ?? "global", show.composition?.fee ?? null, show.composition?.logistics ?? null],
+        p.gross,
+        p.base,
+        p.budget,
+        p.terms.id,
+        p.terms.scope,
+        show.artistValue
+      ],
+      "Contratante": deal.clientId,
+      "Recebimentos e v\xEDnculos": p.receipts.map((r) => {
         const entry = deal.receipts.find((e) => receiptKey(e) === r.id);
-        return [r.id, r.amount, r.date, r.holder, r.book, entry.originShow, entry.signalId ?? null];
+        return [r.id, r.amount, r.date, r.holder, r.holderTeamId, r.book, entry?.originShow, entry?.signalId ?? null];
       }),
-      p.costs.map((c) => [
+      "Despesas e quita\xE7\xF5es": p.costs.map((c) => [
         c.id,
         c.amount,
         c.name,
@@ -8880,33 +8881,47 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         c.entry.personId,
         c.entry.recipient
       ]),
-      show.rights,
-      show.economicPayments
-    ]);
+      "Direitos e pagamentos": [
+        isNine3 ? show.rights : show.teamRights?.[viewTeamId],
+        isNine3 ? show.economicPayments : show.teamEconomicPayments?.[viewTeamId]
+      ],
+      "Condi\xE7\xF5es da taxa aplic\xE1vel": String(p.teamFeeDue ?? 0n),
+      "Pend\xEAncias do fechamento": p.issues.filter((issue) => issue !== legacyOriginIssue).sort()
+    };
+  }
+  function closureTeams(show) {
+    return [NINE_TEAM_ID, ...Object.keys(show.teamClosures ?? {}).filter((id) => id !== NINE_TEAM_ID)];
+  }
+  function setFinancialReview(show, teamId, review) {
+    if (teamId === NINE_TEAM_ID) show.financialReview = review;
+    else (show.teamFinancialReviews ??= {})[teamId] = review;
   }
   function auditClosedChanges(before, after, role) {
-    for (const deal of before.deals)
-      for (const show of deal.shows) {
-        if (!closed(show)) continue;
-        const next = findShow(after, show.id)?.show;
-        requireValue(next, "Preserve o Show com fechamento registrado.");
-        if (closed(next) && financialInputs(before, show.id) !== financialInputs(after, show.id)) {
-          requireValue(
-            actorTeamId(before, role) === NINE_TEAM_ID && canOpenFinance(role, show, before),
-            "Pe\xE7a ao Financeiro respons\xE1vel para abrir a revis\xE3o do fechamento antes de salvar."
-          );
-          next.financialReview = {
-            version: last(show.closures).version,
-            ...stamp3(role),
-            reason: "Altera\xE7\xE3o material dos fatos ou termos deste Show"
-          };
-        }
-      }
+    const reviews = [];
+    for (const deal of before.deals) for (const show of deal.shows) for (const teamId of closureTeams(show)) {
+      if (!closed(show, teamId)) continue;
+      const next = findShow(after, show.id)?.show;
+      requireValue(next && showClosuresForTeam(next, teamId).length, "Preserve o Show com fechamento registrado.");
+      if (!closed(next, teamId)) continue;
+      const previous = closureInputs(before, show.id, teamId);
+      const current2 = closureInputs(after, show.id, teamId);
+      const changed = Object.keys(previous).filter((key) => !same2(previous[key], current2[key]));
+      if (!changed.length) continue;
+      requireValue(
+        actorTeamId(before, role) === teamId && canOpenFinance(role, show, before),
+        "Pe\xE7a ao Financeiro respons\xE1vel para abrir a revis\xE3o do fechamento antes de salvar."
+      );
+      reviews.push({ next, teamId, review: {
+        version: last(showClosuresForTeam(show, teamId)).version,
+        ...stamp3(role),
+        reason: changed.join(" \xB7 ") + " \u2014 altera\xE7\xE3o ap\xF3s o fechamento."
+      } });
+    }
+    for (const { next, teamId, review } of reviews) setFinancialReview(next, teamId, review);
   }
   function reviewImportedClosures(state2) {
     for (const deal of state2.deals) for (const show of deal.shows) {
-      const teams = [NINE_TEAM_ID, ...Object.keys(show.teamClosures ?? {}).filter((id) => id !== NINE_TEAM_ID)];
-      for (const teamId of teams) {
+      for (const teamId of closureTeams(show)) {
         if (!closed(show, teamId)) continue;
         const p = position(state2, show.id, { viewTeamId: teamId });
         const snapshot2 = last(showClosuresForTeam(show, teamId));
@@ -8922,8 +8937,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const material = (priceChanged || p.issues.includes("Atribui\xE7\xE3o econ\xF4mica do pacote incompleta.")) && "Pre\xE7o, composi\xE7\xE3o ou atribui\xE7\xE3o econ\xF4mica do Show exige revis\xE3o." || Object.hasOwn(snapshot2, "clientId") && snapshot2.clientId !== deal.clientId && "Contratante difere da vers\xE3o fechada." || invalidHistoricalLink && "V\xEDnculo de sinal do recebimento fechado exige concilia\xE7\xE3o." || changedOrigin && "Titular ou classifica\xE7\xE3o do recebimento difere da vers\xE3o fechada." || p.issues.find((issue) => issue.startsWith("Atribui\xE7\xF5es do dep\xF3sito excedem") || issue.includes("fora do escopo confirmado") || issue.includes("condi\xE7\xF5es alteradas") || issue === "Situa\xE7\xE3o comercial fora do fechamento experimental.") || p.rows.some((r) => r.right && r.forecast && r.right.units !== r.forecast.units) && "Participa\xE7\xE3o acordada alterada.";
         if (!material) continue;
         const review = { version: snapshot2.version, ...stamp3("lab"), reason: material };
-        if (teamId === NINE_TEAM_ID) show.financialReview = review;
-        else (show.teamFinancialReviews ??= {})[teamId] = review;
+        setFinancialReview(show, teamId, review);
       }
     }
     return state2;
@@ -9117,11 +9131,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const facts = recordedInputs(state2, deal, show);
       const oldTeam = showFinanceTeamId(state2, show);
       const newTeam = showFinanceTeamId(next, revised);
-      const closureTeams = [
+      const closureTeams2 = [
         ...show.closures?.length ? [NINE_TEAM_ID] : [],
         ...Object.keys(show.teamClosures ?? {}).filter((team) => show.teamClosures[team]?.length)
       ];
-      if (!facts.recorded && !closureTeams.length) continue;
+      if (!facts.recorded && !closureTeams2.length) continue;
       const before = termsForShow(deal, show);
       const after = termsForShow(draft, revised);
       const priorPlan = planForShow(deal, show, facts);
@@ -9129,7 +9143,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const agreementChanged = different(before, after) || oldTeam !== newTeam;
       const installmentsChanged = different(priorPlan.agreed, nextPlan.agreed) || different(priorPlan.linked, nextPlan.linked);
       const settlementPlanChanged = different(priorPlan.linked, nextPlan.linked);
-      const teams = new Set([oldTeam, newTeam, ...closureTeams].filter(Boolean));
+      const teams = new Set([oldTeam, newTeam, ...closureTeams2].filter(Boolean));
       if (!teams.size) teams.add(null);
       for (const teamId of teams) {
         const prior = projectedPosition(state2, show, teamId ?? NINE_TEAM_ID);
@@ -9154,34 +9168,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const formatParts = (parts) => parts ? parts.slice(1).map(money).join(" / ") : "A definir";
     if (commercialAccess) {
       comparison("Valor do acordo", beforeTotal ?? null, afterTotal ?? null);
-      for (const { show, before, after, prior, current: current2, oldTeam, newTeam } of impacts) {
-        const prefix = deal.shows.length > 1 ? show.artist + " \xB7 " : "";
-        if (deal.shows.length > 1) comparison(prefix + "Valor individual", before.price, after.price);
-        if (deal.shows.length > 1 || before.composition[1] !== beforeTotal || after.composition[1] !== afterTotal) {
-          comparison(prefix + "Cach\xEA", before.composition[1], after.composition[1]);
-        }
-        comparison(prefix + "Log\xEDstica", before.composition[2], after.composition[2]);
-        comparison(
-          prefix + "Composi\xE7\xE3o",
-          before.composition[0],
-          after.composition[0],
-          (value) => COMPOSITIONS[value] ?? value
-        );
-        comparison(prefix + "Valor do artista", before.artistValue, after.artistValue);
-        comparison(
-          "Cach\xEA / log\xEDstica do pacote",
-          json(before.packageComposition),
-          json(after.packageComposition),
-          (value) => formatParts(JSON.parse(value))
-        );
-        if (different(before.identity, after.identity)) lines.add("O contratante ou a identidade do Show muda. Confira os compromissos vinculados.");
-        if (before.phase !== after.phase || before.eligibility !== after.eligibility) {
-          const updated = draft.shows.find((member) => member.id === show.id);
-          comparison(prefix + "Situa\xE7\xE3o", show.phase, updated.phase, (value) => phaseLabels[value] ?? value);
-        }
-        if (oldTeam !== newTeam || prior.scope !== current2.scope) {
-          lines.add("A responsabilidade financeira muda. Confira os compromissos vinculados.");
-        }
+    }
+    for (const { show, before, after, prior, current: current2, oldTeam, newTeam } of impacts) {
+      if (!canReadShow(actor, deal, show, state2)) continue;
+      const prefix = deal.shows.length > 1 ? show.artist + " \xB7 " : "";
+      if (deal.shows.length > 1) comparison(prefix + "Valor individual", before.price, after.price);
+      if (deal.shows.length > 1 || before.composition[1] !== beforeTotal || after.composition[1] !== afterTotal) {
+        comparison(prefix + "Cach\xEA", before.composition[1], after.composition[1]);
+      }
+      comparison(prefix + "Log\xEDstica", before.composition[2], after.composition[2]);
+      comparison(
+        prefix + "Composi\xE7\xE3o",
+        before.composition[0],
+        after.composition[0],
+        (value) => COMPOSITIONS[value] ?? value
+      );
+      comparison(prefix + "Valor do artista", before.artistValue, after.artistValue);
+      if (commercialAccess) comparison(
+        "Cach\xEA / log\xEDstica do pacote",
+        json(before.packageComposition),
+        json(after.packageComposition),
+        (value) => formatParts(JSON.parse(value))
+      );
+      if (different(before.identity, after.identity)) lines.add("O contratante ou a identidade do Show muda. Confira os compromissos vinculados.");
+      if (before.phase !== after.phase || before.eligibility !== after.eligibility) {
+        const updated = draft.shows.find((member) => member.id === show.id);
+        comparison(prefix + "Situa\xE7\xE3o", show.phase, updated.phase, (value) => phaseLabels[value] ?? value);
+      }
+      if (oldTeam !== newTeam || prior.scope !== current2.scope) {
+        lines.add("A responsabilidade financeira muda. Confira os compromissos vinculados.");
       }
     }
     if (impacts.some((impact) => impact.installmentsChanged)) {
@@ -9204,6 +9219,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (visibleFinance.some(({ facts }) => facts.hasPayments || facts.hasRights || facts.hasFee || facts.costs.length)) {
       lines.add("Confira os custos, repasses e pagamentos afetados.");
     }
+    if (!lines.size) {
+      lines.add("A altera\xE7\xE3o afeta condi\xE7\xF5es registradas. A confer\xEAncia dos valores e v\xEDnculos cabe ao Financeiro respons\xE1vel.");
+    }
     return [...lines];
   }
   function applyFields(target, draft) {
@@ -9211,12 +9229,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (different(target[key], draft[key])) target[key] = draft[key];
     }
   }
-  function applyCommercialChange(state2, deal, actor, intent, confirmation, change, { requireAwareness = true } = {}) {
+  function applyCommercialChange(state2, deal, actor, intent, confirmation, change, { requireAwareness = true, requireCommercialScope = true } = {}) {
     if (!state2?.deals?.includes(deal)) throw new Error("Abra o acordo atual antes de salvar.");
     const draft = structuredClone(deal);
     const next = { ...state2, deals: state2.deals.map((item2) => item2 === deal ? draft : item2) };
     const result = change(next, draft);
     const impacts = impactsForDeal(state2, next, deal, draft);
+    if (requireCommercialScope && impacts.some(({ show }) => !canEditShowLocal(actor, deal, show, state2))) {
+      throw new Error("Altera\xE7\xE3o fora do seu escopo nesta apresenta\xE7\xE3o.");
+    }
     const closed2 = impacts.filter((item2) => item2.closed);
     if (closed2.length) {
       const available = closed2.find(({ show, teamId }) => teamId === actorTeamId(state2, actor) && canOpenFinance(actor, show, state2));
@@ -9226,7 +9247,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     if (impacts.length && requireAwareness) {
       const context = actorTeamId(state2, actor);
-      const signature = json([parseActor(actor), context, intent, deal, impacts.map(({ show, teamId, prior, current: current2 }) => [teamId, context === teamId && canOpenFinance(actor, show, state2), prior, current2])]);
+      const writeScope = deal.shows.map((show) => canEditShowLocal(actor, deal, show, state2));
+      const signature = json([parseActor(actor), context, writeScope, intent, deal, impacts.map(({ show, teamId, prior, current: current2 }) => [teamId, context === teamId && canOpenFinance(actor, show, state2), prior, current2])]);
       if (confirmations.get(confirmation) !== signature) {
         const token = Object.freeze({});
         confirmations.set(token, signature);
@@ -9400,9 +9422,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const prodTeam = domainShowProductionTeam(state2, show);
     const originTeam = deal?.originTeamId || show.commercialTeamId || null;
     const feeDebtor = show.teamFeeObligation?.debtorTeamId || null;
-    const closureTeams = Object.keys(show.teamClosures ?? {}).filter((k) => show.teamClosures[k]?.length > 0);
+    const closureTeams2 = Object.keys(show.teamClosures ?? {}).filter((k) => show.teamClosures[k]?.length > 0);
     const explicitTeams = Array.isArray(show.authorizedTeams) ? show.authorizedTeams : [];
-    const recorded = new Set([finTeam, prodTeam, originTeam, feeDebtor, ...closureTeams, ...explicitTeams].filter(Boolean));
+    const recorded = new Set([finTeam, prodTeam, originTeam, feeDebtor, ...closureTeams2, ...explicitTeams].filter(Boolean));
     const belongsToTeam = recorded.has(info.ctx) ? true : recorded.size > 0 ? false : (team.artists ?? []).includes(show.artist);
     if (!belongsToTeam) return false;
     return info.isNineAdmin || domainLinkArtistAuthorized(info, team, show.artist);
@@ -9480,7 +9502,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   };
   var canEditShowLocal = (role, deal, show, state2 = null) => {
     if (!deal || !show) return false;
-    if (canManageAgreement(role, deal, state2)) return true;
+    if (canManageAgreement(role, deal, state2) && canReadShow(role, deal, show, state2)) return true;
     if (state2?.people) {
       const info = activePersonLink(state2, role);
       if (!info.active) return false;
@@ -9493,6 +9515,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     return false;
   };
+  var canEditSharedAgreement = (role, deal, state2) => canManageAgreement(role, deal, state2) && deal.shows.every((show) => canEditShowLocal(role, deal, show, state2));
   var canSee = (role, show, state2 = null) => {
     const { role: key } = actorParts(role);
     if (state2?.people) {
@@ -9828,7 +9851,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function assertShowLocal(deal, show, role, state2 = null) {
     if (!canEditShowLocal(role, deal, show, state2)) {
-      throw new Error("A edi\xE7\xE3o desta apresenta\xE7\xE3o est\xE1 dispon\xEDvel para o vendedor respons\xE1vel, gestor autorizado e ADMIN.");
+      throw new Error("Esta apresenta\xE7\xE3o est\xE1 fora do seu escopo de edi\xE7\xE3o. A a\xE7\xE3o est\xE1 dispon\xEDvel para o vendedor respons\xE1vel, gestor autorizado e ADMIN.");
     }
   }
   function requireClient(state2, owner, id) {
@@ -9971,10 +9994,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     assertCommercial(deal, role, state2);
     const client = requireClient(state2, deal.owner, deal.clientId);
     const existing = findShow(state2, input2.id);
-    if (input2.id && existing?.deal === deal && existing.show.inclusionId === input2.id) return existing.show;
+    if (input2.id && existing?.deal === deal && existing.show.inclusionId === input2.id) {
+      assertCommercialMember(state2, deal, existing.show, role);
+      return existing.show;
+    }
     if (!input2.id || existing || !deal.shows.some(active2)) throw new Error("Confira a apresenta\xE7\xE3o e o acordo ativo.");
+    const visible = deal.shows.filter((show2) => canEditShowLocal(role, deal, show2, state2));
     const commonField = (key) => {
-      const values = deal.shows.map((s) => String(s[key] ?? "").trim());
+      if (visible.length !== deal.shows.length) return "";
+      const values = visible.map((s) => String(s[key] ?? "").trim());
       return values[0] && values.every((v) => v === values[0]) ? values[0] : "";
     };
     const inheritLocation = !input2.differentLocation;
@@ -9995,6 +10023,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       contact,
       contactSourceClientId
     }, client);
+    const info = activePersonLink(state2, role);
+    if (info.enforced) {
+      const team = state2.teams?.find((item2) => item2.id === info.ctx);
+      const externalArtist = info.ctx === "team-nine" || (team?.artists ?? []).includes(show.artist) || [domainShowFinanceTeam(state2, show), domainShowProductionTeam(state2, show)].includes(info.ctx);
+      if (!externalArtist || !domainLinkArtistAuthorized(info, team, show.artist) || isShowNonParticipating(state2, show)) {
+        throw new Error("Altera\xE7\xE3o fora do seu escopo nesta apresenta\xE7\xE3o.");
+      }
+    }
     const at = now();
     if (!deal.priceBasis && (deal.priceMode !== "individual" || deal.explicitTotal != null)) {
       deal.priceBasis = {
@@ -10039,12 +10075,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     requireClient(state2, deal.owner, deal.clientId);
     const signal = deal.evidence.find((e) => e.id === input2.signalId);
     const show = deal.shows.find((s) => s.id === input2.showId);
+    const before = signal ? signalScope(deal, signal) : [];
+    if (show) assertCommercialScope(state2, deal, role, [...before, show.id]);
     const prior = signal?.scopeHistory?.find((r) => r.requestId === input2.requestId);
     if (prior && prior.after.at(-1) === show?.id && show.confirmedWith === signal.id) return signal;
     if (prior || !show?.date || !input2.requestId || !signal || !reusableSignal(deal, signal, show))
       throw new Error("Confira a data, o cliente e a abrang\xEAncia do sinal neste acordo.");
     if (availability(state2, show)?.definite) throw new Error("Artista indispon\xEDvel na data da apresenta\xE7\xE3o.");
-    const before = signalScope(deal, signal);
     const at = now();
     (signal.scopeHistory ??= []).push({ before: [...before], after: [...before, show.id], at, by: actorParts(role).role || role, signalId: signal.id, requestId: input2.requestId });
     const isNewConfirm = !show.confirmedWith;
@@ -10214,7 +10251,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
   }
   function correctHistoricalScheduleDraft(deal, show, role, input2, note2 = "", state2 = null) {
-    assertCommercial(deal, role, state2);
+    assertShowLocal(deal, show, role, state2);
     if (!show.confirmedWith || !["active", "postponed", "historical"].includes(show.phase)) {
       throw new Error("A corre\xE7\xE3o hist\xF3rica est\xE1 dispon\xEDvel para uma apresenta\xE7\xE3o com confirma\xE7\xE3o registrada.");
     }
@@ -10269,6 +10306,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     assertCommercial(deal, role, state2);
     const next = requireClient(state2, deal.owner, nextId);
     if (next.id === deal.clientId) return null;
+    assertCommercialScope(state2, deal, role);
     const previous = clientsFor(state2, deal.owner).find((item2) => item2.id === deal.clientId);
     const old = previous ? clientReference(previous) : { id: deal.clientId || null, name: "V\xEDnculo anterior indispon\xEDvel" };
     const updated = clientReference(next);
@@ -10422,9 +10460,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     );
   }
   function assertCommercialMember(state2, deal, show, role) {
-    if (!canReadShow(role, deal, show, state2)) {
+    if (!canEditShowLocal(role, deal, show, state2)) {
       throw new Error("Altera\xE7\xE3o fora do seu escopo nesta apresenta\xE7\xE3o.");
     }
+  }
+  function assertCommercialScope(state2, deal, role, ids = deal.shows.map((show) => show.id)) {
+    const affected = new Set(ids);
+    for (const id of affected) assertCommercialMember(state2, deal, deal.shows.find((show) => show.id === id), role);
+  }
+  function assertPriceScope(state2, deal, next, role) {
+    const byShow = (agreement) => new Map(priceGroups(agreement).flatMap((group) => {
+      const scope = group.shows.map((show) => show.id);
+      return scope.map((id) => [id, JSON.stringify([scope, group.total])]);
+    }));
+    const before = byShow(deal);
+    const after = byShow(next);
+    assertCommercialScope(state2, deal, role, [...before.keys()].filter((id) => before.get(id) !== after.get(id)));
   }
   function editAgreementDraft(state2, deal, show, role, input2) {
     const localFields = ["conditionsOnly", "dealConditions", "terms", "showConditions"];
@@ -10439,9 +10490,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else {
       assertCommercial(deal, role, state2);
     }
+    assertCommercialMember(state2, deal, show, role);
     const changingClient = Object.hasOwn(input2, "clientId");
     if (changingClient) requireClient(state2, deal.owner, input2.clientId);
     const { price: price2, composition: composition2, revisedTotal, patch, nextDeal, total, base, pkgQuote } = projectAgreementEdit(deal, show, input2);
+    if (changingClient && input2.clientId !== deal.clientId) assertCommercialScope(state2, deal, role);
+    assertPriceScope(state2, deal, nextDeal, role);
     const previous = show.composition ?? defaultComposition;
     const oldPayments = deal.installments ?? [];
     const artistValue = Object.hasOwn(input2, "artistValue") ? cents(input2.artistValue, "Valor do artista") : show.artistValue;
@@ -10476,11 +10530,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else {
       packageComposition = packageComponents(input2, componentScope, scopedPrice, deal.packageComposition);
     }
+    const compositionTerms = (value) => JSON.stringify([value?.mode ?? "global", value?.fee ?? null, value?.logistics ?? null]);
+    if (compositionTerms(packageComposition) !== compositionTerms(deal.packageComposition)) {
+      assertCommercialScope(state2, deal, role, componentScope);
+    }
     const installments = readInstallments(input2.installments ?? null, base, oldPayments, installmentBase(deal, show));
+    const planTerms = (rows) => JSON.stringify(rows.map((item2) => [item2.id ?? null, item2.amount ?? null, item2.percent ?? null, item2.date || ""]));
+    if (planTerms(installments) !== planTerms(oldPayments)) assertCommercialScope(state2, deal, role);
     const terms = Object.hasOwn(input2, "terms") ? String(input2.terms ?? "").trim() : deal.terms ?? "";
     const ownConditions = input2.showConditions ? readSpecialConditions(input2.showConditions) : null;
     const previousConditions = readSpecialConditions(deal.specialConditions);
     const specialConditions = input2.specialConditions ? readSpecialConditions(input2.specialConditions) : previousConditions;
+    if (terms !== (deal.terms ?? "") || JSON.stringify(specialConditions) !== JSON.stringify(previousConditions)) {
+      assertCommercialScope(state2, deal, role);
+    }
     const changes = (label2, before, after, format = (value) => value || "A definir") => before === after ? "" : label2 + ": " + format(before) + " \u2192 " + format(after);
     const dealRevision = [
       changes("Valor global", deal.total, total, money),
@@ -10547,6 +10610,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function editPartialCompositionDraft(state2, deal, show, role, input2 = {}) {
     assertCommercial(deal, role, state2);
+    assertCommercialMember(state2, deal, show, role);
     const isPackage = input2.target === "package" && deal.shows.length > 1;
     const fee = cents(input2.fee, "Cach\xEA conhecido");
     const logistics = cents(input2.logistics, "Log\xEDstica conhecida");
@@ -10563,11 +10627,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       const prior2 = deal.packageComposition;
       const rev2 = [changes("Cach\xEA conhecido", prior2?.fee ?? null, fee), changes("Log\xEDstica conhecida", prior2?.logistics ?? null, logistics)].filter(Boolean);
+      if (rev2.length) assertCommercialScope(state2, deal, role, scope);
       deal.packageComposition = fee != null || logistics != null ? { scope, fee, logistics } : null;
       if (rev2.length) record(deal, role, "Composi\xE7\xE3o conhecida do pacote complementada", rev2.join(" \xB7 "));
       return deal.packageComposition;
     }
-    assertCommercialMember(state2, deal, show, role);
     const prior = show.composition ?? defaultComposition;
     if (!["global", "mixed"].includes(prior.mode)) {
       throw new Error("A complementa\xE7\xE3o parcial aplica-se apenas a composi\xE7\xF5es em valor global.");
@@ -10793,9 +10857,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     assertCommercial(deal, role, state2);
     const client = requireClient(state2, deal.owner, deal.clientId);
     const previouslySubmitted = input2.requestId && deal.evidence.find((entry2) => entry2.requestId === input2.requestId);
-    if (previouslySubmitted) return previouslySubmitted;
+    if (previouslySubmitted) {
+      assertCommercialScope(state2, deal, role, previouslySubmitted.type === "signal" ? signalScope(deal, previouslySubmitted) : previouslySubmitted.scope);
+      return previouslySubmitted;
+    }
     const selected2 = new Set(input2.scope);
     const shows = deal.shows.filter((show) => selected2.has(show.id));
+    assertCommercialScope(state2, deal, role, shows.map((show) => show.id));
     const historical = input2.historical === true;
     const eligible = (show) => historical ? show.phase === "expired" && !show.confirmedWith : active2(show);
     if (!shows.length || shows.length !== selected2.size || shows.some((show) => !eligible(show))) {
@@ -10848,6 +10916,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function attachDraft(deal, role, name, client, state2 = null) {
     assertCommercial(deal, role, state2);
+    assertCommercialScope(state2, deal, role);
     record(deal, role, "Rascunho sint\xE9tico gerado", client ? name + " \xB7 Cliente: " + client.name + " [" + client.id + "]" : name);
   }
   function canManageUnavailability(state2, actor, artist = null) {
@@ -14860,9 +14929,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <div class="listrow listhead" aria-hidden="true"><div>Artista / evento</div><div>Data</div><div>${isExternalCtx ? "Valor pr\xF3prio" : "Valor do acordo"}</div><div>Situa\xE7\xE3o / pr\xF3ximo ato</div><span></span></div>
         ${[...agreements.values()].map((group2) => {
       const { show, deal, client } = group2[0];
-      const isMixedExternal = isExternalCtx && deal.shows.some((s) => !canReadShow(effActor, deal, s, state2));
+      const isMixedExternal = deal.shows.some((s) => !canReadShow(effActor, deal, s, state2));
       const packet = isMixedExternal ? group2.length > 1 : deal.shows.length > 1;
-      const visibleDealShows = isMixedExternal ? group2.map((g) => g.show) : deal.shows;
+      const visibleDealShows = isMixedExternal ? deal.shows.filter((s) => canReadShow(effActor, deal, s, state2)) : deal.shows;
       const statuses = [...new Set(visibleDealShows.map(status))];
       const hasAttention = group2.some(({ show: s }) => radar(s, shows).some(needsAttention));
       const quote = agreementValue(deal);
@@ -14915,8 +14984,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function agreementOverviewDialog(state2, ui2, deal, actor = null) {
     const effActor = actor || ui2.role;
     if (!deal || !canRead(effActor, deal, state2)) return "";
-    const ctx = state2?.people ? resolveActor(state2, effActor) : null;
-    const isMixedExternal = Boolean(ctx?.isExternalCtx && deal.shows.some((s) => !canReadShow(effActor, deal, s, state2)));
+    const isMixedExternal = deal.shows.some((s) => !canReadShow(effActor, deal, s, state2));
     const visibleShows2 = isMixedExternal ? deal.shows.filter((s) => canReadShow(effActor, deal, s, state2)) : deal.shows;
     const client = state2.clients.find((item2) => item2.id === deal.clientId);
     const quote = agreementValue(deal);
@@ -15721,9 +15789,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function showScopeCard(item2) {
     return `<div class="h-member">${memberPortrait(item2.artist)}<div><strong>${esc(item2.artist)}</strong><small>${esc(showScopeLine(item2))}</small></div>${badge(status(item2))}</div>`;
   }
-  function evidenceDialog(deal, show, type, requestId) {
+  function evidenceDialog(deal, show, type, requestId, writable = deal.shows) {
     const historical = show.phase === "expired";
-    const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
+    const activeShows = historical ? [show] : writable.filter((item2) => item2.phase === "active");
     const signal = type === "signal";
     const title = signal ? "Informar sinal" : "Anexar contrato assinado";
     const scopeHtml = activeShows.length > 1 ? `<fieldset class="scope h-scope"><div class="row"><legend>Apresenta\xE7\xF5es abrangidas</legend>
@@ -15754,11 +15822,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </form>`;
   }
-  function reuseSignalDialog(deal, show, signal, requestId) {
+  function reuseSignalDialog(deal, show, signal, requestId, writable = deal.shows) {
     const conf = signalConference(deal, signal);
     const currentIds = signalScope(deal, signal);
     const currentLabels = currentIds.map((id) => deal.shows.find((s) => s.id === id)).filter(Boolean).map(showScopeSummary).join("; ");
-    const candidates = deal.shows.filter((s) => reusableSignal(deal, signal, s));
+    const candidates = writable.filter((s) => reusableSignal(deal, signal, s));
     const scopeHtml = candidates.length > 1 ? `<fieldset class="scope h-scope"><legend>Apresenta\xE7\xF5es a incluir na abrang\xEAncia</legend>
         ${candidates.map((item2) => `<label class="h-checkcard"><input type="checkbox" name="scope" value="${esc(item2.id)}" ${item2.id === show.id ? "checked" : ""}><span>${showScopeCard(item2)}</span></label>`).join("")}
       </fieldset>` : `<div class="h-fact">${showScopeCard(show)}<input type="hidden" name="scope" value="${esc(show.id)}"></div>`;
@@ -15780,9 +15848,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </form>`;
   }
-  function evidenceView(deal, show, currentClient, { canEditAgreement = true, isMixedExternal = false, visibleShowIds = null } = {}) {
+  function evidenceView(deal, show, currentClient, { canEditAgreement = true, canDraft = canEditAgreement, isMixedExternal = false, visibleShowIds = null } = {}) {
     const historical = show.phase === "expired";
-    const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
+    const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active" && (!visibleShowIds || visibleShowIds.includes(item2.id)));
     const allowSignal = canEditAgreement && activeShows.some((item2) => !item2.confirmedWith);
     const allowedIdSet = visibleShowIds ? new Set(visibleShowIds) : null;
     const labels2 = (entries) => (Array.isArray(entries) ? entries : []).filter((id) => !allowedIdSet || allowedIdSet.has(id)).map((id) => {
@@ -15792,7 +15860,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const visibleEvidence = (deal.evidence ?? []).filter((entry) => {
       if (!isMixedExternal) return true;
       const scope = entry.type === "signal" ? signalScope(deal, entry) : entry.scope ?? [];
-      return !scope.length || scope.includes(show.id);
+      return scope.length && scope.includes(show.id) && scope.every((id) => allowedIdSet?.has(id));
     });
     const reusable = canEditAgreement ? visibleEvidence.filter((e) => reusableSignal(deal, e, show)) : [];
     return `
@@ -15804,7 +15872,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ${canEditAgreement ? `<div class="actions evidence-actions h-confirm">
         ${allowSignal ? '<button class="button primary" type="button" data-action="evidence-panel" data-panel="signal">Informar sinal</button>' : ""}
         ${activeShows.length ? '<button class="button secondary" type="button" data-action="evidence-panel" data-panel="contract">Anexar contrato assinado</button>' : ""}
-        <button class="button quiet" type="button" data-action="draft-contract">${icon("file", 16)} Gerar rascunho de teste</button>
+        ${canDraft ? `<button class="button quiet" type="button" data-action="draft-contract">${icon("file", 16)} Gerar rascunho de teste</button>` : ""}
       </div>` : ""}
       ${reusable.length ? `<div class="actions h-reuse-actions">${reusable.map((e) => `<button type="button" class="button small secondary" data-action="reuse-signal" data-signal-id="${esc(e.id)}">Utilizar sinal existente \xB7 ${money(e.amount)}</button>`).join("")}</div>` : ""}
       ${visibleEvidence.length ? '<ul class="evidence-list">' + visibleEvidence.map((entry) => {
@@ -15859,7 +15927,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     ${nonRiderEntries.length ? `<dl class="facts h-cond-facts">${nonRiderEntries.map(([key, label2]) => fact(label2, isDate(values[key]) ? formatDate(values[key]) : esc(values[key]))).join("")}</dl>` : `<small class="muted">${groups.length ? groups.map(([g]) => g).join(" \xB7 ") : "Nenhuma outra condi\xE7\xE3o especial informada."}</small>`}
   </div>`;
   }
-  function agreementPanel(state2, deal, show, minimumNotice = "", { canEditAgreement = true, canEditLocal = true, isMixedExternal = false } = {}) {
+  function agreementPanel(state2, deal, show, minimumNotice = "", { canEditAgreement = true, canEditLocal = true, canEditPrice = canEditAgreement, isMixedExternal = false } = {}) {
     const client = state2.clients.find((item2) => item2.id === deal.clientId);
     const packet = deal.shows.length > 1;
     const value = displayPrice(deal, show);
@@ -15873,7 +15941,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const remaining = base == null ? null : BigInt(base) - plan.sum;
     const pkgMode = deal.packageComposition?.mode || "global";
     const canPartialPackage = canEditAgreement && !isMixedExternal && packet && deal.priceMode !== "individual" && ["global", "mixed"].includes(pkgMode);
-    const canPartialShow = canEditAgreement && ["global", "mixed"].includes(composition2.mode) && (!packet || deal.priceMode === "individual");
+    const canPartialShow = canEditPrice && ["global", "mixed"].includes(composition2.mode) && (!packet || deal.priceMode === "individual");
     const canPacts = canEditAgreement && !isMixedExternal && packet && (deal.priceMode !== "individual" || deal.explicitTotal != null);
     const pactList = !isMixedExternal ? deal.shows.filter((s) => s.price != null).map((s) => s.artist + ": " + money(s.price)).join(" \xB7 ") : "";
     const barPct = base != null && base > 0 ? Math.min(100, Number(plan.sum * 10000n / BigInt(base)) / 100) : 0;
@@ -15885,7 +15953,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return `<section class="panel pad deal-panel" aria-labelledby="deal-heading">
     <div class="section-head r5-panel-head">
       <div><h2 id="deal-heading" tabindex="-1">Negocia\xE7\xE3o</h2><small>${esc(activeCompLabel)} \xB7 ${isMixedExternal ? "Apresenta\xE7\xE3o em venda conjunta" : packet ? "Pacote comercial" : "Acordo individual"}</small></div>
-      ${canEditAgreement ? editSection("agreement", "negocia\xE7\xE3o") : ""}
+      ${canEditPrice ? editSection("agreement", isMixedExternal ? "valor desta apresenta\xE7\xE3o" : "negocia\xE7\xE3o") : ""}
     </div>
     <div class="r5-value">
       <small>${showTotalLabel}</small>
@@ -16117,6 +16185,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function agreementDialog(deal, show, options2 = {}) {
     const packet = deal.shows.length > 1;
+    const localOnly = Boolean(options2.localOnly);
     const base = installmentBase(deal, show);
     const plan = installmentLimits(deal.installments ?? [], base);
     const hasPendingPercent = base != null && (deal.installments ?? []).some((item2) => item2.amount == null && item2.percent != null);
@@ -16164,13 +16233,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
     <div class="r52-price-total"><small>Total da negocia\xE7\xE3o</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p><div class="h-installment-alert" data-agreement-installment-notice hidden><p data-agreement-installment-text></p><button type="button" class="button small secondary" data-action="open-joint-installments">Revisar parcelas nesta edi\xE7\xE3o</button></div></div>`;
     }
-    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="r4-editor-heading">Editar negocia\xE7\xE3o</h2></div>
+    return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="r4-editor-heading">${localOnly ? "Editar valor desta apresenta\xE7\xE3o" : "Editar negocia\xE7\xE3o"}</h2></div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon("close")}</button></div>
-    <form class="h-modal-form" data-form="agreement" ${packet ? "data-package" : ""} novalidate>
+    <form class="h-modal-form" data-form="agreement" ${packet ? "data-package" : ""} ${localOnly ? "data-local-quote" : ""} novalidate>
       <div class="h-modalbody">
         <p class="help">Os documentos, sinais e recebimentos registrados ficam preservados.</p>
         ${pricingHtml}
-        ${field("Condi\xE7\xF5es negociadas (opcional)", '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(deal.terms ?? "") + "</textarea>")}
+        ${localOnly ? "" : `${field("Condi\xE7\xF5es negociadas (opcional)", '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(deal.terms ?? "") + "</textarea>")}
         <details class="inline-edit h-joint-box" data-joint-installments ${openJoint ? "open" : ""}>
           <summary>Ajustar parcelas nesta revis\xE3o (${rows.length ? rows.length + " combinada" + (rows.length > 1 ? "s" : "") : "opcional"})</summary>
           <div class="installment-editor">
@@ -16182,7 +16251,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <p class="help installment-status" data-installment-status aria-live="polite" hidden></p>
             ${rows.some((item2) => item2.intent) ? '<button type="button" class="button small secondary" data-action="recalculate-installments">Recalcular pelos percentuais registrados</button>' : ""}
           </div>
-        </details>
+        </details>`}
         <p class="form-error" role="alert" hidden></p>
       </div>
       <div class="h-modalfoot">
@@ -16211,10 +16280,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function detailView(state2, deal, show, visible, role, minimumNotice = "", actor = null) {
     const effActor = actor || role;
     const ctx = state2?.people ? resolveActor(state2, effActor) : null;
-    const canEditAgreement = canManageAgreement(effActor, deal, state2);
+    const canEditAgreement = canEditSharedAgreement(effActor, deal, state2);
+    const canManageDeal = canManageAgreement(effActor, deal, state2) && canEditShowLocal(effActor, deal, show, state2);
     const canEditLocal = canEditShowLocal(effActor, deal, show, state2);
-    const visibleSiblings = ctx?.isExternalCtx ? deal.shows.filter((s) => canReadShow(effActor, deal, s, state2)) : deal.shows;
-    const isMixedExternal = Boolean(ctx?.isExternalCtx && visibleSiblings.length < deal.shows.length);
+    const visibleSiblings = deal.shows.filter((s) => canReadShow(effActor, deal, s, state2));
+    const isMixedExternal = visibleSiblings.length < deal.shows.length;
+    const canEditPrice = canEditAgreement || canManageDeal && deal.priceMode === "individual" && deal.explicitTotal == null;
     const currentClient = state2.clients.find((item2) => item2.id === deal.clientId);
     const venue = state2.venues.find((item2) => item2.id === show.venueId);
     const title = esc(show.title);
@@ -16228,10 +16299,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div><p class="eyebrow">${esc(eyebrowText)}</p><div class="titleline"><h1 tabindex="-1">${esc(show.artist)}</h1>${badge(currentStatus)}</div>
       <h2 class="r4-event-title">${title}</h2><p>${formatDate(show.date)} \xB7 ${localTime(show)}${show.city ? " \xB7 " + esc(show.city) : ""} \xB7 ${seller(deal.owner)}</p></div>
       <div class="detail-actions">
-        ${canEditAgreement && currentStatus === "negotiation" ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon("down", 15)}</summary>
+        ${canManageDeal && currentStatus === "negotiation" ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon("down", 15)}</summary>
           <div class="save-menu"><button class="button quiet" type="button" data-action="evidence-panel" data-panel="signal">Abrir registro de sinal</button>
           <button class="button quiet" type="button" data-action="evidence-panel" data-panel="contract">Abrir anexo de contrato</button></div>
-        </details>` : canEditAgreement && show.phase === "expired" ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento hist\xF3rico</button>' : ""}
+        </details>` : canManageDeal && show.phase === "expired" ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento hist\xF3rico</button>' : ""}
         <a class="button secondary" href="#agenda" data-agenda-day="${esc(show.date)}">Ver na Agenda</a>
         <a class="button quiet" href="#resumo/${esc(show.id)}">Resumo na Agenda</a>
         ${sectorLinks(effActor, show, state2)}
@@ -16243,8 +16314,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="panel detail-body">
     <section class="panel r4-members"><div class="r4-panel-heading"><h2>${isMixedExternal ? "Apresenta\xE7\xE3o neste acordo" : "Apresenta\xE7\xF5es do acordo"}</h2></div>
       <div class="siblings">${visibleSiblings.map((item2) => `<a href="#show/${esc(item2.id)}" ${item2.id === show.id ? 'aria-current="page"' : ""}><span><strong>${esc(item2.artist)}</strong><small>${esc(item2.title)} \xB7 ${formatDate(item2.date)}</small></span>${badge(status(item2))}</a>`).join("")}</div>
-      ${isMixedExternal ? '<p class="help">Esta apresenta\xE7\xE3o integra uma venda conjunta; informa\xE7\xF5es comerciais e documentos privativos de outras equipes n\xE3o s\xE3o exibidos neste ambiente.</p>' : ""}
-      ${canEditAgreement && deal.shows.some((s) => s.phase === "active") ? `<details class="inline-edit"><summary>Adicionar apresenta\xE7\xE3o</summary>
+      ${isMixedExternal ? '<p class="help">Venda conjunta. A ficha mostra as apresenta\xE7\xF5es e os documentos dispon\xEDveis no seu acesso.</p>' : ""}
+      ${canManageDeal && visibleSiblings.some((s) => s.phase === "active") ? `<details class="inline-edit"><summary>Adicionar apresenta\xE7\xE3o</summary>
       <form data-form="include-show" data-request-id="${uid()}" class="context-form" novalidate>
         <p class="help">Dados comuns sugeridos a partir desta apresenta\xE7\xE3o. Altere livremente se o local ou a data forem diferentes. Pre\xE7o, hor\xE1rio, status e evid\xEAncias come\xE7am independentes.</p>
         ${field("Artista", select("artist", option("", "Selecionar artista", "") + options(ARTISTS, "")))}
@@ -16269,7 +16340,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               <p class="form-error" role="alert" hidden></p>
               <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar hor\xE1rio</button></div>
             </form>` : ""}
-          ${canEditAgreement && show.confirmedWith && ["active", "postponed", "historical"].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
+          ${canEditLocal && show.confirmedWith && ["active", "postponed", "historical"].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
             <form class="context-form" data-form="historical-schedule" novalidate>
               <p>Use para corrigir a data de uma apresenta\xE7\xE3o anterior ao dia de teste. A ficha ficar\xE1 no Hist\xF3rico, com o mesmo ID e as evid\xEAncias originais.</p>
               ${scheduleFields({})}
@@ -16279,7 +16350,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             </form>
           </details>` : ""}
         </section>
-        ${canEditAgreement ? phasePanel(show) : ""}
+        ${canManageDeal ? phasePanel(show) : ""}
         <section class="detail-section">
           <div class="section-head r5-panel-head"><h2 id="location-heading" tabindex="-1">Local e contato</h2>${canEditLocal ? editSection("location", "local e contato") : ""}</div>
           ${venue ? venuePreview(venue) : ""}
@@ -16308,8 +16379,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </section>
       </div>
       <aside class="detail-side">
-        ${evidenceView(deal, show, currentClient, { canEditAgreement, isMixedExternal, visibleShowIds: visibleSiblings.map((s) => s.id) })}
-        ${agreementPanel(state2, deal, show, minimumNotice, { canEditAgreement, canEditLocal, isMixedExternal })}
+        ${evidenceView(deal, show, currentClient, { canEditAgreement: canManageDeal, canDraft: canEditAgreement, isMixedExternal, visibleShowIds: visibleSiblings.map((s) => s.id) })}
+        ${agreementPanel(state2, deal, show, minimumNotice, { canEditAgreement, canEditLocal, canEditPrice, isMixedExternal })}
         ${timeline(deal, show, { isMixedExternal })}
       </aside>
     </div>`;
@@ -18962,7 +19033,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       role,
       ["responsibility", id, input2],
       confirmation,
-      (next) => changeScopesDraft(next, id, role, input2)
+      (next) => changeScopesDraft(next, id, role, input2),
+      { requireCommercialScope: false }
     );
   }
   function changeScopesDraft(state2, id, role, input2) {
@@ -22846,10 +22918,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function agreementEditInput(form3, deal, show) {
     const packet = deal.shows.length > 1;
-    if (!packet) {
+    if (!packet || form3.hasAttribute("data-local-quote")) {
       const group = form3.querySelector("[data-draft-pricing]");
       return {
-        terms: form3.elements.terms?.value ?? deal.terms ?? "",
+        ...form3.hasAttribute("data-local-quote") ? {} : { terms: form3.elements.terms?.value ?? deal.terms ?? "" },
         ...group ? draftPricingInputs(group) : {}
       };
     }
@@ -22929,7 +23001,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function refreshAgreementModal(form3) {
     const found = currentShow();
     if (!form3 || !found || form3.dataset.form !== "agreement") return;
-    const { deal, show } = found;
+    const { show } = found;
+    const deal = form3.hasAttribute("data-local-quote") ? { shows: [show] } : found.deal;
     refreshDraftPricingVisibility(form3);
     const line = form3.querySelector("[data-agreement-total]");
     const detail = form3.querySelector("[data-agreement-detail]");
@@ -24438,7 +24511,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       })
     ].filter(Boolean).join("\n");
     const actor = currentActor();
-    if (!canManageAgreement(actor, deal, state)) return;
+    if (!canEditSharedAgreement(actor, deal, state)) return;
     await saveChange((next) => attachDraft(findShow(next, show.id).deal, actor, name, client, next), { valid });
     const url = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
     const link2 = document.createElement("a");
@@ -24466,12 +24539,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const actor = currentActor();
     if (!found || !canManageAgreement(actor, found.deal, state)) return;
     const { deal, show } = found;
+    const writable = deal.shows.filter((item2) => canEditShowLocal(actor, deal, item2, state));
+    if (!writable.includes(show)) return;
     const historical = show.phase === "expired";
-    const activeShows = historical ? [show] : deal.shows.filter((item2) => item2.phase === "active");
+    const activeShows = historical ? [show] : writable.filter((item2) => item2.phase === "active");
     const allowSignal = activeShows.some((item2) => !item2.confirmedWith);
     if (type === "signal" && !allowSignal || !activeShows.length) return;
     const anchor = trigger || app.querySelector('#confirmation [data-panel="' + type + '"]') || app.querySelector("#confirmation h2");
-    const dialog = openOverlay(anchor, "r4-editor section-editor h-modal", "evidence-modal-title", evidenceDialog(deal, show, type, uid()));
+    const dialog = openOverlay(anchor, "r4-editor section-editor h-modal", "evidence-modal-title", evidenceDialog(deal, show, type, uid(), writable));
     dialog.dataset.returnTo = '#confirmation [data-panel="' + type + '"]';
     dialog.querySelector('input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
   }
@@ -24481,8 +24556,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!found || !canManageAgreement(actor, found.deal, state)) return;
     const { deal, show } = found;
     const signal = deal.evidence.find((e) => e.id === signalId);
-    if (!signal) return;
-    const dialog = openOverlay(trigger, "r4-editor section-editor h-modal", "reuse-signal-title", reuseSignalDialog(deal, show, signal, uid()));
+    const writable = deal.shows.filter((item2) => canEditShowLocal(actor, deal, item2, state));
+    if (!signal || !writable.includes(show) || !signalScope(deal, signal).every((id) => writable.some((item2) => item2.id === id))) return;
+    const dialog = openOverlay(trigger, "r4-editor section-editor h-modal", "reuse-signal-title", reuseSignalDialog(deal, show, signal, uid(), writable));
     dialog.dataset.returnTo = "#confirmation h2";
     dialog.querySelector('input:not([type="hidden"]), button[type="submit"]')?.focus({ preventScroll: true });
   }
@@ -24493,11 +24569,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!found) return;
     const { deal, show } = found;
     const actor = currentActor();
+    const shared = canEditSharedAgreement(actor, deal, state);
+    const localQuote = !shared && canManageAgreement(actor, deal, state) && deal.priceMode === "individual" && deal.explicitTotal == null;
+    const localPrice = (section === "agreement" || section === "partial" && button2.dataset.target === "show") && localQuote;
     const agreementSections = /* @__PURE__ */ new Set(["agreement", "installments", "partial", "pacts", "deal-conditions", "client"]);
-    if (agreementSections.has(section) && !canManageAgreement(actor, deal, state)) return;
-    if (!agreementSections.has(section) && !canEditShowLocal(actor, deal, show, state)) return;
+    if (!canEditShowLocal(actor, deal, show, state) || agreementSections.has(section) && !shared && !localPrice) return;
     if (section === "agreement") {
-      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "r4-editor-heading", agreementDialog(deal, show));
+      const viewDeal = localQuote ? { shows: [show] } : deal;
+      const dialog2 = openOverlay(button2, "r4-editor section-editor h-modal", "r4-editor-heading", agreementDialog(viewDeal, show, { localOnly: localQuote }));
       dialog2.dataset.returnTo = "#edit-agreement";
       const form3 = dialog2.querySelector("form");
       refreshAgreementModal(form3);

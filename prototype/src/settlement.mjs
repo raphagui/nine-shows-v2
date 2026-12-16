@@ -1622,66 +1622,71 @@ export function closeAccount(state, id, role) {
   }
   return snapshot;
 }
-// Only facts and terms that affect this individual settlement can start a review.
-export function financialInputs(state, id) {
+// Compara apenas os fatos e termos da versão financeira de cada equipe.
+function closureInputs(state, id, viewTeamId) {
   const { show, deal } = findShow(state, id);
-  const p = economic(state, id);
-  const intake = receiptPosition(deal, show, state);
-  return JSON.stringify([
-    show.artist,
-    ['confirmed', 'historical'].includes(status(show)),
-    [show.composition?.mode ?? 'global', show.composition?.fee ?? null, show.composition?.logistics ?? null],
-    p.gross,
-    termsOf(show, state, deal).id,
-    p.issues,
-    deal.clientId,
-    show.artistValue,
-    // Uma mudança de gestão do irmão pode motivar conferência numa conclusão futura.
-    // Só os fatos do depósito ou as condições deste Show alteram sua versão já fechada.
-    intake.issues.filter(issue => issue !== legacyOriginIssue),
-    intake.receipts.map(r => {
+  const p = position(state, id, { viewTeamId });
+  const isNine = viewTeamId === NINE_TEAM_ID;
+  return {
+    'Condições econômicas da apresentação': [
+      show.artist, ['confirmed', 'historical'].includes(status(show)),
+      [show.composition?.mode ?? 'global', show.composition?.fee ?? null, show.composition?.logistics ?? null],
+      p.gross, p.base, p.budget, p.terms.id, p.terms.scope, show.artistValue,
+    ],
+    'Contratante': deal.clientId,
+    'Recebimentos e vínculos': p.receipts.map(r => {
       const entry = deal.receipts.find(e => receiptKey(e) === r.id);
-      return [r.id, r.amount, r.date, r.holder, r.book, entry.originShow, entry.signalId ?? null];
+      return [r.id, r.amount, r.date, r.holder, r.holderTeamId, r.book, entry?.originShow, entry?.signalId ?? null];
     }),
-    p.costs.map((c) => [
-      c.id,
-      c.amount,
-      c.name,
-      c.category,
-      c.entry.payments,
-      c.entry.funding,
-      c.entry.receiverId,
-      c.entry.personId,
-      c.entry.recipient,
+    'Despesas e quitações': p.costs.map(c => [
+      c.id, c.amount, c.name, c.category, c.entry.payments, c.entry.funding,
+      c.entry.receiverId, c.entry.personId, c.entry.recipient,
     ]),
-    show.rights,
-    show.economicPayments,
-  ]);
+    'Direitos e pagamentos': [
+      isNine ? show.rights : show.teamRights?.[viewTeamId],
+      isNine ? show.economicPayments : show.teamEconomicPayments?.[viewTeamId],
+    ],
+    'Condições da taxa aplicável': String(p.teamFeeDue ?? 0n),
+    'Pendências do fechamento': p.issues.filter(issue => issue !== legacyOriginIssue).sort(),
+  };
 }
+
+function closureTeams(show) {
+  return [NINE_TEAM_ID, ...Object.keys(show.teamClosures ?? {}).filter(id => id !== NINE_TEAM_ID)];
+}
+
+function setFinancialReview(show, teamId, review) {
+  if (teamId === NINE_TEAM_ID) show.financialReview = review;
+  else (show.teamFinancialReviews ??= {})[teamId] = review;
+}
+
 export function auditClosedChanges(before, after, role) {
-  for (const deal of before.deals)
-    for (const show of deal.shows) {
-      if (!closed(show)) continue;
-      const next = findShow(after, show.id)?.show;
-      requireValue(next, 'Preserve o Show com fechamento registrado.');
-      if (closed(next) && financialInputs(before, show.id) !== financialInputs(after, show.id)) {
-        requireValue(
-          actorTeamId(before, role) === NINE_TEAM_ID && canOpenFinance(role, show, before),
-          'Peça ao Financeiro responsável para abrir a revisão do fechamento antes de salvar.',
-        );
-        next.financialReview = {
-          version: last(show.closures).version,
-          ...stamp(role),
-          reason: 'Alteração material dos fatos ou termos deste Show',
-        };
-      }
-    }
+  const reviews = [];
+  for (const deal of before.deals) for (const show of deal.shows) for (const teamId of closureTeams(show)) {
+    if (!closed(show, teamId)) continue;
+    const next = findShow(after, show.id)?.show;
+    requireValue(next && showClosuresForTeam(next, teamId).length, 'Preserve o Show com fechamento registrado.');
+    if (!closed(next, teamId)) continue;
+    const previous = closureInputs(before, show.id, teamId);
+    const current = closureInputs(after, show.id, teamId);
+    const changed = Object.keys(previous).filter(key => !same(previous[key], current[key]));
+    if (!changed.length) continue;
+    requireValue(
+      actorTeamId(before, role) === teamId && canOpenFinance(role, show, before),
+      'Peça ao Financeiro responsável para abrir a revisão do fechamento antes de salvar.',
+    );
+    reviews.push({ next, teamId, review: {
+      version: last(showClosuresForTeam(show, teamId)).version,
+      ...stamp(role),
+      reason: changed.join(' · ') + ' — alteração após o fechamento.',
+    } });
+  }
+  for (const { next, teamId, review } of reviews) setFinancialReview(next, teamId, review);
 }
 // A migração não reescreve a fonte nem o demonstrativo já emitido.
 export function reviewImportedClosures(state) {
   for (const deal of state.deals) for (const show of deal.shows) {
-    const teams = [NINE_TEAM_ID, ...Object.keys(show.teamClosures ?? {}).filter(id => id !== NINE_TEAM_ID)];
-    for (const teamId of teams) {
+    for (const teamId of closureTeams(show)) {
       if (!closed(show, teamId)) continue;
       const p = position(state, show.id, { viewTeamId: teamId });
       const snapshot = last(showClosuresForTeam(show, teamId));
@@ -1709,8 +1714,7 @@ export function reviewImportedClosures(state) {
         (p.rows.some(r => r.right && r.forecast && r.right.units !== r.forecast.units) && 'Participação acordada alterada.');
       if (!material) continue;
       const review = { version: snapshot.version, ...stamp('lab'), reason: material };
-      if (teamId === NINE_TEAM_ID) show.financialReview = review;
-      else (show.teamFinancialReviews ??= {})[teamId] = review;
+      setFinancialReview(show, teamId, review);
     }
   }
   return state;

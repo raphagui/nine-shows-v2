@@ -1,5 +1,5 @@
 import {
-  agreementValue, ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canAccessCommercial, canEditShowLocal, canManageAgreement, canManageUnavailability, canRead, canReadShow, canSell, clock, clientsFor, effectiveDate,
+  agreementValue, ARTISTS, COMPOSITIONS, LABELS, ROLES, addDays, addressLine, amountInput, availability, commercialValue, componentTotal, canAccessCommercial, canEditShowLocal, canEditSharedAgreement, canManageAgreement, canManageUnavailability, canRead, canReadShow, canSell, clock, clientsFor, effectiveDate,
   uid, defaultComposition, SPECIAL_FIELDS, formatDate, incompleteQuote, installmentBase, installmentLimits, installmentsJointMode, isAdmin, isDate, isTime, money, paymentText, percentText, radar, status, suggestsOvernight,
 } from './domain.mjs';
 import { canOpenFinance, canOpenProduction, financeAccess, productionAccess } from './production.mjs';
@@ -482,9 +482,9 @@ export function commercialView(state, ui, shows, actor = null) {
         <div class="listrow listhead" aria-hidden="true"><div>Artista / evento</div><div>Data</div><div>${isExternalCtx ? 'Valor próprio' : 'Valor do acordo'}</div><div>Situação / próximo ato</div><span></span></div>
         ${[...agreements.values()].map(group => {
           const {show,deal,client}=group[0];
-          const isMixedExternal = isExternalCtx && deal.shows.some(s => !canReadShow(effActor, deal, s, state));
+          const isMixedExternal = deal.shows.some(s => !canReadShow(effActor, deal, s, state));
           const packet = isMixedExternal ? group.length > 1 : deal.shows.length > 1;
-          const visibleDealShows = isMixedExternal ? group.map(g => g.show) : deal.shows;
+          const visibleDealShows = isMixedExternal ? deal.shows.filter(s => canReadShow(effActor, deal, s, state)) : deal.shows;
           const statuses=[...new Set(visibleDealShows.map(status))];
           const hasAttention = group.some(({show:s})=>radar(s,shows).some(needsAttention));
           const quote = agreementValue(deal);
@@ -542,8 +542,7 @@ export function commercialView(state, ui, shows, actor = null) {
 export function agreementOverviewDialog(state, ui, deal, actor = null) {
   const effActor = actor || ui.role;
   if (!deal || !canRead(effActor, deal, state)) return '';
-  const ctx = state?.people ? resolveActor(state, effActor) : null;
-  const isMixedExternal = Boolean(ctx?.isExternalCtx && deal.shows.some(s => !canReadShow(effActor, deal, s, state)));
+  const isMixedExternal = deal.shows.some(s => !canReadShow(effActor, deal, s, state));
   const visibleShows = isMixedExternal ? deal.shows.filter(s => canReadShow(effActor, deal, s, state)) : deal.shows;
   const client = state.clients.find(item => item.id === deal.clientId);
   const quote = agreementValue(deal);
@@ -1489,9 +1488,9 @@ function showScopeCard(item) {
   return `<div class="h-member">${memberPortrait(item.artist)}<div><strong>${esc(item.artist)}</strong><small>${esc(showScopeLine(item))}</small></div>${badge(status(item))}</div>`;
 }
 
-export function evidenceDialog(deal, show, type, requestId) {
+export function evidenceDialog(deal, show, type, requestId, writable = deal.shows) {
   const historical = show.phase === 'expired';
-  const activeShows = historical ? [show] : deal.shows.filter(item => item.phase === 'active');
+  const activeShows = historical ? [show] : writable.filter(item => item.phase === 'active');
   const signal = type === 'signal';
   const title = signal ? 'Informar sinal' : 'Anexar contrato assinado';
   const scopeHtml = activeShows.length > 1
@@ -1527,11 +1526,11 @@ export function evidenceDialog(deal, show, type, requestId) {
     </form>`;
 }
 
-export function reuseSignalDialog(deal, show, signal, requestId) {
+export function reuseSignalDialog(deal, show, signal, requestId, writable = deal.shows) {
   const conf = signalConference(deal, signal);
   const currentIds = signalScope(deal, signal);
   const currentLabels = currentIds.map(id => deal.shows.find(s => s.id === id)).filter(Boolean).map(showScopeSummary).join('; ');
-  const candidates = deal.shows.filter(s => reusableSignal(deal, signal, s));
+  const candidates = writable.filter(s => reusableSignal(deal, signal, s));
   const scopeHtml = candidates.length > 1
     ? `<fieldset class="scope h-scope"><legend>Apresentações a incluir na abrangência</legend>
         ${candidates.map(item => `<label class="h-checkcard"><input type="checkbox" name="scope" value="${esc(item.id)}" ${item.id === show.id ? 'checked' : ''}><span>${showScopeCard(item)}</span></label>`).join('')}
@@ -1556,9 +1555,10 @@ export function reuseSignalDialog(deal, show, signal, requestId) {
     </form>`;
 }
 
-function evidenceView(deal, show, currentClient, { canEditAgreement = true, isMixedExternal = false, visibleShowIds = null } = {}) {
+function evidenceView(deal, show, currentClient, { canEditAgreement = true, canDraft = canEditAgreement, isMixedExternal = false, visibleShowIds = null } = {}) {
   const historical = show.phase === 'expired';
-  const activeShows = historical ? [show] : deal.shows.filter(item => item.phase === 'active');
+  const activeShows = historical ? [show] : deal.shows.filter(item =>
+    item.phase === 'active' && (!visibleShowIds || visibleShowIds.includes(item.id)));
   const allowSignal = canEditAgreement && activeShows.some(item => !item.confirmedWith);
   const allowedIdSet = visibleShowIds ? new Set(visibleShowIds) : null;
   const labels = entries => (Array.isArray(entries) ? entries : [])
@@ -1572,7 +1572,7 @@ function evidenceView(deal, show, currentClient, { canEditAgreement = true, isMi
   const visibleEvidence = (deal.evidence ?? []).filter(entry => {
     if (!isMixedExternal) return true;
     const scope = entry.type === 'signal' ? signalScope(deal, entry) : (entry.scope ?? []);
-    return !scope.length || scope.includes(show.id);
+    return scope.length && scope.includes(show.id) && scope.every(id => allowedIdSet?.has(id));
   });
   const reusable = canEditAgreement ? visibleEvidence.filter(e => reusableSignal(deal, e, show)) : [];
   return `
@@ -1584,7 +1584,7 @@ function evidenceView(deal, show, currentClient, { canEditAgreement = true, isMi
       ${canEditAgreement ? `<div class="actions evidence-actions h-confirm">
         ${allowSignal ? '<button class="button primary" type="button" data-action="evidence-panel" data-panel="signal">Informar sinal</button>' : ''}
         ${activeShows.length ? '<button class="button secondary" type="button" data-action="evidence-panel" data-panel="contract">Anexar contrato assinado</button>' : ''}
-        <button class="button quiet" type="button" data-action="draft-contract">${icon('file', 16)} Gerar rascunho de teste</button>
+        ${canDraft ? `<button class="button quiet" type="button" data-action="draft-contract">${icon('file', 16)} Gerar rascunho de teste</button>` : ''}
       </div>` : ''}
       ${reusable.length ? `<div class="actions h-reuse-actions">${reusable.map(e => `<button type="button" class="button small secondary" data-action="reuse-signal" data-signal-id="${esc(e.id)}">Utilizar sinal existente · ${money(e.amount)}</button>`).join('')}</div>` : ''}
       ${visibleEvidence.length ? '<ul class="evidence-list">' + visibleEvidence.map(entry => {
@@ -1646,7 +1646,7 @@ function conditionsSummaryBlock(values = {}, headingTitle, buttonId, sectionName
   </div>`;
 }
 
-function agreementPanel(state, deal, show, minimumNotice = '', { canEditAgreement = true, canEditLocal = true, isMixedExternal = false } = {}) {
+function agreementPanel(state, deal, show, minimumNotice = '', { canEditAgreement = true, canEditLocal = true, canEditPrice = canEditAgreement, isMixedExternal = false } = {}) {
   const client = state.clients.find(item => item.id === deal.clientId);
   const packet = deal.shows.length > 1;
   const value = displayPrice(deal, show);
@@ -1660,7 +1660,7 @@ function agreementPanel(state, deal, show, minimumNotice = '', { canEditAgreemen
   const remaining = base == null ? null : BigInt(base) - plan.sum;
   const pkgMode = deal.packageComposition?.mode || 'global';
   const canPartialPackage = canEditAgreement && !isMixedExternal && packet && deal.priceMode !== 'individual' && ['global', 'mixed'].includes(pkgMode);
-  const canPartialShow = canEditAgreement && ['global', 'mixed'].includes(composition.mode) && (!packet || deal.priceMode === 'individual');
+  const canPartialShow = canEditPrice && ['global', 'mixed'].includes(composition.mode) && (!packet || deal.priceMode === 'individual');
   const canPacts = canEditAgreement && !isMixedExternal && packet && (deal.priceMode !== 'individual' || deal.explicitTotal != null);
   const pactList = !isMixedExternal ? deal.shows.filter(s => s.price != null).map(s => s.artist + ': ' + money(s.price)).join(' · ') : '';
   const barPct = base != null && base > 0 ? Math.min(100, Number((plan.sum * 10000n) / BigInt(base)) / 100) : 0;
@@ -1678,7 +1678,7 @@ function agreementPanel(state, deal, show, minimumNotice = '', { canEditAgreemen
   return `<section class="panel pad deal-panel" aria-labelledby="deal-heading">
     <div class="section-head r5-panel-head">
       <div><h2 id="deal-heading" tabindex="-1">Negociação</h2><small>${esc(activeCompLabel)} · ${isMixedExternal ? 'Apresentação em venda conjunta' : packet ? 'Pacote comercial' : 'Acordo individual'}</small></div>
-      ${canEditAgreement ? editSection('agreement', 'negociação') : ''}
+      ${canEditPrice ? editSection('agreement', isMixedExternal ? 'valor desta apresentação' : 'negociação') : ''}
     </div>
     <div class="r5-value">
       <small>${showTotalLabel}</small>
@@ -1939,6 +1939,7 @@ function showToDraftPricing(show) {
 
 export function agreementDialog(deal, show, options = {}) {
   const packet = deal.shows.length > 1;
+  const localOnly = Boolean(options.localOnly);
   const base = installmentBase(deal, show);
   const plan = installmentLimits(deal.installments ?? [], base);
   const hasPendingPercent = base != null && (deal.installments ?? []).some(item => item.amount == null && item.percent != null);
@@ -1987,13 +1988,13 @@ export function agreementDialog(deal, show, options = {}) {
     </div>
     <div class="r52-price-total"><small>Total da negociação</small><div class="total" data-agreement-total aria-live="polite"></div><p class="quote-note" data-agreement-detail></p><div class="h-installment-alert" data-agreement-installment-notice hidden><p data-agreement-installment-text></p><button type="button" class="button small secondary" data-action="open-joint-installments">Revisar parcelas nesta edição</button></div></div>`;
   }
-  return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="r4-editor-heading">Editar negociação</h2></div>
+  return `<div class="h-modalhead"><div><p class="eyebrow">${esc(show.title)}</p><h2 id="r4-editor-heading">${localOnly ? 'Editar valor desta apresentação' : 'Editar negociação'}</h2></div>
     <button type="button" class="button quiet modal-close" data-action="close-overlay" aria-label="Fechar janela">${icon('close')}</button></div>
-    <form class="h-modal-form" data-form="agreement" ${packet ? 'data-package' : ''} novalidate>
+    <form class="h-modal-form" data-form="agreement" ${packet ? 'data-package' : ''} ${localOnly ? 'data-local-quote' : ''} novalidate>
       <div class="h-modalbody">
         <p class="help">Os documentos, sinais e recebimentos registrados ficam preservados.</p>
         ${pricingHtml}
-        ${field('Condições negociadas (opcional)', '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(deal.terms ?? '') + '</textarea>')}
+        ${localOnly ? '' : `${field('Condições negociadas (opcional)', '<textarea name="terms" rows="2" placeholder="Opcional">' + esc(deal.terms ?? '') + '</textarea>')}
         <details class="inline-edit h-joint-box" data-joint-installments ${openJoint ? 'open' : ''}>
           <summary>Ajustar parcelas nesta revisão (${rows.length ? rows.length + ' combinada' + (rows.length > 1 ? 's' : '') : 'opcional'})</summary>
           <div class="installment-editor">
@@ -2005,7 +2006,7 @@ export function agreementDialog(deal, show, options = {}) {
             <p class="help installment-status" data-installment-status aria-live="polite" hidden></p>
             ${rows.some(item => item.intent) ? '<button type="button" class="button small secondary" data-action="recalculate-installments">Recalcular pelos percentuais registrados</button>' : ''}
           </div>
-        </details>
+        </details>`}
         <p class="form-error" role="alert" hidden></p>
       </div>
       <div class="h-modalfoot">
@@ -2039,12 +2040,13 @@ const editSection = (form, label) => `<button type="button" class="button second
 export function detailView(state, deal, show, visible, role, minimumNotice = '', actor = null) {
   const effActor = actor || role;
   const ctx = state?.people ? resolveActor(state, effActor) : null;
-  const canEditAgreement = canManageAgreement(effActor, deal, state);
+  const canEditAgreement = canEditSharedAgreement(effActor, deal, state);
+  const canManageDeal = canManageAgreement(effActor, deal, state) && canEditShowLocal(effActor, deal, show, state);
   const canEditLocal = canEditShowLocal(effActor, deal, show, state);
-  const visibleSiblings = ctx?.isExternalCtx
-    ? deal.shows.filter(s => canReadShow(effActor, deal, s, state))
-    : deal.shows;
-  const isMixedExternal = Boolean(ctx?.isExternalCtx && visibleSiblings.length < deal.shows.length);
+  const visibleSiblings = deal.shows.filter(s => canReadShow(effActor, deal, s, state));
+  const isMixedExternal = visibleSiblings.length < deal.shows.length;
+  const canEditPrice = canEditAgreement ||
+    (canManageDeal && deal.priceMode === 'individual' && deal.explicitTotal == null);
   const currentClient = state.clients.find(item => item.id === deal.clientId);
   const venue = state.venues.find(item => item.id === show.venueId);
   const title = esc(show.title);
@@ -2058,11 +2060,11 @@ export function detailView(state, deal, show, visible, role, minimumNotice = '',
       <div><p class="eyebrow">${esc(eyebrowText)}</p><div class="titleline"><h1 tabindex="-1">${esc(show.artist)}</h1>${badge(currentStatus)}</div>
       <h2 class="r4-event-title">${title}</h2><p>${formatDate(show.date)} · ${localTime(show)}${show.city ? ' · ' + esc(show.city) : ''} · ${seller(deal.owner)}</p></div>
       <div class="detail-actions">
-        ${canEditAgreement && currentStatus === 'negotiation' ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon('down', 15)}</summary>
+        ${canManageDeal && currentStatus === 'negotiation' ? `<details class="save-options confirmation-options"><summary class="button primary">Confirmar Show ${icon('down', 15)}</summary>
           <div class="save-menu"><button class="button quiet" type="button" data-action="evidence-panel" data-panel="signal">Abrir registro de sinal</button>
           <button class="button quiet" type="button" data-action="evidence-panel" data-panel="contract">Abrir anexo de contrato</button></div>
         </details>` :
-          canEditAgreement && show.phase === 'expired' ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento histórico</button>' : ''}
+          canManageDeal && show.phase === 'expired' ? '<button type="button" class="button secondary" data-action="jump-confirm">Registrar fechamento histórico</button>' : ''}
         <a class="button secondary" href="#agenda" data-agenda-day="${esc(show.date)}">Ver na Agenda</a>
         <a class="button quiet" href="#resumo/${esc(show.id)}">Resumo na Agenda</a>
         ${sectorLinks(effActor, show, state)}
@@ -2074,8 +2076,8 @@ export function detailView(state, deal, show, visible, role, minimumNotice = '',
       <div class="panel detail-body">
     <section class="panel r4-members"><div class="r4-panel-heading"><h2>${isMixedExternal ? 'Apresentação neste acordo' : 'Apresentações do acordo'}</h2></div>
       <div class="siblings">${visibleSiblings.map(item => `<a href="#show/${esc(item.id)}" ${item.id===show.id?'aria-current="page"':''}><span><strong>${esc(item.artist)}</strong><small>${esc(item.title)} · ${formatDate(item.date)}</small></span>${badge(status(item))}</a>`).join('')}</div>
-      ${isMixedExternal ? '<p class="help">Esta apresentação integra uma venda conjunta; informações comerciais e documentos privativos de outras equipes não são exibidos neste ambiente.</p>' : ''}
-      ${canEditAgreement && deal.shows.some(s=>s.phase==='active') ? `<details class="inline-edit"><summary>Adicionar apresentação</summary>
+      ${isMixedExternal ? '<p class="help">Venda conjunta. A ficha mostra as apresentações e os documentos disponíveis no seu acesso.</p>' : ''}
+      ${canManageDeal && visibleSiblings.some(s=>s.phase==='active') ? `<details class="inline-edit"><summary>Adicionar apresentação</summary>
       <form data-form="include-show" data-request-id="${uid()}" class="context-form" novalidate>
         <p class="help">Dados comuns sugeridos a partir desta apresentação. Altere livremente se o local ou a data forem diferentes. Preço, horário, status e evidências começam independentes.</p>
         ${field('Artista',select('artist',option('','Selecionar artista','')+options(ARTISTS,'')))}
@@ -2100,7 +2102,7 @@ export function detailView(state, deal, show, visible, role, minimumNotice = '',
               <p class="form-error" role="alert" hidden></p>
               <div class="actions"><button type="button" class="button secondary" data-action="close-overlay">Cancelar</button><button class="button primary">Salvar horário</button></div>
             </form>` : ''}
-          ${canEditAgreement && show.confirmedWith && ['active', 'postponed', 'historical'].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
+          ${canEditLocal && show.confirmedWith && ['active', 'postponed', 'historical'].includes(show.phase) ? `<details class="inline-edit"><summary>Corrigir data de fato ocorrido</summary>
             <form class="context-form" data-form="historical-schedule" novalidate>
               <p>Use para corrigir a data de uma apresentação anterior ao dia de teste. A ficha ficará no Histórico, com o mesmo ID e as evidências originais.</p>
               ${scheduleFields({})}
@@ -2110,7 +2112,7 @@ export function detailView(state, deal, show, visible, role, minimumNotice = '',
             </form>
           </details>` : ''}
         </section>
-        ${canEditAgreement ? phasePanel(show) : ''}
+        ${canManageDeal ? phasePanel(show) : ''}
         <section class="detail-section">
           <div class="section-head r5-panel-head"><h2 id="location-heading" tabindex="-1">Local e contato</h2>${canEditLocal ? editSection('location','local e contato') : ''}</div>
           ${venue ? venuePreview(venue) : ''}
@@ -2139,8 +2141,8 @@ export function detailView(state, deal, show, visible, role, minimumNotice = '',
         </section>
       </div>
       <aside class="detail-side">
-        ${evidenceView(deal, show, currentClient, { canEditAgreement, isMixedExternal, visibleShowIds: visibleSiblings.map(s => s.id) })}
-        ${agreementPanel(state, deal, show, minimumNotice, { canEditAgreement, canEditLocal, isMixedExternal })}
+        ${evidenceView(deal, show, currentClient, { canEditAgreement: canManageDeal, canDraft: canEditAgreement, isMixedExternal, visibleShowIds: visibleSiblings.map(s => s.id) })}
+        ${agreementPanel(state, deal, show, minimumNotice, { canEditAgreement, canEditLocal, canEditPrice, isMixedExternal })}
         ${timeline(deal, show, { isMixedExternal })}
       </aside>
     </div>`;
