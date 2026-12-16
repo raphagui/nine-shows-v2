@@ -1,0 +1,33 @@
+v24.24.0
+11.21.3
+Krypton
+nine-shows-e6-local@ /workspace/nine-e65/lab/e6
+├── @prisma/adapter-mariadb@7.10.1
+├── @prisma/client@7.10.1
+├── @types/node@24.19.5
+├── @types/pdfkit@0.17.7
+├── @types/react@19.3.4
+├── next@16.5.2
+├── pdfkit@0.21.0
+├── playwright-core@1.66.0
+├── prisma@7.10.1
+├── react-dom@19.3.1
+├── react@19.3.1
+├── server-only@0.0.1
+└── typescript@7.0.2
+
+nine-shows-e6-local@ /workspace/nine-e65/lab/e6
+├─┬ @prisma/adapter-mariadb@7.10.1
+│ └── mariadb@3.5.4
+└─┬ prisma@7.10.1
+  └─┬ @prisma/config@7.10.1
+    └── effect@3.22.6 overridden
+
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+pdfinfo version 26.05.0
+Copyright 2005-2026 The Poppler Developers - http://poppler.freedesktop.org
+Copyright 1996-2011, 2022 Glyph & Cog, LLC
+bade59d822652f76e6941aa87b40a87c13d1cc70db98ededb5011127efafd1d3  /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf
+3
+200000 100000
+8589934592

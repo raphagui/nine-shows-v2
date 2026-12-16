@@ -1,0 +1,107 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Bundle {
+  id    String @id @db.VarChar(40)
+  shows Show[]
+}
+
+model Show {
+  id          String @id @db.VarChar(40)
+  bundleId    String @db.VarChar(40)
+  bundle      Bundle @relation(fields: [bundleId], references: [id])
+  label       String @db.VarChar(120)
+  team        String @db.VarChar(20)
+  priceCents  Int?
+  state       String @db.VarChar(20) @default("OPEN")
+  revision    Int    @default(1)
+  obligations Obligation[]
+  snapshots   Snapshot[]
+  documents   Document[]
+  events      Outbox[]
+  @@index([team, state, id])
+}
+
+model Access {
+  actor String @db.VarChar(30)
+  team  String @db.VarChar(20)
+  @@id([actor, team])
+  @@index([team])
+}
+
+model Party {
+  id        String @id @db.VarChar(30)
+  label     String @db.VarChar(80)
+  credit    Obligation[]
+  received  Payment[]
+}
+
+model Obligation {
+  id        String @id @db.VarChar(40)
+  showId    String @db.VarChar(40)
+  show      Show @relation(fields: [showId], references: [id])
+  book      String @db.VarChar(20)
+  kind      String @db.VarChar(20)
+  creditorId String @db.VarChar(30)
+  creditor  Party @relation(fields: [creditorId], references: [id])
+  cents     Int
+  payments  Payment[]
+}
+
+model Payment {
+  intent     String @id @db.VarChar(50)
+  obligationId String @db.VarChar(40)
+  obligation Obligation @relation(fields: [obligationId], references: [id])
+  recipientId String? @db.VarChar(30)
+  recipient Party? @relation(fields: [recipientId], references: [id])
+  freeName String? @db.VarChar(80)
+  cents Int
+}
+
+model Snapshot {
+  showId String @db.VarChar(40)
+  show Show @relation(fields: [showId], references: [id])
+  version Int
+  data Json
+  @@id([showId, version])
+}
+
+model Outbox {
+  id       String @id @db.VarChar(80)
+  showId   String @db.VarChar(40)
+  show     Show @relation(fields: [showId], references: [id])
+  actor    String @db.VarChar(30)
+  revision Int
+  channel  String @db.VarChar(12)
+  status   String @db.VarChar(12) @default("READY")
+  attempts Int @default(0)
+  retryAt  DateTime @default(now())
+  @@index([status, retryAt, id])
+}
+
+model MockReceipt {
+  id String @id @db.VarChar(80)
+  channel String @db.VarChar(12)
+}
+
+model Document {
+  showId  String @db.VarChar(40)
+  show    Show @relation(fields: [showId], references: [id])
+  kind    String @db.VarChar(20)
+  version Int
+  hash    String @db.Char(64)
+  bytes   Int
+  draft   Json
+  @@id([showId, kind, version])
+}
+
+model ImportRecord {
+  hash String @id @db.Char(64)
+}

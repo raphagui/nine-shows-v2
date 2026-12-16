@@ -1,0 +1,8 @@
+.next/
+.next-r2/
+node_modules/
+generated/
+next-env.d.ts
+*.tsbuildinfo
+.run/
+.env*

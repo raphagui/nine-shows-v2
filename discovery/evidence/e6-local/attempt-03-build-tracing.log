@@ -1,0 +1,100 @@
+
+> build
+> next build
+
+▲ Next.js 16.5.2 (Turbopack)
+✓ Running next.config.ts took 22ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 3.3s
+  Running TypeScript ...
+  Finished TypeScript in 980ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/3) ...
+✓ Generating static pages using 2 workers (3/3) in 148ms
+Turbopack build encountered 4 warnings:
+./lib/documents.ts:121:21
+Warning: The file pattern ('.run/' <dynamic> '/' <dynamic> | '.run' <dynamic> '/' <dynamic> | '.run/' <dynamic> | '.run' <dynamic>) matches 12795 files in [project]/
+  [90m119 |[0m   [36mconst[0m folder = storePath();
+  [90m120 |[0m   [36mawait[0m mkdir(folder, { recursive: [36mtrue[0m, mode: [35m0o700[0m });
+[33m[1m>[0m [90m121 |[0m   [36mconst[0m temporary = join(folder, randomUUID());
+  [90m    |[0m                     [33m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+  [90m122 |[0m   [36mtry[0m {
+  [90m123 |[0m     [36mawait[0m writeFile(temporary, data, { flag: [32m'wx'[0m, mode: [35m0o600[0m });
+  [90m124 |[0m     [36mawait[0m rename(temporary, join(folder, hash));
+
+Overly broad patterns can lead to build performance issues and over bundling.
+
+Import trace:
+  App Route:
+    ./lib/documents.ts
+    ./app/api/lab/route.ts
+
+
+./lib/documents.ts:124:29
+Warning: The file pattern ('.run/' <dynamic> '/' <dynamic> | '.run' <dynamic> '/' <dynamic> | '.run/' <dynamic> | '.run' <dynamic>) matches 12795 files in [project]/
+  [90m122 |[0m   [36mtry[0m {
+  [90m123 |[0m     [36mawait[0m writeFile(temporary, data, { flag: [32m'wx'[0m, mode: [35m0o600[0m });
+[33m[1m>[0m [90m124 |[0m     [36mawait[0m rename(temporary, join(folder, hash));
+  [90m    |[0m                             [33m[1m^^^^^^^^^^^^^^^^^^[0m
+  [90m125 |[0m   } [36mfinally[0m {
+  [90m126 |[0m     [36mawait[0m rm(temporary, { force: [36mtrue[0m });
+  [90m127 |[0m   }
+
+Overly broad patterns can lead to build performance issues and over bundling.
+
+Import trace:
+  App Route:
+    ./lib/documents.ts
+    ./app/api/lab/route.ts
+
+
+./lib/documents.ts:188:33
+Warning: The file pattern ('.run/' <dynamic> '/' <dynamic> | '.run' <dynamic> '/' <dynamic> | '.run/' <dynamic> | '.run' <dynamic>) matches 12795 files in [project]/
+  [90m186 |[0m ...  [36mconst[0m row = [36mawait[0m tx.document.findUnique({ where: { showId_kind_version: { showId, k...
+  [90m187 |[0m ...  [36mif[0m (!row) [36mthrow[0m [36mnew[0m [33mLabError[0m([35m404[0m, [32m'objeto_indisponivel'[0m);
+[33m[1m>[0m [90m188 |[0m ...  [36mconst[0m data = [36mawait[0m readFile(join(storePath(), row.hash));
+  [90m    |[0m                                  [33m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+  [90m189 |[0m ...  [36mif[0m (data.length !== row.bytes || sha256(data) !== row.hash) [36mthrow[0m [36mnew[0m [33mLabError[0m([35m500[0m, [32m...[0m
+  [90m190 |[0m ...  [36mreturn[0m data;
+  [90m191 |[0m ...});
+
+Overly broad patterns can lead to build performance issues and over bundling.
+
+Import trace:
+  App Route:
+    ./lib/documents.ts
+    ./app/api/lab/route.ts
+
+
+./lib/documents.ts:199:40
+Warning: The file pattern ('.run/' <dynamic> '/' <dynamic> | '.run' <dynamic> '/' <dynamic> | '.run/' <dynamic> | '.run' <dynamic>) matches 12795 files in [project]/
+  [90m197 |[0m ...[36mst[0m folder = storePath();
+  [90m198 |[0m ...[36mst[0m orphans = ([36mawait[0m readdir(folder)).filter(name => [35m/^[0-9a-f]{64}$/[0m.test(name) && !ac...
+[33m[1m>[0m [90m199 |[0m ... ([36mconst[0m name [36mof[0m orphans) [36mawait[0m rm(join(folder, name));
+  [90m    |[0m                                      [33m[1m^^^^^^^^^^^^^^^^^^[0m
+  [90m200 |[0m ...[36murn[0m orphans;
+  [90m201 |[0m ...
+  [90m202 |[0m ...
+
+Overly broad patterns can lead to build performance issues and over bundling.
+
+Import trace:
+  App Route:
+    ./lib/documents.ts
+    ./app/api/lab/route.ts
+
+
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ƒ /api/lab
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

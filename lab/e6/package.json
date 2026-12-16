@@ -1,0 +1,39 @@
+{
+  "name": "nine-shows-e6-local",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "generate": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 33300",
+    "check": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 tests/*.test.ts",
+    "job": "node lib/job.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "next": "16.5.2",
+    "pdfkit": "0.21.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/pdfkit": "0.17.7",
+    "@types/react": "19.3.4",
+    "playwright-core": "1.66.0",
+    "prisma": "7.10.1",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  }
+}

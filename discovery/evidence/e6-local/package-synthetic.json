@@ -1,0 +1,204 @@
+{
+  "manifest": {
+    "version": 1,
+    "origin": "e65-synthetic",
+    "mapping": "preserve-source-ids",
+    "groups": [
+      "package",
+      "status"
+    ],
+    "counts": {
+      "bundles": 2,
+      "shows": 4,
+      "obligations": 3,
+      "payments": 2,
+      "parties": 2,
+      "access": 3,
+      "snapshots": 2
+    },
+    "payloadHash": "47bbe00248d61d860c6c614e66c8a237491d7ce9cf603b5b178f3ce234754804"
+  },
+  "payload": {
+    "bundles": [
+      {
+        "id": "package"
+      },
+      {
+        "id": "status"
+      }
+    ],
+    "shows": [
+      {
+        "id": "a",
+        "bundleId": "package",
+        "label": "Apresentação Aurora",
+        "team": "NINE",
+        "priceCents": 400007,
+        "state": "OPEN",
+        "revision": 2
+      },
+      {
+        "id": "b",
+        "bundleId": "package",
+        "label": "Irmão externo reservado",
+        "team": "EXT",
+        "priceCents": 88002,
+        "state": "CLOSED",
+        "revision": 7
+      },
+      {
+        "id": "unknown",
+        "bundleId": "status",
+        "label": "Preço desconhecido",
+        "team": "NINE",
+        "priceCents": null,
+        "state": "OPEN",
+        "revision": 1
+      },
+      {
+        "id": "void",
+        "bundleId": "status",
+        "label": "Fato anulado",
+        "team": "EXT",
+        "priceCents": 333,
+        "state": "VOID",
+        "revision": 1
+      }
+    ],
+    "obligations": [
+      {
+        "id": "commission",
+        "showId": "b",
+        "book": "NINE",
+        "kind": "COMMISSION",
+        "creditorId": "seller",
+        "cents": 100003
+      },
+      {
+        "id": "external",
+        "showId": "b",
+        "book": "EXTERNAL",
+        "kind": "CASH",
+        "creditorId": "recipient",
+        "cents": 240077
+      },
+      {
+        "id": "external-cost",
+        "showId": "b",
+        "book": "EXTERNAL",
+        "kind": "COST",
+        "creditorId": "recipient",
+        "cents": 15331
+      }
+    ],
+    "payments": [
+      {
+        "intent": "partial",
+        "obligationId": "commission",
+        "recipientId": "recipient",
+        "freeName": null,
+        "cents": 30001
+      },
+      {
+        "intent": "remainder",
+        "obligationId": "commission",
+        "recipientId": null,
+        "freeName": "Pessoa Sintética",
+        "cents": 70002
+      }
+    ],
+    "parties": [
+      {
+        "id": "recipient",
+        "label": "Pessoa Sintética"
+      },
+      {
+        "id": "seller",
+        "label": "Pessoa credora fictícia"
+      }
+    ],
+    "access": [
+      {
+        "actor": "homonym",
+        "team": "EXT"
+      },
+      {
+        "actor": "recipient",
+        "team": "EXT"
+      },
+      {
+        "actor": "seller",
+        "team": "NINE"
+      }
+    ],
+    "snapshots": [
+      {
+        "showId": "b",
+        "version": 4,
+        "data": {
+          "priceCents": 88001,
+          "obligations": [
+            {
+              "id": "commission",
+              "showId": "b",
+              "book": "NINE",
+              "kind": "COMMISSION",
+              "creditorId": "seller",
+              "cents": 100003,
+              "payments": [
+                {
+                  "intent": "partial",
+                  "obligationId": "commission",
+                  "recipientId": "recipient",
+                  "freeName": null,
+                  "cents": 30001
+                },
+                {
+                  "intent": "remainder",
+                  "obligationId": "commission",
+                  "recipientId": null,
+                  "freeName": "Pessoa Sintética",
+                  "cents": 70002
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "showId": "b",
+        "version": 6,
+        "data": {
+          "priceCents": 88002,
+          "obligations": [
+            {
+              "id": "commission",
+              "showId": "b",
+              "book": "NINE",
+              "kind": "COMMISSION",
+              "creditorId": "seller",
+              "cents": 100003,
+              "payments": [
+                {
+                  "intent": "partial",
+                  "obligationId": "commission",
+                  "recipientId": "recipient",
+                  "freeName": null,
+                  "cents": 30001
+                },
+                {
+                  "intent": "remainder",
+                  "obligationId": "commission",
+                  "recipientId": null,
+                  "freeName": "Pessoa Sintética",
+                  "cents": 70002
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "hash": "5ea22317c5b3faddd93c8ddefd79e0b05f80ce5da4464f4065d9da7678e0fce3"
+}

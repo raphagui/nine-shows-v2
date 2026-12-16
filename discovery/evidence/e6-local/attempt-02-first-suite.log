@@ -1,0 +1,130 @@
+
+> test
+> node --test --test-concurrency=1 tests/*.test.ts
+
+{"health":200,"page":200,"browserAssetsChecked":7}
+✔ V01 · servidor de produção, HTML React e ambiente privado (166.115272ms)
+{"server":{"version":"12.3.4-MariaDB-ubu2404","timeZone":"+00:00","maxConnections":24},"engines":[{"T":"ImportRecord","ENGINE":"InnoDB"},{"T":"Document","ENGINE":"InnoDB"},{"T":"MockReceipt","ENGINE":"InnoDB"},{"T":"Outbox","ENGINE":"InnoDB"},{"T":"Snapshot","ENGINE":"InnoDB"},{"T":"Payment","ENGINE":"InnoDB"},{"T":"Obligation","ENGINE":"InnoDB"},{"T":"Party","ENGINE":"InnoDB"},{"T":"Access","ENGINE":"InnoDB"},{"T":"Show","ENGINE":"InnoDB"},{"T":"Bundle","ENGINE":"InnoDB"}],"ssl":[{"Variable_name":"Ssl_cipher","Value":""}],"connections":[8,9,10,8,9,10,9,8,10],"poolElapsedMs":424.65851199999986}
+✔ V02 · MariaDB 12.3.4, InnoDB, constraints, rollback e pool de três conexões (614.359703ms)
+{"recorded":[false,true],"obligations":[{"id":"commission","showId":"b","book":"NINE","kind":"COMMISSION","creditorId":"seller","cents":100003,"payments":[{"intent":"partial","obligationId":"commission","recipientId":"recipient","freeName":null,"cents":30001},{"intent":"remainder","obligationId":"commission","recipientId":null,"freeName":"Pessoa Sintética","cents":70002}]},{"id":"external","showId":"b","book":"EXTERNAL","kind":"CASH","creditorId":"recipient","cents":240077,"payments":[]},{"id":"external-cost","showId":"b","book":"EXTERNAL","kind":"COST","creditorId":"recipient","cents":15331,"payments":[]}],"conflictInBothOrders":true,"actualWaits":2,"preserved":"6b20c19d6b8737ed88def04333fe4c512b785d51491badb82f4c1d459ac06615"}
+✔ V03 · HTTP concorrente, identidade, centavos e fechamento em ambas as ordens (769.694107ms)
+✖ V04 · autorização HTTP, revogação no conjunto afetado, ciência e M26 (1779.541323ms)
+{"atUtc":"2026-12-16T05:46:26.975Z","outcomes":[{"id":"b:4:calendar","status":"SKIPPED","attempts":0},{"id":"b:6:calendar","status":"SKIPPED","attempts":0},{"id":"a:2:calendar","status":"SKIPPED","attempts":0},{"id":"c:2:calendar","status":"SKIPPED","attempts":0},{"id":"c:3:calendar","status":"READY","attempts":1}]}
+{"atUtc":"2026-12-16T05:46:26.996Z","outcomes":[{"id":"b:4:smtp","status":"SKIPPED","attempts":0},{"id":"b:6:smtp","status":"SKIPPED","attempts":0},{"id":"a:2:smtp","status":"SKIPPED","attempts":0},{"id":"c:2:smtp","status":"SKIPPED","attempts":0},{"id":"c:3:smtp","status":"SENT","attempts":1}]}
+{"atUtc":"2026-12-16T05:46:27.836Z","outcomes":[{"id":"c:3:calendar","status":"SENT","attempts":2}]}
+{"atUtc":"2026-12-16T05:46:28.292Z","outcomes":[{"id":"c:4:calendar","status":"SENT","attempts":1},{"id":"c:4:smtp","status":"READY","attempts":1}]}
+{"atUtc":"2026-12-16T05:46:29.002Z","outcomes":[{"id":"c:4:smtp","status":"SENT","attempts":2}]}
+{"atUtc":"2026-12-16T05:46:29.407Z","outcomes":[{"id":"c:5:calendar","status":"READY","attempts":1},{"id":"c:5:smtp","status":"READY","attempts":1}]}
+{"atUtc":"2026-12-16T05:46:29.999Z","outcomes":[{"id":"c:5:calendar","status":"READY","attempts":2},{"id":"c:5:smtp","status":"READY","attempts":2}]}
+{"atUtc":"2026-12-16T05:46:30.690Z","outcomes":[{"id":"c:5:calendar","status":"FAILED","attempts":3},{"id":"c:5:smtp","status":"FAILED","attempts":3}]}
+✔ V05 · dois jobs UTC, queda/resposta incerta, retentativa e obsolescência (4386.039702ms)
+{"document":"contract-v1-pdfkit","bytes":4251,"hash":"ad613002b081b833c4944c091662a70a13c14dc8d67d1a94d965079f3a6f8c4c","pages":3,"words":483}
+{"document":"contract-v2-pdfkit","bytes":4292,"hash":"15d8b2efd24eb54cd99c0b6a3244ee7408828028c7706fd686694602481b345b","pages":3,"words":484}
+{"document":"statement-v1-pdfkit","bytes":4221,"hash":"5e1fa53661ee21bff6b6d21f0c9c7943f353d7d286898a2b7b3030a79ef9fbcb","pages":3,"words":348}
+{"renderer":"PDFKit","kind":"contract","elapsedMs":20.00152700000035,"nodeRssBefore":183300096,"nodeRssAfter":183562240}
+✖ V06 · editar, rever, emitir, baixar, versionar e comparar documentos (22557.479428ms)
+{"manifest":{"version":1,"origin":"e65-synthetic","mapping":"preserve-source-ids","groups":["package","status"],"counts":{"bundles":2,"shows":4,"obligations":3,"payments":2,"parties":2,"access":3,"snapshots":2},"payloadHash":"47bbe00248d61d860c6c614e66c8a237491d7ce9cf603b5b178f3ce234754804"},"hash":"5ea22317c5b3faddd93c8ddefd79e0b05f80ce5da4464f4065d9da7678e0fce3","outcomes":["already-imported","imported"],"elapsedMs":98.82935299999735,"paymentsCents":100003,"differenceCents":0}
+✔ V07 · manifesto, importação repetida, grupos, desconhecido e anulado (99.382764ms)
+{"dbSampleBefore":{"BlockIO":"643MB / 5.74GB","CPUPerc":"2.51%","Container":"nine-e65-source","ID":"8f26a29f291e","MemPerc":"20.71%","MemUsage":"1.657GiB / 8GiB","Name":"nine-e65-source","NetIO":"436kB / 606kB","PIDs":"213"}}
+{"inserted":1200,"totalRows":1205,"clients":8,"requests":240,"errors":0,"p50Ms":23.58386900000187,"p95Ms":50.20130699999936,"elapsedMs":864.6999290000022,"cpuTicks":92,"ticksPerSec":100,"rssKiB":[171508,173596,182284,191508,191796,204300,204884,204892],"dbThreads":[8,8,8,8,8,8,8],"dbMaxUsed":16}
+{"dbSampleAroundLoad":{"BlockIO":"643MB / 5.74GB","CPUPerc":"1.42%","Container":"nine-e65-source","ID":"8f26a29f291e","MemPerc":"21.16%","MemUsage":"1.693GiB / 8GiB","Name":"nine-e65-source","NetIO":"731kB / 1.15MB","PIDs":"213"}}
+✔ V08 · carga HTTP controlada, 1200 Shows, filtros, cursor, CPU, RSS e pool (3231.868104ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 6
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33938.160323
+
+✖ failing tests:
+
+test at tests/local.test.ts:160:1
+✖ V04 · autorização HTTP, revogação no conjunto afetado, ciência e M26 (1779.541323ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, X-Lab-Actor, Accept-Encoding'
+  - 'X-Lab-Actor'
+  
+      at TestContext.<anonymous> (file:///workspace/nine-e65/lab/e6/tests/local.test.ts:203:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, X-Lab-Actor, Accept-Encoding',
+    expected: 'X-Lab-Actor',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/local.test.ts:258:1
+✖ V06 · editar, rever, emitir, baixar, versionar e comparar documentos (22557.479428ms)
+  Error: Command failed: python3 -c import resource, subprocess, sys
+  result = subprocess.run(sys.argv[1:], timeout=22)
+  print("chromium max_child_rss_kib=" + str(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss))
+  sys.exit(result.returncode) /usr/lib/chromium/chromium --headless --no-first-run --disable-gpu --disable-background-networking --no-proxy-server --no-pdf-header-footer --user-data-dir=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/profile --print-to-pdf=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.pdf file:///workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.html
+  [3925:3945:1216/054631.740840:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+  [3925:3945:1216/054631.740919:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3945:1216/054631.750591:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+  [3925:3945:1216/054631.750622:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+  [3925:3945:1216/054631.750634:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+  [3925:3945:1216/054631.750640:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3945:1216/054631.750644:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3945:1216/054631.753870:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3945:1216/054631.801726:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3925:1216/054631.826771:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3925:1216/054631.826915:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3925:1216/054631.827067:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3945:1216/054631.827233:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3945:1216/054631.827545:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3925:1216/054631.832018:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3945:1216/054631.832999:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3945:1216/054631.838326:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+  [3925:3945:1216/054631.838352:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+  [3925:3925:1216/054631.918515:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3925:1216/054631.919038:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3945:1216/054631.919395:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3925:1216/054631.920165:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3925:1216/054631.920603:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: unknown error type: 
+  Fontconfig error: Cannot load default config file: No such file: (null)
+  [3925:3925:1216/054631.967433:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3945:1216/054631.967556:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3925:1216/054631.997966:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  [3925:3945:1216/054631.998439:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+  [3925:3925:1216/054632.000911:ERROR:mojo/public/cpp/bindings/lib/interface_endpoint_client.cc:652] Message 2 rejected by interface blink.mojom.Widget
+  [3925:3925:1216/054632.008333:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+  Traceback (most recent call last):
+    File "<string>", line 2, in <module>
+    File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 550, in run
+      stdout, stderr = process.communicate(input, timeout=timeout)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 1209, in communicate
+      stdout, stderr = self._communicate(input, endtime, timeout)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 2141, in _communicate
+      self.wait(timeout=self._remaining_time(endtime))
+    File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 1264, in wait
+      return self._wait(timeout=timeout)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 2045, in _wait
+      raise TimeoutExpired(self.args, timeout)
+  subprocess.TimeoutExpired: Command '['/usr/lib/chromium/chromium', '--headless', '--no-first-run', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--no-pdf-header-footer', '--user-data-dir=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/profile', '--print-to-pdf=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.pdf', 'file:///workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.html']' timed out after 21.999983205000035 seconds
+  
+      at genericNodeError (node:internal/errors:986:15)
+      at wrappedFn (node:internal/errors:540:14)
+      at ChildProcess.exithandler (node:child_process:417:12)
+      at ChildProcess.emit (node:events:514:28)
+      at maybeClose (node:internal/child_process:1172:16)
+      at Socket.<anonymous> (node:internal/child_process:527:11)
+      at Socket.emit (node:events:514:28)
+      at Pipe.<anonymous> (node:net:362:12) {
+    code: 1,
+    killed: false,
+    signal: null,
+    cmd: 'python3 -c import resource, subprocess, sys\nresult = subprocess.run(sys.argv[1:], timeout=22)\nprint("chromium max_child_rss_kib=" + str(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss))\nsys.exit(result.returncode) /usr/lib/chromium/chromium --headless --no-first-run --disable-gpu --disable-background-networking --no-proxy-server --no-pdf-header-footer --user-data-dir=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/profile --print-to-pdf=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.pdf file:///workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.html',
+    stdout: '',
+    stderr: `[3925:3945:1216/054631.740840:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n[3925:3945:1216/054631.740919:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3945:1216/054631.750591:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n[3925:3945:1216/054631.750622:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n[3925:3945:1216/054631.750634:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n[3925:3945:1216/054631.750640:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3945:1216/054631.750644:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3945:1216/054631.753870:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3945:1216/054631.801726:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3925:1216/054631.826771:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3925:1216/054631.826915:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3925:1216/054631.827067:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3945:1216/054631.827233:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3945:1216/054631.827545:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3925:1216/054631.832018:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3945:1216/054631.832999:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3945:1216/054631.838326:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n[3925:3945:1216/054631.838352:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory\n[3925:3925:1216/054631.918515:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3925:1216/054631.919038:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3945:1216/054631.919395:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3925:1216/054631.920165:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3925:1216/054631.920603:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: unknown error type: \nFontconfig error: Cannot load default config file: No such file: (null)\n[3925:3925:1216/054631.967433:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3945:1216/054631.967556:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3925:1216/054631.997966:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3925:3945:1216/054631.998439:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")\n[3925:3925:1216/054632.000911:ERROR:mojo/public/cpp/bindings/lib/interface_endpoint_client.cc:652] Message 2 rejected by interface blink.mojom.Widget\n[3925:3925:1216/054632.008333:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \nTraceback (most recent call last):\n  File "<string>", line 2, in <module>\n  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 550, in run\n    stdout, stderr = process.communicate(input, timeout=timeout)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 1209, in communicate\n    stdout, stderr = self._communicate(input, endtime, timeout)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 2141, in _communicate\n    self.wait(timeout=self._remaining_time(endtime))\n  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 1264, in wait\n    return self._wait(timeout=timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 2045, in _wait\n    raise TimeoutExpired(self.args, timeout)\nsubprocess.TimeoutExpired: Command '['/usr/lib/chromium/chromium', '--headless', '--no-first-run', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--no-pdf-header-footer', '--user-data-dir=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/profile', '--print-to-pdf=/workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.pdf', 'file:///workspace/nine-e65/lab/e6/.run/chrome-4a1c7dc6-154e-4548-be7f-cbb5c4b8aadd/document.html']' timed out after 21.999983205000035 seconds\n`
+  }

@@ -1,0 +1,53 @@
+
+> build
+> next build
+
+▲ Next.js 16.5.2 (Turbopack)
+✓ Running next.config.ts took 21ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 238ms
+  Running TypeScript ...
+  Finished TypeScript in 643ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/3) ...
+✓ Generating static pages using 2 workers (3/3) in 141ms
+Turbopack build encountered 1 warning:
+./lib/documents.ts:98:22
+Warning: Dynamic filesystem access causes tracing of the whole project
+  [90m 96 |[0m ...
+  [90m 97 |[0m ...dfkit(content: [33mContent[0m) {
+[33m[1m>[0m [90m 98 |[0m ...(process.env.[33mLAB_PDF_FONT[0m ?? [32m'/usr/share/fonts/truetype/liberation/LiberationSans-Regu...[0m
+  [90m    |[0m    [33m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+  [90m 99 |[0m ...(resolvePdf, reject) => {
+  [90m100 |[0m ...[33mnt[0m({ size: [32m'A4'[0m, margin: [35m40[0m, autoFirstPage: [36mfalse[0m });
+  [90m101 |[0m ...
+
+Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+This can slow down deployments or lead to failures when size limits are exceeded.
+To resolve this, you can
+- make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+- only use them in development, or
+- opt out by adding an ignore comment to the highlighted call: fs.readFile(/*turbopackIgnore: true*/ ...), or
+- remove them.
+
+Import trace:
+  App Route:
+    ./lib/documents.ts
+    ./app/api/lab/route.ts
+
+
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ƒ /api/lab
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

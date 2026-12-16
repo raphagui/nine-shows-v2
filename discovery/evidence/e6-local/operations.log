@@ -1,0 +1,4 @@
+r1 readiness_ms=551 {"ready":true,"release":"r1"}
+missing-marker readiness_ms=476 {"ready":false,"release":"r1"}
+r2 readiness_ms=552 {"ready":true,"release":"r2"}
+rollback readiness_ms=537 {"ready":true,"release":"r1"}

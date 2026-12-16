@@ -1,0 +1,46 @@
+
+> test
+> node --test --test-concurrency=1 tests/*.test.ts
+
+{"health":200,"page":200,"browserAssetsChecked":7,"reactHydration":true}
+✔ V01 · servidor de produção, HTML React e ambiente privado (886.663719ms)
+{"server":{"version":"12.3.4-MariaDB-ubu2404","timeZone":"+00:00","maxConnections":24},"engines":[{"T":"ImportRecord","ENGINE":"InnoDB"},{"T":"Document","ENGINE":"InnoDB"},{"T":"MockReceipt","ENGINE":"InnoDB"},{"T":"Outbox","ENGINE":"InnoDB"},{"T":"Snapshot","ENGINE":"InnoDB"},{"T":"Payment","ENGINE":"InnoDB"},{"T":"Obligation","ENGINE":"InnoDB"},{"T":"Party","ENGINE":"InnoDB"},{"T":"Access","ENGINE":"InnoDB"},{"T":"Show","ENGINE":"InnoDB"},{"T":"Bundle","ENGINE":"InnoDB"}],"ssl":[{"Variable_name":"Ssl_cipher","Value":""}],"connections":[8,9,10,9,8,10,8,9,10],"poolElapsedMs":398.3447799999999}
+✔ V02 · MariaDB 12.3.4, InnoDB, constraints, rollback e pool de três conexões (547.087239ms)
+{"recorded":[false,true],"obligations":[{"id":"commission","showId":"b","book":"NINE","kind":"COMMISSION","creditorId":"seller","cents":100003,"payments":[{"intent":"partial","obligationId":"commission","recipientId":"recipient","freeName":null,"cents":30001},{"intent":"remainder","obligationId":"commission","recipientId":null,"freeName":"Pessoa Sintética","cents":70002}]},{"id":"external","showId":"b","book":"EXTERNAL","kind":"CASH","creditorId":"recipient","cents":240077,"payments":[]},{"id":"external-cost","showId":"b","book":"EXTERNAL","kind":"COST","creditorId":"recipient","cents":15331,"payments":[]}],"conflictInBothOrders":true,"actualWaits":2,"preserved":"6b20c19d6b8737ed88def04333fe4c512b785d51491badb82f4c1d459ac06615"}
+✔ V03 · HTTP concorrente, identidade, centavos e fechamento em ambas as ordens (529.814937ms)
+{"bundle":"denied-after-revocation","local":[{"object":"Apresentação Aurora","previousCents":125011,"proposedCents":400007}],"expired":409,"crossActor":409,"m26":{"ownerBeforeRevoke":"100003/70002","recipient":30001,"homonym":0}}
+✔ V04 · autorização HTTP, revogação no conjunto afetado, ciência e M26 (1824.893934ms)
+{"atUtc":"2026-12-16T05:57:41.023Z","outcomes":[{"id":"b:4:smtp","status":"SKIPPED","attempts":0},{"id":"c:2:calendar","status":"SKIPPED","attempts":0},{"id":"c:3:calendar","status":"READY","attempts":1}]}
+{"atUtc":"2026-12-16T05:57:40.981Z","outcomes":[{"id":"b:4:calendar","status":"SKIPPED","attempts":0},{"id":"b:6:calendar","status":"SKIPPED","attempts":0},{"id":"b:6:smtp","status":"SKIPPED","attempts":0},{"id":"a:2:calendar","status":"SKIPPED","attempts":0},{"id":"a:2:smtp","status":"SKIPPED","attempts":0},{"id":"c:2:smtp","status":"SKIPPED","attempts":0},{"id":"c:3:smtp","status":"SENT","attempts":1}]}
+{"atUtc":"2026-12-16T05:57:41.843Z","outcomes":[{"id":"c:3:calendar","status":"SENT","attempts":2}]}
+{"atUtc":"2026-12-16T05:57:42.292Z","outcomes":[{"id":"c:4:calendar","status":"SENT","attempts":1},{"id":"c:4:smtp","status":"READY","attempts":1}]}
+{"atUtc":"2026-12-16T05:57:43.024Z","outcomes":[{"id":"c:4:smtp","status":"SENT","attempts":2}]}
+{"atUtc":"2026-12-16T05:57:43.423Z","outcomes":[{"id":"c:5:calendar","status":"READY","attempts":1},{"id":"c:5:smtp","status":"READY","attempts":1}]}
+{"atUtc":"2026-12-16T05:57:44.012Z","outcomes":[{"id":"c:5:calendar","status":"READY","attempts":2},{"id":"c:5:smtp","status":"READY","attempts":2}]}
+{"atUtc":"2026-12-16T05:57:44.631Z","outcomes":[{"id":"c:5:calendar","status":"FAILED","attempts":3},{"id":"c:5:smtp","status":"FAILED","attempts":3}]}
+✔ V05 · dois jobs UTC, queda/resposta incerta, retentativa e obsolescência (4353.863546ms)
+{"document":"contract-v1-pdfkit","bytes":16184,"hash":"15e334055c48106c7f9495e7fe7b6b5131671bd42f8ee6ad114d94b1364ad528","pages":3,"words":483}
+{"document":"contract-v2-pdfkit","bytes":16425,"hash":"aea0e070b20181e564a9bbc2a9e763048da3f6a417f4446e566c8bd4711ea61a","pages":3,"words":484}
+{"document":"statement-v1-pdfkit","bytes":16384,"hash":"4254afc744055a71b78bd674b9bf9ce3cab9011d7f6849ffcee42743c9e24ad4","pages":3,"words":348}
+{"renderer":"PDFKit","kind":"contract","elapsedMs":66.37940300000082,"nodeRssBefore":214208512,"nodeRssAfter":221843456}
+{"chromium":"156.0.8078.79","processes":[{"type":"browser","cpuTime":0.29,"rssKiB":127984},{"type":"renderer","cpuTime":0.01,"rssKiB":35320},{"type":"renderer","cpuTime":0.06,"rssKiB":62824},{"type":"renderer","cpuTime":0.24,"rssKiB":68012},{"type":"GPU","cpuTime":0.02,"rssKiB":50260},{"type":"network.mojom.NetworkService","cpuTime":0.04,"rssKiB":61060},{"type":"storage.mojom.StorageService","cpuTime":0,"rssKiB":23300}]}
+{"renderer":"Chromium","kind":"contract","elapsedMs":534.6024820000002}
+{"document":"contract-comparison-chromium","bytes":25884,"hash":"6d9206d4cb25cdb1a55f2af7dc4936f9b04c597b9779d62e9f1242bddcc637e8","pages":3,"words":484}
+{"renderer":"PDFKit","kind":"statement","elapsedMs":89.57495000000017,"nodeRssBefore":221843456,"nodeRssAfter":230494208}
+{"chromium":"156.0.8078.79","processes":[{"type":"browser","cpuTime":0.29,"rssKiB":128616},{"type":"renderer","cpuTime":0.01,"rssKiB":35340},{"type":"renderer","cpuTime":0.04,"rssKiB":62804},{"type":"renderer","cpuTime":0.2,"rssKiB":64224},{"type":"GPU","cpuTime":0.02,"rssKiB":50736},{"type":"network.mojom.NetworkService","cpuTime":0.04,"rssKiB":60832},{"type":"storage.mojom.StorageService","cpuTime":0,"rssKiB":23372}]}
+{"renderer":"Chromium","kind":"statement","elapsedMs":526.9124699999993}
+{"document":"statement-comparison-chromium","bytes":25438,"hash":"2fb6cca4f0e51a2b8d0ae1d78c66bebb7b2bc60bd338d26d0031f334e5e37401","pages":3,"words":348}
+✔ V06 · editar, rever, emitir, baixar, versionar e comparar documentos (1899.637315ms)
+{"manifest":{"version":1,"origin":"e65-synthetic","mapping":"preserve-source-ids","groups":["package","status"],"counts":{"bundles":2,"shows":4,"obligations":3,"payments":2,"parties":2,"access":3,"snapshots":2},"payloadHash":"47bbe00248d61d860c6c614e66c8a237491d7ce9cf603b5b178f3ce234754804"},"hash":"5ea22317c5b3faddd93c8ddefd79e0b05f80ce5da4464f4065d9da7678e0fce3","outcomes":["already-imported","imported"],"elapsedMs":74.87812599999961,"paymentsCents":100003,"differenceCents":0}
+✔ V07 · manifesto, importação repetida, grupos, desconhecido e anulado (75.404588ms)
+{"inserted":1200,"totalRows":1205,"clients":8,"requests":240,"errors":0,"p50Ms":21.539630000001125,"p95Ms":42.38185799999883,"elapsedMs":749.714946,"cpuTicks":92,"ticksPerSec":100,"rssKiB":[189264,186680,195260,203976,205796,218832,219320,219484],"dbThreads":[9,8,8,8,7,8,8],"dbMaxUsed":15}
+{"dbBefore":{"cpuTicks":83,"rssKiB":134476,"cgroupMemory":"8589934592","cgroupCpu":"200000 100000"},"dbAfter":{"cpuTicks":97,"rssKiB":134796,"cgroupMemory":"8589934592","cgroupCpu":"200000 100000"},"dbCpuTicks":14}
+✔ V08 · carga HTTP controlada, 1200 Shows, filtros, cursor, CPU, RSS e pool (1060.149265ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11676.470934
