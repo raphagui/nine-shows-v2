@@ -1,4 +1,6 @@
-# Nine Shows 2.0 | V17-A · laboratório para Hostinger
+# Nine Shows 2.0 | V25 · compatibilidade do CLI privado
+
+**Não implantar novamente a Web App.** Esta revisão deriva do V17-A publicado em `5e9cc40b12aadf8a1a34e603ca8903d17af6c02e`. O ZIP original e os logs V17-A continuam históricos; o código web implantado em V22 permanece intocado. O contrato abaixo vale para a cópia CLI privada corrigida.
 
 Pacote experimental para revisão antes do upload. Base `4a28de10898d7b9fabb72451ef1f2c799fcb476c`, branch `lab/e6-hostinger-ready`, plano em `16641cebbf9ccdf49f65c54d5f3a98f281828e99`. Node 24, Next 16.5.2, React 19.3.1, TypeScript 7.0.2, Prisma e adapter MariaDB 7.10.1, conector 3.5.4 e PDFKit 0.21.0. O lockfile deriva de E6.5 e conserva as versões e o override Effect 3.22.6. Playwright e dependências de tipagem do renderizador anterior saíram do recorte. O adaptador e o CLI usam o mesmo conector MariaDB.
 
@@ -8,7 +10,7 @@ A V17-A prepara a entrega. A V17-B requer autorização própria para provisiona
 
 ### Instalação do ZIP e prova HTTP
 
-1. Confira o SHA-256 do ZIP com `sha256sum -c nine-shows-v17a-hostinger.zip.sha256` ao lado do arquivo. Descompacte em um diretório descartável para conferir `MANIFEST.json` e executar `sha256sum -c SHA256SUMS` a partir da raiz extraída. O ZIP contém `package.json` na raiz.
+1. Confira o SHA-256 do ZIP com `sha256sum -c nine-shows-v25-private-cli.zip.sha256` ao lado do arquivo. Descompacte em um diretório descartável para conferir `MANIFEST.json` e executar `sha256sum -c SHA256SUMS` a partir da raiz extraída. O ZIP contém `package.json` na raiz.
 2. Na prova autorizada, use a opção de aplicativo Next.js por upload ZIP do hPanel no site temporário novo. Selecione Node 24, raiz do ZIP, instalação `npm ci --ignore-scripts --include=dev`, build `npm run build` e início `npm start`. O `.npmrc` também indica ignorar scripts de instalação. Confirme nos logs o comando aplicado, o lockfile, o Node e a porta atribuída pelo provedor. Configure o lançamento pelo mecanismo Next.js do provedor com a porta que ele injeta em `PORT`. Se o painel exigir outra forma de startup ou não respeitar os requisitos de instalação e isolamento, interrompa e registre a divergência antes de habilitar acesso.
 3. Faça o primeiro build **sem env de banco nem HTTP**. Ele usa apenas o Next e arquivos do pacote. Nenhum motor Prisma ou cliente gerado é necessário nesta etapa. Em ambiente isolado autorizado, confirme `GET /` em 200 com texto público mínimo, `GET /prova` em 503 sem configuração e ausência das rotas de laboratório antigas e administrativas.
 4. Em env privado de runtime configure `V17_HTTP_USER` com 4–40 letras ASCII, números, traço ou sublinhado e `V17_HTTP_SECRET` com 64 hexadecimais minúsculos de alta entropia (`openssl rand -hex 32` em terminal privado). Reinicie somente o site experimental. Pelo HTTPS do endereço experimental use a caixa de credenciais do navegador ou um cliente que leia o segredo de armazenamento privado. Confira `/prova` em 401 sem credencial, com credencial inválida ou com o cabeçalho antigo, 200 apenas com credencial válida, `Cache-Control: private, no-store`, `Vary: Authorization` e 405 para POST. Após acesso autorizado, teste novamente sem credencial. Confirme redirecionamento/recusa de HTTP, encaminhamento de Authorization e ausência desse cabeçalho nos logs do provedor. Rode o smoke em loopback com `npm run smoke` na estação de execução após cada build.
@@ -29,9 +31,9 @@ A V17-A prepara a entrega. A V17-B requer autorização própria para provisiona
 | `V17_SCOPE` | `nine-shows-v17a-synthetic` |
 | `V17_DB_ROLE` | `source` ou `restore` conforme o arquivo privado |
 | `V17_INSTALLATION_ID` | 32 hexadecimais minúsculos gerados para este ensaio (`openssl rand -hex 16`). O mesmo identificador liga a captura fonte ao destino. |
-| `V17_DB_NAME` | `nine_v2_lab` para fonte, `nine_v2_lab_restore` para recuperação. Os dois aceitam prefixo do hPanel no formato `u<dígitos>_`. |
-| `V17_DB_USER` | `ninev2lab` ou `ninev2lab_restore`, respectivamente, com o mesmo prefixo do nome do banco. Usuários distintos e dedicados. |
-| `V17_DB_SECRET` | Uma senha distinta por alvo, 64 hexadecimais minúsculos gerados aleatoriamente. |
+| `V17_DB_NAME` | `nine_v2_lab` para fonte, `nine_v2_rest` para recuperação. Os dois aceitam prefixo do hPanel no formato `u<dígitos>_`. |
+| `V17_DB_USER` | `ninev2lab` ou `ninev2rest`, respectivamente, com o mesmo prefixo do nome do banco. Usuários distintos e dedicados. |
+| `V17_DB_SECRET` | Uma senha distinta por alvo, exatamente 48 caracteres ASCII alfanuméricos, maiúsculas/minúsculas/números e diversidade mínima de 16 caracteres. Gerar em gerenciador de senhas confiável ou com `generateDbSecret()` no módulo privado `cli/provisioning.mjs`, baseado em `crypto.randomInt`. Nunca imprimir em logs, enviar ao chat ou Git, ou passar em linha de comando. |
 | `V17_DB_ACCESS` | `loopback-approved` após confirmar o caminho privado. Implementado para TCP `127.0.0.1` exclusivamente. |
 | `V17_DB_PORT` | Porta TCP local confirmada, 3306 por padrão. Deve coincidir com a porta reportada pelo MariaDB. |
 | `V17_DB_SERVER`, `V17_DB_VERSION` | Valores confirmados de `@@hostname` e `VERSION()`, inclusive o sufixo MariaDB. A referência da base é 12.3.4. Registre e revise qualquer divergência de versão antes de continuar. |
@@ -79,13 +81,15 @@ Nos exemplos, execute na cópia CLI do pacote e carregue exclusivamente o env pr
 
 Uma instância web e pool de até três conexões do CLI. Operações administrativas seriais e fora de HTTP. Monitore app e sites existentes na conta antes de começar. Só execute smoke moderado se tiver visibilidade de métricas e CPU inicial até 60% e RAM até 70%. Máximo de 20 leituras, até duas simultâneas, sem carga durante build, restore ou jobs. Interrompa ao primeiro erro, impacto em site existente, CPU acima de 70%, RAM acima de 75%, violação de isolamento ou custo imprevisto. Com métricas indisponíveis, restrinja-se à prova funcional serial. Registre versões de build, app, CLI e MariaDB, métricas e latências efetivas e condições de interrupção. Preserve evidências e suspenda apenas app e cron experimentais. Limpeza depende de inventário e autorização específica.
 
-## Reproduzir o ZIP
+## Reproduzir o ZIP privado V25 (não enviar ao fluxo Web App)
+
+Antes de qualquer uso, execute `node scripts/test-provisioning.mjs`; não precisa de dependências nem banco. O pacote completo conserva fontes web por compatibilidade de estrutura/lockfile, mas deve ser extraído exclusivamente em uma cópia CLI fora de todos os docroots. Não use o ZIP V25 para redeploy. A comprovação independente do caminho privado e da proteção dos segredos permanece condição de provisionamento.
 
 A partir de `lab/hostinger`, com Python 3, crie em pasta externa existente. A lista permitida no script inclui somente fontes, scripts, migrations, configuração estática e documentação. O ZIP inclui inventário com SHA-256 de cada fonte e `SHA256SUMS` interno. O checksum externo cobre o ZIP integral. As datas das entradas são fixas para reproduzir bytes idênticos.
 
 ```bash
-python3 scripts/package.py /caminho/para/nine-shows-v17a-hostinger.zip
-python3 scripts/package.py --verify /caminho/para/nine-shows-v17a-hostinger.zip
+python3 scripts/package.py /caminho/para/nine-shows-v25-private-cli.zip
+python3 scripts/package.py --verify /caminho/para/nine-shows-v25-private-cli.zip
 ```
 
 Referências do plano: [V17](https://github.com/raphagui/nine-shows-v2/blob/16641cebbf9ccdf49f65c54d5f3a98f281828e99/discovery/E6_VALIDATION_PLAN.md#v17--preparação-de-pacote-hospedável-e-ensaio-controlado-16122026-brt), [E6.5 local](https://github.com/raphagui/nine-shows-v2/blob/9a2744cda60f592571490439cbff4f63b17d36cd/discovery/E6_LOCAL_VALIDATION_REPORT.md), [V14](https://github.com/raphagui/nine-shows-v2/blob/4a28de10898d7b9fabb72451ef1f2c799fcb476c/discovery/E6_PRISMA_COMPLEMENT_REPORT.md).

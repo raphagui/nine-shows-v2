@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera e verifica o ZIP de fontes V17-A sem usar a árvore de trabalho inteira."""
+"""Gera e verifica o ZIP privado V25 sem usar a árvore de trabalho inteira."""
 import argparse
 import hashlib
 import json
@@ -20,6 +20,7 @@ app/layout.tsx
 app/page.tsx
 app/prova/route.ts
 cli/config.mjs
+cli/provisioning.mjs
 cli/database.mjs
 cli/lab.mjs
 cli/migrations.mjs
@@ -33,11 +34,12 @@ prisma/migrations/202612160001_initial/migration.sql
 prisma/migrations/202612160002_expand/migration.sql
 scripts/engine.sh
 scripts/smoke.mjs
+scripts/test-provisioning.mjs
 scripts/package.py
 """.split())
 EXECUTABLES = {"scripts/engine.sh", "scripts/package.py"}
-BASE = "4a28de10898d7b9fabb72451ef1f2c799fcb476c"
-PLAN = "16641cebbf9ccdf49f65c54d5f3a98f281828e99"
+BASE = "5e9cc40b12aadf8a1a34e603ca8903d17af6c02e"
+PLAN = "76d7009049dd4ff05e2d05a09e8460c88e84b4e2"
 
 
 def digest(data):
@@ -52,10 +54,10 @@ def payload():
             raise ValueError(f"Arquivo de origem não regular: {name}")
         data[name] = path.read_bytes()
     manifest = {
-        "format": "nine-shows-v17a-upload-1",
+        "format": "nine-shows-v25-private-cli-1",
         "base": BASE,
         "plan": PLAN,
-        "branch": "lab/e6-hostinger-ready",
+        "branch": "lab/e6-hostinger-cli-compat",
         "entrypoints": {"install": "npm ci --ignore-scripts --include=dev", "build": "npm run build", "start": "npm start"},
         "http": ["/", "/prova"],
         "files": [

@@ -5,6 +5,7 @@ import { constants, copyFileSync, closeSync, mkdirSync, mkdtempSync, openSync, r
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileHash, installationId, privateDir, privateFile, sha256 } from './config.mjs';
+import { expectedSourceDatabase } from './provisioning.mjs';
 import { inventory } from './objects.mjs';
 import { inspectDdl, nativeHistory } from './migrations.mjs';
 import { tableNames } from './database.mjs';
@@ -96,7 +97,7 @@ export async function restore(connection, config, root, source, expectedHash) {
   assert.equal(fileHash(manifestPath), expectedHash, 'hash_do_manifesto_divergente');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   assert(manifest.format === 'nine-shows-v17a-recovery-1' && manifest.installation === installationId()
-    && /^(u[0-9]+_)?nine_v2_lab$/.test(manifest.source), 'manifesto_fora_da_instalacao');
+    && manifest.source === expectedSourceDatabase(config.database), 'manifesto_fora_da_instalacao');
   const sql = join(capture, 'backup.sql');
   assert(privateFile(sql).size <= maxSql && fileHash(sql) === manifest.sqlSha256, 'dump_adulterado');
   const inputObjects = join(capture, 'objects');

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { matchesDbTarget, isDbSecret } from './provisioning.mjs';
 
 export const appDir = resolve(import.meta.dirname, '..');
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -39,16 +40,14 @@ export function dbConfig(role, env = process.env) {
   assert(role === 'source' || role === 'restore', 'papel_de_banco_invalido');
   assert(env.V17_SCOPE === 'nine-shows-v17a-synthetic' && env.V17_DB_ROLE === role,
     'escopo_ou_papel_incorreto');
-  const suffix = role === 'source' ? '' : '_restore';
   const db = env.V17_DB_NAME ?? '';
   const user = env.V17_DB_USER ?? '';
-  const m = db.match(new RegExp('^(u[0-9]+_)?nine_v2_lab' + suffix + '$'));
-  assert(m && user === (m[1] ?? '') + 'ninev2lab' + suffix, 'banco_usuario_fora_do_laboratorio');
+  assert(matchesDbTarget(role, db, user), 'banco_usuario_fora_do_laboratorio');
   assert(env.V17_DB_ACCESS === 'loopback-approved', 'caminho_do_banco_nao_autorizado');
   const port = Number(env.V17_DB_PORT ?? '3306');
   assert(Number.isInteger(port) && port > 0 && port <= 65535, 'porta_invalida');
   const password = env.V17_DB_SECRET ?? '';
-  assert(/^[a-f0-9]{64}$/.test(password) && !/^(.)\1{63}$/.test(password), 'senha_privada_invalida');
+  assert(isDbSecret(password), 'senha_privada_invalida');
   const server = env.V17_DB_SERVER ?? '';
   const version = env.V17_DB_VERSION ?? '';
   assert(/^[a-zA-Z0-9.-]{1,128}$/.test(server) && /^\d+\.\d+\.\d+-MariaDB[\w.+~:-]*$/i.test(version),
