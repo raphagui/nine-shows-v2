@@ -215,7 +215,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
         where: { personId: cmd.personId, teamId: scoped.teamId, role: 'SELLER', active: true }, select: { personId: true },
       })) throw new Problem(409, 'Vincule esta pessoa ao Comercial da equipe antes de liberar a carteira.');
       if (prior?.active !== cmd.active) {
-        await tx.walletGrant.upsert({ where, create: { ...key, active: cmd.active }, update: { active: cmd.active } });
+        await tx.walletGrant.upsert({ where, create: { ...key, active: cmd.active }, update: { active: cmd.active, revision: { increment: 1 } } });
         await log(tx, session, {
           action, teamId: scoped.teamId, entity: 'wallet', entityId: scoped.id, label: scoped.name,
           before: prior ?? undefined, after: { ...key, seller: person.name, active: cmd.active, revision: prior ? prior.revision + 1 : 0 }, reason: cmd.reason,
