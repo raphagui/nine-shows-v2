@@ -192,15 +192,15 @@ test('R01: dois ADMINs não sobrescrevem vínculos ou carteiras obsoletos', asyn
   try {
     await assertSynthetic(db);
     const start = await grant();
-    assert.equal(start.active, 1);
+    assert.equal(Number(start.active), 1);
     await data(command(admin, 'wallet.set', { ...wallet, active: false, expectedRevision: start.revision }));
     await data(command(otherAdmin, 'wallet.set', { ...wallet, active: true, expectedRevision: start.revision }), 409);
     const revoked = await grant();
-    assert.equal(revoked.active, 0);
+    assert.equal(Number(revoked.active), 0);
     assert.equal(revoked.revision, start.revision + 1);
     await data(command(admin, 'wallet.set', { ...wallet, active: true, expectedRevision: revoked.revision }));
     await data(command(otherAdmin, 'wallet.set', { ...wallet, active: false, expectedRevision: start.revision }), 409);
-    assert.equal((await grant()).active, 1);
+    assert.equal(Number((await grant()).active), 1);
   } finally {
     const current = await grant();
     if (current && !current.active) await data(command(admin, 'wallet.set', { ...wallet, active: true, expectedRevision: current.revision }));
