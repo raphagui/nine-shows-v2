@@ -13,7 +13,12 @@ type Props = {
   editing: boolean; team?: string; role?: Role;
 };
 
-const personStatus = (account: { active: boolean } | null) => account ? (account.active ? 'Acesso ativo' : 'Acesso inativo') : 'Sem conta';
+const personStatus = (account: { active: boolean; nineAdmin: boolean } | null, hasActiveLink: boolean) => {
+  if (!account) return 'Sem conta';
+  if (!account.active) return 'Conta inativa';
+  if (account.nineAdmin) return 'Conta ativa · ADMIN';
+  return hasActiveLink ? 'Conta ativa · com vínculo' : 'Conta ativa · sem vínculo neste ambiente';
+};
 
 export async function PeoplePage({ tx, session, record, q, editing, team, role }: Props) {
   if (!record) {
@@ -25,7 +30,7 @@ export async function PeoplePage({ tx, session, record, q, editing, team, role }
       <Search href="/pessoas" endpoint="people" label="Buscar pessoa, equipe ou artista" value={q} />
       <section className="panel listing" aria-label="Pessoas cadastradas">
         {rows.length > 0 && <div className="list-heading"><h2>Pessoas</h2><p className="muted">{rows.length} {rows.length === 1 ? 'cadastro exibido' : 'cadastros exibidos'}</p></div>}
-        {rows.length ? rows.map(person => <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={person.reference} badge={personStatus(person.account)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />)
+        {rows.length ? rows.map(person => <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={person.reference} badge={personStatus(person.account, person.memberships.length > 0)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />)
           : <Empty>Nenhuma pessoa encontrada.</Empty>}
       </section>
     </>;
@@ -64,7 +69,7 @@ export async function PeoplePage({ tx, session, record, q, editing, team, role }
       </Panel>}
       <Panel title="Conta">
         <div className="setting-row">
-          <div><strong>{personStatus(person.account)}</strong><small>{person.account?.email ?? 'Você pode cadastrar os vínculos desta pessoa antes de ela ter uma conta.'}</small></div>
+          <div><strong>{personStatus(person.account, person.memberships.some(item => item.active))}</strong><small>{person.account?.email ?? 'Você pode cadastrar os vínculos desta pessoa antes de ela ter uma conta.'}</small></div>
         </div>
         {person.account && !person.account.nineAdmin && <ActionForm action="account.active" fixed={{
           id: person.account.id, context: session.teamId, revision: person.account.revision, active: !person.account.active,
