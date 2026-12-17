@@ -17,7 +17,9 @@ const url = new URL(origin);
 assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.protocol, 'http:');
 assert(Number(url.port) >= 1024);
-const env = { ...process.env, E7_ORIGIN: origin };
+const hostinger = process.env.E7_HOSTINGER_HOMOLOGATION === 'yes';
+assert(!hostinger || process.argv.includes('--http-only'), 'Navegador exige HTTPS real na homologação.');
+const env = { ...process.env, E7_ORIGIN: hostinger ? process.env.E7_ORIGIN : origin, E7_HTTP_TEST_TARGET: origin };
 
 async function start() {
   const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', url.port], {
@@ -59,7 +61,7 @@ try {
   await run('tests/http.test.mjs');
   if (!process.argv.includes('--http-only')) await run('tests/browser.test.mjs');
   const auth = await request('login', {
-    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    method: 'POST', headers: { origin: env.E7_ORIGIN, 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'admin@nine.example', password: process.env.E7_FIXTURE_PASSWORD }),
   });
   assert.equal(auth.status, 200);
