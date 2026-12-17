@@ -48,7 +48,7 @@ export function dbConfig() {
     }
     if (process.env.E7_SYNTHETIC !== 'yes' ||
         process.env.E7_DB_NAME !== homologationDb || process.env.E7_DB_USER !== homologationUser ||
-        !/^[A-Za-z0-9]{48}$/.test(password ?? '') ||
+        !/^[A-Za-z0-9]{32,128}$/.test(password ?? '') ||
         !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) ||
         new Set(password).size < 16 ||
         (process.env.E7_DB_PORT !== undefined && process.env.E7_DB_PORT !== '3306')) {
