@@ -41,6 +41,45 @@ async function command(page, data) {
   assert.equal(result.status(), 200, await result.text());
 }
 
+test('E70-H01: menu da conta fecha fora e com Escape, preserva ações internas', { timeout: 60000 }, async () => {
+  const browser = await open();
+  try {
+    for (const mobile of [false, true]) {
+      const ctx = await browser.newContext({
+        viewport: { width: mobile ? 390 : 1440, height: 800 },
+        hasTouch: mobile, isMobile: mobile,
+      });
+      try {
+        const page = await ctx.newPage();
+        await login(page, 'admin');
+        const menu = page.locator('.account');
+        const summary = menu.locator('summary');
+        const outside = page.locator('h1');
+        const activate = async locator => mobile ? locator.tap() : locator.click();
+        const opened = menu.locator('xpath=self::*[@open]');
+        await activate(summary);
+        await opened.waitFor({ state: 'attached' });
+        const select = page.getByLabel('Ambiente de trabalho');
+        const original = await select.inputValue();
+        await select.selectOption({ label: 'Brisa Produções' });
+        assert.equal(await menu.evaluate(el => el.open), true);
+        await activate(outside);
+        await opened.waitFor({ state: 'detached' });
+        await activate(summary);
+        assert.notEqual(await select.inputValue(), original);
+        await page.getByRole('button', { name: 'Abrir ambiente' }).focus();
+        await page.keyboard.press('Escape');
+        await opened.waitFor({ state: 'detached' });
+        assert(await summary.evaluate(el => el === document.activeElement));
+        await activate(summary);
+        await activate(summary);
+        await opened.waitFor({ state: 'detached' });
+        assert.equal(await page.locator('.context-strip strong').textContent(), 'Nine Shows');
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
 test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revoga sessão em uso', { timeout: 90000 }, async () => {
   const browser = await open();
   try {

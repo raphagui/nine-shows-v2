@@ -1,6 +1,7 @@
 import { roleLabels } from '@/domain/policy';
 import { can, type Session } from '@/server/access';
 import { ActionForm } from './action-form';
+import { AccountMenu } from './account-menu';
 import { DraftLink } from './draft-link';
 import { Brand, Monogram } from './shared';
 
@@ -29,7 +30,7 @@ export function Shell({ session, section, children }: { session: Session; sectio
         <nav aria-label="Navegação principal">
           {nav.filter(([slug]) => matrix[slug]).map(([slug, name]) => <a href={'/' + slug} aria-current={current === slug ? 'page' : undefined} key={slug}>{name}</a>)}
         </nav>
-        <details className="account">
+        <AccountMenu>
           <summary><Monogram name={session.name} /><span><strong>{session.name}</strong><small>{roles || 'Minha conta'}</small></span></summary>
           <div className="account-content stack">
             <h2>Minha conta</h2>
@@ -44,7 +45,7 @@ export function Shell({ session, section, children }: { session: Session; sectio
               </ActionForm> : <p>{context}</p>}
             <ActionForm endpoint="logout" label="Sair" next="/login" quiet protect={false} />
           </div>
-        </details>
+        </AccountMenu>
       </div>
     </div>
     <main className="wrap" id="conteudo" tabIndex={-1}>
