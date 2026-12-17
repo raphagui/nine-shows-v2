@@ -90,6 +90,7 @@ model Membership {
   teamId   String @db.Char(36)
   role     Role
   active   Boolean @default(true)
+  revision Int @default(0)
   person   Person @relation(fields: [personId], references: [id], onDelete: Restrict)
   team     Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
   artists  ArtistScope[]
@@ -134,6 +135,7 @@ model WalletGrant {
   clientId  String @db.Char(36)
   personId  String @db.Char(36)
   active    Boolean @default(true)
+  revision  Int @default(0)
   client    Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
   person    Person @relation(fields: [personId], references: [id], onDelete: Restrict)
   @@id([clientId, personId])
