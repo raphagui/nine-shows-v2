@@ -7,18 +7,22 @@ import { assertSynthetic, dbConfig } from '../src/server/synthetic-db.mjs';
 import { key, workspace, artist, client, venue } from '../scripts/fixture-ids.mjs';
 
 const origin = process.env.E7_ORIGIN;
+const requestOrigin = process.env.E7_HTTP_TEST_TARGET ?? origin;
+if (process.env.E7_HOSTINGER_HOMOLOGATION === 'yes') {
+  assert.match(requestOrigin ?? '', /^http:\/\/127\.0\.0\.1:[0-9]+$/);
+}
 const password = process.env.E7_FIXTURE_PASSWORD;
 assert(origin && password, 'Execute com o .env.local sintético.');
 
 async function post(path, data, cookie, sendOrigin = origin) {
-  return fetch(origin + '/api/foundation/' + path, {
+  return fetch(requestOrigin + '/api/foundation/' + path, {
     method: 'POST', headers: { 'content-type': 'application/json', origin: sendOrigin, ...(cookie ? { cookie } : {}) },
     body: JSON.stringify(data),
   });
 }
 
 async function get(path, cookie) {
-  return fetch(origin + '/api/foundation/' + path, { headers: cookie ? { cookie } : {} });
+  return fetch(requestOrigin + '/api/foundation/' + path, { headers: cookie ? { cookie } : {} });
 }
 
 async function login(name) {
@@ -28,6 +32,7 @@ async function login(name) {
   assert.match(header, /HttpOnly/i);
   assert.match(header, /SameSite=strict/i);
   assert.match(header, /Expires=/i);
+  if (origin.startsWith('https:')) assert.match(header, /;\s*Secure(?:;|$)/i);
   return header.split(';')[0];
 }
 
