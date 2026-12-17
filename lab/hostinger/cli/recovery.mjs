@@ -4,7 +4,7 @@ import { constants, copyFileSync, closeSync, mkdirSync, mkdtempSync, openSync, r
   rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { fileHash, installationId, privateDir, privateFile, sha256 } from './config.mjs';
+import { fileHash, installationId, privateDir, privateFile, sha256, localSocket } from './config.mjs';
 import { expectedSourceDatabase } from './provisioning.mjs';
 import { inventory } from './objects.mjs';
 import { inspectDdl, nativeHistory } from './migrations.mjs';
@@ -32,7 +32,7 @@ function sqlTool(program, flags, config, root, sql, restore) {
   try {
     const options = join(temp, 'client.cnf');
     writeFileSync(options, [
-      '[client]', 'protocol=TCP', 'host=127.0.0.1', 'port=' + config.port,
+      '[client]', 'protocol=SOCKET', 'socket=' + localSocket(config),
       'user=' + config.user, 'password=' + config.password, 'connect-timeout=3', '',
     ].join('\n'), { mode: 0o600, flag: 'wx' });
     const fd = openSync(sql, restore ? constants.O_RDONLY | constants.O_NOFOLLOW : 'wx', 0o600);
