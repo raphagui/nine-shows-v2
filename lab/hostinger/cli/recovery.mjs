@@ -33,8 +33,9 @@ function sqlTool(program, flags, config, root, sql, restore) {
     const options = join(temp, 'client.cnf');
     writeFileSync(options, [
       '[client]', 'protocol=SOCKET', 'socket=' + localSocket(config),
-      'user=' + config.user, 'password=' + config.password, 'connect-timeout=3', '',
+      'user=' + config.user, 'password=' + config.password, '',
     ].join('\n'), { mode: 0o600, flag: 'wx' });
+    // V38: mariadb-dump 12.3.4 não reconhece connect-timeout; timeout do subprocesso limita a operação.
     const fd = openSync(sql, restore ? constants.O_RDONLY | constants.O_NOFOLLOW : 'wx', 0o600);
     try {
       const result = spawnSync(program, ['--defaults-file=' + options, ...flags, config.database], {
