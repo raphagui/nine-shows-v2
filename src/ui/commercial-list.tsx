@@ -25,6 +25,7 @@ export type CommercialDealSummary = {
   primaryDate: string | null;
   primaryTime: string | null;
   primaryOvernight: boolean;
+  primaryEffectiveDate: string | null;
   primaryCity: string | null;
   primaryRegion: string | null;
   title: string;
@@ -225,7 +226,7 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
                   <div className="deal-row-meta">
                     <span>{deal.shows.map(s => s.artistName).join(' + ')}</span>
                     <span>Cliente: {deal.clientName}</span>
-                    <span>{formatShowTiming(deal.primaryDate, deal.primaryTime, deal.primaryOvernight)}</span>
+                    <span>{formatShowTiming(deal.primaryDate, deal.primaryTime, deal.primaryOvernight, deal.primaryEffectiveDate)}</span>
                     {deal.primaryCity && (
                       <span>{deal.primaryCity}{deal.primaryRegion ? '/' + deal.primaryRegion : ''}</span>
                     )}

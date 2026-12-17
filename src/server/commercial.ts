@@ -2066,6 +2066,7 @@ export async function listDeals(
         primaryDate: firstShow?.commercialDate ?? null,
         primaryTime: firstShow?.clockTime ?? null,
         primaryOvernight: firstShow?.overnight ?? false,
+        primaryEffectiveDate: firstShow?.effectiveDate ?? null,
         primaryCity: firstShow?.city ?? firstShow?.venue?.city ?? null,
         primaryRegion: firstShow?.region ?? firstShow?.venue?.region ?? null,
         title: firstShow?.title ?? 'Acordo comercial',

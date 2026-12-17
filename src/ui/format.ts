@@ -1,3 +1,5 @@
+import { addCivilDays } from '@/domain/commercial';
+
 export type StatusKey = 'CONFIRMED' | 'NEGOTIATION' | 'PARTIAL' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
 
 export const compositionOptions = [
@@ -103,8 +105,8 @@ export function formatShowTiming(
   const baseDate = formatDateBr(commercialDate);
   if (!clockTime) return `${baseDate} · Horário a definir`;
   if (overnight) {
-    const eff = effectiveDate ? formatDateBr(effectiveDate) : baseDate;
-    return `${baseDate} · ${clockTime} (madrugada seguinte · ${eff})`;
+    const resolvedEff = effectiveDate ?? addCivilDays(commercialDate, 1);
+    return `${baseDate} · ${clockTime} (madrugada seguinte · ${formatDateBr(resolvedEff)})`;
   }
   return `${baseDate} · ${clockTime}`;
 }

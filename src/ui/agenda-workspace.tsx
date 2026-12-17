@@ -110,11 +110,12 @@ function buildWeekDays(anchorIso: string): string[] {
 }
 
 function monthTitle(year: number, month: number): string {
-  return new Date(Date.UTC(year, month, 15)).toLocaleDateString('pt-BR', {
+  const raw = new Date(Date.UTC(year, month, 15)).toLocaleDateString('pt-BR', {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   });
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
 function chipTone(statusKey: string): string {

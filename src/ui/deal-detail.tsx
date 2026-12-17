@@ -387,9 +387,9 @@ export function DealDetail({
   }
 
   function openPhase(show: ShowRow, target: 'POSTPONED' | 'ACTIVE' | 'CANCELED') {
-    setFDate(show.commercialDate ?? '');
+    setFDate(show.commercialDate ?? show.priorCommercialDate ?? '');
     setFTime(show.clockTime ?? '');
-    setFOvernight(show.overnight);
+    setFOvernight(show.commercialDate ? show.overnight : false);
     setFDuration(show.durationMinutes ? String(show.durationMinutes) : '');
     setFNote('');
     setFRetainPriorDate(true);
@@ -1255,7 +1255,7 @@ export function DealDetail({
 
               {deal.terms && (
                 <div>
-                  <dt>Condições comerciais</dt>
+                  <h3>Condições comerciais</h3>
                   <p style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{deal.terms}</p>
                 </div>
               )}

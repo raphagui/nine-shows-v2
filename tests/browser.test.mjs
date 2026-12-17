@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { artist, client, key, workspace } from '../scripts/fixture-ids.mjs';
+import { artist, client, deal as fixtureDeal, key, workspace } from '../scripts/fixture-ids.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const password = process.env.E7_FIXTURE_PASSWORD;
@@ -259,5 +259,280 @@ test('externo tem menu equivalente, isolamento de carteiras e layout em 1024×64
     await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).waitFor();
     assert.match(await page.locator('.account summary').textContent(), /Comercial.*Produção/);
     await verifyLayout(page);
+  } finally { await browser.close(); }
+});
+
+test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha Harmonia, HARM-H01, sinal/contrato e adiar sem F5', { timeout: 120000 }, async () => {
+  const browser = await open();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await login(page, 'vendedor');
+    await verifyLayout(page);
+    await axe(page);
+    await capture(page, 'E71-01-inicio-1440');
+
+    // Agenda R5.2 (Mês/Semana/Dia/Lista + modal resumo S90)
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Agenda', exact: true }).click();
+    await heading(page, 'Agenda');
+    await verifyLayout(page);
+    await axe(page);
+    await capture(page, 'E71-02-agenda-1440');
+    await page.getByRole('button', { name: 'Semana', exact: true }).click();
+    await verifyLayout(page);
+    await page.getByRole('button', { name: 'Lista', exact: true }).click();
+    await page.getByRole('button', { name: /Noite de Pedra Clara/ }).first().click();
+    await page.getByRole('link', { name: 'Abrir ficha comercial' }).waitFor();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+
+    // Comercial R5.2
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await heading(page, 'Comercial');
+    await verifyLayout(page);
+    await axe(page);
+    await capture(page, 'E71-03-comercial-1440');
+
+    // Novo Show 5 cards + contextual "+ Novo cliente" e "+ Novo local" preservando rascunho
+    await page.getByRole('link', { name: '+ Novo Show' }).click();
+    await heading(page, 'Novo Show');
+    await page.getByText('Nenhum artista selecionado ainda.').waitFor();
+
+    const suffix = randomUUID().slice(0, 5);
+    const eventName = 'Festival E71 ' + suffix;
+    const inlineClientName = 'Produtora Contextual ' + suffix;
+    const inlineVenueName = 'Arena Contextual ' + suffix;
+
+    // Adiciona 2 artistas
+    await page.getByLabel('Artista da negociação').selectOption({ value: artist.nine });
+    await page.getByRole('button', { name: '+ Adicionar artista' }).click();
+    await page.getByLabel('Artista da negociação').selectOption({ value: artist.nineSecond });
+    await page.getByRole('button', { name: '+ Adicionar artista' }).click();
+
+    // Preenche evento antes de abrir modais contextuais para provar preservação de rascunho
+    await page.getByLabel('Nome do evento *').fill(eventName);
+
+    // + Novo cliente contextual sem recarregar nem perder rascunho
+    await page.getByRole('button', { name: '+ Novo cliente' }).click();
+    const clientDialog = page.locator('dialog[open]');
+    await clientDialog.getByLabel('Nome ou razão social *').fill(inlineClientName);
+    await clientDialog.getByLabel('Cidade').fill('Curitiba');
+    await clientDialog.getByRole('button', { name: 'Salvar e selecionar cliente' }).click();
+    await clientDialog.waitFor({ state: 'detached' });
+    assert.equal(await page.getByLabel('Nome do evento *').inputValue(), eventName);
+
+    // + Novo local contextual sem recarregar nem perder rascunho
+    await page.getByRole('button', { name: '+ Novo local' }).click();
+    const venueDialog = page.locator('dialog[open]');
+    await venueDialog.getByLabel('Nome do local *').fill(inlineVenueName);
+    await venueDialog.getByLabel('Cidade').fill('Curitiba');
+    await venueDialog.getByLabel('Estado / região').fill('PR');
+    await venueDialog.getByRole('button', { name: 'Salvar e selecionar local' }).click();
+    await venueDialog.waitFor({ state: 'detached' });
+    assert.equal(await page.getByLabel('Nome do evento *').inputValue(), eventName);
+
+    // Etapa 03 · Agenda (Show 1 normal + Show 2 madrugada seguinte D+1)
+    const dateInputs = page.locator('section[aria-labelledby="card-03"] input[type="date"]');
+    const timeInputs = page.locator('section[aria-labelledby="card-03"] input[placeholder="A definir"]');
+    const overnightBoxes = page.locator('section[aria-labelledby="card-03"] input[type="checkbox"]');
+    await dateInputs.nth(0).fill('2027-07-10');
+    await timeInputs.nth(0).fill('22');
+    await timeInputs.nth(0).blur();
+    assert.equal(await timeInputs.nth(0).inputValue(), '22:00');
+    await dateInputs.nth(1).fill('2027-07-10');
+    await timeInputs.nth(1).fill('0130');
+    await timeInputs.nth(1).blur();
+    assert.equal(await timeInputs.nth(1).inputValue(), '01:30');
+    await overnightBoxes.nth(1).check();
+    await page.getByText(/11\/07\/2027/).waitFor();
+
+    // Etapa 04 · Valores individuais + S98 rejeita letras + 2 parcelas 50%/50%
+    await page.getByLabel(/Valor individual por artista/).check();
+    const valorSection = page.locator('section[aria-labelledby="card-04"]');
+    await valorSection.getByLabel('Valor total (R$)').nth(0).fill('abc');
+    await valorSection.getByRole('alert').getByText(/apenas números/).waitFor();
+    await valorSection.getByLabel('Valor total (R$)').nth(0).fill('40000,00');
+    await valorSection.getByLabel('Valor total (R$)').nth(1).fill('20000,00');
+    await valorSection.getByText('R$ 60.000,00').first().waitFor();
+
+    await valorSection.getByRole('button', { name: '+ Adicionar parcela' }).click();
+    await valorSection.getByRole('button', { name: '+ Adicionar parcela' }).click();
+    const pctInputs = valorSection.getByLabel('Percentual (%)');
+    await pctInputs.nth(0).fill('50');
+    await pctInputs.nth(1).fill('50');
+
+    await verifyLayout(page);
+    await axe(page);
+    await capture(page, 'E71-04-novo-show-1440');
+
+    await page.getByRole('button', { name: 'Salvar negociação' }).click();
+    await page.waitForURL(/\/comercial\/[0-9a-f-]+/);
+    await heading(page, eventName);
+    await page.getByText('R$ 60.000,00').first().waitFor();
+    await page.getByText(/D\+1 · 11\/07\/2027/).waitFor();
+    await verifyLayout(page);
+    await axe(page);
+    await capture(page, 'E71-05-ficha-1440');
+
+    // HARM-H01 + PF-H07 (backdrop click NÃO descarta rascunho em modal editável)
+    await page.getByRole('button', { name: 'Editar negociação' }).click();
+    const negDialog = page.locator('dialog[open]');
+    const bandaInput = negDialog.locator('.sub-card', { hasText: 'Banda Horizonte' }).getByLabel('Valor total (R$)');
+    await bandaInput.fill('10000,00');
+    await negDialog.getByText(/ultrapassam o total em R\$ 10\.000,00/).waitFor();
+    await capture(page, 'E71-06-modal-negociacao-harm-h01-1440');
+    // Clique no backdrop (canto superior esquerdo fora do modal) não deve fechar
+    await page.mouse.click(5, 5);
+    assert.equal(await negDialog.isVisible(), true, 'PF-H07: modal editável não deve fechar no clique do backdrop');
+    assert.equal(await bandaInput.inputValue(), '10000,00');
+    page.once('dialog', d => d.accept());
+    await negDialog.getByRole('button', { name: 'Fechar janela' }).click();
+    await negDialog.waitFor({ state: 'detached' });
+
+    // PAR-H04 / PAR-C01: Confirmar parcialmente por sinal (somente Sol da Serra)
+    await page.getByRole('button', { name: 'Informar sinal' }).click();
+    const sigDialog = page.locator('dialog[open]');
+    await sigDialog.getByLabel(/Sol da Serra · Festival E71 .* 10\/07\/2027 · 22:00/).check();
+    await sigDialog.getByLabel('Valor do sinal ocorrido (R$) *').fill('15000,00');
+    await capture(page, 'E71-07-modal-sinal-c01-1440');
+    await sigDialog.getByRole('button', { name: 'Registrar sinal' }).click();
+    await sigDialog.waitFor({ state: 'detached' });
+    await page.getByText('Parcialmente confirmado').first().waitFor();
+
+    // Estender sinal existente para Banda Horizonte sem F5
+    await page.getByRole('button', { name: 'Utilizar sinal em outra apresentação' }).click();
+    const extDialog = page.locator('dialog[open]');
+    await extDialog.getByLabel(/Banda Horizonte/).check();
+    await extDialog.getByRole('button', { name: 'Confirmar extensão' }).click();
+    await extDialog.waitFor({ state: 'detached' });
+    await page.locator('.heading .pill.confirmed').getByText('Confirmado', { exact: true }).waitFor();
+
+    // Anexar contrato assinado real (PDF) e testar download privado autenticado
+    await page.getByRole('button', { name: 'Anexar contrato assinado' }).click();
+    const ctrDialog = page.locator('dialog[open]');
+    await ctrDialog.getByLabel(/Sol da Serra/).check();
+    await ctrDialog.getByLabel(/Banda Horizonte/).check();
+    const pdfPayload = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'utf8');
+    await ctrDialog.locator('input[type="file"]').setInputFiles({
+      name: 'contrato-assinado-ui.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdfPayload,
+    });
+    await ctrDialog.getByLabel(/Declaro que este arquivo corresponde ao contrato assinado/).check();
+    await ctrDialog.getByRole('button', { name: 'Salvar contrato assinado' }).click();
+    await ctrDialog.waitFor({ state: 'detached' });
+    const dlLink = page.getByRole('link', { name: /Baixar contrato-assinado-ui\.pdf/ });
+    await dlLink.waitFor();
+    const dlHref = await dlLink.getAttribute('href');
+    const dlRes = await page.request.get(origin + dlHref);
+    assert.equal(dlRes.status(), 200);
+    assert.deepEqual(Buffer.from(await dlRes.body()), pdfPayload);
+
+    // Adiar e remarcar Banda Horizonte sem recarregar (S30/S93 sem F5)
+    const bandaCard = page.locator('.show-card', { hasText: 'Banda Horizonte' }).first();
+    await bandaCard.getByRole('button', { name: 'Adiar', exact: true }).click();
+    const phaseDialog = page.locator('dialog[open]');
+    await phaseDialog.getByRole('button', { name: 'Confirmar alteração' }).click();
+    await phaseDialog.waitFor({ state: 'detached' });
+    await bandaCard.getByText('Adiado', { exact: true }).waitFor();
+    await bandaCard.getByRole('button', { name: 'Remarcar', exact: true }).click();
+    const reschedDialog = page.locator('dialog[open]');
+    await reschedDialog.getByLabel('Nova data comercial').fill('2027-07-18');
+    await reschedDialog.getByLabel('Novo horário').fill('22:00');
+    await reschedDialog.getByRole('button', { name: 'Confirmar alteração' }).click();
+    await reschedDialog.waitFor({ state: 'detached' });
+    await bandaCard.getByText('Confirmado', { exact: true }).waitFor();
+
+    await ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem ficha e Artista UX-01-A', { timeout: 100000 }, async () => {
+  const browser = await open();
+  try {
+    // 390px mobile: Agenda, Novo Show e Ficha
+    const mobCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const mob = await mobCtx.newPage();
+    await login(mob, 'vendedor');
+    await mob.goto(origin + '/agenda');
+    await heading(mob, 'Agenda');
+    await verifyLayout(mob);
+    // Verifica que nenhum botão do .view-switch está recortado fora do viewport
+    const switchFits = await mob.evaluate(() => {
+      const btns = [...document.querySelectorAll('.view-switch button')];
+      return btns.every(b => b.getBoundingClientRect().right <= window.innerWidth + 1);
+    });
+    assert.equal(switchFits, true, '.view-switch não deve cortar botões em 390px');
+    await axe(mob);
+    await capture(mob, 'E71-08-agenda-390');
+
+    await mob.goto(origin + '/comercial/novo');
+    await heading(mob, 'Novo Show');
+    await verifyLayout(mob);
+    await axe(mob);
+    await capture(mob, 'E71-09-novo-show-390');
+
+    await mob.goto(origin + '/comercial/' + fixtureDeal.packageOpen);
+    await heading(mob, 'Festival Horizonte');
+    await verifyLayout(mob);
+    await axe(mob);
+    await capture(mob, 'E71-10-ficha-390');
+
+    // 320px estreito: Agenda e Comercial sem rolagem horizontal
+    await mob.setViewportSize({ width: 320, height: 680 });
+    await mob.goto(origin + '/agenda');
+    await heading(mob, 'Agenda');
+    await verifyLayout(mob);
+    await capture(mob, 'E71-12-mobile-320');
+    await mobCtx.close();
+
+    // 1024x640 externo: isolamento visual no Comercial
+    const extCtx = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+    const ext = await extCtx.newPage();
+    await login(ext, 'ext-vendas');
+    await ext.goto(origin + '/comercial');
+    await heading(ext, 'Comercial');
+    await ext.getByText('Encontro das Marés').waitFor();
+    assert.equal(await ext.getByText('Noite de Pedra Clara').count(), 0);
+    await verifyLayout(ext);
+    await axe(ext);
+    await capture(ext, 'E71-11-externo-1024');
+    await extCtx.close();
+
+    // S82 + S90: Artista registra e remove indisponibilidade na Agenda e NÃO vê botão "Abrir ficha comercial"
+    const artCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const art = await artCtx.newPage();
+    await login(art, 'artista');
+    await art.goto(origin + '/agenda');
+    await heading(art, 'Agenda');
+    await art.getByRole('button', { name: 'Lista', exact: true }).click();
+    await art.getByRole('button', { name: /Noite de Pedra Clara/ }).first().click();
+    await art.getByText(/Resumo operacional de agenda/).waitFor();
+    assert.equal(await art.getByRole('link', { name: 'Abrir ficha comercial' }).count(), 0);
+    await art.getByRole('button', { name: 'Fechar', exact: true }).click();
+
+    await art.getByRole('button', { name: 'Informar indisponibilidade' }).click();
+    const uDialog = art.locator('dialog[open]');
+    await uDialog.getByLabel('Data indisponível').fill('2027-08-22');
+    await uDialog.getByLabel(/Motivo/).fill('Agenda pessoal do artista E71');
+    await uDialog.getByRole('button', { name: 'Registrar indisponibilidade' }).click();
+    await uDialog.waitFor({ state: 'detached' });
+    await art.getByText('Agenda pessoal do artista E71').waitFor();
+    art.once('dialog', d => d.accept());
+    const unavailCard = art.locator('.unavail-row', { hasText: 'Agenda pessoal do artista E71' }).first();
+    await unavailCard.getByRole('button', { name: 'Remover', exact: true }).click();
+    await art.getByText(/removida/i).waitFor();
+    await artCtx.close();
+
+    // UX-01-A: ADMIN visualiza e edita valor mínimo + rider padrão em Artistas
+    const admCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const adm = await admCtx.newPage();
+    await login(adm, 'admin');
+    await adm.goto(origin + '/artistas/' + artist.nine);
+    await heading(adm, 'Sol da Serra');
+    await adm.getByText('Referência comercial e rider padrão').waitFor();
+    await verifyLayout(adm);
+    await axe(adm);
+    await capture(adm, 'E71-13-artista-1440');
+    await admCtx.close();
   } finally { await browser.close(); }
 });

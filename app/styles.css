@@ -230,7 +230,8 @@ dd { margin: 1px 0 0; }
 .metric small { font-size: 12px; color: var(--muted); font-weight: 600; }
 .metric strong { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.15; letter-spacing: -.03em; overflow-wrap: anywhere; }
 
-.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; align-items: start; }
+.home-grid > section { align-content: start; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
 /* Search & filter bars */
@@ -260,7 +261,7 @@ dd { margin: 1px 0 0; }
   gap: 12px; margin-bottom: 14px;
 }
 .month-nav { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.month-label { font-size: 18px; font-weight: 750; text-transform: capitalize; min-width: 155px; text-align: center; }
+.month-label { font-size: 18px; font-weight: 750; min-width: 155px; text-align: center; }
 .view-switch {
   display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
   background: var(--paper); border: 1px solid var(--line); border-radius: 11px; max-width: 100%;

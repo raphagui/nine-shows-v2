@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { test, after } from 'node:test';
 import mariadb from 'mariadb';
 import { assertSynthetic, dbConfig } from '../src/server/synthetic-db.mjs';
-import { key, workspace, artist, client, venue } from '../scripts/fixture-ids.mjs';
+import { key, workspace, artist, client, venue, deal as fixtureDeal, show as fixtureShow } from '../scripts/fixture-ids.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const requestOrigin = process.env.E7_HTTP_TEST_TARGET ?? origin;
@@ -254,4 +254,472 @@ test('limitação persistida por identificador desconhecido', async () => {
   const email = randomUUID() + '@nine.example';
   for (let i = 0; i < 8; i++) await data(post('login', { email, password }), 401);
   await data(post('login', { email, password }), 429);
+});
+
+async function uploadDoc(cookie, { dealId, kind, context, fileName, mimeType, bytes }) {
+  const form = new FormData();
+  form.set('dealId', dealId);
+  form.set('kind', kind);
+  if (context !== null && context !== undefined) form.set('context', context);
+  form.set('file', new Blob([bytes], { type: mimeType }), fileName);
+  return fetch(requestOrigin + '/api/foundation/documents', {
+    method: 'POST',
+    headers: { origin, ...(cookie ? { cookie } : {}) },
+    body: form,
+  });
+}
+
+async function downloadDoc(cookie, docId) {
+  return fetch(requestOrigin + '/api/foundation/documents/' + docId, {
+    headers: cookie ? { cookie } : {},
+  });
+}
+
+test('E7.1 R03: papel+artista+ação, venda própria de ADMIN sem transferir carteira e vendedor atribuído', async () => {
+  seller = await login('vendedor');
+  await data(command(second, 'context', { teamId: workspace.nine }));
+  // Elisa (segunda) tem PRODUCER para [Sol da Serra, Banda Horizonte], mas SELLER somente para Sol da Serra.
+  const elisaAgenda = await data(get('agenda', second));
+  assert(elisaAgenda.items.some(i => i.artistId === artist.nine), 'Elisa deve ver Sol da Serra na agenda');
+  assert(elisaAgenda.items.some(i => i.artistId === artist.nineSecond), 'Elisa deve ver Banda Horizonte na agenda como Produtora');
+
+  // R03 negativo: Elisa tenta vender Banda Horizonte (escopo apenas de PRODUCER, não de SELLER) -> 403
+  await data(command(second, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.second,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nineSecond, title: 'Tentativa sem escopo SELLER', commercialDate: '2027-03-10' }],
+  }), 403);
+
+  // R03 positivo: Elisa vende Sol da Serra usando cliente da própria carteira -> 200
+  const elisaDeal = await data(command(second, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.second,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nine, title: 'Show Elisa R03', commercialDate: '2027-03-12', clockTime: '21:00', pricingComposition: 'GLOBAL', price: '18000,00' }],
+  }));
+  assert(elisaDeal.id);
+  // Outro vendedor (Renato) não acessa negociação da Elisa -> 404
+  await data(get('deals/' + elisaDeal.id, seller), 404);
+
+  // Produção com lista artística vazia -> agenda vazia, comercial 403
+  const prod = await login('producao');
+  assert.deepEqual((await data(get('agenda', prod))).items, []);
+  await data(get('deals', prod), 403);
+
+  // ADMIN venda própria usando cliente da carteira de Renato sem transferir carteira
+  const adminOwn = await data(command(admin, 'deal.create', {
+    context: null,
+    teamId: workspace.nine,
+    ownerPersonId: key(100),
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nine, title: 'Venda Própria ADMIN', commercialDate: '2027-04-10', pricingComposition: 'GLOBAL', price: '25000,00' }],
+  }));
+  const adminOwnDetail = await data(get('deals/' + adminOwn.id, admin));
+  assert.equal(adminOwnDetail.ownerPersonId, key(100));
+  assert.equal(adminOwnDetail.createdByPersonId, key(100));
+  // Carteira de Renato continua intacta (não foi transferida nem removida)
+  assert.equal((await data(get('clients/' + client.seller, seller))).id, client.seller);
+
+  // ADMIN atribuindo venda a Renato (owner != createdBy) com cliente da carteira de Renato -> 200
+  const adminAssigned = await data(command(admin, 'deal.create', {
+    context: null,
+    teamId: workspace.nine,
+    ownerPersonId: key(101),
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nineSecond, title: 'Venda Atribuída a Renato', commercialDate: '2027-04-15', pricingComposition: 'GLOBAL', price: '30000,00' }],
+  }));
+  const assignedDetail = await data(get('deals/' + adminAssigned.id, seller));
+  assert.equal(assignedDetail.ownerPersonId, key(101));
+  assert.equal(assignedDetail.createdByPersonId, key(100));
+
+  // ADMIN tentando atribuir venda a Renato usando cliente exclusivo de Elisa -> rejeitado (403)
+  await data(command(admin, 'deal.create', {
+    context: null,
+    teamId: workspace.nine,
+    ownerPersonId: key(101),
+    clientId: client.second,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nine, title: 'Carteira incompatível', commercialDate: '2027-04-16' }],
+  }), 403);
+});
+
+test('E7.1 HARM-C01/C02-G1, S97 parcelas 100%/0,01, S29 sinal parcial/extensão, S86/S87 troca de cliente e 409', async () => {
+  const reqId = 'req-multi-' + randomUUID().slice(0, 12);
+  const createPayload = {
+    context: workspace.nine,
+    requestId: reqId,
+    teamId: workspace.nine,
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    installments: [
+      { source: 'percent', percent: '33,3333', dueDate: '2027-05-01' },
+      { source: 'percent', percent: '33,3333', dueDate: '2027-05-15' },
+      { source: 'percent', percent: '33,3334', dueDate: '2027-06-01' },
+    ],
+    shows: [
+      {
+        artistId: artist.nine,
+        title: 'Festival Duplo HARM-C01',
+        commercialDate: '2027-06-10',
+        clockTime: '22:00',
+        overnight: false,
+        pricingComposition: 'BREAKDOWN',
+        fee: '40000,00',
+        logistics: '10000,00',
+      },
+      {
+        artistId: artist.nineSecond,
+        title: 'Festival Duplo HARM-C01',
+        commercialDate: '2027-06-10',
+        clockTime: '01:30',
+        overnight: true,
+        pricingComposition: 'GLOBAL',
+        price: '30000,00',
+      },
+    ],
+  };
+
+  const created = await data(command(seller, 'deal.create', createPayload));
+  // Idempotência por requestId: reenvio retorna o mesmo acordo sem duplicar
+  const replay = await data(command(seller, 'deal.create', createPayload));
+  assert.equal(replay.id, created.id);
+
+  let detail = await data(get('deals/' + created.id, seller));
+  assert.equal(detail.totalCents, '8000000');
+  assert.equal(detail.installmentSummary.sumCents, '8000000');
+  assert.equal(detail.installmentSummary.unplannedCents, '0');
+  const show1 = detail.shows.find(s => s.artistId === artist.nine);
+  const show2 = detail.shows.find(s => s.artistId === artist.nineSecond);
+  assert.equal(show2.overnight, true);
+  assert.equal(show2.effectiveDate, '2027-06-11');
+
+  // HARM-C02-G1: payload contraditório INDIVIDUAL + packageTotal -> 422
+  await data(command(seller, 'deal.pricing.update', {
+    context: workspace.nine,
+    id: detail.id,
+    revision: detail.revision,
+    priceMode: 'INDIVIDUAL',
+    packageTotal: '10000,00',
+  }), 422);
+
+  // S97: diferença de R$ 0,01 acima do total -> 422 rejeitada
+  await data(command(seller, 'deal.installments.update', {
+    context: workspace.nine,
+    id: detail.id,
+    revision: detail.revision,
+    installments: [
+      { source: 'amount', amount: '40000,00' },
+      { source: 'amount', amount: '40000,01' },
+    ],
+  }), 422);
+
+  // S97: plano parcial permitido (50% = R$ 40.000,00)
+  await data(command(seller, 'deal.installments.update', {
+    context: workspace.nine,
+    id: detail.id,
+    revision: detail.revision,
+    installments: [{ source: 'percent', percent: '50', dueDate: '2027-05-05' }],
+  }));
+  detail = await data(get('deals/' + detail.id, seller));
+  assert.equal(detail.installmentSummary.sumCents, '4000000');
+  assert.equal(detail.installmentSummary.unplannedCents, '4000000');
+
+  // Concorrência otimista (409) em edição simultânea do acordo
+  const race = await Promise.all(['Termo A', 'Termo B'].map(terms => command(seller, 'deal.pricing.update', {
+    context: workspace.nine,
+    id: detail.id,
+    revision: detail.revision,
+    priceMode: 'INDIVIDUAL',
+    terms,
+  })));
+  assert.deepEqual(race.map(r => r.status).sort(), [200, 409]);
+
+  // S29: confirmação parcial por sinal (somente show1) + idempotência + extensão explícita sem duplicar
+  detail = await data(get('deals/' + detail.id, seller));
+  const sigReq = 'sig-' + randomUUID().slice(0, 12);
+  const sig1 = await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine,
+    dealId: detail.id,
+    dealRevision: detail.revision,
+    requestId: sigReq,
+    showIds: [show1.id],
+    amount: '15000,00',
+    paidAt: '2027-04-20',
+    note: 'Sinal parcial de teste',
+  }));
+  const sigReplay = await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine,
+    dealId: detail.id,
+    dealRevision: detail.revision,
+    requestId: sigReq,
+    showIds: [show1.id],
+    amount: '15000,00',
+    paidAt: '2027-04-20',
+  }));
+  assert.equal(sigReplay.evidenceId, sig1.evidenceId);
+
+  detail = await data(get('deals/' + detail.id, seller));
+  assert.equal(detail.shows.find(s => s.id === show1.id).confirmed, true);
+  assert.equal(detail.shows.find(s => s.id === show2.id).confirmed, false);
+  assert.equal(detail.evidences.length, 1);
+
+  // Extensão explícita do sinal para show2 sem duplicar evidência
+  await data(command(seller, 'evidence.signal.extend', {
+    context: workspace.nine,
+    dealId: detail.id,
+    dealRevision: detail.revision,
+    evidenceId: sig1.evidenceId,
+    requestId: 'ext-' + randomUUID().slice(0, 12),
+    showIds: [show2.id],
+  }));
+  detail = await data(get('deals/' + detail.id, seller));
+  assert.equal(detail.shows.find(s => s.id === show2.id).confirmed, true);
+  assert.equal(detail.evidences.length, 1);
+  assert.equal(detail.evidences[0].showIds.length, 2);
+
+  // S86/S87: substituir cliente preserva deal.id e clientNameAtRecord histórico na evidência
+  const altClient = await data(command(seller, 'client.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    data: { name: 'Produtora Substituta ' + randomUUID().slice(0, 5), city: 'Campinas' },
+  }));
+  await data(command(seller, 'deal.client.replace', {
+    context: workspace.nine,
+    id: detail.id,
+    revision: detail.revision,
+    clientId: altClient.id,
+  }));
+  const afterReplace = await data(get('deals/' + detail.id, seller));
+  assert.equal(afterReplace.id, detail.id);
+  assert.equal(afterReplace.client.id, altClient.id);
+  assert.equal(afterReplace.evidences[0].clientNameAtRecord, 'Festival Pedra Clara');
+});
+
+test('E7.1 S24/S25: upload real de PDF privado, rejeições negativas, contrato assinado e download autorizado', async () => {
+  if (handlerMode) return; // Multipart stream testado contra servidor HTTP real
+  const dealBefore = await data(get('deals/' + fixtureDeal.confirmed, seller));
+  const origConfirmedEvidenceId = dealBefore.shows[0].confirmedEvidenceId;
+
+  // Negativo 1: bytes falsos com extensão .pdf -> 422
+  const fakeRes = await uploadDoc(seller, {
+    dealId: fixtureDeal.confirmed,
+    kind: 'CONTRACT_SIGNED',
+    context: workspace.nine,
+    fileName: 'falso.pdf',
+    mimeType: 'application/pdf',
+    bytes: Buffer.from('isto-nao-e-um-pdf-valido', 'utf8'),
+  });
+  assert.equal(fakeRes.status, 422);
+
+  // Negativo 2: usuário sem acesso ao acordo (segunda) tenta subir arquivo -> 403
+  const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'utf8');
+  const expectedSha = createHash('sha256').update(pdfBytes).digest('hex');
+  const unauthUpload = await uploadDoc(second, {
+    dealId: fixtureDeal.confirmed,
+    kind: 'CONTRACT_SIGNED',
+    context: workspace.nine,
+    fileName: 'contrato-invasao.pdf',
+    mimeType: 'application/pdf',
+    bytes: pdfBytes,
+  });
+  assert.equal(unauthUpload.status, 403);
+
+  // Positivo: upload real do PDF privado -> 201 com SHA-256 exato
+  const upRes = await uploadDoc(seller, {
+    dealId: fixtureDeal.confirmed,
+    kind: 'CONTRACT_SIGNED',
+    context: workspace.nine,
+    fileName: 'contrato-assinado-e71.pdf',
+    mimeType: 'application/pdf',
+    bytes: pdfBytes,
+  });
+  assert.equal(upRes.status, 201);
+  const uploaded = await upRes.json();
+  assert.equal(uploaded.sha256, expectedSha);
+  assert.equal(uploaded.byteSize, pdfBytes.byteLength);
+
+  // Negativo 3: contrato sem signedDeclared=true é rejeitado (422)
+  await data(command(seller, 'evidence.contract.record', {
+    context: workspace.nine,
+    dealId: fixtureDeal.confirmed,
+    dealRevision: dealBefore.revision,
+    requestId: 'ctr-fail-' + randomUUID().slice(0, 8),
+    showIds: [fixtureShow.confirmed],
+    documentId: uploaded.id,
+    signedDeclared: false,
+  }), 422);
+
+  // Positivo: contrato assinado após sinal preserva confirmedEvidenceId original!
+  await data(command(seller, 'evidence.contract.record', {
+    context: workspace.nine,
+    dealId: fixtureDeal.confirmed,
+    dealRevision: dealBefore.revision,
+    requestId: 'ctr-ok-' + randomUUID().slice(0, 8),
+    showIds: [fixtureShow.confirmed],
+    documentId: uploaded.id,
+    signedDeclared: true,
+    note: 'Contrato assinado anexado após sinal',
+  }));
+  const dealAfter = await data(get('deals/' + fixtureDeal.confirmed, seller));
+  assert.equal(dealAfter.shows[0].confirmedEvidenceId, origConfirmedEvidenceId);
+  assert(dealAfter.evidences.some(e => e.type === 'CONTRACT' && e.document?.id === uploaded.id));
+
+  // Download privado autorizado vs bloqueado
+  assert.equal((await downloadDoc(undefined, uploaded.id)).status, 401);
+  assert.equal((await downloadDoc(second, uploaded.id)).status, 404);
+  const extSeller = await login('ext-vendas');
+  assert.equal((await downloadDoc(extSeller, uploaded.id)).status, 404);
+
+  const okDownload = await downloadDoc(seller, uploaded.id);
+  assert.equal(okDownload.status, 200);
+  assert.match(okDownload.headers.get('cache-control') ?? '', /private, no-store/i);
+  assert.equal(okDownload.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(okDownload.headers.get('x-document-sha256'), expectedSha);
+  const received = Buffer.from(await okDownload.arrayBuffer());
+  assert.deepEqual(received, pdfBytes);
+});
+
+test('E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/cancelar e G08 own-deals', async () => {
+  const artistCookie = await login('artista');
+
+  // S82 negativo: vendedor não pode registrar indisponibilidade -> 403
+  await data(command(seller, 'unavailability.create', {
+    context: workspace.nine,
+    artistId: artist.nine,
+    date: '2027-08-15',
+    reason: 'Tentativa indevida de vendedor',
+  }), 403);
+
+  // S82 negativo: não pode registrar indisponibilidade em data com show já confirmado (2026-12-20)
+  await data(command(artistCookie, 'unavailability.create', {
+    context: workspace.nine,
+    artistId: artist.nine,
+    date: '2026-12-20',
+    reason: 'Conflito com show confirmado',
+  }), 409);
+
+  // S82 positivo: artista registra indisponibilidade com motivo privado
+  const block = await data(command(artistCookie, 'unavailability.create', {
+    context: workspace.nine,
+    artistId: artist.nine,
+    date: '2027-08-15',
+    reason: 'Motivo reservado da família',
+  }));
+  try {
+    // Vendedor vê bloqueio na agenda, mas motivo vem null (não vaza!)
+    const sellerAgenda = await data(get('agenda', seller));
+    const foundForSeller = sellerAgenda.unavailabilities.find(u => u.id === block.id);
+    assert(foundForSeller, 'Vendedor deve ver data indisponível');
+    assert.equal(foundForSeller.reason, null);
+    assert(!JSON.stringify(sellerAgenda).includes('Motivo reservado da família'));
+
+    // Artista e ADMIN veem o motivo real
+    const artistAgenda = await data(get('agenda', artistCookie));
+    assert.equal(artistAgenda.unavailabilities.find(u => u.id === block.id).reason, 'Motivo reservado da família');
+
+    // Criar negociação em data bloqueada é permitido (aviso), mas confirmar por sinal é bloqueado (422)
+    const blockedDeal = await data(command(seller, 'deal.create', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      clientId: client.seller,
+      priceMode: 'INDIVIDUAL',
+      shows: [{ artistId: artist.nine, title: 'Show em Data Bloqueada', commercialDate: '2027-08-15', clockTime: '20:00' }],
+    }));
+    const bd = await data(get('deals/' + blockedDeal.id, seller));
+    assert.equal(bd.shows[0].unavailableDefinite, true);
+    await data(command(seller, 'evidence.signal.record', {
+      context: workspace.nine,
+      dealId: bd.id,
+      dealRevision: bd.revision,
+      requestId: 'sig-blk-' + randomUUID().slice(0, 8),
+      showIds: [bd.shows[0].id],
+      amount: '5000,00',
+      paidAt: '2027-07-01',
+    }), 409);
+  } finally {
+    const cur = (await data(get('agenda', artistCookie))).unavailabilities.find(u => u.id === block.id);
+    if (cur) {
+      await data(command(artistCookie, 'unavailability.remove', {
+        context: workspace.nine,
+        id: cur.id,
+        revision: cur.revision,
+        reason: 'Fim do ensaio S82',
+      }));
+    }
+  }
+
+  // S27 expiração e recuperação + S30/S93 adiar, remarcar e cancelar
+  const pastDeal = await data(command(seller, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nine, title: 'Show Expirável S27', commercialDate: '2025-05-10' }],
+  }));
+  const expRes = await data(command(seller, 'negotiations.expire', { context: workspace.nine, asOfDate: '2026-12-17' }));
+  assert(expRes.expiredCount >= 1);
+  let pd = await data(get('deals/' + pastDeal.id, seller));
+  assert.equal(pd.shows[0].phase, 'EXPIRED');
+
+  // Recuperar (EXPIRED -> ACTIVE com nova data)
+  await data(command(seller, 'show.phase.set', {
+    context: workspace.nine,
+    id: pd.shows[0].id,
+    revision: pd.shows[0].revision,
+    phase: 'ACTIVE',
+    commercialDate: '2027-09-10',
+    clockTime: '21:00',
+    note: 'Negociação retomada',
+  }));
+  pd = await data(get('deals/' + pastDeal.id, seller));
+  assert.equal(pd.shows[0].phase, 'ACTIVE');
+  assert.equal(pd.shows[0].commercialDate, '2027-09-10');
+
+  // Adiar (ACTIVE -> POSTPONED) preservando priorCommercialDate
+  await data(command(seller, 'show.phase.set', {
+    context: workspace.nine,
+    id: pd.shows[0].id,
+    revision: pd.shows[0].revision,
+    phase: 'POSTPONED',
+    retainPriorDate: true,
+    note: 'Reagendamento solicitado',
+  }));
+  pd = await data(get('deals/' + pastDeal.id, seller));
+  assert.equal(pd.shows[0].phase, 'POSTPONED');
+  assert.equal(pd.shows[0].priorCommercialDate, '2027-09-10');
+
+  // Cancelar (POSTPONED -> CANCELED)
+  await data(command(seller, 'show.phase.set', {
+    context: workspace.nine,
+    id: pd.shows[0].id,
+    revision: pd.shows[0].revision,
+    phase: 'CANCELED',
+    note: 'Evento cancelado pelo contratante',
+  }));
+  pd = await data(get('deals/' + pastDeal.id, seller));
+  assert.equal(pd.shows[0].phase, 'CANCELED');
+
+  // G08 own-deals: mesmo sem equipe ativa, conta ativa consulta vendas próprias
+  const pBefore = await data(get('people/' + key(101), admin));
+  const linkBefore = pBefore.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
+  const origArtists = linkBefore.artists.map(a => a.artistId);
+  try {
+    await data(command(admin, 'membership.set', {
+      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: false, artistIds: [], expectedRevision: linkBefore.revision,
+    }));
+    await data(get('deals', seller), 403);
+    const ownDeals = await data(get('own-deals', seller));
+    assert(ownDeals.some(d => d.id === fixtureDeal.confirmed), 'G08 deve preservar consulta às vendas próprias enquanto conta ativa');
+  } finally {
+    const pNow = await data(get('people/' + key(101), admin));
+    const linkNow = pNow.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
+    await data(command(admin, 'membership.set', {
+      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: origArtists, expectedRevision: linkNow.revision,
+    }));
+  }
 });

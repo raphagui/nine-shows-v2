@@ -1,0 +1,198 @@
+=== npm run db:migrate ===
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\17492_1797549367213/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+4 migrations found in prisma/migrations
+
+Applying migration `202612170001_initial`
+Applying migration `202612170002_person_reference`
+Applying migration `202612170003_access_revision`
+Applying migration `202612170004_e7_1_commercial_agenda`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 202612170001_initial/
+    └─ migration.sql
+  └─ 202612170002_person_reference/
+    └─ migration.sql
+  └─ 202612170003_access_revision/
+    └─ migration.sql
+  └─ 202612170004_e7_1_commercial_agenda/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+EXIT=0
+=== npm run db:seed ===
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+EXIT=0
+=== npm run generate ===
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+node.exe : Prisma schema loaded from prisma\schema.prisma.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\17492_1797549367213/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Prisma schema l...\schema.prisma.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+EXIT=0
+=== npm run lint ===
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+EXIT=0
+=== npm run typecheck ===
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+EXIT=0
+=== npm run test:unit ===
+
+> nine-shows-v2@0.1.0 test:unit
+> node --import tsx --test tests/policy.test.ts tests/commercial.test.ts
+
+✔ S97: teto exato, diferença de um centavo, plano parcial e total desconhecido (2.5763ms)
+✔ HARM-H01: diferença contextual de preço sem alterar parcelas (5.558ms)
+✔ S97: divergência antiga não piora e não impede reparo (0.9305ms)
+✔ S97: percentual exato, arredondamento e desconhecido distinto de zero (0.2481ms)
+✔ S80: madrugada é explícita, não altera data comercial e não inventa horário (2.0191ms)
+✔ S80/S89: datas e horários inválidos não viram datas válidas por normalização (0.7788ms)
+✔ S97/S98: parsing exato em centavos, serialização BigInt e resíduo de 100% nas parcelas (1.3573ms)
+✔ S99 / HARM-C01 / HARM-C02-G1: composições, total ativo, parcial, pactos e guarda contra payload contraditório (0.7497ms)
+✔ S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponibilidade, mínimo e expiração (0.9216ms)
+✔ papéis acumulam no ambiente e lista artística vazia permanece vazia (2.4912ms)
+✔ ADMIN institucional precisa de identidade ativa e ambiente participante (0.2698ms)
+✔ G08 preserva autoria e benefício próprios após revogação, com conta ativa (0.3969ms)
+✔ R03: autorização por papel+artista+ação não mistura escopo de Produtor com Comercial (0.4281ms)
+✔ R03/D03: pacote misto, vendedor alheio e gestor externo respeitam limites por apresentação (0.9949ms)
+✔ D01-DISPONIBILIDADE/S82: somente próprio Artista ou ADMIN Nine gerem indisponibilidade (0.5078ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 352.1363
+EXIT=0
+=== npm run build ===
+
+> nine-shows-v2@0.1.0 build
+> npm run generate && next build
+
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+node.exe : Prisma schema loaded from prisma\schema.prisma.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\17492_1797549367213/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Prisma schema l...\schema.prisma.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+▲ Next.js 16.5.3 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 46ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.5s
+  Running TypeScript ...
+  Finished TypeScript in 6.1s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4) 
+  Generating static pages using 3 workers (2/4) 
+  Generating static pages using 3 workers (3/4) 
+✓ Generating static pages using 3 workers (4/4) in 267ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /[section]/[[...record]]
+├ ƒ /api/foundation/[[...path]]
+├ ƒ /api/foundation/documents
+├ ƒ /api/foundation/documents/[id]
+└ ƒ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+EXIT=0
+=== npm run test:web (HTTP + Playwright E2E + H01 + E7.1 + restart smoke) ===
+
+> nine-shows-v2@0.1.0 test:web
+> node --env-file=.env.local scripts/test-web.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 254ms
+✓ Running next.config.ts took 57ms
+✔ sessão real, expiração, logout, origem e respostas sem enumeração (3340.628ms)
+✔ busca, detalhe, payload, carteiras e contexto de duas equipes (632.0773ms)
+✔ Gestão Nine e externa, Produção, Financeiro e Artista usam alçadas equivalentes (1899.6173ms)
+✔ criação e correção conservam ID e trilha e versões não se sobrescrevem (102.3957ms)
+✔ G08 e revogação entre leitura prévia e escrita, com duas sessões (266.9418ms)
+✔ R01: dois ADMINs não sobrescrevem vínculos ou carteiras obsoletos (437.989ms)
+✔ desativação real descarta as duas sessões e preserva os fatos e a auditoria (360.9917ms)
+✔ limitação persistida por identificador desconhecido (2326.3246ms)
+✔ E7.1 R03: papel+artista+ação, venda própria de ADMIN sem transferir carteira e vendedor atribuído (753.5023ms)
+✔ E7.1 HARM-C01/C02-G1, S97 parcelas 100%/0,01, S29 sinal parcial/extensão, S86/S87 troca de cliente e 409 (379.4376ms)
+✔ E7.1 S24/S25: upload real de PDF privado, rejeições negativas, contrato assinado e download autorizado (395.8756ms)
+✔ E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/cancelar e G08 own-deals (783.7668ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11955.7126
+✔ E70-H01: menu da conta fecha fora e com Escape, preserva ações internas (5245.4598ms)
+✔ ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revoga sessão em uso (10242.8689ms)
+✔ Comercial em 390 px reutiliza local e cliente, protege rascunho e salva cadastro internacional (5488.0807ms)
+✔ externo tem menu equivalente, isolamento de carteiras e layout em 1024×640 e 320 px (4778.2893ms)
+✔ E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha Harmonia, HARM-H01, sinal/contrato e adiar sem F5 (10348.2784ms)
+✔ E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem ficha e Artista UX-01-A (11477.7335ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 48388.0904
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 325ms
+✓ Running next.config.ts took 76ms
+Smoke após reinício: sessão opaca e cadastros continuaram disponíveis no MariaDB local.
+EXIT=0
+=== npm audit ===
+found 0 vulnerabilities
+EXIT=0
