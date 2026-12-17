@@ -141,7 +141,7 @@ test('G08 e revogação entre leitura prévia e escrita, com duas sessões', asy
     }).finally(() => { finished = true; });
     await setTimeout(150);
     assert.equal(finished, false, 'A requisição permanece esperando o lock de autoridade.');
-    await db.query("UPDATE Membership SET active=0 WHERE personId = ? AND teamId = ? AND role = 'SELLER'", [key(101), workspace.nine]);
+    await db.query("UPDATE Membership SET active=0, revision=revision+1 WHERE personId = ? AND teamId = ? AND role = 'SELLER'", [key(101), workspace.nine]);
     await db.commit();
     await data(pending, 409);
     await data(get('clients/' + client.seller, seller), 403);
@@ -153,13 +153,61 @@ test('G08 e revogação entre leitura prévia e escrita, com duas sessões', asy
   } finally {
     await db.rollback();
     await db.end();
+    const person = await data(get('people/' + key(101), admin));
+    const link = person.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
     await data(command(admin, 'membership.set', {
-      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: [artist.nine],
+      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: [artist.nine], expectedRevision: link.revision,
     }));
   }
   assert.equal((await data(get('clients/' + client.seller, seller))).name, current.name);
 });
 
+test('R01: dois ADMINs não sobrescrevem vínculos ou carteiras obsoletos', async () => {
+  const otherAdmin = await login('admin');
+  const personId = key(101);
+  const target = { context: null, teamId: workspace.nine, personId, role: 'SELLER' };
+  async function link() {
+    const person = await data(get('people/' + personId, admin));
+    return person.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
+  }
+  const initial = await link();
+  assert(initial.active);
+  try {
+    await data(command(admin, 'membership.set', { ...target, active: false, artistIds: [], expectedRevision: initial.revision }));
+    await data(command(otherAdmin, 'membership.set', { ...target, active: true, artistIds: [artist.nine], expectedRevision: initial.revision }), 409);
+    const revoked = await link();
+    assert.equal(revoked.active, false);
+    assert.equal(revoked.revision, initial.revision + 1);
+    assert.deepEqual(revoked.artists, []);
+  } finally {
+    const current = await link();
+    await data(command(admin, 'membership.set', { ...target, active: true, artistIds: initial.artists.map(a => a.artistId), expectedRevision: current.revision }));
+  }
+  const db = await mariadb.createConnection(dbConfig());
+  const wallet = { context: null, clientId: client.seller, personId };
+  async function grant() {
+    const [row] = await db.query('SELECT active, revision FROM WalletGrant WHERE clientId=? AND personId=?', [wallet.clientId, wallet.personId]);
+    return row;
+  }
+  try {
+    await assertSynthetic(db);
+    const start = await grant();
+    assert.equal(start.active, 1);
+    await data(command(admin, 'wallet.set', { ...wallet, active: false, expectedRevision: start.revision }));
+    await data(command(otherAdmin, 'wallet.set', { ...wallet, active: true, expectedRevision: start.revision }), 409);
+    const revoked = await grant();
+    assert.equal(revoked.active, 0);
+    assert.equal(revoked.revision, start.revision + 1);
+    await data(command(admin, 'wallet.set', { ...wallet, active: true, expectedRevision: revoked.revision }));
+    await data(command(otherAdmin, 'wallet.set', { ...wallet, active: false, expectedRevision: start.revision }), 409);
+    assert.equal((await grant()).active, 1);
+  } finally {
+    const current = await grant();
+    if (current && !current.active) await data(command(admin, 'wallet.set', { ...wallet, active: true, expectedRevision: current.revision }));
+    await db.end();
+  }
+});
+ 
 test('desativação real descarta as duas sessões e preserva os fatos e a auditoria', async () => {
   const person = await data(get('people/' + key(101), admin));
   await data(command(admin, 'account.active', { context: null, id: person.account.id, revision: person.account.revision, active: false, reason: 'Ensaio de revogação' }));
