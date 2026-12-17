@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
+import { getCACertificates } from 'node:tls';
 import mariadb from 'mariadb';
 import { assertGrants, installationId } from './config.mjs';
 
 export const tables = ['LabIdentity', 'LabShow', 'LabPayment', 'LabOutbox', 'LabReceipt', '_prisma_migrations'];
-export function options({ host, port, database, user, password }) {
+export function options({ host, port, database, user, password, server }) {
+  // V36: identidade TLS do host experimental, independente do destino TCP local.
+  assert(host === '127.0.0.1' && port === 3306 && server === 'br-asc-web1939.main-hosting.eu', 'alvo_tls_fora_do_recorte_v36');
+  const ca = getCACertificates('default');
+  assert(ca.length > 0, 'raizes_tls_ausentes');
   return {
     host, port, database, user, password,
+    ssl: { ca, servername: 'srv1939.hstgr.io', rejectUnauthorized: true, minVersion: 'TLSv1.2' },
     connectTimeout: 3000, socketTimeout: 10000, acquireTimeout: 4000,
     connectionLimit: 2, timezone: '+00:00', allowPublicKeyRetrieval: false,
     multipleStatements: false,
@@ -44,6 +50,7 @@ export async function preflight(connection, config, state) {
     assert(rows.length === 1 && rows[0].id === 1 && rows[0].token === installationId(), 'instalacao_divergente');
   }
   const [ssl] = await connection.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
+  assert(Boolean(ssl?.Value), 'tls_obrigatorio');
   console.log(JSON.stringify({ preflight: state, database: config.database, version: row.dbVersion,
     tables: found.length, tls: Boolean(ssl?.Value) }));
 }
