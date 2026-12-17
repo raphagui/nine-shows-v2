@@ -89,6 +89,8 @@ test('sessão real, expiração, logout, origem e respostas sem enumeração', a
 test('busca, detalhe, payload, carteiras e contexto de duas equipes', async () => {
   assert.deepEqual((await data(get('clients', seller))).filter(x => x.id === client.second), []);
   assert.deepEqual(await data(get('clients?q=Circuito', seller)), []);
+  assert.equal((await data(get('clients?q=PEDRA', seller))).length, 1);
+  assert.deepEqual(await data(get('clients?q=%25', seller)), []);
   await data(get('clients/' + client.second, seller), 404);
   await data(command(seller, 'client.update', { context: workspace.nine, id: client.second, revision: 0, data: { name: 'Sem acesso' } }), 404);
   await data(command(seller, 'client.update', { context: workspace.nine, id: client.seller, revision: 0, data: { name: 'Alteração', teamId: workspace.external } }), 422);
@@ -137,6 +139,7 @@ test('criação e correção conservam ID e trilha e versões não se sobrescrev
   }));
   const initial = await data(get('clients/' + created.id, seller));
   assert.equal(initial.postalCode, '0010-042');
+  await data(command(second, 'context', { teamId: workspace.nine }));
   await data(get('clients/' + created.id, second), 404);
   const alternatives = await Promise.all(['A', 'B'].map(suffix => command(seller, 'client.update', {
     context: workspace.nine, id: created.id, revision: initial.revision, data: { name: marker + suffix },
