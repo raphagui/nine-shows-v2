@@ -1,0 +1,242 @@
+import 'server-only';
+import type { Command } from '@/domain/input';
+import { contextAllowed } from '@/domain/policy';
+import { Prisma } from '../generated/prisma/client';
+import { requireArea, requireSession, type Session } from './access';
+import { withAuthority } from './authority';
+import { artistScope, clientScope, participant, venueScope } from './catalog';
+import { changed, forbidden, missing, Problem } from './problems';
+
+type Tx = Prisma.TransactionClient;
+type AuditValue = Prisma.InputJsonObject;
+
+function log(tx: Tx, session: Session, event: {
+  teamId?: string | null; action: Command['action']; entity: string; entityId: string;
+  before?: AuditValue; after?: AuditValue; reason?: string | null;
+}) {
+  return tx.auditEvent.create({ data: { teamId: session.teamId, actorId: session.accountId, ...event } });
+}
+
+function catalogChange<T extends Record<string, string | null>>(record: T, updated: T) {
+  const keys = Object.keys(updated).filter(key => record[key] !== updated[key]);
+  return {
+    before: Object.fromEntries(keys.map(key => [key, record[key]])),
+    after: Object.fromEntries(keys.map(key => [key, updated[key]])),
+  };
+}
+
+async function findTeam(tx: Tx, session: Session, id: string, respectSelection = true) {
+  if (!session.teams.some(team => team.id === id) || (respectSelection && session.teamId && session.teamId !== id)) throw missing();
+  const team = await tx.team.findFirst({ where: { id, ...participant }, select: { id: true, name: true } });
+  if (!team) throw missing();
+  return team;
+}
+
+async function findPerson(tx: Tx, id: string) {
+  const person = await tx.person.findFirst({
+    where: { id, inEnvironment: true }, select: { id: true, name: true, reference: true },
+  });
+  if (!person) throw missing();
+  return person;
+}
+
+async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: string }> {
+  const action = cmd.action;
+  if (action === 'context') {
+    if (!contextAllowed(session.identity, session.teams.map(team => team.id), cmd.teamId)) throw forbidden();
+    if (cmd.teamId !== session.teamId || session.contextChanged) {
+      await tx.session.update({ where: { tokenHash: session.key }, data: { teamId: cmd.teamId } });
+      await log(tx, session, {
+        action, teamId: cmd.teamId, entity: 'session-context', entityId: session.accountId,
+        before: { teamId: session.teamId }, after: { teamId: cmd.teamId },
+      });
+    }
+    return {};
+  }
+  if (cmd.context !== session.teamId) throw new Problem(409, 'Seu ambiente mudou. Abra o cadastro novamente.');
+  switch (action) {
+    case 'person.create': {
+      requireArea(session, 'people');
+      const { name, reference } = cmd;
+      const person = await tx.person.create({ data: { name, reference, inEnvironment: true }, select: { id: true } });
+      await log(tx, session, { action, entity: 'person', entityId: person.id, after: { name, reference } });
+      return person;
+    }
+    case 'person.update': {
+      requireArea(session, 'people');
+      const person = await findPerson(tx, cmd.id);
+      const data = { name: cmd.name, reference: cmd.reference };
+      const change = catalogChange(person, data);
+      if (Object.keys(change.after).length) {
+        await tx.person.update({ where: { id: person.id }, data });
+        await log(tx, session, { action, entity: 'person', entityId: person.id, ...change });
+      }
+      return { id: person.id };
+    }
+    case 'team.create': {
+      requireArea(session, 'teams');
+      const org = await tx.organization.findFirst({ where: { id: cmd.organizationId, participates: true }, select: { id: true } });
+      if (!org) throw missing();
+      const team = await tx.team.create({
+        data: { name: cmd.name, organizationId: org.id }, select: { id: true },
+      });
+      await log(tx, session, { action, teamId: team.id, entity: 'team', entityId: team.id, after: { name: cmd.name, organizationId: org.id } });
+      return team;
+    }
+    case 'team.update': {
+      requireArea(session, 'teams');
+      const team = await findTeam(tx, session, cmd.id);
+      if (team.name !== cmd.name) {
+        await tx.team.update({ where: { id: team.id }, data: { name: cmd.name } });
+        await log(tx, session, { action, teamId: team.id, entity: 'team', entityId: team.id, before: { name: team.name }, after: { name: cmd.name } });
+      }
+      return { id: team.id };
+    }
+    case 'artist.create': {
+      requireArea(session, 'teams');
+      const team = await findTeam(tx, session, cmd.teamId);
+      const person = cmd.personId ? await findPerson(tx, cmd.personId) : null;
+      const artist = await tx.artist.create({
+        data: { name: cmd.name, personId: person?.id, teams: { create: { teamId: team.id } } },
+        select: { id: true },
+      });
+      await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, after: { name: cmd.name, personId: person?.id ?? null } });
+      return artist;
+    }
+    case 'artist.update': {
+      requireArea(session, 'teams');
+      const artist = await tx.artist.findFirst({ where: { ...artistScope(session), id: cmd.id }, select: { id: true, name: true } });
+      if (!artist) throw missing();
+      if (artist.name !== cmd.name) {
+        await tx.artist.update({ where: { id: artist.id }, data: { name: cmd.name } });
+        await log(tx, session, { action, entity: 'artist', entityId: artist.id, before: { name: artist.name }, after: { name: cmd.name } });
+      }
+      return { id: artist.id };
+    }
+    case 'artist.link': {
+      requireArea(session, 'teams');
+      const team = await findTeam(tx, session, cmd.teamId);
+      const artist = await tx.artist.findFirst({
+        where: { id: cmd.artistId, teams: { some: { team: participant } } }, select: { id: true },
+      });
+      if (!artist) throw missing();
+      const key = { teamId: team.id, artistId: artist.id };
+      if (!await tx.teamArtist.findUnique({ where: { teamId_artistId: key } })) {
+        await tx.teamArtist.create({ data: key });
+        await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, after: key });
+      }
+      return { id: artist.id };
+    }
+    case 'membership.set': {
+      requireArea(session, 'access');
+      const team = await findTeam(tx, session, cmd.teamId);
+      const person = await findPerson(tx, cmd.personId);
+      const artistIds = [...new Set(cmd.artistIds)].sort();
+      const artists = await tx.teamArtist.findMany({
+        where: { teamId: team.id, artistId: { in: artistIds }, ...(cmd.role === 'ARTIST' ? { artist: { personId: person.id } } : {}) },
+        select: { artistId: true },
+      });
+      if (artists.length !== artistIds.length) throw missing();
+      const key = { personId: person.id, teamId: team.id, role: cmd.role };
+      const where = { personId_teamId_role: key };
+      const prior = await tx.membership.findUnique({ where, include: { artists: { select: { artistId: true }, orderBy: { artistId: 'asc' } } } });
+      const before = prior ? { active: prior.active, artistIds: prior.artists.map(scope => scope.artistId) } : undefined;
+      if (prior && prior.active === cmd.active && JSON.stringify(before?.artistIds) === JSON.stringify(artistIds)) return { id: person.id };
+      await tx.membership.upsert({
+        where, create: { ...key, active: cmd.active }, update: { active: cmd.active },
+      });
+      await tx.artistScope.deleteMany({ where: key });
+      if (artistIds.length) await tx.artistScope.createMany({ data: artistIds.map(artistId => ({ ...key, artistId })) });
+      await log(tx, session, {
+        action, teamId: team.id, entity: 'membership', entityId: person.id, before,
+        after: { ...key, active: cmd.active, artistIds }, reason: cmd.reason,
+      });
+      return { id: person.id };
+    }
+    case 'account.active': {
+      requireArea(session, 'access');
+      const account = await tx.account.findFirst({
+        where: { id: cmd.id, person: { inEnvironment: true } },
+        select: { id: true, personId: true, active: true, nineAdmin: true, revision: true },
+      });
+      if (!account) throw missing();
+      if (account.nineAdmin) throw forbidden();
+      if (account.revision !== cmd.revision) throw changed();
+      if (account.active !== cmd.active) {
+        await tx.account.update({ where: { id: account.id }, data: { active: cmd.active, revision: { increment: 1 } } });
+        if (!cmd.active) await tx.session.deleteMany({ where: { accountId: account.id } });
+        await log(tx, session, {
+          action, entity: 'account', entityId: account.id, before: { active: account.active },
+          after: { active: cmd.active }, reason: cmd.reason,
+        });
+      }
+      return { id: account.personId };
+    }
+    case 'client.create': {
+      requireArea(session, 'clients');
+      const team = await findTeam(tx, session, cmd.teamId);
+      const created = await tx.client.create({
+        data: { ...cmd.data, teamId: team.id, ...(session.identity.nineAdmin ? {} : { wallet: { create: { personId: session.identity.personId } } }) },
+        select: { id: true },
+      });
+      await log(tx, session, { action, teamId: team.id, entity: 'client', entityId: created.id, after: { name: cmd.data.name } });
+      return created;
+    }
+    case 'client.update': {
+      const current = await tx.client.findFirst({ where: { ...clientScope(session), id: cmd.id } });
+      if (!current) throw missing();
+      if (current.revision !== cmd.revision) throw changed();
+      const prior = Object.fromEntries(Object.keys(cmd.data).map(key => [key, current[key as keyof typeof cmd.data]]));
+      const change = catalogChange(prior, cmd.data);
+      if (Object.keys(change.after).length) {
+        await tx.client.update({ where: { id: current.id }, data: { ...cmd.data, revision: { increment: 1 } } });
+        await log(tx, session, { action, teamId: current.teamId, entity: 'client', entityId: current.id, ...change });
+      }
+      return { id: current.id };
+    }
+    case 'wallet.set': {
+      requireArea(session, 'access');
+      const scoped = await tx.client.findFirst({ where: { ...clientScope(session), id: cmd.clientId }, select: { id: true, teamId: true } });
+      if (!scoped) throw missing();
+      await findPerson(tx, cmd.personId);
+      const key = { clientId: scoped.id, personId: cmd.personId };
+      const where = { clientId_personId: key };
+      const prior = await tx.walletGrant.findUnique({ where, select: { active: true } });
+      if (cmd.active && !await tx.membership.findFirst({
+        where: { personId: cmd.personId, teamId: scoped.teamId, role: 'SELLER', active: true }, select: { personId: true },
+      })) throw new Problem(409, 'Vincule esta pessoa ao Comercial da equipe antes de liberar a carteira.');
+      if (prior?.active !== cmd.active) {
+        await tx.walletGrant.upsert({ where, create: { ...key, active: cmd.active }, update: { active: cmd.active } });
+        await log(tx, session, {
+          action, teamId: scoped.teamId, entity: 'wallet', entityId: scoped.id,
+          before: prior ?? undefined, after: { ...key, active: cmd.active }, reason: cmd.reason,
+        });
+      }
+      return { id: scoped.id };
+    }
+    case 'venue.create': {
+      requireArea(session, 'venues');
+      const team = await findTeam(tx, session, cmd.teamId);
+      const created = await tx.venue.create({ data: { ...cmd.data, addedByTeamId: team.id }, select: { id: true } });
+      await log(tx, session, { action, teamId: team.id, entity: 'venue', entityId: created.id, after: { name: cmd.data.name } });
+      return created;
+    }
+    case 'venue.update': {
+      const current = await tx.venue.findFirst({ where: { ...venueScope(session), id: cmd.id } });
+      if (!current) throw missing();
+      if (!session.identity.nineAdmin && current.addedByTeamId !== session.teamId) throw forbidden();
+      if (current.revision !== cmd.revision) throw changed();
+      const prior = Object.fromEntries(Object.keys(cmd.data).map(key => [key, current[key as keyof typeof cmd.data]]));
+      const change = catalogChange(prior, cmd.data);
+      if (Object.keys(change.after).length) {
+        await tx.venue.update({ where: { id: current.id }, data: { ...cmd.data, revision: { increment: 1 } } });
+        await log(tx, session, { action, teamId: current.addedByTeamId, entity: 'venue', entityId: current.id, ...change });
+      }
+      return { id: current.id };
+    }
+  }
+}
+
+export function apply(token: string | undefined, cmd: Command) {
+  return withAuthority(async tx => mutate(tx, await requireSession(tx, token), cmd));
+}

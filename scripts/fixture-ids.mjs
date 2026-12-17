@@ -1,0 +1,5 @@
+export const key = n => `e7100000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const workspace = { nine: key(11), external: key(12), empty: key(13), outside: key(14) };
+export const artist = { nine: key(41), external: key(42), outside: key(43) };
+export const client = { seller: key(51), second: key(52), external: key(53), outside: key(54) };
+export const venue = { common: key(61), outside: key(62) };

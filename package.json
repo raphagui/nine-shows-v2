@@ -18,7 +18,10 @@
     "db:local": "node scripts/local-db.mjs",
     "db:stop": "node scripts/local-db.mjs stop",
     "db:diff": "node --env-file=.env.local scripts/migrate.mjs diff",
-    "db:verify-ddl": "node --env-file=.env.local scripts/verify-ddl.mjs"
+    "db:verify-ddl": "node --env-file=.env.local scripts/verify-ddl.mjs",
+    "db:seed": "node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts",
+    "test:unit": "node --import tsx --test tests/policy.test.ts",
+    "test:http": "node --env-file=.env.local --test tests/http.test.mjs"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "7.10.1",

@@ -1,0 +1,110 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { command, id, login } from '@/domain/input';
+import { cookieName, profile, readAs } from '@/server/access';
+import { signIn, tokenHash, validToken } from '@/server/auth';
+import { withAuthority } from '@/server/authority';
+import { audit, historical, readers } from '@/server/catalog';
+import { apply } from '@/server/commands';
+import { Prisma } from '@/generated/prisma/client';
+import { missing, Problem } from '@/server/problems';
+
+export const dynamic = 'force-dynamic';
+type Context = { params: Promise<{ path?: string[] }> };
+
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
+}
+
+function failed(error: unknown) {
+  if (error instanceof Problem) return json({ message: error.message }, error.status);
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    return json({ message: 'Já existe um cadastro com esses dados neste ambiente.' }, 409);
+  }
+  if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2028', 'P2034'].includes(error.code)) {
+    return json({ message: 'O serviço está ocupado. Tente novamente em instantes.' }, 503);
+  }
+  console.error('E7.0: falha interna na operação', error instanceof Error ? error.name : 'Erro desconhecido');
+  return json({ message: 'O serviço está indisponível no momento.' }, 500);
+}
+
+export async function GET(req: NextRequest, context: Context) {
+  const { path = [] } = await context.params;
+  const [area, record] = path;
+  try {
+    if (path.length > 2 || (record && !id.safeParse(record).success)) throw missing();
+    const token = req.cookies.get(cookieName)?.value;
+    return await readAs(token, async (tx, session) => {
+      if (area === 'me' && !record) return json(profile(session));
+      if (area === 'audit' && !record) return json(await audit(tx, session));
+      if (area === 'own-history' && !record) return json(await historical(tx, session));
+      const reader = Object.hasOwn(readers, area) ? readers[area as keyof typeof readers] : null;
+      if (!reader) throw missing();
+      if (!record) return json(await reader.list(tx, session, (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160)));
+      const result = await reader.detail(tx, session, record);
+      if (!result) throw missing();
+      return json(result);
+    });
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+const cookieOptions = { httpOnly: true, sameSite: 'strict', path: '/' } as const;
+async function body(req: NextRequest) {
+  if (!req.headers.get('content-type')?.startsWith('application/json')) throw new Problem(415, 'Formato inválido.');
+  if (!req.body) throw new Problem(422, 'Confira os dados enviados.');
+  const stream = req.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await stream.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 16384) {
+      await stream.cancel();
+      throw new Problem(413, 'Solicitação muito longa.');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  try {
+    return JSON.parse(text + decoder.decode()) as unknown;
+  } catch {
+    throw new Problem(422, 'Confira os dados enviados.');
+  }
+}
+
+export async function POST(req: NextRequest, context: Context) {
+  try {
+    const origin = process.env.E7_ORIGIN;
+    if (!origin || req.headers.get('origin') !== origin || req.headers.get('sec-fetch-site') === 'cross-site') {
+      throw new Problem(403, 'Recarregue a página e tente novamente.');
+    }
+    const secure = new URL(origin).protocol === 'https:';
+    const { path = [] } = await context.params;
+    if (path.length !== 1) throw missing();
+    const token = req.cookies.get(cookieName)?.value;
+    if (path[0] === 'login') {
+      const parsed = login.safeParse(await body(req));
+      if (!parsed.success) throw new Problem(401, 'E-mail ou senha inválidos.');
+      const result = await signIn(parsed.data.email, parsed.data.password, token);
+      if (!result) throw new Problem(401, 'E-mail ou senha inválidos.');
+      if ('limited' in result) throw new Problem(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+      const response = json({ ok: true });
+      response.cookies.set(cookieName, result.token, { ...cookieOptions, expires: result.expiresAt, secure });
+      return response;
+    }
+    if (path[0] === 'logout') {
+      if (validToken(token)) await withAuthority(tx => tx.session.deleteMany({ where: { tokenHash: tokenHash(token) } }));
+      const response = json({ ok: true });
+      response.cookies.set(cookieName, '', { ...cookieOptions, maxAge: 0, secure });
+      return response;
+    }
+    if (path[0] !== 'command') throw missing();
+    const parsed = command.safeParse(await body(req));
+    if (!parsed.success) throw new Problem(422, 'Confira os campos e tente novamente.');
+    return json(await apply(token, parsed.data));
+  } catch (error) {
+    return failed(error);
+  }
+}

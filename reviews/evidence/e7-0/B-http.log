@@ -1,0 +1,24 @@
+
+> nine-shows-v2@0.1.0 test:http
+> node --env-file=.env.local --test tests/http.test.mjs
+
+✔ sessão real, expiração, logout, origem e respostas sem enumeração (3421.333579ms)
+✔ busca, detalhe, payload, carteiras e contexto de duas equipes (379.382262ms)
+✔ Gestão Nine e externa, Produção, Financeiro e Artista usam alçadas equivalentes (2000.475455ms)
+✔ criação e correção conservam ID e trilha e versões não se sobrescrevem (101.840628ms)
+✔ G08 e revogação entre leitura prévia e escrita, com duas sessões (244.211835ms)
+✔ desativação real descarta as duas sessões e preserva os fatos e a auditoria (375.960155ms)
+✔ limitação persistida por identificador desconhecido (1901.487734ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8638.129382
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
