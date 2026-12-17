@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import mariadb from 'mariadb';
-import { assertGrants, installationId } from './config.mjs';
+import { assertGrants, installationId, localSocket } from './config.mjs';
 
 export const tables = ['LabIdentity', 'LabShow', 'LabPayment', 'LabOutbox', 'LabReceipt', '_prisma_migrations'];
-export function options({ host, port, database, user, password }) {
+export function options(config) {
+  const { database, user, password } = config;
   return {
-    host, port, database, user, password,
+    socketPath: localSocket(config), database, user, password,
     connectTimeout: 3000, socketTimeout: 10000, acquireTimeout: 4000,
     connectionLimit: 2, timezone: '+00:00', allowPublicKeyRetrieval: false,
     multipleStatements: false,
@@ -23,11 +24,13 @@ export async function tableNames(connection) {
 export async function preflight(connection, config, state) {
   const [row] = await connection.query(`
     SELECT DATABASE() AS dbName, SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AS dbUser,
+           @@socket AS socketPath,
            VERSION() AS dbVersion, @@hostname AS hostname, @@port AS port,
            @@session.foreign_key_checks AS fks, @@session.check_constraint_checks AS checks
   `);
   assert(row.dbName === config.database && row.dbUser === config.user && row.dbVersion === config.version
-    && row.hostname === config.server && Number(row.port) === config.port,
+    && row.hostname === config.server && Number(row.port) === config.port
+    && row.socketPath === localSocket(config),
   'identidade_efetiva_do_banco_divergente');
   assert(Number(row.fks) === 1 && Number(row.checks) === 1, 'constraints_desabilitadas');
   assertGrants((await connection.query('SHOW GRANTS')).map(grant => Object.values(grant)[0]), config.database);
@@ -45,7 +48,7 @@ export async function preflight(connection, config, state) {
   }
   const [ssl] = await connection.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
   console.log(JSON.stringify({ preflight: state, database: config.database, version: row.dbVersion,
-    tables: found.length, tls: Boolean(ssl?.Value) }));
+    tables: found.length, transport: 'unix-socket', tls: Boolean(ssl?.Value) }));
 }
 
 export async function withDb(config, state, run) {
