@@ -5,7 +5,7 @@ import { roles, roleLabels, type Role } from '@/domain/policy';
 import { ActionForm } from './action-form';
 import { TextField } from './shared';
 
-type Member = { teamId: string; role: Role; active: boolean; artists: { artistId: string }[] };
+type Member = { teamId: string; role: Role; active: boolean; revision: number; artists: { artistId: string }[] };
 type Option = { teamId: string; id: string; name: string; self: boolean };
 export function MembershipForm({ teams, initialTeam, initialRole, memberships, options, personId, context, link }: {
   teams: { id: string; name: string }[]; initialTeam: string; initialRole: Role;
@@ -27,7 +27,7 @@ export function MembershipForm({ teams, initialTeam, initialRole, memberships, o
         if (canChange()) chooseRole(event.target.value as Role);
       }}>{roles.map(item => <option key={item} value={item}>{roleLabels[item]}</option>)}</select></label>
     </div>
-    <ActionForm key={teamId + role} action="membership.set" fixed={{ personId, teamId, role, context }}
+    <ActionForm key={teamId + role} action="membership.set" fixed={{ personId, teamId, role, context, expectedRevision: membership?.revision ?? null }}
       next={link + '?equipe=' + teamId + '&funcao=' + role} label="Salvar vínculo" success="vinculo">
       <label>Situação<select aria-label="Situação" name="active" defaultValue={String(membership?.active ?? true)}><option value="true">Ativo</option><option value="false">Inativo</option></select></label>
       <div className="checks" role="group" aria-label="Artistas vinculados">
