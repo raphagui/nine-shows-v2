@@ -111,6 +111,7 @@ test('busca, detalhe, payload, carteiras e contexto de duas equipes', async () =
   await data(command(second, 'context', { teamId: workspace.external }));
   await data(get('clients', second), 403);
   assert.deepEqual(await data(get('artists', second)), []);
+  assert.deepEqual(await data(get('artists?q=Mar%C3%A9', second)), []);
   await data(get('artists/' + artist.external, second), 404);
   await data(command(second, 'context', { teamId: workspace.nine }));
 });
