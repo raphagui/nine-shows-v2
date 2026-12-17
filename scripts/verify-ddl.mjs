@@ -5,7 +5,7 @@ import mariadb from 'mariadb';
 import internals from '@prisma/internals';
 import { assertSynthetic, dbConfig } from '../src/server/synthetic-db.mjs';
 
-const expected = ['202612170001_initial', '202612170002_person_reference'];
+const expected = ['202612170001_initial', '202612170002_person_reference', '202612170003_access_revision'];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
   console.log('Alvo sintético confirmado:', await assertSynthetic(db));
