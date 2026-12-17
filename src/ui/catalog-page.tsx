@@ -124,8 +124,8 @@ export async function CatalogPage({ tx, session, area, record, q, editing }: {
       {wallet && <Panel title="Carteira do cliente">
         {wallet.length ? wallet.map(person => <div className="setting-row" key={person.id}>
           <div><strong>{person.name}</strong><small>{person.reference}</small></div>
-          <ActionForm key={String(person.wallet[0]?.active)} action="wallet.set" fixed={{
-            context: session.teamId, clientId: item.id, personId: person.id, active: !person.wallet[0]?.active,
+          <ActionForm key={String(person.wallet[0]?.revision)} action="wallet.set" fixed={{
+            context: session.teamId, clientId: item.id, personId: person.id, active: !person.wallet[0]?.active, expectedRevision: person.wallet[0]?.revision ?? null,
           }} label={person.wallet[0]?.active ? 'Retirar acesso' : 'Liberar acesso'} next={link} success="acesso" quiet />
         </div>) : <Empty>Vincule um vendedor ao Comercial da equipe para liberar a carteira.</Empty>}
       </Panel>}
