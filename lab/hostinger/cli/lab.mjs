@@ -10,6 +10,10 @@ process.umask(0o077);
 
 async function run() {
   if (process.versions.node.split('.')[0] !== '24') throw new Error('node_24_obrigatorio');
+  // V36: candidato parcial; somente preflights até validar transporte do engine e clientes nativos.
+  if (!['preflight-source', 'preflight-restore'].includes(operation)) {
+    throw new Error('v36_somente_preflight_ate_validar_transportes');
+  }
   if (operation === 'generate') return generate();
   if (operation === 'pdf') return pdfProof(privateDir(process.env.V17_PRIVATE_DIR));
 
