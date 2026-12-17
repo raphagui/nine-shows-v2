@@ -62,7 +62,7 @@ export const readers = {
   clients: {
     async list(tx: Prisma.TransactionClient, session: Session, q: string) {
       return tx.client.findMany({
-        where: { ...clientScope(session), ...await named(tx, 'client', q) }, orderBy: [...sorted], take: 100,
+        where: { AND: [clientScope(session), await named(tx, 'client', q)] }, orderBy: [...sorted], take: 100,
         select: { id: true, name: true, city: true, country: true, team: { select: { name: true } } },
       });
     },
@@ -73,7 +73,7 @@ export const readers = {
   venues: {
     async list(tx: Prisma.TransactionClient, session: Session, q: string) {
       return tx.venue.findMany({
-        where: { ...venueScope(session), ...await named(tx, 'venue', q) }, orderBy: [...sorted], take: 100,
+        where: { AND: [venueScope(session), await named(tx, 'venue', q)] }, orderBy: [...sorted], take: 100,
         select: { id: true, name: true, city: true, country: true },
       });
     },
@@ -83,7 +83,7 @@ export const readers = {
   },
   artists: {
     async list(tx: Prisma.TransactionClient, session: Session, q: string) {
-      return tx.artist.findMany({ where: { ...artistScope(session), ...await named(tx, 'artist', q) }, select: artistFields, orderBy: [...sorted], take: 100 });
+      return tx.artist.findMany({ where: { AND: [artistScope(session), await named(tx, 'artist', q)] }, select: artistFields, orderBy: [...sorted], take: 100 });
     },
     detail(tx: Prisma.TransactionClient, session: Session, id: string) {
       const scope = artistScope(session);
@@ -136,7 +136,7 @@ export const readers = {
     list(tx: Prisma.TransactionClient, session: Session, q: string) {
       requireArea(session, 'teams');
       return tx.team.findMany({
-        where: { ...teamScope(session), ...named(q) }, orderBy: [...sorted], take: 100,
+        where: { AND: [teamScope(session), await named(tx, 'team', q)] }, orderBy: [...sorted], take: 100,
         select: { id: true, name: true, organization: { select: { name: true } } },
       });
     },
