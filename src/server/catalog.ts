@@ -133,7 +133,7 @@ export const readers = {
     },
   },
   teams: {
-    list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
       requireArea(session, 'teams');
       return tx.team.findMany({
         where: { AND: [teamScope(session), await named(tx, 'team', q)] }, orderBy: [...sorted], take: 100,
