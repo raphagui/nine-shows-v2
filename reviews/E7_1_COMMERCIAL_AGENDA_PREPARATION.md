@@ -61,3 +61,6 @@ Operador encerra questões 1/2 de V54 (data comercial para indisponibilidade di�
 
 ## V56 — estudo Contratos R2 em paralelo (17/12/2026 BRT)
 Operador autoriza prosseguir; novo HTML R2 e registro na autoridade [D01-CON-01](../docs/decisions/D01-CONDICOES-ESPECIAIS.md#v56--ux-con-01-r2-navegável-17122026-brt). Fonte derivada de R1, teste JS focal em DOM mínimo; navegador e revisão jurídica pendentes, sem homologação. Antigravity HEAD observado 857e69f, sem retorno; main 9b99f04 e PR #1 aberta. Não alterar missão/branch ativa, nem implantar gerador; próxima ação humana R2, revisão A–C após retorno. Sem Codex/Work, Hostinger ou 1.x.
+
+## V57 — feedback R2 e biblioteca R3 (17/12/2026 BRT)
+Operador aprova direção R2 e solicita modelos reutilizáveis; R3 estudo independente publicado e teste JS focal registrado em [D01-CON-01](../docs/decisions/D01-CONDICOES-ESPECIAIS.md#v57--feedback-humano-r2-e-refinamento-focal-r3-17122026-brt). Não implementar gerador na missão E7.1 em andamento; browser e jurídico pendentes. HEAD observado 857e69f, main 9b99f04 e PR #1 aberta, sem retorno novo. Próximo avaliação focal e revisão A–C quando recebida. Nenhum deploy, Codex/Work ou 1.x.
