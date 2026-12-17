@@ -172,10 +172,10 @@ model LegacyIdentity {
   venueId    String? @db.Char(36)
   sourceRevision String @db.VarChar(100)
   reviewedAt DateTime?
-  person     Person? @relation(fields: [personId], references: [id], onDelete: Restrict)
-  account    Account? @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  client     Client? @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  venue      Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  person     Person? @relation(fields: [personId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  account    Account? @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  client     Client? @relation(fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  venue      Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   @@id([namespace, entity, externalId])
 }
 
