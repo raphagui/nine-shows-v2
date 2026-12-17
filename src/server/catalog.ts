@@ -1,11 +1,27 @@
 import 'server-only';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { allowedArtists, historicalScope } from '@/domain/policy';
 import { type Session, requireArea } from './access';
 import { missing } from './problems';
 
 export const participant = { organization: { participates: true } } as const;
-const named = (q: string) => q ? { name: { contains: q } } : {};
+// MariaDB 12.3 no host: LIKE do adapter pode misturar collations.
+// O parâmetro é vinculado, nunca concatenado ao SQL. O filtro de autorização
+// continua no leitor Prisma, antes da seleção e limite do resultado.
+const tables = { client: Prisma.sql`Client`, venue: Prisma.sql`Venue`, artist: Prisma.sql`Artist`, team: Prisma.sql`Team`, person: Prisma.sql`Person` } as const;
+type SearchTable = keyof typeof tables;
+function textContains(column: Prisma.Sql, q: string) {
+  return Prisma.sql`LOCATE(CAST(${q} AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci, ${column} COLLATE utf8mb4_unicode_ci) > 0`;
+}
+async function matchedIds(tx: Prisma.TransactionClient, table: SearchTable, q: string) {
+  const match = textContains(Prisma.sql`name`, q);
+  const clause = table === 'person' ? Prisma.sql`${match} OR ${textContains(Prisma.sql`reference`, q)}` : match;
+  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM ${tables[table]} WHERE ${clause}`);
+  return rows.map(row => row.id);
+}
+async function named(tx: Prisma.TransactionClient, table: SearchTable, q: string) {
+  return q ? { id: { in: await matchedIds(tx, table, q) } } : {};
+}
 const sorted = [{ name: 'asc' }, { id: 'asc' }] as const;
 const teamScope = (session: Session) => ({ ...participant, ...(session.teamId ? { id: session.teamId } : {}) });
 
@@ -44,9 +60,9 @@ const artistFields = { id: true, name: true } as const;
 
 export const readers = {
   clients: {
-    list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
       return tx.client.findMany({
-        where: { ...clientScope(session), ...named(q) }, orderBy: [...sorted], take: 100,
+        where: { ...clientScope(session), ...await named(tx, 'client', q) }, orderBy: [...sorted], take: 100,
         select: { id: true, name: true, city: true, country: true, team: { select: { name: true } } },
       });
     },
@@ -55,9 +71,9 @@ export const readers = {
     },
   },
   venues: {
-    list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
       return tx.venue.findMany({
-        where: { ...venueScope(session), ...named(q) }, orderBy: [...sorted], take: 100,
+        where: { ...venueScope(session), ...await named(tx, 'venue', q) }, orderBy: [...sorted], take: 100,
         select: { id: true, name: true, city: true, country: true },
       });
     },
@@ -66,8 +82,8 @@ export const readers = {
     },
   },
   artists: {
-    list(tx: Prisma.TransactionClient, session: Session, q: string) {
-      return tx.artist.findMany({ where: { ...artistScope(session), ...named(q) }, select: artistFields, orderBy: [...sorted], take: 100 });
+    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
+      return tx.artist.findMany({ where: { ...artistScope(session), ...await named(tx, 'artist', q) }, select: artistFields, orderBy: [...sorted], take: 100 });
     },
     detail(tx: Prisma.TransactionClient, session: Session, id: string) {
       const scope = artistScope(session);
@@ -78,16 +94,19 @@ export const readers = {
     },
   },
   people: {
-    list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
       requireArea(session, 'people');
+      const [persons, teams, artists] = q ? await Promise.all([
+        matchedIds(tx, 'person', q), matchedIds(tx, 'team', q), matchedIds(tx, 'artist', q),
+      ]) : [[], [], []];
       return tx.person.findMany({
         where: {
           inEnvironment: true,
           ...(q ? { OR: [
-            named(q), { reference: { contains: q } },
-            { memberships: { some: { active: true, team: { ...teamScope(session), name: { contains: q } } } } },
+            { id: { in: persons } },
+            { memberships: { some: { active: true, team: { AND: [teamScope(session), { id: { in: teams } }] } } } },
             { memberships: { some: {
-              active: true, team: teamScope(session), artists: { some: { teamArtist: { artist: { name: { contains: q } } } } },
+              active: true, team: teamScope(session), artists: { some: { teamArtist: { artistId: { in: artists } } } },
             } } },
           ] } : {}),
         },
