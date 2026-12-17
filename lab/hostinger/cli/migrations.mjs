@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { appDir, fileHash, installationId, privateDir, privateFile, sha256 } from './config.mjs';
+import { appDir, fileHash, installationId, privateDir, privateFile, sha256, localSocket } from './config.mjs';
 
 const migrations = ['202612160001_initial', '202612160002_expand'];
 const migrationDir = join(appDir, 'prisma/migrations');
@@ -38,8 +38,8 @@ function prisma(engine, args, { config, path } = {}) {
     PRISMA_SCHEMA_ENGINE_BINARY: engine,
     V17_MIGRATIONS_PATH: path,
     V17_PRISMA_URL: config
-      ? 'mysql://' + config.user + ':' + config.password + '@127.0.0.1:' + config.port + '/' + config.database
-        + '?connection_limit=1&connect_timeout=3'
+      ? 'mysql://' + config.user + ':' + config.password + '@localhost/' + config.database
+        + '?socket=' + encodeURIComponent(localSocket(config)) + '&connection_limit=1&connect_timeout=3'
       : undefined,
   };
   const result = spawnSync(process.execPath, [join(appDir, 'node_modules/prisma/build/index.js'), ...args], {
