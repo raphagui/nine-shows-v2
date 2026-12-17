@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import mariadb from 'mariadb';
 import { assertSynthetic, dbConfig } from '../src/server/synthetic-db.mjs';
 import { key, workspace, artist, client, venue } from '../scripts/fixture-ids.mjs';
@@ -11,18 +11,33 @@ const requestOrigin = process.env.E7_HTTP_TEST_TARGET ?? origin;
 if (process.env.E7_HOSTINGER_HOMOLOGATION === 'yes') {
   assert.match(requestOrigin ?? '', /^http:\/\/127\.0\.0\.1:[0-9]+$/);
 }
+const handlerMode = process.env.E7_HTTP_TEST_MODE === 'handler';
+if (handlerMode) assert.equal(process.env.E7_HOSTINGER_HOMOLOGATION, 'yes');
+const handler = handlerMode ? await import('../app/api/foundation/[[...path]]/route.ts') : null;
+const NextRequest = handlerMode ? (await import('next/server')).NextRequest : null;
+if (handlerMode) {
+  after(async () => { const { database } = await import('../src/server/db.ts'); await (await database()).$disconnect(); });
+}
+async function request(path, options) {
+  const address = requestOrigin + '/api/foundation/' + path;
+  if (!handlerMode) return fetch(address, options);
+  const request = new NextRequest(address, options);
+  const segments = new URL(address).pathname.split('/').slice(3);
+  const context = { params: Promise.resolve({ path: segments }) };
+  return options?.method === 'POST' ? handler.POST(request, context) : handler.GET(request, context);
+}
 const password = process.env.E7_FIXTURE_PASSWORD;
 assert(origin && password, 'Execute com o .env.local sintético.');
 
 async function post(path, data, cookie, sendOrigin = origin) {
-  return fetch(requestOrigin + '/api/foundation/' + path, {
+  return request(path, {
     method: 'POST', headers: { 'content-type': 'application/json', origin: sendOrigin, ...(cookie ? { cookie } : {}) },
     body: JSON.stringify(data),
   });
 }
 
 async function get(path, cookie) {
-  return fetch(requestOrigin + '/api/foundation/' + path, { headers: cookie ? { cookie } : {} });
+  return request(path, { headers: cookie ? { cookie } : {} });
 }
 
 async function login(name) {
