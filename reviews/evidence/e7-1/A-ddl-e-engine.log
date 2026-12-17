@@ -1,0 +1,249 @@
+=== db:verify-ddl (do zero + CHECKs negativos errno 4025) ===
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+APLICADA (ensaio SQL) 202612170001_initial 969a238d82141ae036e831653b382a3edb8678c814fd1b3f23e80e1734180e2d
+APLICADA (ensaio SQL) 202612170002_person_reference dca80f0dcbda5526721c6552cb61a5a84f7def37a3adde897275de5d645394e6
+APLICADA (ensaio SQL) 202612170003_access_revision 770f89f9f7c1e9b29c7a9e50ec3b883558833757f7d9cd58753905a357466edc
+APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97 exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+EXIT=0
+=== db:verify-ddl (repeticao idempotente) ===
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+JÁ APLICADA (ensaio SQL) 202612170001_initial 969a238d82141ae036e831653b382a3edb8678c814fd1b3f23e80e1734180e2d
+JÁ APLICADA (ensaio SQL) 202612170002_person_reference dca80f0dcbda5526721c6552cb61a5a84f7def37a3adde897275de5d645394e6
+JÁ APLICADA (ensaio SQL) 202612170003_access_revision 770f89f9f7c1e9b29c7a9e50ec3b883558833757f7d9cd58753905a357466edc
+JÁ APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97 exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+EXIT=0
+=== prisma migrate resolve --applied 202612170001_initial ===
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+Migration 202612170001_initial marked as applied.
+EXIT=0
+=== prisma migrate resolve --applied 202612170002_person_reference ===
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+Migration 202612170002_person_reference marked as applied.
+EXIT=0
+=== prisma migrate resolve --applied 202612170003_access_revision ===
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+Migration 202612170003_access_revision marked as applied.
+EXIT=0
+=== db:migrate (upgrade E7.0 -> E7.1 com sentinela) ===
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+4 migrations found in prisma/migrations
+
+Applying migration `202612170004_e7_1_commercial_agenda`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 202612170004_e7_1_commercial_agenda/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+EXIT=0
+=== Verificacao de sentinelas preservadas apos upgrade ===
+name	reference	artistName	minimumFeeCents	defaultRiderTitle	defaultRiderRevision	clientName
+Sentinela E7.0	REF-E70	Artista Sentinela E7.0	NULL	NULL	0	Cliente Sentinela E7.0
+EXIT=0
+=== db:migrate (repeticao apos upgrade) ===
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+4 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
+EXIT=0
+=== db:status (apos upgrade) ===
+
+> nine-shows-v2@0.1.0 db:status
+> node --env-file=.env.local scripts/migrate.mjs status
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+4 migrations found in prisma/migrations
+
+Database schema is up to date!
+EXIT=0
+=== db:diff (apos upgrade) ===
+
+> nine-shows-v2@0.1.0 db:diff
+> node --env-file=.env.local scripts/migrate.mjs diff
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+No difference detected.
+EXIT=0
+=== db:migrate (do zero, 4 migrations) ===
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+4 migrations found in prisma/migrations
+
+Applying migration `202612170001_initial`
+Applying migration `202612170002_person_reference`
+Applying migration `202612170003_access_revision`
+Applying migration `202612170004_e7_1_commercial_agenda`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 202612170001_initial/
+    └─ migration.sql
+  └─ 202612170002_person_reference/
+    └─ migration.sql
+  └─ 202612170003_access_revision/
+    └─ migration.sql
+  └─ 202612170004_e7_1_commercial_agenda/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+EXIT=0
+=== db:status (do zero) ===
+
+> nine-shows-v2@0.1.0 db:status
+> node --env-file=.env.local scripts/migrate.mjs status
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+4 migrations found in prisma/migrations
+
+Database schema is up to date!
+EXIT=0
+=== db:diff (do zero) ===
+
+> nine-shows-v2@0.1.0 db:diff
+> node --env-file=.env.local scripts/migrate.mjs diff
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16084_1797547388301/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+No difference detected.
+EXIT=0
+=== db:seed (1a execucao) ===
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+EXIT=0
+=== db:seed (2a execucao idempotente) ===
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+EXIT=0

@@ -27,6 +27,13 @@ model Person {
   authored     HistoricalFact[] @relation("CommercialAuthor")
   rights       HistoricalFact[] @relation("EconomicBeneficiary")
   origins      LegacyIdentity[]
+  ownedDeals   Deal[] @relation("DealOwner")
+  createdDeals Deal[] @relation("DealCreator")
+  termRevisions DealTermRevision[] @relation("TermRevisionActorPerson")
+  uploadedDocs PrivateDocument[] @relation("DocumentUploaderPerson")
+  recordedEvidences CommercialEvidence[] @relation("EvidenceRecorderPerson")
+  evidenceScopesAdded EvidenceScope[] @relation("EvidenceScopeAdder")
+  unavailabilitiesCreated ArtistUnavailability[] @relation("UnavailabilityCreatorPerson")
   @@index([name])
 }
 
@@ -42,6 +49,11 @@ model Account {
   sessions     Session[]
   audit        AuditEvent[]
   origins      LegacyIdentity[]
+  termRevisions DealTermRevision[] @relation("TermRevisionActorAccount")
+  uploadedDocs PrivateDocument[] @relation("DocumentUploaderAccount")
+  recordedEvidences CommercialEvidence[] @relation("EvidenceRecorderAccount")
+  unavailabilitiesCreated ArtistUnavailability[] @relation("UnavailabilityCreatorAccount")
+  unavailabilitiesRemoved ArtistUnavailability[] @relation("UnavailabilityRemoverAccount")
 }
 
 model Organization {
@@ -64,15 +76,23 @@ model Team {
   audit        AuditEvent[]
   sessions     Session[]
   facts        HistoricalFact[]
+  deals        Deal[]
+  artistShows  Show[] @relation("ShowArtistTeam")
   @@unique([organizationId, name])
 }
 
 model Artist {
-  id       String @id @default(uuid()) @db.Char(36)
-  name     String @db.VarChar(160)
-  personId String? @db.Char(36)
-  person   Person? @relation(fields: [personId], references: [id], onDelete: Restrict)
-  teams    TeamArtist[]
+  id                   String @id @default(uuid()) @db.Char(36)
+  name                 String @db.VarChar(160)
+  personId             String? @db.Char(36)
+  person               Person? @relation(fields: [personId], references: [id], onDelete: Restrict)
+  minimumFeeCents      BigInt?
+  defaultRiderTitle    String? @db.VarChar(160)
+  defaultRiderText     String? @db.Text
+  defaultRiderRevision Int @default(0)
+  teams                TeamArtist[]
+  shows                Show[]
+  unavailabilities     ArtistUnavailability[]
   @@index([name])
 }
 
@@ -128,6 +148,8 @@ model Client {
   revision        Int @default(0)
   wallet          WalletGrant[]
   origins         LegacyIdentity[]
+  deals           Deal[]
+  evidenceRecords CommercialEvidence[] @relation("EvidenceClientAtRecord")
   @@index([teamId, name])
 }
 
@@ -158,6 +180,7 @@ model Venue {
   contactPhone  String? @db.VarChar(60)
   revision      Int @default(0)
   origins       LegacyIdentity[]
+  shows         Show[]
   @@index([name])
 }
 
@@ -230,4 +253,256 @@ model HistoricalFact {
   occurredAt  DateTime @db.Date
   @@index([authorId, occurredAt])
   @@index([beneficiaryId, occurredAt])
+}
+
+// ============================================================================
+// E7.1 · Comercial, Novo Show e Agenda (modelo aditivo)
+// ============================================================================
+
+enum CommercialOrigin {
+  NINE
+  EXTERNAL_TEAM
+}
+
+enum DealPriceMode {
+  PACKAGE
+  INDIVIDUAL
+}
+
+enum PricingComposition {
+  GLOBAL
+  FEE
+  BREAKDOWN
+  CLIENT_LOGISTICS
+}
+
+enum ShowPhase {
+  ACTIVE
+  POSTPONED
+  CANCELED
+  EXPIRED
+  HISTORICAL
+}
+
+enum EvidenceType {
+  SIGNAL
+  CONTRACT
+}
+
+enum SignalCheckStatus {
+  PENDING
+  CONFIRMED
+  MISSING
+}
+
+enum DocumentKind {
+  CONTRACT_SIGNED
+  SIGNAL_PROOF
+}
+
+model Deal {
+  id                    String @id @default(uuid()) @db.Char(36)
+  requestId             String? @unique @db.VarChar(80)
+  teamId                String @db.Char(36)
+  team                  Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  commercialOrigin      CommercialOrigin @default(NINE)
+  ownerPersonId         String @db.Char(36)
+  owner                 Person @relation("DealOwner", fields: [ownerPersonId], references: [id], onDelete: Restrict)
+  createdByPersonId     String @db.Char(36)
+  createdBy             Person @relation("DealCreator", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  clientId              String @db.Char(36)
+  client                Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  priceMode             DealPriceMode @default(PACKAGE)
+  packageComposition    PricingComposition @default(GLOBAL)
+  packageTotalCents     BigInt?
+  packageFeeCents       BigInt?
+  packageLogisticsCents BigInt?
+  terms                 String? @db.Text
+  revision              Int @default(0)
+  createdAt             DateTime @default(now()) @db.DateTime(3)
+  updatedAt             DateTime @updatedAt @db.DateTime(3)
+  shows                 Show[]
+  installments          DealInstallment[]
+  evidences             CommercialEvidence[]
+  termRevisions         DealTermRevision[]
+  documents             PrivateDocument[]
+  @@index([teamId, createdAt])
+  @@index([ownerPersonId, createdAt])
+  @@index([createdByPersonId, createdAt])
+  @@index([clientId])
+}
+
+model Show {
+  id                       String @id @default(uuid()) @db.Char(36)
+  dealId                   String @db.Char(36)
+  deal                     Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  artistId                 String @db.Char(36)
+  artist                   Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  artistTeamId             String @db.Char(36)
+  artistTeam               Team @relation("ShowArtistTeam", fields: [artistTeamId], references: [id], onDelete: Restrict)
+  venueId                  String? @db.Char(36)
+  venue                    Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  title                    String @db.VarChar(160)
+  commercialDate           String? @db.Char(10)
+  clockTime                String? @db.Char(5)
+  overnight                Boolean @default(false)
+  effectiveDate            String? @db.Char(10)
+  durationMinutes          Int?
+  city                     String? @db.VarChar(120)
+  region                   String? @db.VarChar(100)
+  country                  String? @db.VarChar(80)
+  phase                    ShowPhase @default(ACTIVE)
+  priorCommercialDate      String? @db.Char(10)
+  priorClockTime           String? @db.Char(5)
+  priorOvernight           Boolean @default(false)
+  confirmedEvidenceId      String? @db.Char(36)
+  confirmedEvidence        CommercialEvidence? @relation("ShowConfirmation", fields: [confirmedEvidenceId], references: [id], onDelete: Restrict)
+  confirmedAt              DateTime? @db.DateTime(3)
+  pricingComposition       PricingComposition @default(GLOBAL)
+  priceCents               BigInt?
+  feeCents                 BigInt?
+  logisticsCents           BigInt?
+  minimumFeeRefCents       BigInt?
+  belowMinimumAcknowledged Boolean @default(false)
+  riderTitle               String? @db.VarChar(160)
+  riderText                String? @db.Text
+  riderCustomized          Boolean @default(false)
+  exclusivityActive        Boolean @default(false)
+  exclusivityScope         String? @db.VarChar(160)
+  exclusivityStart         String? @db.Char(10)
+  exclusivityEnd           String? @db.Char(10)
+  exclusivityNote          String? @db.Text
+  soundcheckActive         Boolean @default(false)
+  soundcheckDate           String? @db.Char(10)
+  soundcheckTime           String? @db.Char(5)
+  soundcheckNote           String? @db.Text
+  rehearsalActive          Boolean @default(false)
+  rehearsalDate            String? @db.Char(10)
+  rehearsalTime            String? @db.Char(5)
+  rehearsalNote            String? @db.Text
+  revision                 Int @default(0)
+  createdAt                DateTime @default(now()) @db.DateTime(3)
+  updatedAt                DateTime @updatedAt @db.DateTime(3)
+  evidenceScopes           EvidenceScope[]
+  termRevisions            DealTermRevision[]
+  @@index([dealId])
+  @@index([artistId, commercialDate])
+  @@index([artistId, effectiveDate])
+  @@index([commercialDate])
+  @@index([artistTeamId, commercialDate])
+  @@index([confirmedEvidenceId])
+}
+
+model DealInstallment {
+  id           String @id @default(uuid()) @db.Char(36)
+  dealId       String @db.Char(36)
+  deal         Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  position     Int
+  amountCents  BigInt?
+  percentUnits BigInt?
+  dueDate      String? @db.Char(10)
+  @@unique([dealId, position])
+  @@index([dealId])
+}
+
+model DealTermRevision {
+  id             String @id @default(uuid()) @db.Char(36)
+  dealId         String @db.Char(36)
+  deal           Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  showId         String? @db.Char(36)
+  show           Show? @relation(fields: [showId], references: [id], onDelete: Restrict)
+  version        Int
+  kind           String @db.VarChar(50)
+  actorAccountId String @db.Char(36)
+  actorAccount   Account @relation("TermRevisionActorAccount", fields: [actorAccountId], references: [id], onDelete: Restrict)
+  actorPersonId  String @db.Char(36)
+  actorPerson    Person @relation("TermRevisionActorPerson", fields: [actorPersonId], references: [id], onDelete: Restrict)
+  summary        String @db.VarChar(240)
+  snapshot       Json
+  at             DateTime @default(now()) @db.DateTime(3)
+  @@unique([dealId, version])
+  @@index([dealId, at])
+  @@index([showId, at])
+}
+
+model PrivateDocument {
+  id                  String @id @default(uuid()) @db.Char(36)
+  dealId              String @db.Char(36)
+  deal                Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  kind                DocumentKind
+  version             Int @default(1)
+  originalName        String @db.VarChar(180)
+  mimeType            String @db.VarChar(100)
+  byteSize            Int
+  sha256              String @db.Char(64)
+  storageKey          String @unique @db.VarChar(200)
+  uploadedByAccountId String @db.Char(36)
+  uploadedByAccount   Account @relation("DocumentUploaderAccount", fields: [uploadedByAccountId], references: [id], onDelete: Restrict)
+  uploadedByPersonId  String @db.Char(36)
+  uploadedByPerson    Person @relation("DocumentUploaderPerson", fields: [uploadedByPersonId], references: [id], onDelete: Restrict)
+  uploadedAt          DateTime @default(now()) @db.DateTime(3)
+  evidences           CommercialEvidence[]
+  @@index([dealId, kind, version])
+}
+
+model CommercialEvidence {
+  id                  String @id @default(uuid()) @db.Char(36)
+  dealId              String @db.Char(36)
+  deal                Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  requestId           String @unique @db.VarChar(80)
+  type                EvidenceType
+  amountCents         BigInt?
+  paidAt              String? @db.Char(10)
+  checkStatus         SignalCheckStatus?
+  documentId          String? @db.Char(36)
+  document            PrivateDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  signedDeclared      Boolean @default(false)
+  clientIdAtRecord    String @db.Char(36)
+  clientAtRecord      Client @relation("EvidenceClientAtRecord", fields: [clientIdAtRecord], references: [id], onDelete: Restrict)
+  clientNameAtRecord  String @db.VarChar(160)
+  note                String? @db.VarChar(500)
+  historical          Boolean @default(false)
+  recordedByAccountId String @db.Char(36)
+  recordedByAccount   Account @relation("EvidenceRecorderAccount", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  recordedByPersonId  String @db.Char(36)
+  recordedByPerson    Person @relation("EvidenceRecorderPerson", fields: [recordedByPersonId], references: [id], onDelete: Restrict)
+  recordedAt          DateTime @default(now()) @db.DateTime(3)
+  scopes              EvidenceScope[]
+  confirmedShows      Show[] @relation("ShowConfirmation")
+  @@index([dealId, recordedAt])
+  @@index([documentId])
+}
+
+model EvidenceScope {
+  evidenceId      String @db.Char(36)
+  showId          String @db.Char(36)
+  evidence        CommercialEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  show            Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  isOriginal      Boolean @default(true)
+  addedByPersonId String @db.Char(36)
+  addedByPerson   Person @relation("EvidenceScopeAdder", fields: [addedByPersonId], references: [id], onDelete: Restrict)
+  addedAt         DateTime @default(now()) @db.DateTime(3)
+  requestId       String? @db.VarChar(80)
+  @@id([evidenceId, showId])
+  @@index([showId])
+}
+
+model ArtistUnavailability {
+  id                 String @id @default(uuid()) @db.Char(36)
+  artistId           String @db.Char(36)
+  artist             Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  date               String @db.Char(10)
+  reason             String @db.VarChar(240)
+  active             Boolean @default(true)
+  createdByAccountId String @db.Char(36)
+  createdByAccount   Account @relation("UnavailabilityCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId  String @db.Char(36)
+  createdByPerson    Person @relation("UnavailabilityCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  removedByAccountId String? @db.Char(36)
+  removedByAccount   Account? @relation("UnavailabilityRemoverAccount", fields: [removedByAccountId], references: [id], onDelete: Restrict)
+  removedAt          DateTime? @db.DateTime(3)
+  removalReason      String? @db.VarChar(240)
+  revision           Int @default(0)
+  @@index([artistId, date, active])
 }

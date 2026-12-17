@@ -5,6 +5,27 @@ import { Prisma } from '../generated/prisma/client';
 import { requireArea, requireSession, type Session } from './access';
 import { withAuthority } from './authority';
 import { artistScope, clientScope, participant, venueScope } from './catalog';
+import {
+  createDeal,
+  createUnavailability,
+  expirePastNegotiationsTx,
+  extendSignalEvidence,
+  includeShowInDeal,
+  recordContractEvidence,
+  recordSignalEvidence,
+  removeUnavailability,
+  replaceDealClient,
+  setShowPhase,
+  updateArtistCommercial,
+  updateDealInstallments,
+  updateDealPacts,
+  updateDealPartial,
+  updateDealPricing,
+  updateShowConditions,
+  updateShowIdentity,
+  updateShowLocation,
+  updateShowSchedule,
+} from './commercial';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -44,7 +65,7 @@ async function findPerson(tx: Tx, id: string) {
   return person;
 }
 
-async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: string }> {
+async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<string, unknown>> {
   const action = cmd.action;
   if (action === 'context') {
     if (!contextAllowed(session.identity, session.teams.map(team => team.id), cmd.teamId)) throw forbidden();
@@ -243,6 +264,44 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       }
       return { id: current.id };
     }
+    case 'artist.commercial.update':
+      return updateArtistCommercial(tx, session, cmd);
+    case 'deal.create':
+      return createDeal(tx, session, cmd);
+    case 'deal.pricing.update':
+      return updateDealPricing(tx, session, cmd);
+    case 'deal.partial.update':
+      return updateDealPartial(tx, session, cmd);
+    case 'deal.pacts.update':
+      return updateDealPacts(tx, session, cmd);
+    case 'deal.installments.update':
+      return updateDealInstallments(tx, session, cmd);
+    case 'deal.client.replace':
+      return replaceDealClient(tx, session, cmd);
+    case 'show.include':
+      return includeShowInDeal(tx, session, cmd);
+    case 'show.identity.update':
+      return updateShowIdentity(tx, session, cmd);
+    case 'show.schedule.update':
+      return updateShowSchedule(tx, session, cmd);
+    case 'show.location.update':
+      return updateShowLocation(tx, session, cmd);
+    case 'show.conditions.update':
+      return updateShowConditions(tx, session, cmd);
+    case 'show.phase.set':
+      return setShowPhase(tx, session, cmd);
+    case 'evidence.signal.record':
+      return recordSignalEvidence(tx, session, cmd);
+    case 'evidence.signal.extend':
+      return extendSignalEvidence(tx, session, cmd);
+    case 'evidence.contract.record':
+      return recordContractEvidence(tx, session, cmd);
+    case 'unavailability.create':
+      return createUnavailability(tx, session, cmd);
+    case 'unavailability.remove':
+      return removeUnavailability(tx, session, cmd);
+    case 'negotiations.expire':
+      return expirePastNegotiationsTx(tx, session, cmd.asOfDate);
   }
 }
 

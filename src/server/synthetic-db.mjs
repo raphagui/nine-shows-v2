@@ -1,4 +1,5 @@
 import { lstatSync, realpathSync } from 'node:fs';
+import { hostname } from 'node:os';
 
 const homologationDb = 'u652709005_nine_e7_hom';
 const homologationUser = 'u652709005_ninee7hom';
@@ -92,9 +93,16 @@ export async function assertSynthetic(connection) {
     return target.version;
   }
   const [target] = await connection.query(
-    'SELECT DATABASE() AS db, @@hostname AS host, VERSION() AS version, CURRENT_USER() AS account',
+    'SELECT DATABASE() AS db, @@hostname AS host, @@port AS port, @@datadir AS datadir, VERSION() AS version, CURRENT_USER() AS account',
   );
-  if (target.db !== 'nine_e7_synthetic' || target.host !== 'nine-e7-synthetic' ||
+  const portable = process.env.E7_LOCAL_MARIADB_MODE === 'portable';
+  const expectedPort = Number(process.env.E7_DB_PORT);
+  const hostOk = portable
+    ? typeof target.host === 'string' && target.host.toLowerCase() === hostname().toLowerCase() &&
+      Number(target.port) === expectedPort &&
+      typeof target.datadir === 'string' && target.datadir.toLowerCase().includes('nine-e7-synthetic')
+    : target.host === 'nine-e7-synthetic';
+  if (target.db !== 'nine_e7_synthetic' || !hostOk ||
       !/^12\.3\.\d+-MariaDB/.test(target.version) || target.account !== 'nine_e7@%') {
     throw new Error('O servidor conectado não é o MariaDB descartável da E7.0.');
   }

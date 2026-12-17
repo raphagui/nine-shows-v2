@@ -4,6 +4,14 @@ import { cookieName, profile, readAs } from '@/server/access';
 import { signIn, tokenHash, validToken } from '@/server/auth';
 import { withAuthority } from '@/server/authority';
 import { audit, historical, readers } from '@/server/catalog';
+import {
+  getDealDetail,
+  getHomeDashboard,
+  getOwnCommercialHistory,
+  listAgenda,
+  listCommercialFormOptions,
+  listDeals,
+} from '@/server/commercial';
 import { apply } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -37,6 +45,34 @@ export async function GET(req: NextRequest, context: Context) {
       if (area === 'me' && !record) return json(profile(session));
       if (area === 'audit' && !record) return json(await audit(tx, session));
       if (area === 'own-history' && !record) return json(await historical(tx, session));
+      if (area === 'own-deals' && !record) return json(await getOwnCommercialHistory(tx, session));
+      if (area === 'home' && !record) return json(await getHomeDashboard(tx, session));
+      if (area === 'form-options' && !record) return json(await listCommercialFormOptions(tx, session));
+      if (area === 'agenda' && !record) {
+        return json(
+          await listAgenda(tx, session, {
+            artistId: req.nextUrl.searchParams.get('artistId') ?? undefined,
+            status: req.nextUrl.searchParams.get('status') ?? undefined,
+            month: req.nextUrl.searchParams.get('month') ?? undefined,
+          }),
+        );
+      }
+      if (area === 'deals') {
+        if (!record) {
+          return json(
+            await listDeals(tx, session, {
+              q: (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160),
+              status: req.nextUrl.searchParams.get('status') ?? undefined,
+              artistId: req.nextUrl.searchParams.get('artistId') ?? undefined,
+              ownerId: req.nextUrl.searchParams.get('ownerId') ?? undefined,
+              month: req.nextUrl.searchParams.get('month') ?? undefined,
+            }),
+          );
+        }
+        const detail = await getDealDetail(tx, session, record);
+        if (!detail) throw missing();
+        return json(detail);
+      }
       const reader = Object.hasOwn(readers, area) ? readers[area as keyof typeof readers] : null;
       if (!reader) throw missing();
       if (!record) return json(await reader.list(tx, session, (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160)));
@@ -61,7 +97,7 @@ async function body(req: NextRequest) {
     const { done, value } = await stream.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 16384) {
+    if (size > 65536) {
       await stream.cancel();
       throw new Problem(413, 'Solicitação muito longa.');
     }

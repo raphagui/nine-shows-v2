@@ -1,0 +1,2542 @@
+import 'server-only';
+import { Prisma } from '../generated/prisma/client';
+import type { Command } from '@/domain/input';
+import {
+  calculateInstallmentPlan,
+  checkMinimumFee,
+  computeScheduleRadar,
+  effectiveCivilDate,
+  evaluateUnavailability,
+  findExpiredShowIds,
+  formatCents,
+  formatCivilDate,
+  installmentLimits,
+  normalizeClockTime,
+  parseCents,
+  parseCivilDate,
+  parsePercentUnits,
+  resolveDealTotal,
+  resolveShowValue,
+  serializeBigInt,
+  todaySaoPaulo,
+  validatePricingIntegrity,
+  type DealPriceMode,
+  type PricingComposition,
+  type RadarCandidate,
+} from '@/domain/commercial';
+import {
+  artistsForAction,
+  canAct,
+  canActOnArtist,
+  canEditShowLocal,
+  canManageAgreementScope,
+  canManageUnavailability,
+  canReadDeal,
+  canReadOwnDealHistory,
+  canReadShowCommercial,
+  canSeeAgendaShow,
+  type DealAuthSubject,
+} from '@/domain/policy';
+import type { Session } from './access';
+import { participant } from './catalog';
+import { changed, forbidden, missing, Problem } from './problems';
+
+type Tx = Prisma.TransactionClient;
+
+function domainError(error: unknown): never {
+  if (error instanceof Problem) throw error;
+  if (error instanceof RangeError) throw new Problem(422, error.message);
+  throw error;
+}
+
+async function auditLog(
+  tx: Tx,
+  session: Session,
+  event: {
+    teamId?: string | null;
+    action: string;
+    entity: string;
+    entityId: string;
+    before?: Prisma.InputJsonObject;
+    after?: Prisma.InputJsonObject;
+    reason?: string | null;
+    label?: string;
+  },
+) {
+  const { label, after, ...fields } = event;
+  await tx.auditEvent.create({
+    data: {
+      teamId: session.teamId,
+      actorId: session.accountId,
+      ...fields,
+      after: label ? { ...after, label } : after,
+    },
+  });
+}
+
+async function recordRevision(
+  tx: Tx,
+  session: Session,
+  dealId: string,
+  kind: string,
+  summary: string,
+  snapshot: Prisma.InputJsonValue,
+  showId?: string | null,
+) {
+  const latest = await tx.dealTermRevision.findFirst({
+    where: { dealId },
+    orderBy: { version: 'desc' },
+    select: { version: true },
+  });
+  await tx.dealTermRevision.create({
+    data: {
+      dealId,
+      showId: showId ?? null,
+      version: (latest?.version ?? 0) + 1,
+      kind,
+      actorAccountId: session.accountId,
+      actorPersonId: session.identity.personId,
+      summary: summary.slice(0, 240),
+      snapshot,
+    },
+  });
+}
+
+function toAuthDeal(deal: {
+  teamId: string;
+  commercialOrigin: 'NINE' | 'EXTERNAL_TEAM';
+  ownerPersonId: string;
+  createdByPersonId: string;
+  shows: ReadonlyArray<{ id: string; artistId: string; artistTeamId: string }>;
+}): DealAuthSubject {
+  return {
+    teamId: deal.teamId,
+    commercialOrigin: deal.commercialOrigin,
+    ownerPersonId: deal.ownerPersonId,
+    createdByPersonId: deal.createdByPersonId,
+    shows: deal.shows,
+  };
+}
+
+async function loadDealForMutation(tx: Tx, dealId: string) {
+  const deal = await tx.deal.findFirst({
+    where: { id: dealId, team: participant },
+    include: {
+      team: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, teamId: true } },
+      owner: { select: { id: true, name: true } },
+      shows: {
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: { artist: { select: { id: true, name: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true } } },
+      },
+      installments: { orderBy: { position: 'asc' } },
+      evidences: { include: { scopes: true } },
+    },
+  });
+  if (!deal) throw missing();
+  return deal;
+}
+
+async function verifyClientForOwner(
+  tx: Tx,
+  session: Session,
+  teamId: string,
+  ownerPersonId: string,
+  clientId: string,
+) {
+  const client = await tx.client.findFirst({
+    where: { id: clientId, teamId, team: participant },
+    select: { id: true, name: true, teamId: true },
+  });
+  if (!client) throw new Problem(404, 'Selecione um cliente disponível neste ambiente.');
+  // P11/T08: ADMIN vendendo em nome próprio pode usar cliente institucional da equipe sem transferir carteira.
+  // Se o responsável comercial for um vendedor comum (mesmo atribuído por ADMIN), exige carteira ativa desse vendedor.
+  const ownerIsAdminSelf = session.identity.nineAdmin && ownerPersonId === session.identity.personId;
+  if (!ownerIsAdminSelf) {
+    const grant = await tx.walletGrant.findFirst({
+      where: { clientId: client.id, personId: ownerPersonId, active: true },
+      select: { clientId: true },
+    });
+    if (!grant) {
+      throw new Problem(403, 'Este cliente não pertence à carteira do vendedor responsável.');
+    }
+  }
+  return client;
+}
+
+function parseConditions(input?: {
+  riderTitle?: string | null;
+  riderText?: string | null;
+  riderCustomized?: boolean;
+  exclusivityActive?: boolean;
+  exclusivityScope?: string | null;
+  exclusivityStart?: string | null;
+  exclusivityEnd?: string | null;
+  exclusivityNote?: string | null;
+  soundcheckActive?: boolean;
+  soundcheckDate?: string | null;
+  soundcheckTime?: string | null;
+  soundcheckNote?: string | null;
+  rehearsalActive?: boolean;
+  rehearsalDate?: string | null;
+  rehearsalTime?: string | null;
+  rehearsalNote?: string | null;
+}) {
+  if (!input) return null;
+  try {
+    const exclusivityStart = parseCivilDate(input.exclusivityStart ?? null, 'Início da exclusividade');
+    const exclusivityEnd = parseCivilDate(input.exclusivityEnd ?? null, 'Término da exclusividade');
+    if (exclusivityStart && exclusivityEnd && exclusivityEnd < exclusivityStart) {
+      throw new RangeError('A data final da exclusividade não pode ser anterior ao início.');
+    }
+    const soundcheckDate = parseCivilDate(input.soundcheckDate ?? null, 'Data da passagem de som');
+    const soundcheckTime = normalizeClockTime(input.soundcheckTime ?? null);
+    const rehearsalDate = parseCivilDate(input.rehearsalDate ?? null, 'Data do ensaio');
+    const rehearsalTime = normalizeClockTime(input.rehearsalTime ?? null);
+    return {
+      riderTitle: input.riderTitle ?? null,
+      riderText: input.riderText ?? null,
+      riderCustomized: Boolean(input.riderCustomized),
+      exclusivityActive: Boolean(input.exclusivityActive),
+      exclusivityScope: input.exclusivityScope ?? null,
+      exclusivityStart,
+      exclusivityEnd,
+      exclusivityNote: input.exclusivityNote ?? null,
+      soundcheckActive: Boolean(input.soundcheckActive),
+      soundcheckDate,
+      soundcheckTime,
+      soundcheckNote: input.soundcheckNote ?? null,
+      rehearsalActive: Boolean(input.rehearsalActive),
+      rehearsalDate,
+      rehearsalTime,
+      rehearsalNote: input.rehearsalNote ?? null,
+    };
+  } catch (error) {
+    domainError(error);
+  }
+}
+
+function parseSchedule(input: {
+  commercialDate?: string | null;
+  clockTime?: string | null;
+  overnight?: boolean;
+  durationMinutes?: number | null;
+}) {
+  try {
+    const commercialDate = parseCivilDate(input.commercialDate ?? null, 'Data do evento');
+    const clockTime = normalizeClockTime(input.clockTime ?? null);
+    if (clockTime && !commercialDate) {
+      throw new RangeError('Informe a data do evento para registrar um horário.');
+    }
+    const overnight = Boolean(commercialDate && clockTime && input.overnight);
+    const effectiveDate = effectiveCivilDate(commercialDate, clockTime, overnight);
+    return {
+      commercialDate,
+      clockTime,
+      overnight,
+      effectiveDate,
+      durationMinutes: input.durationMinutes ?? null,
+    };
+  } catch (error) {
+    domainError(error);
+  }
+}
+
+function parseShowQuote(input: {
+  pricingComposition?: PricingComposition;
+  price?: string | null;
+  fee?: string | null;
+  logistics?: string | null;
+}) {
+  try {
+    const pricingComposition: PricingComposition = input.pricingComposition ?? 'GLOBAL';
+    const priceCents = parseCents(input.price ?? null, 'Valor comercial');
+    const feeCents = parseCents(input.fee ?? null, 'Cachê');
+    const logisticsCents = parseCents(input.logistics ?? null, 'Logística');
+    return {
+      pricingComposition,
+      priceCents: pricingComposition === 'GLOBAL' ? priceCents : null,
+      feeCents,
+      logisticsCents: pricingComposition === 'FEE' || pricingComposition === 'CLIENT_LOGISTICS' ? null : logisticsCents,
+    };
+  } catch (error) {
+    domainError(error);
+  }
+}
+
+function parseInstallmentRows(
+  rows: ReadonlyArray<{ source: 'amount' | 'percent' | 'saved'; amount?: string | null; percent?: string | null; dueDate?: string | null }>,
+  total: bigint | null,
+  previous: ReadonlyArray<{ amountCents: bigint | null; percentUnits: bigint | null }> = [],
+  priorTotal: bigint | null = null,
+) {
+  try {
+    const prepared = rows.map((row, idx) => ({
+      source: row.source,
+      amountCents: row.source === 'percent' ? null : parseCents(row.amount ?? null, `Valor da parcela ${idx + 1}`),
+      percentUnits: parsePercentUnits(row.percent ?? null),
+      dueDate: row.dueDate ?? null,
+    }));
+    const prevPlanned = previous.map(p => ({ amount: p.amountCents, percent: p.percentUnits }));
+    const plan = calculateInstallmentPlan(prepared, total, prevPlanned, priorTotal);
+    if (!plan.allowed) {
+      const reasons: string[] = [];
+      if (plan.excess > 0n) reasons.push(`As parcelas ultrapassam o total negociado em ${formatCents(plan.excess)}.`);
+      if (plan.percentExcess > 0n) reasons.push('Os percentuais informados ultrapassam 100%.');
+      throw new Problem(422, `${reasons.join(' ')} Revise as parcelas ou informe o total renegociado.`);
+    }
+    return plan;
+  } catch (error) {
+    domainError(error);
+  }
+}
+
+async function assertShowsNotUnavailable(
+  tx: Tx,
+  shows: ReadonlyArray<{
+    id: string;
+    artistId: string;
+    artistName: string;
+    commercialDate: string | null;
+    clockTime: string | null;
+    overnight: boolean;
+    effectiveDate: string | null;
+    durationMinutes: number | null;
+  }>,
+) {
+  const artistIds = [...new Set(shows.map(s => s.artistId))];
+  const blocks = await tx.artistUnavailability.findMany({
+    where: { artistId: { in: artistIds }, active: true },
+    select: { id: true, artistId: true, date: true, active: true },
+  });
+  for (const show of shows) {
+    const check = evaluateUnavailability(show, blocks);
+    if (check?.definite) {
+      throw new Problem(
+        409,
+        `${show.artistName} possui indisponibilidade expressa em ${formatCivilDate(check.entry.date)}. Revise a data ou o escopo antes de confirmar.`,
+      );
+    }
+  }
+}
+
+// ============================================================================
+// Mutações comerciais e de Agenda (todas executadas dentro de withAuthority)
+// ============================================================================
+
+export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command, { action: 'deal.create' }>) {
+  if (!canAct(session.identity, session.teamId, 'commercial.sell')) throw forbidden();
+  if (!session.teams.some(team => team.id === cmd.teamId)) throw missing();
+  if (session.teamId && session.teamId !== cmd.teamId) throw forbidden();
+
+  const team = await tx.team.findFirst({
+    where: { id: cmd.teamId, ...participant },
+    select: { id: true, name: true, organization: { select: { name: true } } },
+  });
+  if (!team) throw missing();
+
+  // Idempotência por requestId
+  if (cmd.requestId) {
+    const existing = await tx.deal.findUnique({
+      where: { requestId: cmd.requestId },
+      include: { shows: { select: { id: true, artistId: true, artistTeamId: true } } },
+    });
+    if (existing) {
+      if (!canReadDeal(session.identity, session.teamId, toAuthDeal(existing))) throw forbidden();
+      return { id: existing.id };
+    }
+  }
+
+  const origin = cmd.commercialOrigin ?? 'NINE';
+  if (origin === 'EXTERNAL_TEAM' && !session.identity.nineAdmin) {
+    throw forbidden();
+  }
+
+  let ownerPersonId = session.identity.personId;
+  if (cmd.ownerPersonId && cmd.ownerPersonId !== session.identity.personId) {
+    if (!session.identity.nineAdmin) throw forbidden();
+    const targetSeller = await tx.membership.findFirst({
+      where: { personId: cmd.ownerPersonId, teamId: team.id, role: 'SELLER', active: true, person: { inEnvironment: true } },
+      select: { personId: true },
+    });
+    if (!targetSeller) {
+      throw new Problem(422, 'Selecione um vendedor ativo desta equipe como responsável comercial.');
+    }
+    ownerPersonId = targetSeller.personId;
+  }
+
+  const client = await verifyClientForOwner(tx, session, team.id, ownerPersonId, cmd.clientId);
+
+  const artistIds = [...new Set(cmd.shows.map(s => s.artistId))];
+  const artistRows = await tx.artist.findMany({
+    where: { id: { in: artistIds }, teams: { some: { team: participant } } },
+    include: { teams: { where: { team: participant }, select: { teamId: true } } },
+  });
+  const artistMap = new Map(artistRows.map(a => [a.id, a]));
+  if (artistMap.size !== artistIds.length) throw new Problem(404, 'Selecione apenas artistas disponíveis neste ambiente.');
+
+  // R03: validar escopo papel+artista+ação (commercial.sell) para cada artista.
+  for (const artistId of artistIds) {
+    if (!canActOnArtist(session.identity, session.teamId, 'commercial.sell', artistId)) {
+      throw new Problem(403, 'Você não possui escopo comercial para um dos artistas selecionados.');
+    }
+  }
+
+  const venueIds = [...new Set(cmd.shows.map(s => s.venueId).filter((v): v is string => Boolean(v)))];
+  const venueRows = venueIds.length
+    ? await tx.venue.findMany({
+        where: { id: { in: venueIds }, team: participant },
+        select: { id: true, name: true, city: true, region: true, country: true },
+      })
+    : [];
+  const venueMap = new Map(venueRows.map(v => [v.id, v]));
+  if (venueMap.size !== venueIds.length) throw new Problem(404, 'Selecione um local compartilhado disponível.');
+
+  const isPacket = cmd.shows.length > 1;
+  const priceMode: DealPriceMode = isPacket ? cmd.priceMode : 'PACKAGE';
+
+  let packageTotalCents: bigint | null = null;
+  let packageFeeCents: bigint | null = null;
+  let packageLogisticsCents: bigint | null = null;
+  let packageComposition: PricingComposition = 'GLOBAL';
+  try {
+    if (isPacket && priceMode === 'PACKAGE') {
+      packageComposition = cmd.packageComposition;
+      packageTotalCents = packageComposition === 'GLOBAL' ? parseCents(cmd.packageTotal ?? null, 'Valor do pacote') : null;
+      packageFeeCents = parseCents(cmd.packageFee ?? null, 'Cachê do pacote');
+      packageLogisticsCents =
+        packageComposition === 'FEE' || packageComposition === 'CLIENT_LOGISTICS'
+          ? null
+          : parseCents(cmd.packageLogistics ?? null, 'Logística do pacote');
+    } else if (isPacket && priceMode === 'INDIVIDUAL') {
+      // HARM-C02-G1: rejeitar payload contraditório com campos de pacote em modo individual.
+      if (cmd.packageTotal || cmd.packageFee || cmd.packageLogistics || cmd.packageComposition !== 'GLOBAL') {
+        throw new RangeError(
+          'Este acordo usa preço por apresentação. Ajuste os valores individuais ou altere explicitamente para Preço do pacote.',
+        );
+      }
+    }
+  } catch (error) {
+    domainError(error);
+  }
+
+  const preparedShows = cmd.shows.map(showInput => {
+    const artist = artistMap.get(showInput.artistId)!;
+    const artistTeamId = artist.teams.some(t => t.teamId === team.id) ? team.id : artist.teams[0].teamId;
+    const venue = showInput.venueId ? venueMap.get(showInput.venueId)! : null;
+    const schedule = parseSchedule(showInput);
+    const quote = parseShowQuote(showInput);
+    const cond = parseConditions(showInput.conditions);
+    const minCheck = checkMinimumFee(quote, artist.minimumFeeCents);
+    return {
+      artistId: artist.id,
+      artistTeamId,
+      venueId: venue?.id ?? null,
+      title: showInput.title,
+      ...schedule,
+      city: showInput.city ?? venue?.city ?? null,
+      region: showInput.region ?? venue?.region ?? null,
+      country: showInput.country ?? venue?.country ?? null,
+      ...quote,
+      minimumFeeRefCents: artist.minimumFeeCents,
+      belowMinimumAcknowledged: minCheck.below,
+      riderTitle: cond?.riderTitle ?? artist.defaultRiderTitle ?? null,
+      riderText: cond?.riderText ?? artist.defaultRiderText ?? null,
+      riderCustomized: cond?.riderCustomized ?? false,
+      exclusivityActive: cond?.exclusivityActive ?? false,
+      exclusivityScope: cond?.exclusivityScope ?? null,
+      exclusivityStart: cond?.exclusivityStart ?? null,
+      exclusivityEnd: cond?.exclusivityEnd ?? null,
+      exclusivityNote: cond?.exclusivityNote ?? null,
+      soundcheckActive: cond?.soundcheckActive ?? false,
+      soundcheckDate: cond?.soundcheckDate ?? null,
+      soundcheckTime: cond?.soundcheckTime ?? null,
+      soundcheckNote: cond?.soundcheckNote ?? null,
+      rehearsalActive: cond?.rehearsalActive ?? false,
+      rehearsalDate: cond?.rehearsalDate ?? null,
+      rehearsalTime: cond?.rehearsalTime ?? null,
+      rehearsalNote: cond?.rehearsalNote ?? null,
+    };
+  });
+
+  let resolved;
+  try {
+    resolved = validatePricingIntegrity({
+      priceMode,
+      packageComposition,
+      packageTotalCents,
+      packageFeeCents,
+      packageLogisticsCents,
+      shows: preparedShows,
+    });
+  } catch (error) {
+    domainError(error);
+  }
+
+  const plan = parseInstallmentRows(cmd.installments, resolved.total);
+
+  const created = await tx.deal.create({
+    data: {
+      requestId: cmd.requestId ?? null,
+      teamId: team.id,
+      commercialOrigin: origin,
+      ownerPersonId,
+      createdByPersonId: session.identity.personId,
+      clientId: client.id,
+      priceMode,
+      packageComposition,
+      packageTotalCents,
+      packageFeeCents,
+      packageLogisticsCents,
+      terms: cmd.terms ?? null,
+      shows: { create: preparedShows },
+      installments: {
+        create: plan.items.map(item => ({
+          position: item.position,
+          amountCents: item.amountCents,
+          percentUnits: item.percentUnits,
+          dueDate: item.dueDate,
+        })),
+      },
+    },
+    select: { id: true, shows: { select: { id: true, title: true } } },
+  });
+
+  const summary = `Negociação criada · ${created.shows.map(s => s.title).join(' / ')} · ${formatCents(resolved.total)}`;
+  await recordRevision(tx, session, created.id, 'deal.created', summary, {
+    clientId: client.id,
+    clientName: client.name,
+    ownerPersonId,
+    createdByPersonId: session.identity.personId,
+    commercialOrigin: origin,
+    priceMode,
+    totalCents: serializeBigInt(resolved.total),
+    showIds: created.shows.map(s => s.id),
+  });
+  await auditLog(tx, session, {
+    teamId: team.id,
+    action: cmd.action,
+    entity: 'deal',
+    entityId: created.id,
+    label: created.shows[0]?.title ?? client.name,
+    after: {
+      clientId: client.id,
+      ownerPersonId,
+      createdByPersonId: session.identity.personId,
+      totalCents: serializeBigInt(resolved.total),
+      shows: created.shows.length,
+    },
+  });
+
+  return { id: created.id };
+}
+
+export async function updateDealPricing(tx: Tx, session: Session, cmd: Extract<Command, { action: 'deal.pricing.update' }>) {
+  const deal = await loadDealForMutation(tx, cmd.id);
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal))) throw forbidden();
+  if (deal.revision !== cmd.revision) throw changed();
+
+  const priorResolved = resolveDealTotal(deal);
+  const isPacket = deal.shows.length > 1;
+  const priceMode: DealPriceMode = isPacket ? cmd.priceMode : 'PACKAGE';
+
+  let packageTotalCents: bigint | null = null;
+  let packageFeeCents: bigint | null = null;
+  let packageLogisticsCents: bigint | null = null;
+  let packageComposition: PricingComposition = 'GLOBAL';
+  try {
+    if (isPacket && priceMode === 'PACKAGE') {
+      packageComposition = cmd.packageComposition;
+      packageTotalCents = packageComposition === 'GLOBAL' ? parseCents(cmd.packageTotal ?? null, 'Valor do pacote') : null;
+      packageFeeCents = parseCents(cmd.packageFee ?? null, 'Cachê do pacote');
+      packageLogisticsCents =
+        packageComposition === 'FEE' || packageComposition === 'CLIENT_LOGISTICS'
+          ? null
+          : parseCents(cmd.packageLogistics ?? null, 'Logística do pacote');
+    } else if (isPacket && priceMode === 'INDIVIDUAL') {
+      if (cmd.packageTotal || cmd.packageFee || cmd.packageLogistics || cmd.packageComposition !== 'GLOBAL') {
+        throw new RangeError(
+          'Este acordo usa preço por apresentação. Ajuste os valores individuais ou altere explicitamente para Preço do pacote.',
+        );
+      }
+    }
+  } catch (error) {
+    domainError(error);
+  }
+
+  const nextShows = deal.shows.map(show => {
+    const override = cmd.showQuotes?.[show.id];
+    if (!override) {
+      return {
+        id: show.id,
+        pricingComposition: show.pricingComposition,
+        priceCents: show.priceCents,
+        feeCents: show.feeCents,
+        logisticsCents: show.logisticsCents,
+        minimumFeeCents: show.artist.minimumFeeCents,
+      };
+    }
+    const parsed = parseShowQuote(override);
+    return {
+      id: show.id,
+      ...parsed,
+      minimumFeeCents: show.artist.minimumFeeCents,
+    };
+  });
+
+  // Validar que nenhum showId desconhecido foi enviado em showQuotes
+  if (cmd.showQuotes) {
+    const knownIds = new Set(deal.shows.map(s => s.id));
+    for (const showId of Object.keys(cmd.showQuotes)) {
+      if (!knownIds.has(showId)) throw new Problem(404, 'Apresentação informada não pertence a este acordo.');
+    }
+  }
+
+  let nextResolved;
+  try {
+    nextResolved = validatePricingIntegrity({
+      priceMode,
+      packageComposition,
+      packageTotalCents,
+      packageFeeCents,
+      packageLogisticsCents,
+      shows: nextShows,
+    });
+  } catch (error) {
+    domainError(error);
+  }
+
+  const plan =
+    cmd.installments !== undefined
+      ? parseInstallmentRows(cmd.installments, nextResolved.total, deal.installments, priorResolved.total)
+      : parseInstallmentRows(
+          deal.installments.map(item => ({
+            source: 'saved' as const,
+            amount: item.amountCents !== null ? (Number(item.amountCents) / 100).toFixed(2).replace('.', ',') : null,
+            percent: item.percentUnits !== null ? String(Number(item.percentUnits) / 10000) : null,
+            dueDate: item.dueDate,
+          })),
+          nextResolved.total,
+          deal.installments,
+          priorResolved.total,
+        );
+
+  await tx.deal.update({
+    where: { id: deal.id },
+    data: {
+      priceMode,
+      packageComposition,
+      packageTotalCents,
+      packageFeeCents,
+      packageLogisticsCents,
+      terms: cmd.terms !== undefined ? cmd.terms : deal.terms,
+      revision: { increment: 1 },
+    },
+  });
+
+  for (const s of nextShows) {
+    const orig = deal.shows.find(x => x.id === s.id)!;
+    const minCheck = checkMinimumFee(s, s.minimumFeeCents);
+    if (
+      orig.pricingComposition !== s.pricingComposition ||
+      orig.priceCents !== s.priceCents ||
+      orig.feeCents !== s.feeCents ||
+      orig.logisticsCents !== s.logisticsCents
+    ) {
+      await tx.show.update({
+        where: { id: s.id },
+        data: {
+          pricingComposition: s.pricingComposition,
+          priceCents: s.priceCents,
+          feeCents: s.feeCents,
+          logisticsCents: s.logisticsCents,
+          belowMinimumAcknowledged: minCheck.below,
+          revision: { increment: 1 },
+        },
+      });
+    }
+  }
+
+  if (cmd.installments !== undefined) {
+    await tx.dealInstallment.deleteMany({ where: { dealId: deal.id } });
+    if (plan.items.length) {
+      await tx.dealInstallment.createMany({
+        data: plan.items.map(item => ({
+          dealId: deal.id,
+          position: item.position,
+          amountCents: item.amountCents,
+          percentUnits: item.percentUnits,
+          dueDate: item.dueDate,
+        })),
+      });
+    }
+  }
+
+  const summary = `Negociação atualizada · ${formatCents(priorResolved.total)} → ${formatCents(nextResolved.total)}`;
+  await recordRevision(tx, session, deal.id, 'deal.pricing.updated', summary, {
+    before: {
+      priceMode: deal.priceMode,
+      totalCents: serializeBigInt(priorResolved.total),
+      shows: deal.shows.map(s => ({ id: s.id, mode: s.pricingComposition, valueCents: serializeBigInt(resolveShowValue(s)) })),
+    },
+    after: {
+      priceMode,
+      totalCents: serializeBigInt(nextResolved.total),
+      shows: nextShows.map(s => ({ id: s.id, mode: s.pricingComposition, valueCents: serializeBigInt(resolveShowValue(s)) })),
+      installmentsUpdated: cmd.installments !== undefined,
+    },
+  });
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'deal',
+    entityId: deal.id,
+    label: deal.shows[0]?.title ?? deal.client.name,
+    before: { totalCents: serializeBigInt(priorResolved.total), priceMode: deal.priceMode },
+    after: { totalCents: serializeBigInt(nextResolved.total), priceMode },
+  });
+
+  return { id: deal.id };
+}
+
+export async function updateDealPartial(tx: Tx, session: Session, cmd: Extract<Command, { action: 'deal.partial.update' }>) {
+  const deal = await loadDealForMutation(tx, cmd.id);
+  if (deal.revision !== cmd.revision) throw changed();
+
+  let feeCents: bigint | null;
+  let logisticsCents: bigint | null;
+  try {
+    feeCents = parseCents(cmd.fee ?? null, 'Cachê conhecido');
+    logisticsCents = parseCents(cmd.logistics ?? null, 'Logística conhecida');
+  } catch (error) {
+    domainError(error);
+  }
+
+  const isPacket = deal.shows.length > 1;
+  if (!cmd.showId && isPacket) {
+    if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal))) throw forbidden();
+    if (deal.priceMode !== 'PACKAGE' || deal.packageComposition !== 'GLOBAL') {
+      throw new Problem(422, 'A complementação parcial aplica-se apenas a pacotes em valor total.');
+    }
+    if (deal.packageTotalCents !== null && (feeCents ?? 0n) + (logisticsCents ?? 0n) > deal.packageTotalCents) {
+      throw new Problem(422, 'Os componentes conhecidos excedem o valor total combinado do pacote.');
+    }
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: { packageFeeCents: feeCents, packageLogisticsCents: logisticsCents, revision: { increment: 1 } },
+    });
+    await recordRevision(tx, session, deal.id, 'deal.partial.updated', 'Composição conhecida do pacote complementada (total preservado)', {
+      before: { feeCents: serializeBigInt(deal.packageFeeCents), logisticsCents: serializeBigInt(deal.packageLogisticsCents) },
+      after: { feeCents: serializeBigInt(feeCents), logisticsCents: serializeBigInt(logisticsCents) },
+    });
+    await auditLog(tx, session, {
+      teamId: deal.teamId,
+      action: cmd.action,
+      entity: 'deal',
+      entityId: deal.id,
+      after: { feeCents: serializeBigInt(feeCents), logisticsCents: serializeBigInt(logisticsCents) },
+    });
+    return { id: deal.id };
+  }
+
+  const targetShow = cmd.showId ? deal.shows.find(s => s.id === cmd.showId) : deal.shows[0];
+  if (!targetShow) throw missing();
+  if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(deal), targetShow)) throw forbidden();
+  if (targetShow.pricingComposition !== 'GLOBAL') {
+    throw new Problem(422, 'A complementação parcial aplica-se apenas a composições em valor total.');
+  }
+  if (targetShow.priceCents !== null && (feeCents ?? 0n) + (logisticsCents ?? 0n) > targetShow.priceCents) {
+    throw new Problem(422, 'Os componentes conhecidos excedem o valor negociado desta apresentação.');
+  }
+  await tx.show.update({
+    where: { id: targetShow.id },
+    data: { feeCents, logisticsCents, revision: { increment: 1 } },
+  });
+  await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'show.partial.updated',
+    `Composição conhecida complementada · ${targetShow.artist.name}`,
+    {
+      before: { feeCents: serializeBigInt(targetShow.feeCents), logisticsCents: serializeBigInt(targetShow.logisticsCents) },
+      after: { feeCents: serializeBigInt(feeCents), logisticsCents: serializeBigInt(logisticsCents) },
+    },
+    targetShow.id,
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: targetShow.id,
+    after: { feeCents: serializeBigInt(feeCents), logisticsCents: serializeBigInt(logisticsCents) },
+  });
+  return { id: deal.id };
+}
+
+export async function updateDealPacts(tx: Tx, session: Session, cmd: Extract<Command, { action: 'deal.pacts.update' }>) {
+  const deal = await loadDealForMutation(tx, cmd.id);
+  if (deal.revision !== cmd.revision) throw changed();
+  if (deal.shows.length < 2 || deal.priceMode !== 'PACKAGE') {
+    throw new Problem(422, 'Valores individuais pactuados aplicam-se apenas a pacotes com mais de uma apresentação.');
+  }
+
+  const nextMap = new Map<string, bigint | null>();
+  try {
+    for (const [showId, raw] of Object.entries(cmd.values)) {
+      const show = deal.shows.find(s => s.id === showId);
+      if (!show) throw new Problem(404, 'Apresentação informada não pertence a este acordo.');
+      if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(deal), show)) throw forbidden();
+      nextMap.set(showId, parseCents(raw ?? null, `Valor pactuado de ${show.artist.name}`));
+    }
+  } catch (error) {
+    domainError(error);
+  }
+
+  const pkgTotal = resolveDealTotal(deal).total;
+  const sum = deal.shows.reduce((acc, s) => {
+    const val = nextMap.has(s.id) ? nextMap.get(s.id)! : resolveShowValue(s);
+    return acc + (val ?? 0n);
+  }, 0n);
+  if (pkgTotal !== null && sum > pkgTotal) {
+    throw new Problem(422, 'Os valores individuais pactuados excedem o total acordado do pacote.');
+  }
+
+  const diffs: Record<string, string | null> = {};
+  for (const s of deal.shows) {
+    if (!nextMap.has(s.id)) continue;
+    const priceCents = nextMap.get(s.id)!;
+    await tx.show.update({
+      where: { id: s.id },
+      data: { pricingComposition: 'GLOBAL', priceCents, revision: { increment: 1 } },
+    });
+    diffs[s.artist.name] = serializeBigInt(priceCents);
+  }
+  await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+  await recordRevision(tx, session, deal.id, 'deal.pacts.updated', 'Valores individuais pactuados atualizados (sem rateio)', {
+    values: diffs,
+  });
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'deal',
+    entityId: deal.id,
+    after: { values: diffs },
+  });
+  return { id: deal.id };
+}
+
+export async function updateDealInstallments(tx: Tx, session: Session, cmd: Extract<Command, { action: 'deal.installments.update' }>) {
+  const deal = await loadDealForMutation(tx, cmd.id);
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal))) throw forbidden();
+  if (deal.revision !== cmd.revision) throw changed();
+
+  const priorResolved = resolveDealTotal(deal);
+  const isPacket = deal.shows.length > 1;
+  let nextTotal = priorResolved.total;
+
+  // HARM-C02: ajuste conjunto inline só é permitido quando um único campo representa a composição ativa sem perda.
+  if (cmd.jointPackageTotal !== undefined && cmd.jointPackageTotal !== null && cmd.jointPackageTotal !== '') {
+    if (!isPacket || deal.priceMode !== 'PACKAGE' || deal.packageComposition === 'BREAKDOWN') {
+      throw new Problem(422, 'Revise o valor na edição completa da negociação para preservar a composição ativa.');
+    }
+    let parsed: bigint | null;
+    try {
+      parsed = parseCents(cmd.jointPackageTotal, 'Novo valor do pacote');
+    } catch (error) {
+      domainError(error);
+    }
+    if (deal.packageComposition === 'GLOBAL') {
+      if (parsed !== null && (deal.packageFeeCents ?? 0n) + (deal.packageLogisticsCents ?? 0n) > parsed) {
+        throw new Problem(422, 'O novo total fica abaixo dos componentes já conhecidos do pacote.');
+      }
+      await tx.deal.update({ where: { id: deal.id }, data: { packageTotalCents: parsed } });
+      nextTotal = parsed;
+    } else {
+      await tx.deal.update({ where: { id: deal.id }, data: { packageFeeCents: parsed } });
+      nextTotal = parsed;
+    }
+  } else if (cmd.jointShowPrice !== undefined && cmd.jointShowPrice !== null && cmd.jointShowPrice !== '') {
+    if (isPacket || deal.shows[0].pricingComposition !== 'GLOBAL') {
+      throw new Problem(422, 'Revise o valor na edição completa da negociação para preservar a composição ativa.');
+    }
+    let parsed: bigint | null;
+    try {
+      parsed = parseCents(cmd.jointShowPrice, 'Novo valor comercial');
+    } catch (error) {
+      domainError(error);
+    }
+    if (parsed !== null && (deal.shows[0].feeCents ?? 0n) + (deal.shows[0].logisticsCents ?? 0n) > parsed) {
+      throw new Problem(422, 'O novo valor fica abaixo dos componentes já conhecidos.');
+    }
+    await tx.show.update({ where: { id: deal.shows[0].id }, data: { priceCents: parsed, revision: { increment: 1 } } });
+    nextTotal = parsed;
+  } else if (cmd.jointShowFee !== undefined && cmd.jointShowFee !== null && cmd.jointShowFee !== '') {
+    if (isPacket || !['FEE', 'CLIENT_LOGISTICS'].includes(deal.shows[0].pricingComposition)) {
+      throw new Problem(422, 'Revise o valor na edição completa da negociação para preservar a composição ativa.');
+    }
+    let parsed: bigint | null;
+    try {
+      parsed = parseCents(cmd.jointShowFee, 'Novo cachê');
+    } catch (error) {
+      domainError(error);
+    }
+    await tx.show.update({ where: { id: deal.shows[0].id }, data: { feeCents: parsed, revision: { increment: 1 } } });
+    nextTotal = parsed;
+  }
+
+  const plan = parseInstallmentRows(cmd.installments, nextTotal, deal.installments, priorResolved.total);
+  await tx.dealInstallment.deleteMany({ where: { dealId: deal.id } });
+  if (plan.items.length) {
+    await tx.dealInstallment.createMany({
+      data: plan.items.map(item => ({
+        dealId: deal.id,
+        position: item.position,
+        amountCents: item.amountCents,
+        percentUnits: item.percentUnits,
+        dueDate: item.dueDate,
+      })),
+    });
+  }
+  await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'deal.installments.updated',
+    `Parcelas combinadas atualizadas · ${plan.items.length} parcela(s) · total ${formatCents(plan.sum)}`,
+    {
+      totalCents: serializeBigInt(nextTotal),
+      installmentSumCents: serializeBigInt(plan.sum),
+      count: plan.items.length,
+    },
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'deal',
+    entityId: deal.id,
+    after: { totalCents: serializeBigInt(nextTotal), installments: plan.items.length, sumCents: serializeBigInt(plan.sum) },
+  });
+  return { id: deal.id };
+}
+
+export async function replaceDealClient(tx: Tx, session: Session, cmd: Extract<Command, { action: 'deal.client.replace' }>) {
+  const deal = await loadDealForMutation(tx, cmd.id);
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal))) throw forbidden();
+  if (deal.revision !== cmd.revision) throw changed();
+  if (deal.clientId === cmd.clientId) return { id: deal.id };
+
+  const nextClient = await verifyClientForOwner(tx, session, deal.teamId, deal.ownerPersonId, cmd.clientId);
+  await tx.deal.update({
+    where: { id: deal.id },
+    data: { clientId: nextClient.id, revision: { increment: 1 } },
+  });
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'deal.client.replaced',
+    `Cliente substituído: ${deal.client.name} → ${nextClient.name}`,
+    {
+      before: { clientId: deal.client.id, clientName: deal.client.name },
+      after: { clientId: nextClient.id, clientName: nextClient.name },
+    },
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'deal',
+    entityId: deal.id,
+    label: nextClient.name,
+    before: { clientId: deal.client.id, name: deal.client.name },
+    after: { clientId: nextClient.id, name: nextClient.name },
+  });
+  return { id: deal.id };
+}
+
+export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<Command, { action: 'show.include' }>) {
+  const deal = await loadDealForMutation(tx, cmd.dealId);
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal))) throw forbidden();
+  if (deal.revision !== cmd.dealRevision) throw changed();
+  if (!canActOnArtist(session.identity, session.teamId, 'commercial.sell', cmd.show.artistId)) {
+    throw new Problem(403, 'Você não possui escopo comercial para o artista selecionado.');
+  }
+
+  const artist = await tx.artist.findFirst({
+    where: { id: cmd.show.artistId, teams: { some: { team: participant } } },
+    include: { teams: { where: { team: participant }, select: { teamId: true } } },
+  });
+  if (!artist) throw missing();
+
+  const venue = cmd.show.venueId
+    ? await tx.venue.findFirst({ where: { id: cmd.show.venueId, team: participant }, select: { id: true, city: true, region: true, country: true } })
+    : null;
+  if (cmd.show.venueId && !venue) throw missing();
+
+  const schedule = parseSchedule(cmd.show);
+  const quote = parseShowQuote(cmd.show);
+  const cond = parseConditions(cmd.show.conditions);
+  const artistTeamId = artist.teams.some(t => t.teamId === deal.teamId) ? deal.teamId : artist.teams[0].teamId;
+
+  const created = await tx.show.create({
+    data: {
+      dealId: deal.id,
+      artistId: artist.id,
+      artistTeamId,
+      venueId: venue?.id ?? null,
+      title: cmd.show.title,
+      ...schedule,
+      city: cmd.show.city ?? venue?.city ?? null,
+      region: cmd.show.region ?? venue?.region ?? null,
+      country: cmd.show.country ?? venue?.country ?? null,
+      ...quote,
+      minimumFeeRefCents: artist.minimumFeeCents,
+      belowMinimumAcknowledged: checkMinimumFee(quote, artist.minimumFeeCents).below,
+      riderTitle: cond?.riderTitle ?? artist.defaultRiderTitle ?? null,
+      riderText: cond?.riderText ?? artist.defaultRiderText ?? null,
+      riderCustomized: cond?.riderCustomized ?? false,
+      exclusivityActive: cond?.exclusivityActive ?? false,
+      exclusivityScope: cond?.exclusivityScope ?? null,
+      exclusivityStart: cond?.exclusivityStart ?? null,
+      exclusivityEnd: cond?.exclusivityEnd ?? null,
+      exclusivityNote: cond?.exclusivityNote ?? null,
+      soundcheckActive: cond?.soundcheckActive ?? false,
+      soundcheckDate: cond?.soundcheckDate ?? null,
+      soundcheckTime: cond?.soundcheckTime ?? null,
+      soundcheckNote: cond?.soundcheckNote ?? null,
+      rehearsalActive: cond?.rehearsalActive ?? false,
+      rehearsalDate: cond?.rehearsalDate ?? null,
+      rehearsalTime: cond?.rehearsalTime ?? null,
+      rehearsalNote: cond?.rehearsalNote ?? null,
+    },
+    select: { id: true, title: true },
+  });
+
+  // Se o acordo antes era unitário com preço próprio na 1ª apresentação, promove para INDIVIDUAL preservando valor dela sem inventar rateio.
+  if (deal.shows.length === 1 && resolveShowValue(deal.shows[0]) !== null) {
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: { priceMode: 'INDIVIDUAL', packageComposition: 'GLOBAL', packageTotalCents: null, packageFeeCents: null, packageLogisticsCents: null, revision: { increment: 1 } },
+    });
+  } else {
+    await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+  }
+
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'show.included',
+    `Apresentação incluída em negociação: ${artist.name} · ${created.title}`,
+    { showId: created.id, artistId: artist.id, commercialDate: schedule.commercialDate },
+    created.id,
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: created.id,
+    label: created.title,
+    after: { dealId: deal.id, artistId: artist.id, commercialDate: schedule.commercialDate },
+  });
+  return { id: deal.id, showId: created.id };
+}
+
+async function loadShowForMutation(tx: Tx, showId: string) {
+  const show = await tx.show.findFirst({
+    where: { id: showId, deal: { team: participant } },
+    include: {
+      artist: { select: { id: true, name: true } },
+      deal: {
+        include: {
+          shows: { select: { id: true, artistId: true, artistTeamId: true } },
+        },
+      },
+    },
+  });
+  if (!show) throw missing();
+  return show;
+}
+
+export async function updateShowIdentity(tx: Tx, session: Session, cmd: Extract<Command, { action: 'show.identity.update' }>) {
+  const show = await loadShowForMutation(tx, cmd.id);
+  if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
+  if (show.revision !== cmd.revision) throw changed();
+  if (show.title === cmd.title) return { id: show.dealId };
+
+  await tx.show.update({ where: { id: show.id }, data: { title: cmd.title, revision: { increment: 1 } } });
+  await recordRevision(tx, session, show.dealId, 'show.identity.updated', `Nome do evento: ${show.title} → ${cmd.title}`, {
+    before: { title: show.title },
+    after: { title: cmd.title },
+  }, show.id);
+  await auditLog(tx, session, {
+    teamId: show.deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: show.id,
+    label: cmd.title,
+    before: { name: show.title },
+    after: { name: cmd.title },
+  });
+  return { id: show.dealId };
+}
+
+export async function updateShowSchedule(tx: Tx, session: Session, cmd: Extract<Command, { action: 'show.schedule.update' }>) {
+  const show = await loadShowForMutation(tx, cmd.id);
+  if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
+  if (show.revision !== cmd.revision) throw changed();
+  if (show.phase === 'POSTPONED' || show.phase === 'EXPIRED') {
+    throw new Problem(422, 'Use a ação de reagendamento ou recuperação para definir uma nova data.');
+  }
+
+  const next = parseSchedule(cmd);
+  if (show.confirmedEvidenceId && !next.commercialDate) {
+    throw new Problem(422, 'Preserve uma data para o compromisso confirmado ou registre o adiamento.');
+  }
+  const slotChanged =
+    show.commercialDate !== next.commercialDate ||
+    show.clockTime !== next.clockTime ||
+    show.overnight !== next.overnight;
+  if (show.confirmedEvidenceId && show.phase === 'ACTIVE' && slotChanged) {
+    await assertShowsNotUnavailable(tx, [{ ...next, id: show.id, artistId: show.artistId, artistName: show.artist.name }]);
+  }
+
+  await tx.show.update({
+    where: { id: show.id },
+    data: { ...next, revision: { increment: 1 } },
+  });
+  await recordRevision(
+    tx,
+    session,
+    show.dealId,
+    'show.schedule.updated',
+    `Data e horário ajustados · ${show.artist.name}: ${formatCivilDate(show.commercialDate)} → ${formatCivilDate(next.commercialDate)}`,
+    {
+      before: { commercialDate: show.commercialDate, clockTime: show.clockTime, overnight: show.overnight, effectiveDate: show.effectiveDate },
+      after: next,
+    },
+    show.id,
+  );
+  await auditLog(tx, session, {
+    teamId: show.deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: show.id,
+    label: show.title,
+    before: { commercialDate: show.commercialDate, clockTime: show.clockTime, overnight: show.overnight },
+    after: { commercialDate: next.commercialDate, clockTime: next.clockTime, overnight: next.overnight },
+  });
+  return { id: show.dealId };
+}
+
+export async function updateShowLocation(tx: Tx, session: Session, cmd: Extract<Command, { action: 'show.location.update' }>) {
+  const show = await loadShowForMutation(tx, cmd.id);
+  if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
+  if (show.revision !== cmd.revision) throw changed();
+
+  const venue = cmd.venueId
+    ? await tx.venue.findFirst({ where: { id: cmd.venueId, team: participant }, select: { id: true, name: true, city: true, region: true, country: true } })
+    : null;
+  if (cmd.venueId && !venue) throw missing();
+
+  const city = cmd.city ?? venue?.city ?? null;
+  const region = cmd.region ?? venue?.region ?? null;
+  const country = cmd.country ?? venue?.country ?? null;
+  await tx.show.update({
+    where: { id: show.id },
+    data: { venueId: venue?.id ?? null, city, region, country, revision: { increment: 1 } },
+  });
+  await recordRevision(tx, session, show.dealId, 'show.location.updated', `Local atualizado · ${venue?.name ?? city ?? 'A definir'}`, {
+    before: { venueId: show.venueId, city: show.city, region: show.region },
+    after: { venueId: venue?.id ?? null, city, region },
+  }, show.id);
+  await auditLog(tx, session, {
+    teamId: show.deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: show.id,
+    label: show.title,
+    after: { venueId: venue?.id ?? null, city },
+  });
+  return { id: show.dealId };
+}
+
+export async function updateShowConditions(tx: Tx, session: Session, cmd: Extract<Command, { action: 'show.conditions.update' }>) {
+  const show = await loadShowForMutation(tx, cmd.id);
+  if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
+  if (show.revision !== cmd.revision) throw changed();
+
+  const parsed = parseConditions(cmd.conditions)!;
+  await tx.show.update({
+    where: { id: show.id },
+    data: { ...parsed, revision: { increment: 1 } },
+  });
+  await recordRevision(tx, session, show.dealId, 'show.conditions.updated', `Condições especiais revisadas · ${show.artist.name}`, {
+    after: parsed,
+  }, show.id);
+  await auditLog(tx, session, {
+    teamId: show.deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: show.id,
+    label: show.title,
+    after: { riderTitle: parsed.riderTitle, exclusivityActive: parsed.exclusivityActive, soundcheckActive: parsed.soundcheckActive, rehearsalActive: parsed.rehearsalActive },
+  });
+  return { id: show.dealId };
+}
+
+export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Command, { action: 'show.phase.set' }>) {
+  const show = await loadShowForMutation(tx, cmd.id);
+  if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
+  if (show.revision !== cmd.revision) throw changed();
+
+  const allowedTargets =
+    show.phase === 'ACTIVE'
+      ? ['POSTPONED', 'CANCELED']
+      : show.phase === 'POSTPONED' || show.phase === 'EXPIRED'
+        ? ['ACTIVE', 'CANCELED']
+        : [];
+  if (!allowedTargets.includes(cmd.phase)) {
+    throw new Problem(422, 'Esta transição de situação não se aplica ao estado atual da apresentação.');
+  }
+
+  if (cmd.phase === 'POSTPONED') {
+    await tx.show.update({
+      where: { id: show.id },
+      data: {
+        phase: 'POSTPONED',
+        priorCommercialDate: show.commercialDate,
+        priorClockTime: show.clockTime,
+        priorOvernight: show.overnight,
+        commercialDate: null,
+        clockTime: null,
+        overnight: false,
+        effectiveDate: null,
+        revision: { increment: 1 },
+      },
+    });
+    await recordRevision(
+      tx,
+      session,
+      show.dealId,
+      'show.postponed',
+      `Apresentação adiada · ${show.artist.name} (data anterior: ${formatCivilDate(show.commercialDate)})`,
+      { priorCommercialDate: show.commercialDate, priorClockTime: show.clockTime, note: cmd.note ?? null },
+      show.id,
+    );
+  } else if (cmd.phase === 'CANCELED') {
+    await tx.show.update({
+      where: { id: show.id },
+      data: { phase: 'CANCELED', revision: { increment: 1 } },
+    });
+    await recordRevision(
+      tx,
+      session,
+      show.dealId,
+      'show.canceled',
+      `Apresentação cancelada · ${show.artist.name} (evidências e histórico preservados)`,
+      { commercialDate: show.commercialDate, confirmed: Boolean(show.confirmedEvidenceId), note: cmd.note ?? null },
+      show.id,
+    );
+  } else {
+    const next = parseSchedule(cmd);
+    if (show.phase === 'POSTPONED' && show.confirmedEvidenceId && !next.commercialDate) {
+      throw new Problem(422, 'Informe a nova data acordada para reagendar o compromisso confirmado.');
+    }
+    if (show.phase === 'EXPIRED' && next.commercialDate && next.commercialDate === show.commercialDate) {
+      throw new Problem(422, 'Informe uma nova data ou deixe a data a definir para recuperar a negociação.');
+    }
+    if (show.phase === 'POSTPONED' && next.commercialDate && next.commercialDate === show.priorCommercialDate && !cmd.retainPriorDate) {
+      throw new Problem(422, 'Para retornar à data anterior, indique que ela foi novamente acordada.');
+    }
+    if (show.confirmedEvidenceId && next.commercialDate) {
+      await assertShowsNotUnavailable(tx, [{ ...next, id: show.id, artistId: show.artistId, artistName: show.artist.name }]);
+    }
+    await tx.show.update({
+      where: { id: show.id },
+      data: {
+        phase: 'ACTIVE',
+        ...next,
+        revision: { increment: 1 },
+      },
+    });
+    const label = show.phase === 'EXPIRED' ? 'Negociação recuperada' : 'Apresentação reagendada';
+    await recordRevision(
+      tx,
+      session,
+      show.dealId,
+      show.phase === 'EXPIRED' ? 'show.recovered' : 'show.rescheduled',
+      `${label} · ${show.artist.name}: ${formatCivilDate(show.priorCommercialDate ?? show.commercialDate)} → ${formatCivilDate(next.commercialDate)}`,
+      { after: next, note: cmd.note ?? null },
+      show.id,
+    );
+  }
+
+  await auditLog(tx, session, {
+    teamId: show.deal.teamId,
+    action: cmd.action,
+    entity: 'show',
+    entityId: show.id,
+    label: show.title,
+    before: { phase: show.phase, commercialDate: show.commercialDate },
+    after: { phase: cmd.phase, commercialDate: cmd.commercialDate ?? null },
+    reason: cmd.note ?? null,
+  });
+  return { id: show.dealId };
+}
+
+export async function recordSignalEvidence(tx: Tx, session: Session, cmd: Extract<Command, { action: 'evidence.signal.record' }>) {
+  const deal = await loadDealForMutation(tx, cmd.dealId);
+  const existing = await tx.commercialEvidence.findUnique({ where: { requestId: cmd.requestId }, include: { scopes: true } });
+  if (existing) {
+    if (existing.dealId !== deal.id || !canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal), existing.scopes.map(s => s.showId))) {
+      throw forbidden();
+    }
+    return { id: deal.id, evidenceId: existing.id };
+  }
+
+  const uniqueShowIds = [...new Set(cmd.showIds)];
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal), uniqueShowIds)) throw forbidden();
+  if (deal.revision !== cmd.dealRevision) throw changed();
+
+  let amountCents: bigint | null;
+  let paidAt: string | null;
+  try {
+    amountCents = parseCents(cmd.amount, 'Valor do sinal');
+    paidAt = parseCivilDate(cmd.paidAt, 'Data do pagamento');
+  } catch (error) {
+    domainError(error);
+  }
+  if (!amountCents || amountCents <= 0n || !paidAt) {
+    throw new Problem(422, 'Informe o valor positivo e a data do pagamento ocorrido.');
+  }
+
+  const targetShows = deal.shows.filter(s => uniqueShowIds.includes(s.id));
+  const historical = Boolean(cmd.historical);
+  const eligible = (s: typeof targetShows[number]) =>
+    historical ? s.phase === 'EXPIRED' && !s.confirmedEvidenceId : s.phase === 'ACTIVE';
+  if (targetShows.length !== uniqueShowIds.length || targetShows.some(s => !eligible(s))) {
+    throw new Problem(422, 'Selecione apenas apresentações elegíveis abrangidas pelo sinal.');
+  }
+  const newlyConfirmed = targetShows.filter(s => !s.confirmedEvidenceId);
+  if (newlyConfirmed.length === 0) {
+    throw new Problem(422, 'Este fluxo registra sinal para confirmar ao menos uma apresentação ainda em negociação.');
+  }
+  const undated = newlyConfirmed.find(s => !s.commercialDate);
+  if (undated) {
+    throw new Problem(422, `Informe a data comercial de ${undated.title} antes de confirmar.`);
+  }
+  if (!historical) {
+    await assertShowsNotUnavailable(
+      tx,
+      newlyConfirmed.map(s => ({ ...s, artistName: s.artist.name })),
+    );
+  }
+
+  if (cmd.documentId) {
+    const doc = await tx.privateDocument.findFirst({
+      where: { id: cmd.documentId, dealId: deal.id, kind: 'SIGNAL_PROOF' },
+      select: { id: true },
+    });
+    if (!doc) throw new Problem(404, 'Comprovante informado não pertence a este acordo.');
+  }
+
+  const now = new Date();
+  const evidence = await tx.commercialEvidence.create({
+    data: {
+      dealId: deal.id,
+      requestId: cmd.requestId,
+      type: 'SIGNAL',
+      amountCents,
+      paidAt,
+      checkStatus: 'PENDING',
+      documentId: cmd.documentId ?? null,
+      signedDeclared: false,
+      clientIdAtRecord: deal.client.id,
+      clientNameAtRecord: deal.client.name,
+      note: cmd.note ?? null,
+      historical,
+      recordedByAccountId: session.accountId,
+      recordedByPersonId: session.identity.personId,
+      recordedAt: now,
+      scopes: {
+        create: targetShows.map(s => ({
+          showId: s.id,
+          isOriginal: true,
+          addedByPersonId: session.identity.personId,
+          addedAt: now,
+          requestId: cmd.requestId,
+        })),
+      },
+    },
+    select: { id: true },
+  });
+
+  for (const show of targetShows) {
+    await tx.show.update({
+      where: { id: show.id },
+      data: {
+        ...(show.confirmedEvidenceId ? {} : { confirmedEvidenceId: evidence.id, confirmedAt: now }),
+        ...(historical ? { phase: 'HISTORICAL' } : {}),
+        revision: { increment: 1 },
+      },
+    });
+  }
+  await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'evidence.signal.recorded',
+    `Sinal informado · ${formatCents(amountCents)} em ${formatCivilDate(paidAt)} (${targetShows.map(s => s.artist.name).join(' · ')}) · conferência financeira pendente`,
+    {
+      evidenceId: evidence.id,
+      amountCents: serializeBigInt(amountCents),
+      paidAt,
+      scope: uniqueShowIds,
+      clientAtRecord: { id: deal.client.id, name: deal.client.name },
+      documentId: cmd.documentId ?? null,
+    },
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'evidence',
+    entityId: evidence.id,
+    label: deal.shows[0]?.title ?? deal.client.name,
+    after: { dealId: deal.id, type: 'SIGNAL', amountCents: serializeBigInt(amountCents), paidAt, scope: uniqueShowIds },
+  });
+  return { id: deal.id, evidenceId: evidence.id };
+}
+
+export async function extendSignalEvidence(tx: Tx, session: Session, cmd: Extract<Command, { action: 'evidence.signal.extend' }>) {
+  const deal = await loadDealForMutation(tx, cmd.dealId);
+  const evidence = deal.evidences.find(e => e.id === cmd.evidenceId && e.type === 'SIGNAL');
+  if (!evidence) throw missing();
+
+  // Idempotência por requestId
+  const existingReplay = evidence.scopes.filter(s => s.requestId === cmd.requestId && !s.isOriginal);
+  if (existingReplay.length > 0) {
+    if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal), existingReplay.map(s => s.showId))) {
+      throw forbidden();
+    }
+    return { id: deal.id, evidenceId: evidence.id };
+  }
+
+  const existingIds = evidence.scopes.map(s => s.showId);
+  const addIds = [...new Set(cmd.showIds)];
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal), [...existingIds, ...addIds])) {
+    throw forbidden();
+  }
+  if (deal.revision !== cmd.dealRevision) throw changed();
+  if (evidence.historical || evidence.clientIdAtRecord !== deal.clientId) {
+    throw new Problem(422, 'Este sinal não é elegível para ampliação automática neste cliente ou situação.');
+  }
+
+  const targets = deal.shows.filter(s => addIds.includes(s.id));
+  if (
+    targets.length !== addIds.length ||
+    targets.some(s => s.phase !== 'ACTIVE' || s.confirmedEvidenceId !== null || existingIds.includes(s.id))
+  ) {
+    throw new Problem(422, 'Selecione apenas apresentações ativas em negociação ainda fora da abrangência deste sinal.');
+  }
+  const undated = targets.find(s => !s.commercialDate);
+  if (undated) throw new Problem(422, `Informe a data comercial de ${undated.title} antes de confirmar.`);
+
+  await assertShowsNotUnavailable(tx, targets.map(s => ({ ...s, artistName: s.artist.name })));
+
+  const now = new Date();
+  await tx.evidenceScope.createMany({
+    data: targets.map(s => ({
+      evidenceId: evidence.id,
+      showId: s.id,
+      isOriginal: false,
+      addedByPersonId: session.identity.personId,
+      addedAt: now,
+      requestId: cmd.requestId,
+    })),
+  });
+  for (const show of targets) {
+    await tx.show.update({
+      where: { id: show.id },
+      data: { confirmedEvidenceId: evidence.id, confirmedAt: now, revision: { increment: 1 } },
+    });
+  }
+  await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'evidence.signal.extended',
+    `Abrangência do sinal ampliada sem duplicar valor · ${targets.map(s => s.artist.name).join(' · ')}`,
+    {
+      evidenceId: evidence.id,
+      beforeScope: existingIds,
+      addedScope: addIds,
+    },
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'evidence',
+    entityId: evidence.id,
+    after: { dealId: deal.id, addedScope: addIds },
+  });
+  return { id: deal.id, evidenceId: evidence.id };
+}
+
+export async function recordContractEvidence(tx: Tx, session: Session, cmd: Extract<Command, { action: 'evidence.contract.record' }>) {
+  const deal = await loadDealForMutation(tx, cmd.dealId);
+  const existing = await tx.commercialEvidence.findUnique({ where: { requestId: cmd.requestId }, include: { scopes: true } });
+  if (existing) {
+    if (existing.dealId !== deal.id || !canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal), existing.scopes.map(s => s.showId))) {
+      throw forbidden();
+    }
+    return { id: deal.id, evidenceId: existing.id };
+  }
+
+  const uniqueShowIds = [...new Set(cmd.showIds)];
+  if (!canManageAgreementScope(session.identity, session.teamId, toAuthDeal(deal), uniqueShowIds)) throw forbidden();
+  if (deal.revision !== cmd.dealRevision) throw changed();
+
+  const doc = await tx.privateDocument.findFirst({
+    where: { id: cmd.documentId, dealId: deal.id, kind: 'CONTRACT_SIGNED' },
+    select: { id: true, originalName: true, sha256: true, version: true },
+  });
+  if (!doc) {
+    throw new Problem(422, 'Anexe um documento assinado válido vinculado a este acordo antes de confirmar por contrato.');
+  }
+
+  const targetShows = deal.shows.filter(s => uniqueShowIds.includes(s.id));
+  const historical = Boolean(cmd.historical);
+  const eligible = (s: typeof targetShows[number]) =>
+    historical ? s.phase === 'EXPIRED' && !s.confirmedEvidenceId : s.phase === 'ACTIVE';
+  if (targetShows.length !== uniqueShowIds.length || targetShows.some(s => !eligible(s))) {
+    throw new Problem(422, 'Selecione apenas apresentações ativas abrangidas pelo contrato assinado.');
+  }
+
+  const newlyConfirmed = targetShows.filter(s => !s.confirmedEvidenceId);
+  const undated = newlyConfirmed.find(s => !s.commercialDate);
+  if (undated) throw new Problem(422, `Informe a data comercial de ${undated.title} antes de confirmar.`);
+
+  if (!historical && newlyConfirmed.length > 0) {
+    await assertShowsNotUnavailable(tx, newlyConfirmed.map(s => ({ ...s, artistName: s.artist.name })));
+  }
+
+  const now = new Date();
+  const evidence = await tx.commercialEvidence.create({
+    data: {
+      dealId: deal.id,
+      requestId: cmd.requestId,
+      type: 'CONTRACT',
+      amountCents: null,
+      paidAt: null,
+      checkStatus: null,
+      documentId: doc.id,
+      signedDeclared: true,
+      clientIdAtRecord: deal.client.id,
+      clientNameAtRecord: deal.client.name,
+      note: cmd.note ?? null,
+      historical,
+      recordedByAccountId: session.accountId,
+      recordedByPersonId: session.identity.personId,
+      recordedAt: now,
+      scopes: {
+        create: targetShows.map(s => ({
+          showId: s.id,
+          isOriginal: true,
+          addedByPersonId: session.identity.personId,
+          addedAt: now,
+          requestId: cmd.requestId,
+        })),
+      },
+    },
+    select: { id: true },
+  });
+
+  // S25: se apresentação já foi confirmada por sinal, mantém confirmedEvidenceId original sem reconfirmar nem criar nova venda!
+  for (const show of targetShows) {
+    if (!show.confirmedEvidenceId || historical) {
+      await tx.show.update({
+        where: { id: show.id },
+        data: {
+          ...(show.confirmedEvidenceId ? {} : { confirmedEvidenceId: evidence.id, confirmedAt: now }),
+          ...(historical ? { phase: 'HISTORICAL' } : {}),
+          revision: { increment: 1 },
+        },
+      });
+    }
+  }
+  await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
+
+  await recordRevision(
+    tx,
+    session,
+    deal.id,
+    'evidence.contract.recorded',
+    `Contrato assinado anexado · ${doc.originalName} (v${doc.version}) · ${targetShows.map(s => s.artist.name).join(' · ')}`,
+    {
+      evidenceId: evidence.id,
+      documentId: doc.id,
+      documentName: doc.originalName,
+      documentVersion: doc.version,
+      sha256: doc.sha256,
+      scope: uniqueShowIds,
+      newlyConfirmedIds: newlyConfirmed.map(s => s.id),
+    },
+  );
+  await auditLog(tx, session, {
+    teamId: deal.teamId,
+    action: cmd.action,
+    entity: 'evidence',
+    entityId: evidence.id,
+    label: doc.originalName,
+    after: { dealId: deal.id, type: 'CONTRACT', documentId: doc.id, scope: uniqueShowIds },
+  });
+  return { id: deal.id, evidenceId: evidence.id };
+}
+
+export async function createUnavailability(tx: Tx, session: Session, cmd: Extract<Command, { action: 'unavailability.create' }>) {
+  const artist = await tx.artist.findFirst({
+    where: { id: cmd.artistId, teams: { some: { team: participant } } },
+    include: { teams: { where: { team: participant }, select: { teamId: true } } },
+  });
+  if (!artist) throw missing();
+  if (!canManageUnavailability(session.identity, session.teamId, artist.id, artist.personId)) {
+    throw new Problem(403, 'Somente o próprio Artista ou ADMIN Nine podem declarar indisponibilidade.');
+  }
+
+  let date: string | null;
+  try {
+    date = parseCivilDate(cmd.date, 'Data da indisponibilidade');
+  } catch (error) {
+    domainError(error);
+  }
+  if (!date) throw new Problem(422, 'Informe a data da indisponibilidade.');
+
+  const duplicate = await tx.artistUnavailability.findFirst({
+    where: { artistId: artist.id, date, active: true },
+    select: { id: true },
+  });
+  if (duplicate) {
+    throw new Problem(409, `Já existe indisponibilidade ativa para ${artist.name} em ${formatCivilDate(date)}.`);
+  }
+
+  // D01-DISPONIBILIDADE: nunca cancelar ou adiar Show confirmado automaticamente!
+  const confirmedConflict = await tx.show.findFirst({
+    where: {
+      artistId: artist.id,
+      phase: 'ACTIVE',
+      confirmedEvidenceId: { not: null },
+      OR: [{ commercialDate: date }, { effectiveDate: date }],
+    },
+    select: { id: true, title: true },
+  });
+  if (confirmedConflict) {
+    throw new Problem(
+      409,
+      `Já existe Show confirmado (${confirmedConflict.title}) em ${formatCivilDate(date)}. Trate o compromisso antes de bloquear a data.`,
+    );
+  }
+
+  const created = await tx.artistUnavailability.create({
+    data: {
+      artistId: artist.id,
+      date,
+      reason: cmd.reason,
+      createdByAccountId: session.accountId,
+      createdByPersonId: session.identity.personId,
+    },
+    select: { id: true },
+  });
+  await auditLog(tx, session, {
+    teamId: session.teamId ?? artist.teams[0]?.teamId ?? null,
+    action: cmd.action,
+    entity: 'unavailability',
+    entityId: created.id,
+    label: `${artist.name} · ${formatCivilDate(date)}`,
+    after: { artistId: artist.id, date },
+    reason: cmd.reason,
+  });
+  return { id: created.id };
+}
+
+export async function removeUnavailability(tx: Tx, session: Session, cmd: Extract<Command, { action: 'unavailability.remove' }>) {
+  const entry = await tx.artistUnavailability.findFirst({
+    where: { id: cmd.id, active: true, artist: { teams: { some: { team: participant } } } },
+    include: { artist: { select: { id: true, name: true, personId: true } } },
+  });
+  if (!entry) throw missing();
+  if (!canManageUnavailability(session.identity, session.teamId, entry.artist.id, entry.artist.personId)) {
+    throw new Problem(403, 'Somente o próprio Artista ou ADMIN Nine podem remover esta indisponibilidade.');
+  }
+  if (entry.revision !== cmd.revision) throw changed();
+
+  await tx.artistUnavailability.update({
+    where: { id: entry.id },
+    data: {
+      active: false,
+      removedByAccountId: session.accountId,
+      removedAt: new Date(),
+      removalReason: cmd.reason ?? null,
+      revision: { increment: 1 },
+    },
+  });
+  await auditLog(tx, session, {
+    action: cmd.action,
+    entity: 'unavailability',
+    entityId: entry.id,
+    label: `${entry.artist.name} · ${formatCivilDate(entry.date)}`,
+    before: { active: true, date: entry.date },
+    after: { active: false, date: entry.date },
+    reason: cmd.reason ?? null,
+  });
+  return { id: entry.id };
+}
+
+export async function updateArtistCommercial(tx: Tx, session: Session, cmd: Extract<Command, { action: 'artist.commercial.update' }>) {
+  const artist = await tx.artist.findFirst({
+    where: { id: cmd.id, teams: { some: { team: participant } } },
+    select: { id: true, name: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true, defaultRiderRevision: true },
+  });
+  if (!artist) throw missing();
+  if (!canActOnArtist(session.identity, session.teamId, 'artist.commercial.edit', artist.id)) {
+    throw forbidden();
+  }
+
+  let minimumFeeCents: bigint | null;
+  try {
+    minimumFeeCents = parseCents(cmd.minimumFee ?? null, 'Cachê mínimo');
+  } catch (error) {
+    domainError(error);
+  }
+
+  const riderChanged =
+    (cmd.defaultRiderTitle ?? null) !== artist.defaultRiderTitle ||
+    (cmd.defaultRiderText ?? null) !== artist.defaultRiderText;
+
+  await tx.artist.update({
+    where: { id: artist.id },
+    data: {
+      minimumFeeCents,
+      defaultRiderTitle: cmd.defaultRiderTitle ?? null,
+      defaultRiderText: cmd.defaultRiderText ?? null,
+      ...(riderChanged ? { defaultRiderRevision: { increment: 1 } } : {}),
+    },
+  });
+  await auditLog(tx, session, {
+    action: cmd.action,
+    entity: 'artist',
+    entityId: artist.id,
+    label: artist.name,
+    before: { minimumFeeCents: serializeBigInt(artist.minimumFeeCents), defaultRiderTitle: artist.defaultRiderTitle },
+    after: { minimumFeeCents: serializeBigInt(minimumFeeCents), defaultRiderTitle: cmd.defaultRiderTitle ?? null },
+  });
+  return { id: artist.id };
+}
+
+export async function expirePastNegotiationsTx(tx: Tx, session: Session, asOfDate?: string | null) {
+  if (!canAct(session.identity, session.teamId, 'commercial.read')) throw forbidden();
+  let refDate: string;
+  try {
+    refDate = parseCivilDate(asOfDate ?? null, 'Data de referência') ?? todaySaoPaulo();
+  } catch (error) {
+    domainError(error);
+  }
+
+  const candidates = await tx.show.findMany({
+    where: {
+      phase: 'ACTIVE',
+      confirmedEvidenceId: null,
+      commercialDate: { not: null },
+      deal: {
+        team: participant,
+        ...(session.teamId ? { teamId: session.teamId } : {}),
+      },
+    },
+    include: {
+      artist: { select: { name: true } },
+      deal: { include: { shows: { select: { id: true, artistId: true, artistTeamId: true } } } },
+    },
+  });
+
+  const authorized = candidates.filter(show =>
+    canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show),
+  );
+  const expiredIds = findExpiredShowIds(authorized, refDate);
+  for (const showId of expiredIds) {
+    const show = authorized.find(s => s.id === showId)!;
+    await tx.show.update({
+      where: { id: show.id },
+      data: { phase: 'EXPIRED', revision: { increment: 1 } },
+    });
+    await recordRevision(
+      tx,
+      session,
+      show.dealId,
+      'show.expired',
+      `Negociação encerrada por data passada · ${show.artist.name} (${formatCivilDate(show.commercialDate)})`,
+      { commercialDate: show.commercialDate, effectiveDate: show.effectiveDate, asOfDate: refDate },
+      show.id,
+    );
+    await auditLog(tx, session, {
+      teamId: show.deal.teamId,
+      action: 'negotiations.expire',
+      entity: 'show',
+      entityId: show.id,
+      label: show.title,
+      before: { phase: 'ACTIVE' },
+      after: { phase: 'EXPIRED', asOfDate: refDate },
+    });
+  }
+  return { expiredCount: expiredIds.length, expiredIds };
+}
+
+// ============================================================================
+// Leitores (executados em readAs com RepeatableRead)
+// ============================================================================
+
+async function loadRadarPool(tx: Tx, artistIds: readonly string[]): Promise<RadarCandidate[]> {
+  if (!artistIds.length) return [];
+  const rows = await tx.show.findMany({
+    where: {
+      artistId: { in: [...artistIds] },
+      phase: 'ACTIVE',
+      commercialDate: { not: null },
+      deal: { team: participant },
+    },
+    select: {
+      id: true,
+      artistId: true,
+      title: true,
+      commercialDate: true,
+      clockTime: true,
+      overnight: true,
+      effectiveDate: true,
+      durationMinutes: true,
+      city: true,
+      phase: true,
+      confirmedEvidenceId: true,
+    },
+  });
+  return rows.map(row => ({
+    ...row,
+    confirmed: row.confirmedEvidenceId !== null,
+  }));
+}
+
+export async function listAgenda(
+  tx: Tx,
+  session: Session,
+  filters: { artistId?: string; status?: string; month?: string } = {},
+) {
+  if (!canAct(session.identity, session.teamId, 'agenda.read')) throw forbidden();
+  const isArtistOnly = !session.identity.nineAdmin && session.roles.every(r => r === 'ARTIST');
+
+  const rawShows = await tx.show.findMany({
+    where: {
+      deal: { team: participant },
+      ...(filters.artistId ? { artistId: filters.artistId } : {}),
+    },
+    include: {
+      artist: { select: { id: true, name: true, personId: true } },
+      venue: { select: { id: true, name: true, city: true, region: true } },
+      deal: {
+        select: {
+          id: true,
+          teamId: true,
+          commercialOrigin: true,
+          ownerPersonId: true,
+          createdByPersonId: true,
+          owner: { select: { name: true } },
+          shows: { select: { id: true, artistId: true, artistTeamId: true } },
+        },
+      },
+    },
+    orderBy: [{ commercialDate: 'asc' }, { overnight: 'asc' }, { clockTime: 'asc' }, { id: 'asc' }],
+    take: 400,
+  });
+
+  const visible = rawShows.filter(show => canSeeAgendaShow(session.identity, session.teamId, show.deal.teamId, show));
+  const artistIds = [...new Set(visible.map(s => s.artistId))];
+  const [radarPool, unavailRows] = await Promise.all([
+    loadRadarPool(tx, artistIds),
+    tx.artistUnavailability.findMany({
+      where: {
+        active: true,
+        artist: { teams: { some: { team: participant } } },
+        ...(filters.artistId ? { artistId: filters.artistId } : {}),
+      },
+      include: { artist: { select: { id: true, name: true, personId: true, teams: { select: { teamId: true } } } } },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    }),
+  ]);
+
+  const allowedAgendaArtists = session.identity.nineAdmin ? null : new Set(artistsForAction(session.identity, session.teamId, 'agenda.read'));
+  const visibleBlocks = unavailRows
+    .filter(b => {
+      if (session.identity.nineAdmin) {
+        return !session.teamId || b.artist.teams.some(t => t.teamId === session.teamId);
+      }
+      return allowedAgendaArtists?.has(b.artistId) ?? false;
+    })
+    .map(b => {
+      const canSeeReason = session.identity.nineAdmin || b.artist.personId === session.identity.personId;
+      return {
+        id: b.id,
+        artistId: b.artistId,
+        artistName: b.artist.name,
+        date: b.date,
+        reason: canSeeReason ? b.reason : null,
+        canRemove: canManageUnavailability(session.identity, session.teamId, b.artistId, b.artist.personId),
+        revision: b.revision,
+      };
+    });
+
+  const items = visible
+    .map(show => {
+      const authDeal = toAuthDeal(show.deal);
+      const canOpenCommercial = canReadShowCommercial(session.identity, session.teamId, authDeal, show);
+      const isOwnArtist = show.artist.personId === session.identity.personId;
+      const confirmed = show.confirmedEvidenceId !== null;
+      const statusKey =
+        show.phase !== 'ACTIVE'
+          ? show.phase
+          : confirmed
+            ? 'CONFIRMED'
+            : 'NEGOTIATION';
+      const radarAlerts = computeScheduleRadar(
+        {
+          id: show.id,
+          artistId: show.artistId,
+          title: show.title,
+          commercialDate: show.commercialDate,
+          clockTime: show.clockTime,
+          overnight: show.overnight,
+          effectiveDate: show.effectiveDate,
+          durationMinutes: show.durationMinutes,
+          city: show.city ?? show.venue?.city ?? null,
+          phase: show.phase,
+          confirmed,
+        },
+        radarPool,
+      );
+      const unavail = evaluateUnavailability(show, unavailRows);
+      const ownFeeCents =
+        (canOpenCommercial || (isOwnArtist && confirmed))
+          ? serializeBigInt(show.pricingComposition === 'GLOBAL' ? show.priceCents : show.feeCents)
+          : null;
+      return {
+        id: show.id,
+        dealId: show.dealId,
+        artistId: show.artistId,
+        artistName: show.artist.name,
+        title: show.title,
+        commercialDate: show.commercialDate,
+        clockTime: show.clockTime,
+        overnight: show.overnight,
+        effectiveDate: show.effectiveDate,
+        durationMinutes: show.durationMinutes,
+        venueName: show.venue?.name ?? null,
+        city: show.city ?? show.venue?.city ?? null,
+        region: show.region ?? show.venue?.region ?? null,
+        phase: show.phase,
+        confirmed,
+        statusKey,
+        ownerName: show.deal.owner.name,
+        canOpenCommercial,
+        ownFeeCents,
+        radarCount: radarAlerts.length,
+        radarAlerts: radarAlerts.map(a => ({
+          otherTitle: a.otherTitle,
+          otherCommercialDate: a.otherCommercialDate,
+          otherEffectiveDate: a.otherEffectiveDate,
+          otherClockTime: a.otherClockTime,
+          otherOvernight: a.otherOvernight,
+          otherConfirmed: a.otherConfirmed,
+          kind: a.kind,
+          differentCity: a.differentCity,
+        })),
+        unavailableWarning: Boolean(unavail),
+        unavailableDefinite: Boolean(unavail?.definite),
+        isArtistOnly,
+      };
+    })
+    .filter(item => !filters.status || item.statusKey === filters.status);
+
+  const manageableArtists = await tx.artist.findMany({
+    where: { teams: { some: { team: { ...participant, ...(session.teamId ? { id: session.teamId } : {}) } } } },
+    select: { id: true, name: true, personId: true },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
+
+  return {
+    items,
+    unavailabilities: visibleBlocks,
+    artists: manageableArtists
+      .filter(a => session.identity.nineAdmin || (allowedAgendaArtists?.has(a.id) ?? false))
+      .map(a => ({
+        id: a.id,
+        name: a.name,
+        canDeclareUnavailability: canManageUnavailability(session.identity, session.teamId, a.id, a.personId),
+      })),
+  };
+}
+
+export async function listDeals(
+  tx: Tx,
+  session: Session,
+  filters: { q?: string; status?: string; artistId?: string; ownerId?: string; month?: string } = {},
+) {
+  if (!canAct(session.identity, session.teamId, 'commercial.read')) throw forbidden();
+  const deals = await tx.deal.findMany({
+    where: {
+      team: participant,
+      ...(session.teamId ? { OR: [{ teamId: session.teamId }, { shows: { some: { artistTeamId: session.teamId } } }] } : {}),
+    },
+    include: {
+      team: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, city: true } },
+      owner: { select: { id: true, name: true } },
+      createdBy: { select: { id: true, name: true } },
+      shows: {
+        orderBy: [{ commercialDate: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          artist: { select: { id: true, name: true } },
+          venue: { select: { id: true, name: true, city: true, region: true } },
+        },
+      },
+      evidences: { select: { id: true, type: true } },
+    },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    take: 200,
+  });
+
+  const needle = (filters.q ?? '').trim().toLowerCase();
+  const visible = deals
+    .filter(deal => canReadDeal(session.identity, session.teamId, toAuthDeal(deal)))
+    .map(deal => {
+      const authDeal = toAuthDeal(deal);
+      const visibleShows = deal.shows.filter(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
+      const fullDealVisible = visibleShows.length === deal.shows.length;
+      const totals = fullDealVisible ? resolveDealTotal(deal) : { total: null, knownSubtotal: null, complete: false };
+      const confirmedCount = visibleShows.filter(s => s.confirmedEvidenceId !== null && s.phase === 'ACTIVE').length;
+      const activeCount = visibleShows.filter(s => s.phase === 'ACTIVE').length;
+      const allCanceled = visibleShows.length > 0 && visibleShows.every(s => s.phase === 'CANCELED');
+      const allPostponed = visibleShows.length > 0 && visibleShows.every(s => s.phase === 'POSTPONED');
+      const allExpired = visibleShows.length > 0 && visibleShows.every(s => s.phase === 'EXPIRED');
+      const statusKey = allCanceled
+        ? 'CANCELED'
+        : allPostponed
+          ? 'POSTPONED'
+          : allExpired
+            ? 'EXPIRED'
+            : confirmedCount > 0 && confirmedCount === activeCount
+              ? 'CONFIRMED'
+              : confirmedCount > 0
+                ? 'PARTIAL'
+                : 'NEGOTIATION';
+      const firstShow = visibleShows[0];
+      const hasSignal = deal.evidences.some(e => e.type === 'SIGNAL');
+      const hasContract = deal.evidences.some(e => e.type === 'CONTRACT');
+      // Em pacote misto visto por gestor externo de equipe diferente da venda, não vazar carteira privada de outra equipe.
+      const showClientName = fullDealVisible || deal.teamId === session.teamId || session.identity.nineAdmin;
+      return {
+        id: deal.id,
+        teamId: deal.teamId,
+        teamName: deal.team.name,
+        commercialOrigin: deal.commercialOrigin,
+        ownerPersonId: deal.ownerPersonId,
+        ownerName: deal.owner.name,
+        createdByName: deal.createdBy.name,
+        clientName: showClientName ? deal.client.name : 'Contratante restrito ao acordo',
+        priceMode: deal.priceMode,
+        totalCents: serializeBigInt(totals.total),
+        knownSubtotalCents: serializeBigInt(totals.knownSubtotal),
+        statusKey,
+        confirmedCount,
+        totalShows: visibleShows.length,
+        hasSignal,
+        hasContract,
+        primaryDate: firstShow?.commercialDate ?? null,
+        primaryTime: firstShow?.clockTime ?? null,
+        primaryOvernight: firstShow?.overnight ?? false,
+        primaryCity: firstShow?.city ?? firstShow?.venue?.city ?? null,
+        primaryRegion: firstShow?.region ?? firstShow?.venue?.region ?? null,
+        title: firstShow?.title ?? 'Acordo comercial',
+        shows: visibleShows.map(s => ({
+          id: s.id,
+          artistId: s.artistId,
+          artistName: s.artist.name,
+          title: s.title,
+          commercialDate: s.commercialDate,
+          clockTime: s.clockTime,
+          overnight: s.overnight,
+          phase: s.phase,
+          confirmed: s.confirmedEvidenceId !== null,
+        })),
+      };
+    });
+
+  const summary = {
+    negotiating: visible.filter(d => d.statusKey === 'NEGOTIATION' || d.statusKey === 'PARTIAL').length,
+    confirmed: visible.filter(d => d.statusKey === 'CONFIRMED').length,
+    expired: visible.filter(d => d.statusKey === 'EXPIRED').length,
+    confirmedValueCents: serializeBigInt(
+      visible
+        .filter(d => d.statusKey === 'CONFIRMED' && d.totalCents !== null)
+        .reduce((acc, d) => acc + BigInt(d.totalCents!), 0n),
+    ),
+  };
+
+  const filtered = visible.filter(d => {
+    if (filters.status && d.statusKey !== filters.status) return false;
+    if (filters.artistId && !d.shows.some(s => s.artistId === filters.artistId)) return false;
+    if (filters.ownerId && d.ownerPersonId !== filters.ownerId) return false;
+    if (filters.month && !d.shows.some(s => s.commercialDate?.startsWith(filters.month!))) return false;
+    if (needle) {
+      const hay = [d.title, d.clientName, d.ownerName, d.primaryCity, ...d.shows.map(s => `${s.artistName} ${s.title}`)]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+
+  return { summary, items: filtered };
+}
+
+export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
+  if (!canAct(session.identity, session.teamId, 'commercial.read')) throw forbidden();
+  const deal = await tx.deal.findFirst({
+    where: { id: dealId, team: participant },
+    include: {
+      team: { select: { id: true, name: true } },
+      client: true,
+      owner: { select: { id: true, name: true } },
+      createdBy: { select: { id: true, name: true } },
+      shows: {
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: {
+          artist: { select: { id: true, name: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true } },
+          artistTeam: { select: { id: true, name: true } },
+          venue: true,
+        },
+      },
+      installments: { orderBy: { position: 'asc' } },
+      evidences: {
+        orderBy: [{ recordedAt: 'desc' }, { id: 'asc' }],
+        include: {
+          scopes: true,
+          document: { select: { id: true, originalName: true, mimeType: true, byteSize: true, version: true, sha256: true } },
+          recordedByPerson: { select: { name: true } },
+        },
+      },
+      termRevisions: {
+        orderBy: [{ version: 'desc' }],
+        take: 40,
+        include: { actorPerson: { select: { name: true } } },
+      },
+    },
+  });
+  if (!deal) return null;
+  const authDeal = toAuthDeal(deal);
+  if (!canReadDeal(session.identity, session.teamId, authDeal)) return null;
+
+  const visibleShows = deal.shows.filter(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
+  const fullDealVisible = visibleShows.length === deal.shows.length;
+  const canEditAgreement = canManageAgreementScope(session.identity, session.teamId, authDeal);
+
+  const artistIds = [...new Set(visibleShows.map(s => s.artistId))];
+  const [radarPool, unavailRows] = await Promise.all([
+    loadRadarPool(tx, artistIds),
+    tx.artistUnavailability.findMany({
+      where: { artistId: { in: artistIds }, active: true },
+      select: { id: true, artistId: true, date: true, active: true },
+    }),
+  ]);
+
+  const totals = fullDealVisible ? resolveDealTotal(deal) : { total: null, knownSubtotal: null, complete: false };
+  const instLimits = fullDealVisible
+    ? installmentLimits(
+        deal.installments.map(i => ({ amount: i.amountCents, percent: i.percentUnits })),
+        totals.total,
+      )
+    : null;
+
+  const showClientFull = fullDealVisible || deal.teamId === session.teamId || session.identity.nineAdmin;
+
+  return {
+    id: deal.id,
+    revision: deal.revision,
+    teamId: deal.teamId,
+    teamName: deal.team.name,
+    commercialOrigin: deal.commercialOrigin,
+    ownerPersonId: deal.ownerPersonId,
+    ownerName: deal.owner.name,
+    createdByPersonId: deal.createdByPersonId,
+    createdByName: deal.createdBy.name,
+    fullDealVisible,
+    canEditAgreement,
+    priceMode: deal.priceMode,
+    packageComposition: deal.packageComposition,
+    packageTotalCents: fullDealVisible ? serializeBigInt(deal.packageTotalCents) : null,
+    packageFeeCents: fullDealVisible ? serializeBigInt(deal.packageFeeCents) : null,
+    packageLogisticsCents: fullDealVisible ? serializeBigInt(deal.packageLogisticsCents) : null,
+    totalCents: serializeBigInt(totals.total),
+    knownSubtotalCents: serializeBigInt(totals.knownSubtotal),
+    terms: fullDealVisible ? deal.terms : null,
+    client: showClientFull
+      ? {
+          id: deal.client.id,
+          name: deal.client.name,
+          phone: deal.client.phone,
+          email: deal.client.email,
+          documentType: deal.client.documentType,
+          documentNumber: deal.client.documentNumber,
+          city: deal.client.city,
+          region: deal.client.region,
+          country: deal.client.country,
+          street: deal.client.street,
+          addressNumber: deal.client.addressNumber,
+          postalCode: deal.client.postalCode,
+        }
+      : { id: deal.client.id, name: 'Contratante restrito ao acordo', phone: null, email: null, documentType: null, documentNumber: null, city: null, region: null, country: null, street: null, addressNumber: null, postalCode: null },
+    shows: visibleShows.map(show => {
+      const confirmed = show.confirmedEvidenceId !== null;
+      const valueCents = resolveShowValue(show);
+      const minCheck = checkMinimumFee(show, show.artist.minimumFeeCents);
+      const radar = computeScheduleRadar(
+        {
+          id: show.id,
+          artistId: show.artistId,
+          title: show.title,
+          commercialDate: show.commercialDate,
+          clockTime: show.clockTime,
+          overnight: show.overnight,
+          effectiveDate: show.effectiveDate,
+          durationMinutes: show.durationMinutes,
+          city: show.city ?? show.venue?.city ?? null,
+          phase: show.phase,
+          confirmed,
+        },
+        radarPool,
+      );
+      const unavail = evaluateUnavailability(show, unavailRows);
+      return {
+        id: show.id,
+        revision: show.revision,
+        artistId: show.artistId,
+        artistName: show.artist.name,
+        artistTeamId: show.artistTeamId,
+        artistTeamName: show.artistTeam.name,
+        title: show.title,
+        commercialDate: show.commercialDate,
+        clockTime: show.clockTime,
+        overnight: show.overnight,
+        effectiveDate: show.effectiveDate,
+        durationMinutes: show.durationMinutes,
+        priorCommercialDate: show.priorCommercialDate,
+        venue: show.venue
+          ? {
+              id: show.venue.id,
+              name: show.venue.name,
+              city: show.venue.city,
+              region: show.venue.region,
+              country: show.venue.country,
+              street: show.venue.street,
+              addressNumber: show.venue.addressNumber,
+              postalCode: show.venue.postalCode,
+              contactName: show.venue.contactName,
+              contactPhone: show.venue.contactPhone,
+            }
+          : null,
+        city: show.city,
+        region: show.region,
+        country: show.country,
+        phase: show.phase,
+        confirmed,
+        confirmedEvidenceId: show.confirmedEvidenceId,
+        confirmedAt: show.confirmedAt?.toISOString() ?? null,
+        pricingComposition: show.pricingComposition,
+        priceCents: serializeBigInt(show.priceCents),
+        feeCents: serializeBigInt(show.feeCents),
+        logisticsCents: serializeBigInt(show.logisticsCents),
+        resolvedValueCents: serializeBigInt(valueCents),
+        belowMinimum: minCheck.below,
+        minimumFeeCents: serializeBigInt(show.artist.minimumFeeCents),
+        canEditLocal: canEditShowLocal(session.identity, session.teamId, authDeal, show),
+        radar,
+        unavailableWarning: Boolean(unavail),
+        unavailableDefinite: Boolean(unavail?.definite),
+        unavailableBoundary: unavail?.boundary ?? null,
+        conditions: {
+          riderTitle: show.riderTitle,
+          riderText: show.riderText,
+          riderCustomized: show.riderCustomized,
+          exclusivityActive: show.exclusivityActive,
+          exclusivityScope: show.exclusivityScope,
+          exclusivityStart: show.exclusivityStart,
+          exclusivityEnd: show.exclusivityEnd,
+          exclusivityNote: show.exclusivityNote,
+          soundcheckActive: show.soundcheckActive,
+          soundcheckDate: show.soundcheckDate,
+          soundcheckTime: show.soundcheckTime,
+          soundcheckNote: show.soundcheckNote,
+          rehearsalActive: show.rehearsalActive,
+          rehearsalDate: show.rehearsalDate,
+          rehearsalTime: show.rehearsalTime,
+          rehearsalNote: show.rehearsalNote,
+        },
+      };
+    }),
+    installments: fullDealVisible
+      ? deal.installments.map(i => ({
+          id: i.id,
+          position: i.position,
+          amountCents: serializeBigInt(i.amountCents),
+          percentUnits: serializeBigInt(i.percentUnits),
+          dueDate: i.dueDate,
+        }))
+      : [],
+    installmentSummary: instLimits
+      ? {
+          sumCents: serializeBigInt(instLimits.sum),
+          unplannedCents: serializeBigInt(instLimits.unplanned),
+          excessCents: serializeBigInt(instLimits.excess),
+          percentSum: serializeBigInt(instLimits.percentSum),
+          overLimit: instLimits.overLimit,
+        }
+      : null,
+    evidences: deal.evidences
+      .filter(ev => fullDealVisible || ev.scopes.some(sc => visibleShows.some(vs => vs.id === sc.showId)))
+      .map(ev => ({
+        id: ev.id,
+        type: ev.type,
+        amountCents: serializeBigInt(ev.amountCents),
+        paidAt: ev.paidAt,
+        checkStatus: ev.checkStatus,
+        signedDeclared: ev.signedDeclared,
+        clientNameAtRecord: ev.clientNameAtRecord,
+        note: ev.note,
+        historical: ev.historical,
+        recordedByName: ev.recordedByPerson.name,
+        recordedAt: ev.recordedAt.toISOString(),
+        document: ev.document,
+        showIds: ev.scopes.map(s => s.showId),
+        originalShowIds: ev.scopes.filter(s => s.isOriginal).map(s => s.showId),
+        canExtend:
+          canEditAgreement &&
+          ev.type === 'SIGNAL' &&
+          !ev.historical &&
+          ev.clientIdAtRecord === deal.clientId &&
+          visibleShows.some(s => s.phase === 'ACTIVE' && !s.confirmedEvidenceId && !ev.scopes.some(sc => sc.showId === s.id)),
+      })),
+    revisions: deal.termRevisions
+      .filter(r => fullDealVisible || !r.showId || visibleShows.some(vs => vs.id === r.showId))
+      .map(r => ({
+        id: r.id,
+        version: r.version,
+        kind: r.kind,
+        summary: r.summary,
+        actorName: r.actorPerson.name,
+        at: r.at.toISOString(),
+      })),
+  };
+}
+
+export async function listCommercialFormOptions(tx: Tx, session: Session) {
+  if (!canAct(session.identity, session.teamId, 'commercial.sell')) throw forbidden();
+  const teamIds = session.teamId ? [session.teamId] : session.teams.map(t => t.id);
+  const sellArtists = session.identity.nineAdmin ? null : artistsForAction(session.identity, session.teamId, 'commercial.sell');
+
+  const [artists, clients, venues, sellers] = await Promise.all([
+    tx.artist.findMany({
+      where: {
+        teams: { some: { team: { ...participant, ...(session.teamId ? { id: session.teamId } : {}) } } },
+        ...(sellArtists ? { id: { in: sellArtists } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        minimumFeeCents: true,
+        defaultRiderTitle: true,
+        defaultRiderText: true,
+        teams: { where: { team: participant }, select: { teamId: true } },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    }),
+    tx.client.findMany({
+      where: {
+        team: { ...participant, id: { in: teamIds } },
+        ...(session.identity.nineAdmin ? {} : { wallet: { some: { personId: session.identity.personId, active: true } } }),
+      },
+      select: {
+        id: true,
+        teamId: true,
+        name: true,
+        phone: true,
+        email: true,
+        city: true,
+        region: true,
+        country: true,
+        street: true,
+        addressNumber: true,
+        postalCode: true,
+        documentType: true,
+        documentNumber: true,
+        wallet: { where: { active: true }, select: { personId: true } },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      take: 200,
+    }),
+    tx.venue.findMany({
+      where: { team: participant },
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        region: true,
+        country: true,
+        street: true,
+        addressNumber: true,
+        postalCode: true,
+        contactName: true,
+        contactPhone: true,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      take: 200,
+    }),
+    session.identity.nineAdmin
+      ? tx.membership.findMany({
+          where: { teamId: { in: teamIds }, role: 'SELLER', active: true, person: { inEnvironment: true } },
+          select: { teamId: true, person: { select: { id: true, name: true } } },
+          orderBy: [{ person: { name: 'asc' } }],
+        })
+      : Promise.resolve([]),
+  ]);
+
+  return {
+    teams: session.teams,
+    artists: artists.map(a => ({
+      id: a.id,
+      name: a.name,
+      minimumFeeCents: serializeBigInt(a.minimumFeeCents),
+      defaultRiderTitle: a.defaultRiderTitle,
+      defaultRiderText: a.defaultRiderText,
+      teamIds: a.teams.map(t => t.teamId),
+    })),
+    clients: clients.map(c => ({
+      ...c,
+      walletPersonIds: c.wallet.map(w => w.personId),
+    })),
+    venues,
+    sellers: sellers.map(s => ({ teamId: s.teamId, personId: s.person.id, name: s.person.name })),
+  };
+}
+
+export async function getHomeDashboard(tx: Tx, session: Session) {
+  const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
+  const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
+  const agendaData = canAgenda ? await listAgenda(tx, session) : { items: [], unavailabilities: [], artists: [] };
+  const dealsData = canCommercial ? await listDeals(tx, session) : null;
+  const today = todaySaoPaulo();
+
+  const upcoming = agendaData.items
+    .filter(item => item.phase === 'ACTIVE' && (!item.commercialDate || item.commercialDate >= today))
+    .slice(0, 5);
+  const pendingConfirmations = dealsData
+    ? dealsData.items.filter(d => d.statusKey === 'NEGOTIATION' || d.statusKey === 'PARTIAL').slice(0, 5)
+    : [];
+
+  return {
+    today,
+    counts: {
+      confirmedShows: agendaData.items.filter(i => i.statusKey === 'CONFIRMED').length,
+      negotiatingShows: agendaData.items.filter(i => i.statusKey === 'NEGOTIATION').length,
+      unavailabilities: agendaData.unavailabilities.length,
+      dealsConfirmedValueCents: dealsData?.summary.confirmedValueCents ?? null,
+    },
+    upcoming,
+    pendingConfirmations,
+  };
+}
+
+// G08: histórico próprio de vendas para conta ativa (mesmo após revogação de equipe).
+export async function getOwnCommercialHistory(tx: Tx, session: Session) {
+  if (!session.identity.active) throw missing();
+  const deals = await tx.deal.findMany({
+    where: {
+      team: participant,
+      OR: [{ ownerPersonId: session.identity.personId }, { createdByPersonId: session.identity.personId }],
+    },
+    select: {
+      id: true,
+      ownerPersonId: true,
+      createdByPersonId: true,
+      createdAt: true,
+      shows: { select: { id: true, title: true, commercialDate: true, phase: true, confirmedEvidenceId: true, artist: { select: { name: true } } } },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    take: 100,
+  });
+  return deals
+    .filter(d => canReadOwnDealHistory(session.identity, d))
+    .map(d => ({
+      id: d.id,
+      createdAt: d.createdAt.toISOString(),
+      owned: d.ownerPersonId === session.identity.personId,
+      authored: d.createdByPersonId === session.identity.personId,
+      shows: d.shows.map(s => ({
+        id: s.id,
+        title: s.title,
+        artistName: s.artist.name,
+        commercialDate: s.commercialDate,
+        confirmed: s.confirmedEvidenceId !== null,
+        phase: s.phase,
+      })),
+    }));
+}
+
+export async function authorizeDocumentDownload(tx: Tx, session: Session, documentId: string) {
+  const doc = await tx.privateDocument.findFirst({
+    where: { id: documentId, deal: { team: participant } },
+    include: {
+      deal: {
+        select: {
+          teamId: true,
+          commercialOrigin: true,
+          ownerPersonId: true,
+          createdByPersonId: true,
+          shows: { select: { id: true, artistId: true, artistTeamId: true } },
+        },
+      },
+      evidences: { include: { scopes: { select: { showId: true } } } },
+    },
+  });
+  if (!doc) return null;
+  const authDeal = toAuthDeal(doc.deal);
+  if (!canReadDeal(session.identity, session.teamId, authDeal)) return null;
+  // Se o documento está vinculado a evidência de escopo específico, exige leitura de ao menos uma apresentação abrangida.
+  const scopedIds = doc.evidences.flatMap(e => e.scopes.map(s => s.showId));
+  if (scopedIds.length > 0) {
+    const allowed = doc.deal.shows
+      .filter(s => scopedIds.includes(s.id))
+      .some(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
+    if (!allowed) return null;
+  }
+  return {
+    id: doc.id,
+    originalName: doc.originalName,
+    mimeType: doc.mimeType,
+    byteSize: doc.byteSize,
+    sha256: doc.sha256,
+    storageKey: doc.storageKey,
+  };
+}

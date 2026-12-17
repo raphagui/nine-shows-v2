@@ -5,7 +5,12 @@ import mariadb from 'mariadb';
 import internals from '@prisma/internals';
 import { assertSynthetic, dbConfig } from '../src/server/synthetic-db.mjs';
 
-const expected = ['202612170001_initial', '202612170002_person_reference', '202612170003_access_revision'];
+const expected = [
+  '202612170001_initial',
+  '202612170002_person_reference',
+  '202612170003_access_revision',
+  '202612170004_e7_1_commercial_agenda',
+];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
   console.log('Alvo sintético confirmado:', await assertSynthetic(db));
@@ -46,14 +51,15 @@ try {
   const foreignKeys = await db.query(
     'SELECT TABLE_NAME AS tableName, COLUMN_NAME AS columnName, REFERENCED_TABLE_NAME AS targetTable, REFERENCED_COLUMN_NAME AS targetColumn FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL',
   );
-  assert.deepEqual([...new Set(columns.map(row => row.tableName))].filter(name => name !== '_e7_ddl_probe').sort(),
-    datamodel.models.map(model => model.name).sort());
+  const norm = value => String(value).toLowerCase();
+  assert.deepEqual([...new Set(columns.map(row => norm(row.tableName)))].filter(name => name !== '_e7_ddl_probe').sort(),
+    datamodel.models.map(model => norm(model.name)).sort());
   for (const model of datamodel.models) {
-    const modelColumns = columns.filter(row => row.tableName === model.name).map(row => row.columnName).sort();
+    const modelColumns = columns.filter(row => norm(row.tableName) === norm(model.name)).map(row => row.columnName).sort();
     assert.deepEqual(modelColumns, model.fields.filter(field => field.kind !== 'object').map(field => field.name).sort(), model.name);
     for (const relation of model.fields.filter(field => field.relationFromFields?.length)) {
-      relation.relationFromFields.forEach((field, index) => assert(foreignKeys.some(key => key.tableName === model.name &&
-        key.columnName === field && key.targetTable === relation.type && key.targetColumn === relation.relationToFields[index]),
+      relation.relationFromFields.forEach((field, index) => assert(foreignKeys.some(key => norm(key.tableName) === norm(model.name) &&
+        key.columnName === field && norm(key.targetTable) === norm(relation.type) && key.targetColumn === relation.relationToFields[index]),
       model.name + '.' + relation.name));
     }
   }
@@ -62,7 +68,36 @@ try {
   await assert.rejects(db.query(
     "INSERT INTO LegacyIdentity (namespace, entity, externalId, personId, sourceRevision) VALUES ('prova', 'VENUE', 'invalido', 'e7000000-0000-4000-8000-000000000001', 'ensaio')",
   ), { errno: 4025 });
-  console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECK D08 exercitado.');
+  const [evidenceTable] = await db.query('SHOW CREATE TABLE CommercialEvidence');
+  assert.match(evidenceTable['Create Table'], /CommercialEvidence_type_check/);
+  const [showTable] = await db.query('SHOW CREATE TABLE `Show`');
+  assert.match(showTable['Create Table'], /Show_schedule_check/);
+  const [instTable] = await db.query('SHOW CREATE TABLE DealInstallment');
+  assert.match(instTable['Create Table'], /DealInstallment_nonnegative_check/);
+  if (newDatabase) {
+    await db.query("INSERT INTO Organization (id,name,participates) VALUES ('e7000000-0000-4000-8000-000000000009','Org prova',1)");
+    await db.query("INSERT INTO Team (id,name,organizationId) VALUES ('e7000000-0000-4000-8000-000000000010','Equipe prova','e7000000-0000-4000-8000-000000000009')");
+    await db.query("INSERT INTO Account (id,personId,email,passwordHash,active) VALUES ('e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001','prova@nine.invalid','hash',1)");
+    await db.query("INSERT INTO Artist (id,name) VALUES ('e7000000-0000-4000-8000-000000000011','Artista prova')");
+    await db.query("INSERT INTO Client (id,teamId,name) VALUES ('e7000000-0000-4000-8000-000000000012','e7000000-0000-4000-8000-000000000010','Cliente prova')");
+    await db.query("INSERT INTO Deal (id,teamId,ownerPersonId,createdByPersonId,clientId,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000013','e7000000-0000-4000-8000-000000000010','e7000000-0000-4000-8000-000000000001','e7000000-0000-4000-8000-000000000001','e7000000-0000-4000-8000-000000000012',NOW(3))");
+    await assert.rejects(db.query(
+      "INSERT INTO `Show` (id,dealId,artistId,artistTeamId,title,commercialDate,clockTime,overnight,effectiveDate,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000014','e7000000-0000-4000-8000-000000000013','e7000000-0000-4000-8000-000000000011','e7000000-0000-4000-8000-000000000010','Invalido D+1','2027-01-10',NULL,1,'2027-01-11',NOW(3))",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO `Show` (id,dealId,artistId,artistTeamId,title,commercialDate,clockTime,overnight,effectiveDate,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000015','e7000000-0000-4000-8000-000000000013','e7000000-0000-4000-8000-000000000011','e7000000-0000-4000-8000-000000000010','Invalido data','2027-01-10','01:00',1,'2027-01-10',NOW(3))",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO CommercialEvidence (id,dealId,requestId,type,amountCents,clientIdAtRecord,clientNameAtRecord,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000016','e7000000-0000-4000-8000-000000000013','req-sinal-0','SIGNAL',0,'e7000000-0000-4000-8000-000000000012','Cliente prova','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO CommercialEvidence (id,dealId,requestId,type,signedDeclared,documentId,clientIdAtRecord,clientNameAtRecord,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000017','e7000000-0000-4000-8000-000000000013','req-contrato-0','CONTRACT',0,NULL,'e7000000-0000-4000-8000-000000000012','Cliente prova','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO DealInstallment (id,dealId,position,amountCents,percentUnits) VALUES ('e7000000-0000-4000-8000-000000000018','e7000000-0000-4000-8000-000000000013',1,-100,NULL)",
+    ), { errno: 4025 });
+  }
+  console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97 exercitados (rejeições errno 4025 verificadas).');
   console.log('Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.');
 } finally {
   await db.end();
