@@ -1,3 +1,11 @@
+# V37 · alternativa local Hostinger (experimental)
+
+Esta branch preserva V25 e adapta somente o transporte do CLI para o socket Unix observado `/var/lib/mysql/mysql.sock`. A identidade do servidor, versão, banco/usuário, grants, constraints e estado vazio/pronto continuam exigidos. O caminho e proprietários dos diretórios/socket são fixados ao laboratório comprovado; não há fallback TCP nem resolução DNS. O campo histórico `V17_DB_ACCESS=loopback-approved` nos envs V34 é preservado como autorização de acesso exclusivamente local, sem reutilização de TCP nesta branch. Prisma Migrate usa `socket` na URL; os clientes nativos usam `protocol=SOCKET`. O TLS estrito V36 fica preservado em branch alternativa para TCP; `tls=false` em socket Unix não significa conexão de rede sem criptografia. Não generalizar UID/caminho para produção. 
+
+A cópia privada `cli-v37` foi criada no host sem sobrescrever V25, reutilizando suas dependências instaladas por link interno e sem novo npm ci; quatro fontes conferidas por Git blob SHA, sintaxe e 297 testes passaram, ambos preflights reais passaram. Os procedimentos de engine, geração, migrations, backup/restore e demais ensaios continuam condicionados à autorização V17-B e validação efetiva. O ZIP/manifesto V25 abaixo são históricos, não correspondem a esta branch; não os republicar como V37, não redeploy web. As referências de transporte TCP/TLS e comandos históricos abaixo não substituem a política de socket desta branch. Consultar V37 na fundação para o checkpoint vivo.
+
+---
+
 # Nine Shows 2.0 | V25 · compatibilidade do CLI privado
 
 **Não implantar novamente a Web App.** Esta revisão deriva do V17-A publicado em `5e9cc40b12aadf8a1a34e603ca8903d17af6c02e`. O ZIP original e os logs V17-A continuam históricos; o código web implantado em V22 permanece intocado. O contrato abaixo vale para a cópia CLI privada corrigida.
