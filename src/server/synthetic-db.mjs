@@ -42,6 +42,10 @@ function assertExclusiveGrants(rows, database) {
 export function dbConfig() {
   if (hostingerMode()) {
     const password = process.env.E7_DB_PASSWORD;
+    const origin = process.env.E7_ORIGIN ?? '';
+    if (!/^https:\/\/[a-z0-9-]+\.hostingersite\.com$/.test(origin)) {
+      throw new Error('Origem HTTPS da homologação inválida.');
+    }
     if (process.env.E7_SYNTHETIC !== 'yes' ||
         process.env.E7_DB_NAME !== homologationDb || process.env.E7_DB_USER !== homologationUser ||
         !/^[A-Za-z0-9]{48}$/.test(password ?? '') ||
@@ -74,7 +78,7 @@ export async function assertSynthetic(connection) {
              @@session.check_constraint_checks AS checks
     `);
     if (target.db !== config.database || target.account !== config.user ||
-        target.host !== homologationServer || !/^12\\.3\\.\\d+-MariaDB/.test(target.version) ||
+        target.host !== homologationServer || !/^12\.3\.\d+-MariaDB/.test(target.version) ||
         target.socketPath !== config.socketPath || Number(target.port) !== 3306 ||
         Number(target.fks) !== 1 || Number(target.checks) !== 1) {
       throw new Error('Identidade do banco de homologação divergente.');
