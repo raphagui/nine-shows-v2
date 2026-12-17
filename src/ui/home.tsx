@@ -1,19 +1,161 @@
+import Link from 'next/link';
+import { canAct } from '@/domain/policy';
+import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
-import { Heading } from './shared';
+import { getHomeDashboard, getOwnCommercialHistory } from '@/server/commercial';
+import { formatDateBr, formatMoney, formatShowTiming, statusMeta } from './format';
+import { AddLink, Empty, Heading } from './shared';
 
-export function Home({ session }: { session: Session }) {
+export async function Home({ tx, session }: { tx: Prisma.TransactionClient; session: Session }) {
+  const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
+  const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
+  const canSell = canAct(session.identity, session.teamId, 'commercial.sell');
+  const [dashboard, ownHistory] = await Promise.all([
+    canAgenda || canCommercial ? getHomeDashboard(tx, session) : Promise.resolve(null),
+    !session.teams.length && session.identity.active ? getOwnCommercialHistory(tx, session) : Promise.resolve([]),
+  ]);
+
   const shortcuts = [
+    { show: canAgenda, href: '/agenda', title: 'Agenda', detail: 'Veja shows confirmados, negociações e indisponibilidades por data.' },
+    { show: canCommercial, href: '/comercial', title: 'Comercial', detail: 'Acompanhe negociações, sinal, contrato assinado e parcelas.' },
     { show: can(session, 'clients'), href: '/clientes', title: 'Clientes', detail: 'Encontre um cadastro na sua carteira.' },
     { show: can(session, 'venues'), href: '/locais', title: 'Locais', detail: 'Consulte endereços e contatos dos locais de shows.' },
-    { show: can(session, 'artists'), href: '/artistas', title: 'Artistas', detail: 'Veja os artistas disponíveis neste ambiente.' },
+    { show: can(session, 'artists'), href: '/artistas', title: 'Artistas', detail: 'Consulte artistas, valores mínimos de referência e riders padrão.' },
     { show: can(session, 'teams'), href: '/equipes', title: 'Equipes', detail: 'Cadastre equipes e vincule artistas.' },
     { show: can(session, 'people'), href: '/pessoas', title: 'Pessoas e vínculos', detail: 'Cadastre pessoas e ajuste os acessos da equipe.' },
-    { show: can(session, 'audit'), href: '/historico', title: 'Histórico', detail: 'Consulte as alterações de cadastro e acesso.' },
+    { show: can(session, 'audit'), href: '/historico', title: 'Histórico', detail: 'Consulte as alterações comerciais, de cadastro e acesso.' },
   ].filter(item => item.show);
+
   return <>
-    <Heading title={`Olá, ${session.name.split(' ')[0]}.`} detail={session.team?.name ?? (session.identity.nineAdmin ? 'Operação Nine Shows' : undefined)} />
-    {shortcuts.length ? <section className="shortcut-grid" aria-label="Acessos do ambiente">
-      {shortcuts.map(item => <a className="shortcut panel" href={item.href} key={item.href}><span><strong>{item.title}</strong><small>{item.detail}</small></span><span aria-hidden="true">›</span></a>)}
-    </section> : <p className="notice" role="status">Sua conta está ativa e ainda não tem uma equipe disponível. Fale com quem administra seu acesso.</p>}
+    <Heading
+      title={`Olá, ${session.name.split(' ')[0]}.`}
+      detail={session.team?.name ?? (session.identity.nineAdmin ? 'Operação Nine Shows' : undefined)}
+    >
+      {canSell && <AddLink href="/comercial/novo">+ Novo Show</AddLink>}
+    </Heading>
+
+    {dashboard && (
+      <section className="summary-metrics" aria-label="Resumo operacional">
+        <div className="metric">
+          <small>Shows confirmados</small>
+          <strong>{dashboard.counts.confirmedShows}</strong>
+        </div>
+        <div className="metric">
+          <small>Apresentações em negociação</small>
+          <strong>{dashboard.counts.negotiatingShows}</strong>
+        </div>
+        {canCommercial && (
+          <div className="metric">
+            <small>Volume confirmado</small>
+            <strong>{formatMoney(dashboard.counts.dealsConfirmedValueCents)}</strong>
+          </div>
+        )}
+        <div className="metric">
+          <small>Indisponibilidades ativas</small>
+          <strong>{dashboard.counts.unavailabilities}</strong>
+        </div>
+      </section>
+    )}
+
+    {dashboard && (canAgenda || canCommercial) && (
+      <div className="home-grid">
+        {canAgenda && (
+          <section className="panel inset stack" aria-label="Próximas apresentações">
+            <div className="section-head">
+              <h2>Próximas apresentações</h2>
+              <Link href="/agenda" prefetch={false}>Abrir agenda ›</Link>
+            </div>
+            {dashboard.upcoming.length ? (
+              <div className="stack">
+                {dashboard.upcoming.map(item => {
+                  const meta = statusMeta(item.statusKey);
+                  const card = (
+                    <>
+                      <div className="show-row-top">
+                        <strong>{item.artistName} · {item.title}</strong>
+                        <span className={`pill ${meta.tone}`}>{meta.label}</span>
+                      </div>
+                      <small className="muted">
+                        {formatShowTiming(item.commercialDate, item.clockTime, item.overnight, item.effectiveDate)}
+                        {item.city ? ` · ${item.city}${item.region ? '/' + item.region : ''}` : ''}
+                      </small>
+                    </>
+                  );
+                  return item.canOpenCommercial ? (
+                    <Link key={item.id} href={`/comercial/${item.dealId}`} prefetch={false} className="show-row" style={{ textDecoration: 'none' }}>
+                      {card}
+                    </Link>
+                  ) : (
+                    <Link key={item.id} href={`/agenda${item.commercialDate ? '?data=' + item.commercialDate : ''}`} prefetch={false} className="show-row" style={{ textDecoration: 'none' }}>
+                      {card}
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty>Nenhuma apresentação futura prevista neste ambiente.</Empty>
+            )}
+          </section>
+        )}
+
+        {canCommercial && (
+          <section className="panel inset stack" aria-label="Negociações aguardando confirmação">
+            <div className="section-head">
+              <h2>Negociações em andamento</h2>
+              <Link href="/comercial" prefetch={false}>Ver todas ›</Link>
+            </div>
+            {dashboard.pendingConfirmations.length ? (
+              <div className="stack">
+                {dashboard.pendingConfirmations.map(deal => {
+                  const meta = statusMeta(deal.statusKey);
+                  return (
+                    <Link key={deal.id} href={`/comercial/${deal.id}`} prefetch={false} className="show-row" style={{ textDecoration: 'none' }}>
+                      <div className="show-row-top">
+                        <strong>{deal.title}</strong>
+                        <span className={`pill ${meta.tone}`}>{meta.label}</span>
+                      </div>
+                      <small className="muted">
+                        {deal.shows.map(s => s.artistName).join(' + ')} · {deal.clientName} · {formatMoney(deal.totalCents)}
+                      </small>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty>Nenhuma negociação aberta aguardando sinal ou contrato.</Empty>
+            )}
+          </section>
+        )}
+      </div>
+    )}
+
+    {shortcuts.length ? (
+      <section className="shortcut-grid" aria-label="Acessos do ambiente">
+        {shortcuts.map(item => (
+          <a className="shortcut panel" href={item.href} key={item.href}>
+            <span><strong>{item.title}</strong><small>{item.detail}</small></span>
+            <span aria-hidden="true">›</span>
+          </a>
+        ))}
+      </section>
+    ) : (
+      <div className="stack">
+        <p className="notice" role="status">Sua conta está ativa e ainda não tem uma equipe disponível. Fale com quem administra seu acesso.</p>
+        {ownHistory.length > 0 && (
+          <section className="panel inset stack" aria-label="Seu histórico comercial próprio">
+            <h2>Seu histórico comercial preservado</h2>
+            <p className="muted">Mesmo sem equipe ativa no momento, suas negociações próprias permanecem registradas para consulta.</p>
+            {ownHistory.map(item => (
+              <div className="sub-card" key={item.id}>
+                <strong>{item.shows.map(s => `${s.artistName} · ${s.title}`).join(' / ')}</strong>
+                <small className="muted">
+                  {item.shows.map(s => `${formatDateBr(s.commercialDate)} (${s.confirmed ? 'Confirmado' : 'Em negociação'})`).join(' · ')}
+                </small>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
+    )}
   </>;
 }

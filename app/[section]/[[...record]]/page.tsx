@@ -4,20 +4,24 @@ import { id } from '@/domain/input';
 import { roles, type Role, type Area } from '@/domain/policy';
 import { can, cookieName, readAs } from '@/server/access';
 import { Problem } from '@/server/problems';
+import { AgendaPage } from '@/ui/agenda-page';
 import { CatalogPage } from '@/ui/catalog-page';
+import { CommercialPage } from '@/ui/commercial-page';
 import { Home } from '@/ui/home';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
 import { Shell } from '@/ui/shell';
 import { Heading } from '@/ui/shared';
 
 const pages = {
-  inicio: null, clientes: 'clients', locais: 'venues', pessoas: 'people',
+  inicio: null, agenda: 'agenda', comercial: 'commercial', clientes: 'clients', locais: 'venues', pessoas: 'people',
   equipes: 'teams', artistas: 'artists', historico: 'audit',
 } as const satisfies Record<string, Area | null>;
 const messages: Record<string, string> = {
   cadastro: 'Cadastro salvo.', vinculo: 'Vínculo salvo.', acesso: 'Acesso atualizado.',
+  negociacao: 'Negociação comercial registrada.', sinal: 'Sinal comercial registrado.',
+  contrato: 'Contrato assinado registrado.',
 };
-type Query = Partial<Record<'q' | 'editar' | 'equipe' | 'funcao' | 'salvo', string | string[]>>;
+type Query = Partial<Record<'q' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data', string | string[]>>;
 
 function scalar(value: string | string[] | undefined) {
   return typeof value === 'string' ? value : undefined;
@@ -29,7 +33,7 @@ export default async function Workspace({ params, searchParams }: {
   const [{ section, record: parts = [] }, search, jar] = await Promise.all([params, searchParams, cookies()]);
   const record = parts[0];
   if (!Object.hasOwn(pages, section) || parts.length > 1 || (record && record !== 'novo' && !id.safeParse(record).success) ||
-      (record && (section === 'inicio' || section === 'historico'))) notFound();
+      (record && (section === 'inicio' || section === 'historico' || section === 'agenda'))) notFound();
   const token = jar.get(cookieName)?.value;
   if (!token) redirect('/login');
   try {
@@ -48,17 +52,24 @@ export default async function Workspace({ params, searchParams }: {
         };
         try {
           switch (section) {
+            case 'agenda': content = await AgendaPage({ tx, session, date: scalar(search.data) }); break;
+            case 'comercial': content = await CommercialPage({ tx, session, record }); break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
             case 'pessoas': content = await PeoplePage(props); break;
             case 'equipes': content = await TeamsPage(props); break;
             case 'artistas': content = await ArtistsPage(props); break;
             case 'historico': content = await AuditPage(props); break;
-            default: content = <Home session={session} />;
+            default: content = await Home({ tx, session });
           }
         } catch (error) {
-          if (!(error instanceof Problem) || error.status !== 404) throw error;
-          content = <><Heading title="Cadastro indisponível" /><p className="notice" role="status">{error.message}</p></>;
+          if (error instanceof Problem && error.status === 403) {
+            content = <><Heading title="Acesso indisponível" /><p className="notice" role="status">{error.message}</p></>;
+          } else if (error instanceof Problem && error.status === 404) {
+            content = <><Heading title="Cadastro indisponível" /><p className="notice" role="status">{error.message}</p></>;
+          } else {
+            throw error;
+          }
         }
       }
       const saved = scalar(search.salvo);

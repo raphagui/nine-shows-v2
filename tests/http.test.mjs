@@ -154,6 +154,10 @@ test('criação e correção conservam ID e trilha e versões não se sobrescrev
 
 test('G08 e revogação entre leitura prévia e escrita, com duas sessões', async () => {
   const current = await data(get('clients/' + client.seller, seller));
+  const beforePerson = await data(get('people/' + key(101), admin));
+  const initialSellerArtists = beforePerson.memberships
+    .find(m => m.teamId === workspace.nine && m.role === 'SELLER')
+    .artists.map(a => a.artistId);
   const db = await mariadb.createConnection(dbConfig());
   try {
     await assertSynthetic(db);
@@ -180,7 +184,7 @@ test('G08 e revogação entre leitura prévia e escrita, com duas sessões', asy
     const person = await data(get('people/' + key(101), admin));
     const link = person.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
     await data(command(admin, 'membership.set', {
-      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: [artist.nine], expectedRevision: link.revision,
+      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: initialSellerArtists, expectedRevision: link.revision,
     }));
   }
   assert.equal((await data(get('clients/' + client.seller, seller))).name, current.name);

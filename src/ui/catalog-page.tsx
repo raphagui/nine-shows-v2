@@ -1,3 +1,4 @@
+import { canAct } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { readers, walletOptions } from '@/server/catalog';
@@ -17,9 +18,14 @@ const address = [
   ['addressNumber', 'Número', 30], ['complement', 'Complemento', 100],
 ] as const;
 
-function Tabs({ area }: { area: Area }) {
-  return <nav className="tabs" aria-label="Cadastros comerciais">
-    {Object.entries(labels).map(([key, item]) => <a key={key} href={item.slug} aria-current={area === key ? 'page' : undefined}>{item.list}</a>)}
+export function CommercialTabs({ session, active }: { session: Session; active: 'deals' | 'clients' | 'venues' }) {
+  const items = [
+    { key: 'deals', href: '/comercial', label: 'Negociações', show: canAct(session.identity, session.teamId, 'commercial.read') },
+    { key: 'clients', href: '/clientes', label: 'Clientes', show: can(session, 'clients') },
+    { key: 'venues', href: '/locais', label: 'Locais', show: can(session, 'venues') },
+  ].filter(item => item.show);
+  return <nav className="tabs" aria-label="Área comercial">
+    {items.map(item => <a key={item.key} href={item.href} aria-current={active === item.key ? 'page' : undefined}>{item.label}</a>)}
   </nav>;
 }
 
@@ -79,7 +85,7 @@ export async function CatalogPage({ tx, session, area, record, q, editing }: {
       <Heading title={ui.list} detail={ui.desc} category="Comercial">
         {session.teams.length > 0 && <AddLink href={ui.slug + '/novo'}>{ui.new}</AddLink>}
       </Heading>
-      <Tabs area={area} />
+      <CommercialTabs session={session} active={area} />
       <Search href={ui.slug} endpoint={area} label={'Buscar ' + ui.single} value={q} />
       <section className="panel listing" aria-label={'Lista de ' + ui.list.toLowerCase()}>
         {rows.length ? rows.map(row => <Row key={row.id} href={ui.slug + '/' + row.id} name={row.name} sub={[row.city, row.country].filter(Boolean).join(' · ')} />)

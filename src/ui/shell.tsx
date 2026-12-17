@@ -1,25 +1,29 @@
-import { roleLabels } from '@/domain/policy';
+import { canAct, roleLabels } from '@/domain/policy';
 import { can, type Session } from '@/server/access';
 import { ActionForm } from './action-form';
 import { AccountMenu } from './account-menu';
 import { DraftLink } from './draft-link';
 import { Brand, Monogram } from './shared';
 
-const nav = [
-  ['inicio', 'Início'],
-  ['clientes', 'Comercial'],
-  ['artistas', 'Artistas'],
-  ['equipes', 'Equipes'],
-  ['pessoas', 'Pessoas'],
-  ['historico', 'Histórico'],
-] as const;
-
 export function Shell({ session, section, children }: { session: Session; section: string; children: React.ReactNode }) {
-  const matrix = {
-    inicio: true, clientes: can(session, 'clients'), artistas: can(session, 'artists'),
-    equipes: can(session, 'teams'), pessoas: can(session, 'people'), historico: can(session, 'audit'),
-  };
-  const current = section === 'locais' ? 'clientes' : section;
+  const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
+  const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
+  const canClients = can(session, 'clients');
+  const nav: Array<{ slug: string; href: string; name: string; show: boolean }> = [
+    { slug: 'inicio', href: '/inicio', name: 'Início', show: true },
+    { slug: 'agenda', href: '/agenda', name: 'Agenda', show: canAgenda },
+    {
+      slug: 'comercial',
+      href: canCommercial ? '/comercial' : '/clientes',
+      name: 'Comercial',
+      show: canCommercial || canClients,
+    },
+    { slug: 'artistas', href: '/artistas', name: 'Artistas', show: can(session, 'artists') },
+    { slug: 'equipes', href: '/equipes', name: 'Equipes', show: can(session, 'teams') },
+    { slug: 'pessoas', href: '/pessoas', name: 'Pessoas', show: can(session, 'people') },
+    { slug: 'historico', href: '/historico', name: 'Histórico', show: can(session, 'audit') },
+  ];
+  const current = section === 'locais' || section === 'clientes' ? 'comercial' : section;
   const roles = session.identity.nineAdmin ? 'ADMIN' : session.roles.map(role => roleLabels[role]).join(' · ');
   const context = session.team?.name ?? (session.identity.nineAdmin ? 'Nine Shows' : 'Sem equipe ativa');
   return <>
@@ -28,7 +32,11 @@ export function Shell({ session, section, children }: { session: Session; sectio
       <div className="topbar-inner">
         <DraftLink href="/inicio" className="brand-link"><Brand /></DraftLink>
         <nav aria-label="Navegação principal">
-          {nav.filter(([slug]) => matrix[slug]).map(([slug, name]) => <a href={'/' + slug} aria-current={current === slug ? 'page' : undefined} key={slug}>{name}</a>)}
+          {nav.filter(item => item.show).map(item => (
+            <DraftLink href={item.href} aria-current={current === item.slug ? 'page' : undefined} key={item.slug}>
+              {item.name}
+            </DraftLink>
+          ))}
         </nav>
         <AccountMenu>
           <summary><Monogram name={session.name} /><span><strong>{session.name}</strong><small>{roles || 'Minha conta'}</small></span></summary>

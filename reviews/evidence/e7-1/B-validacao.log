@@ -1,0 +1,85 @@
+=== npm run typecheck ===
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+EXIT=0
+=== npm run lint ===
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+EXIT=0
+=== npm run test:unit ===
+
+> nine-shows-v2@0.1.0 test:unit
+> node --import tsx --test tests/policy.test.ts tests/commercial.test.ts
+
+✔ S97: teto exato, diferença de um centavo, plano parcial e total desconhecido (3.2223ms)
+✔ HARM-H01: diferença contextual de preço sem alterar parcelas (3.2787ms)
+✔ S97: divergência antiga não piora e não impede reparo (0.8407ms)
+✔ S97: percentual exato, arredondamento e desconhecido distinto de zero (0.1946ms)
+✔ S80: madrugada é explícita, não altera data comercial e não inventa horário (1.5567ms)
+✔ S80/S89: datas e horários inválidos não viram datas válidas por normalização (1.2009ms)
+✔ S97/S98: parsing exato em centavos, serialização BigInt e resíduo de 100% nas parcelas (2.2029ms)
+✔ S99 / HARM-C01 / HARM-C02-G1: composições, total ativo, parcial, pactos e guarda contra payload contraditório (0.6798ms)
+✔ S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponibilidade, mínimo e expiração (0.7694ms)
+✔ papéis acumulam no ambiente e lista artística vazia permanece vazia (3.3726ms)
+✔ ADMIN institucional precisa de identidade ativa e ambiente participante (0.3239ms)
+✔ G08 preserva autoria e benefício próprios após revogação, com conta ativa (0.399ms)
+✔ R03: autorização por papel+artista+ação não mistura escopo de Produtor com Comercial (0.3629ms)
+✔ R03/D03: pacote misto, vendedor alheio e gestor externo respeitam limites por apresentação (0.6659ms)
+✔ D01-DISPONIBILIDADE/S82: somente próprio Artista ou ADMIN Nine gerem indisponibilidade (0.2523ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 280.4317
+EXIT=0
+=== npm run build ===
+
+> nine-shows-v2@0.1.0 build
+> npm run generate && next build
+
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+node.exe : Prisma schema loaded from prisma\schema.prisma.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\18580_1797548278858/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Prisma schema l...\schema.prisma.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+▲ Next.js 16.5.3 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 67ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 3.5s
+  Running TypeScript ...
+  Finished TypeScript in 8.1s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4) 
+  Generating static pages using 3 workers (2/4) 
+  Generating static pages using 3 workers (3/4) 
+✓ Generating static pages using 3 workers (4/4) in 214ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /[section]/[[...record]]
+├ ƒ /api/foundation/[[...path]]
+├ ƒ /api/foundation/documents
+├ ƒ /api/foundation/documents/[id]
+└ ƒ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+EXIT=0

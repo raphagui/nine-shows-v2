@@ -89,7 +89,14 @@ export const readers = {
       const scope = artistScope(session);
       return tx.artist.findFirst({
         where: { ...scope, id, ...(scope.id ? { AND: [{ id: scope.id }] } : {}) },
-        select: artistFields,
+        select: {
+          ...artistFields,
+          personId: true,
+          minimumFeeCents: true,
+          defaultRiderTitle: true,
+          defaultRiderText: true,
+          defaultRiderRevision: true,
+        },
       });
     },
   },

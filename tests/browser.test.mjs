@@ -136,6 +136,11 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
     await admin.getByRole('button', { name: 'Abrir ambiente' }).click();
     await admin.locator('.context-strip').getByText('Nine Shows', { exact: true }).waitFor();
 
+    const beforeRevokeRes = await admin.request.get(origin + '/api/foundation/people/' + key(101));
+    assert.equal(beforeRevokeRes.status(), 200);
+    const initialSellerArtists = (await beforeRevokeRes.json()).memberships
+      .find(m => m.teamId === workspace.nine && m.role === 'SELLER')
+      .artists.map(a => a.artistId);
     const seller = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     await login(seller, 'vendedor');
     await seller.goto(origin + '/clientes/' + client.seller + '?editar=1');
@@ -166,7 +171,7 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
       assert.equal(response.status(), 200);
       const person = await response.json();
       const link = person.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
-      await command(admin, { action: 'membership.set', context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: [artist.nine], expectedRevision: link.revision });
+      await command(admin, { action: 'membership.set', context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: initialSellerArtists, expectedRevision: link.revision });
     }
   } finally { await browser.close(); }
 });
@@ -176,7 +181,9 @@ test('Comercial em 390 px reutiliza local e cliente, protege rascunho e salva ca
   try {
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })).newPage();
     await login(page, 'vendedor');
-    await page.getByRole('link', { name: 'Comercial', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await heading(page, 'Comercial');
+    await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Clientes', exact: true }).click();
     await heading(page, 'Clientes');
     await page.getByRole('searchbox').fill('Circuito');
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
@@ -197,13 +204,14 @@ test('Comercial em 390 px reutiliza local e cliente, protege rascunho e salva ca
     await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
     await page.getByText('Cadastro salvo.').waitFor();
     await page.getByText(phone, { exact: true }).waitFor();
-    await page.getByRole('link', { name: 'Comercial', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Cadastros comerciais' }).getByRole('link', { name: 'Locais' }).click();
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Locais', exact: true }).click();
     await page.getByRole('link', { name: /Teatro Vale Verde/ }).click();
     await heading(page, 'Teatro Vale Verde');
     assert.equal(await page.getByRole('link', { name: 'Editar cadastro' }).count(), 0);
 
-    await page.getByRole('link', { name: 'Comercial', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Clientes', exact: true }).click();
     await page.getByRole('link', { name: 'Novo cliente', exact: true }).click();
     await verifyLayout(page);
     const name = 'Cliente móvel E7 ' + randomUUID().slice(0, 5);
@@ -226,8 +234,9 @@ test('externo tem menu equivalente, isolamento de carteiras e layout em 1024×64
   try {
     const page = await (await browser.newContext({ viewport: { width: 1024, height: 640 } })).newPage();
     await login(page, 'ext-vendas');
-    await page.getByRole('link', { name: 'Comercial', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
     await verifyLayout(page);
+    await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Clientes', exact: true }).click();
     await page.getByRole('link', { name: /Associação Norte/ }).waitFor();
     await capture(page, 'C08-externo-1024');
     const alheio = await page.request.get(origin + '/api/foundation/clients/' + client.seller);
@@ -247,7 +256,7 @@ test('externo tem menu equivalente, isolamento de carteiras e layout em 1024×64
     await page.locator('.account summary').click();
     await page.getByLabel('Ambiente de trabalho').selectOption({ label: 'Equipe Nine' });
     await page.getByRole('button', { name: 'Abrir ambiente' }).click();
-    await page.getByRole('link', { name: 'Comercial', exact: true }).waitFor();
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).waitFor();
     assert.match(await page.locator('.account summary').textContent(), /Comercial.*Produção/);
     await verifyLayout(page);
   } finally { await browser.close(); }

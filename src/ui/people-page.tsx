@@ -1,9 +1,10 @@
-import { roleLabels, type Role } from '@/domain/policy';
+import { canActOnArtist, roleLabels, type Role } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { artistOptions, audit, organizations, readers } from '@/server/catalog';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
+import { ArtistCommercialSection } from './artist-commercial-form';
 import { MembershipForm } from './membership-form';
 import { AddLink, Back, Empty, Heading, Monogram, Panel, Row, TextField } from './shared';
 import { Search } from './search';
@@ -188,17 +189,29 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
   const item = await readers.artists.detail(tx, session, record);
   if (!item) throw missing();
   const editable = can(session, 'teams');
+  const canEditCommercial = canActOnArtist(session.identity, session.teamId, 'artist.commercial.edit', item.id);
   const link = '/artistas/' + item.id;
   return <>
     <Back href="/artistas">Artistas</Back>
     <Heading title={item.name} category="Artista">
       {editable && !editing && <AddLink href={link + '?editar=1'}>Editar nome</AddLink>}
     </Heading>
-    {editing && editable && <Panel title="Dados do artista">
-      <ActionForm action="artist.update" fixed={{ context: session.teamId, id: item.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
-        <TextField name="name" label="Nome artístico" value={item.name} required />
-      </ActionForm>
-    </Panel>}
+    <div className="stack">
+      {editing && editable && <Panel title="Dados do artista">
+        <ActionForm action="artist.update" fixed={{ context: session.teamId, id: item.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
+          <TextField name="name" label="Nome artístico" value={item.name} required />
+        </ActionForm>
+      </Panel>}
+      <ArtistCommercialSection
+        artistId={item.id}
+        context={session.teamId}
+        minimumFeeCents={item.minimumFeeCents !== null ? item.minimumFeeCents.toString() : null}
+        defaultRiderTitle={item.defaultRiderTitle}
+        defaultRiderText={item.defaultRiderText}
+        defaultRiderRevision={item.defaultRiderRevision}
+        canEdit={canEditCommercial}
+      />
+    </div>
   </>;
 }
 
@@ -208,12 +221,27 @@ const eventLabels: Record<string, string> = {
   'artist.link': 'Artista vinculado', 'membership.set': 'Vínculo ajustado', 'account.active': 'Situação da conta alterada',
   'client.create': 'Cliente cadastrado', 'client.update': 'Cliente atualizado', 'wallet.set': 'Carteira ajustada',
   'venue.create': 'Local cadastrado', 'venue.update': 'Local atualizado', context: 'Ambiente aberto',
+  'deal.create': 'Negociação comercial criada', 'deal.pricing.update': 'Negociação atualizada',
+  'deal.partial.update': 'Composição conhecida complementada', 'deal.pacts.update': 'Valores individuais pactuados',
+  'deal.installments.update': 'Parcelas combinadas atualizadas', 'deal.client.replace': 'Cliente substituído na negociação',
+  'show.include': 'Apresentação incluída no acordo', 'show.identity.update': 'Evento atualizado',
+  'show.schedule.update': 'Data e horário atualizados', 'show.location.update': 'Local do show atualizado',
+  'show.conditions.update': 'Condições especiais atualizadas', 'show.phase.set': 'Situação da apresentação alterada',
+  'evidence.signal.record': 'Sinal comercial informado', 'evidence.signal.extend': 'Sinal estendido para apresentação',
+  'evidence.contract.record': 'Contrato assinado anexado', 'document.upload': 'Arquivo privado enviado',
+  'unavailability.create': 'Indisponibilidade registrada', 'unavailability.remove': 'Indisponibilidade removida',
+  'artist.commercial.update': 'Parâmetros comerciais do artista atualizados',
+  'negotiations.expire': 'Negociação encerrada por data passada',
 };
 const detailLabels: Record<string, string> = {
   name: 'Nome', reference: 'Referência', active: 'Acesso', email: 'E-mail', phone: 'Telefone', city: 'Cidade',
   country: 'País', documentType: 'Tipo de documento', documentNumber: 'Documento', documentCountry: 'País emissor',
   region: 'Estado ou região', postalCode: 'CEP ou código postal', street: 'Logradouro', addressNumber: 'Número',
-  complement: 'Complemento', contactName: 'Contato do local', contactPhone: 'Telefone do local', role: 'Função', artistNames: 'Artistas', seller: 'Vendedor',
+  complement: 'Complemento', contactName: 'Contato do local', contactPhone: 'Telefone do local', role: 'Função',
+  artistNames: 'Artistas', seller: 'Vendedor', phase: 'Fase', commercialDate: 'Data comercial',
+  clockTime: 'Horário', overnight: 'Madrugada seguinte (D+1)', totalCents: 'Total (centavos)',
+  amountCents: 'Valor (centavos)', paidAt: 'Data do sinal', originalName: 'Arquivo', date: 'Data',
+  minimumFeeCents: 'Valor mínimo (centavos)', defaultRiderTitle: 'Rider padrão',
 };
 function HistoryValues({ title, values }: { title: string; values: Prisma.JsonValue }) {
   const entries = values && typeof values === 'object' && !Array.isArray(values)
