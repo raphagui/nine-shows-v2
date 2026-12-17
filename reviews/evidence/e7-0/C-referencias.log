@@ -1,0 +1,14 @@
+Referências em Chromium, HTTP local, 1440 × 900. Cada estudo foi navegado no próprio HTML.
+5ea4c70059cc473ac4dbdcb9d1583c2071e8ea69  docs/design/NINE_UX_STUDY_03_B.html
+86bf713fadeaede8ab302f9884843b46e7debe67ccae99a9f01595e775294422  docs/design/NINE_UX_STUDY_03_B.html
+a12cbc1a40085bf2c614bacc31dc5b556ca5608c  docs/design/NINE_UX_STUDY_01_A.html
+994d2388c5926a536d5e53e93103d6e60e8a3e7f4d2b09fa70c2f60121437593  docs/design/NINE_UX_STUDY_01_A.html
+cdd568080a03cf64089c06f9aad7b1cff7b8bc89  docs/design/NINE_UX_STUDY_02_A_HARMONIA.html
+165ac4de7ef388b77e473bb7ede6cc0b3b66971b18c7ab7fa9afa38fd304d27f  docs/design/NINE_UX_STUDY_02_A_HARMONIA.html
+30f9aa9972bb207ca37f840f8fc100729d4412fb  docs/design/NINE_UX_STUDY_02_A_R5_2.html
+98f1bdbcc3aaa75bb4706955c0744f6c85cc970f8ead4153b8acab479ffe6c6f  docs/design/NINE_UX_STUDY_02_A_R5_2.html
+E5 congelada a0988a7476b79258f860e2dbfc9d9d91e385c158
+100644 blob a8cf06b8829c8ccc14b9093712e72da2d1a70c55	prototype/src/domain.mjs
+100644 blob 80a9ed91c4566520fe6c8e5a1340fc71b6373216	prototype/src/ux01.css
+100644 blob 5498c1c6ca8d886e333b2f29584d854a6a9f0b9b	prototype/src/ux03b.css
+100644 blob b3d56dd5cdde531a683b554be63912ce0e53705e	prototype/tests/e5-gemini-focal.test.mjs

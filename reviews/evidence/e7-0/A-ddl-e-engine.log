@@ -1,0 +1,17 @@
+=== Banco vazio: Prisma CLI com checksum oficial ===
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+Loaded Prisma config from prisma.config.ts.
+
+Error: Failed to fetch sha256 checksum at https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/debian-openssl-3.0.x/schema-engine.gz.sha256 - 403 Forbidden
+
+=== Ensaio SQL independente: duas migrations e repetição ===
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECK D08 exercitado.
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+JÁ APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+JÁ APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECK D08 exercitado.
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.

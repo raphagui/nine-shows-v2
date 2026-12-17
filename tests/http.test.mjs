@@ -122,6 +122,7 @@ test('criação e correção conservam ID e trilha e versões não se sobrescrev
     context: workspace.nine, id: created.id, revision: initial.revision, data: { name: marker + suffix },
   })));
   assert.deepEqual(alternatives.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await data(get('clients/' + created.id, seller))).phone, '+351 00 123');
   const history = await data(get('audit', admin));
   assert(history.some(event => event.entityId === created.id && event.action === 'client.update' &&
     event.before.name === marker && event.actor.person.name === 'Renato Vale'));
@@ -134,10 +135,12 @@ test('G08 e revogação entre leitura prévia e escrita, com duas sessões', asy
     await assertSynthetic(db);
     await db.beginTransaction();
     await db.query('SELECT id FROM AuthorityGate WHERE id = 1 FOR UPDATE');
+    let finished = false;
     const pending = command(sellerOther, 'client.update', {
       context: workspace.nine, id: client.seller, revision: current.revision, data: { name: 'Rascunho antigo' },
-    });
+    }).finally(() => { finished = true; });
     await setTimeout(150);
+    assert.equal(finished, false, 'A requisição permanece esperando o lock de autoridade.');
     await db.query("UPDATE Membership SET active=0 WHERE personId = ? AND teamId = ? AND role = 'SELLER'", [key(101), workspace.nine]);
     await db.commit();
     await data(pending, 409);

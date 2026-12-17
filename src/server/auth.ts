@@ -34,8 +34,8 @@ export function validToken(token: string | undefined): token is string {
 }
 
 export async function signIn(email: string, password: string, previous?: string) {
-  const window = Math.floor(Date.now() / loginWindow);
   const limitAllowed = await withAuthority(async tx => {
+    const window = Math.floor(Date.now() / loginWindow);
     await tx.loginWindow.deleteMany({ where: { window: { lt: window } } });
     const global = '0'.repeat(64);
     const total = await tx.loginWindow.findUnique({ where: { key: global } });

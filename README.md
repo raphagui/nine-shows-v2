@@ -1,19 +1,34 @@
 # Nine Shows 2.0
 
-Fundação E7.0 para ensaio local com dados fictícios. Consulte a [missão](reviews/E7_0_FOUNDATION_MISSION.md) e o [checkpoint](docs/CURRENT_STATE.md).
+Fundação E7.0 para uso local com dados fictícios. Consulte a [missão](reviews/E7_0_FOUNDATION_MISSION.md), o [checkpoint](docs/CURRENT_STATE.md) e o [relatório](reviews/E7_0_FOUNDATION_REPORT.md).
 
 ## Execução local
 
-Com Node 24 LTS (veja `.nvmrc`), npm e Docker disponíveis:
+Use Node 24 LTS (veja `.nvmrc`), npm e Docker. Os comandos abaixo criam um banco descartável em loopback e executam a aplicação em http://127.0.0.1:3000.
 
 ```sh
 npm ci
 npm run db:local
 npm run db:migrate
+npm run db:seed
 npm run build
 npm start
 ```
 
-Abra http://127.0.0.1:3000. A instalação local cria credenciais aleatórias em `.env.local` e publica o MariaDB apenas em loopback. O wrapper valida banco, usuário, versão, hostname e sinalização do ensaio antes de executar DDL. O boot da aplicação não executa migrations. `npm run db:stop` pausa o contêiner local.
+As contas fictícias são `admin@nine.example`, `vendedor@nine.example` e `ext-vendas@nine.example`. Use a senha `E7_FIXTURE_PASSWORD` gerada em `.env.local`. O banco e as contas de ensaio têm senhas aleatórias por instalação. Um novo seed preserva alterações e revogações existentes.
 
-Quando o download oficial do schema engine ou checksum estiver indisponível, `npm run db:verify-ddl` ensaia as mesmas duas migrations SQL em um banco descartável vazio. O ensaio registra seus próprios checksums e histórico. Para retomar Prisma Migrate, use um alvo novo, separado da instância do ensaio. A geração do Prisma Client TypeScript usa o gerador oficial fixado no lockfile, independente do schema engine nativo.
+Os scripts de banco verificam sinalização do ensaio, nome, servidor, usuário e versão antes de executar DDL ou gravar o seed. O boot da aplicação não executa migrations. `npm run db:stop` pausa o contêiner local. Se precisar mudar a porta web, ajuste `E7_ORIGIN` no arquivo local e passe a porta a `npm start -- --port`.
+
+Se o checksum oficial do schema engine estiver inacessível, `npm run db:verify-ddl` ensaia as duas migrations SQL em uma instalação descartável vazia. É possível continuar com seed, build e testes nesse alvo. O ensaio usa histórico e checksums próprios. Execute Prisma Migrate nativo em uma instância vazia separada quando o acesso ao engine for restabelecido. O gerador oficial do Prisma Client TypeScript é fixado no lockfile e funciona independentemente do schema engine.
+
+## Verificação local
+
+```sh
+npm run lint
+npm run typecheck
+npm run test:unit
+npx playwright install chromium
+npm run test:web
+```
+
+`test:web` requer o build, as contas fictícias e o MariaDB local. Ele inicia e reinicia o servidor de teste, valida HTTP e navegador, e grava cadastros novos de ensaio. Para um Chromium já instalado, use `E7_CHROMIUM` com o caminho do executável. Para registrar capturas, indique uma pasta com `E7_SCREENSHOTS`. Confira o [roteiro de avaliação](reviews/evidence/e7-0/ROTEIRO.md) para os percursos por papel.

@@ -1,0 +1,249 @@
+import { roleLabels, type Role } from '@/domain/policy';
+import type { Prisma } from '@/generated/prisma/client';
+import { can, type Session } from '@/server/access';
+import { artistOptions, audit, organizations, readers } from '@/server/catalog';
+import { missing } from '@/server/problems';
+import { ActionForm } from './action-form';
+import { MembershipForm } from './membership-form';
+import { AddLink, Back, Empty, Heading, Monogram, Panel, Row, TextField } from './shared';
+import { Search } from './search';
+
+type Props = {
+  tx: Prisma.TransactionClient; session: Session; record?: string; q: string;
+  editing: boolean; team?: string; role?: Role;
+};
+
+const personStatus = (account: { active: boolean } | null) => account ? (account.active ? 'Acesso ativo' : 'Acesso inativo') : 'Sem conta';
+
+export async function PeoplePage({ tx, session, record, q, editing, team, role }: Props) {
+  if (!record) {
+    const rows = await readers.people.list(tx, session, q);
+    return <>
+      <Heading title="Pessoas e vínculos" detail="Cadastre a pessoa uma vez e defina seu acesso por equipe." category="Gestão">
+        <AddLink href="/pessoas/novo">Nova pessoa</AddLink>
+      </Heading>
+      <Search href="/pessoas" endpoint="people" label="Buscar pessoa, equipe ou artista" value={q} />
+      <section className="panel listing" aria-label="Pessoas cadastradas">
+        {rows.length > 0 && <div className="list-heading"><h2>Pessoas</h2><p className="muted">{rows.length} {rows.length === 1 ? 'cadastro exibido' : 'cadastros exibidos'}</p></div>}
+        {rows.length ? rows.map(person => <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={person.reference} badge={personStatus(person.account)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />)
+          : <Empty>Nenhuma pessoa encontrada.</Empty>}
+      </section>
+    </>;
+  }
+  if (record === 'novo') return <>
+    <Back href="/pessoas">Pessoas</Back>
+    <Heading title="Nova pessoa" category="Gestão" />
+    <Panel title="Cadastro da pessoa">
+      <ActionForm action="person.create" fixed={{ context: session.teamId }} next="/pessoas/{id}" label="Salvar pessoa" cancel="/pessoas" success="cadastro">
+        <TextField name="name" label="Nome" required />
+        <TextField name="reference" label="Referência para identificar a pessoa (opcional)" />
+        <p className="muted">O cadastro da pessoa não cria uma conta de acesso.</p>
+      </ActionForm>
+    </Panel>
+  </>;
+  const person = await readers.people.detail(tx, session, record);
+  if (!person) throw missing();
+  const link = '/pessoas/' + person.id;
+  const teams = session.teamId ? session.teams.filter(item => item.id === session.teamId) : session.teams;
+  const selected = teams.find(item => item.id === team) ?? teams[0];
+  const selectedRole = role ?? 'SELLER';
+  const options = selected ? await artistOptions(tx, session, person.id) : [];
+  return <>
+    <Back href="/pessoas">Pessoas</Back>
+    <Heading title={person.name} detail={person.reference ?? undefined} category="Gestão">
+      {!editing && <AddLink href={link + '?editar=1'}>Editar cadastro</AddLink>}
+    </Heading>
+    <div className="stack">
+      {editing && <Panel title="Identificação">
+        <ActionForm action="person.update" fixed={{ context: session.teamId, id: person.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
+          <div className="fields grid">
+            <TextField name="name" label="Nome" value={person.name} required />
+            <TextField name="reference" label="Referência para identificar a pessoa (opcional)" value={person.reference} />
+          </div>
+        </ActionForm>
+      </Panel>}
+      <Panel title="Conta">
+        <div className="setting-row">
+          <div><strong>{personStatus(person.account)}</strong><small>{person.account?.email ?? 'Você pode cadastrar os vínculos desta pessoa antes de ela ter uma conta.'}</small></div>
+        </div>
+        {person.account && !person.account.nineAdmin && <ActionForm action="account.active" fixed={{
+          id: person.account.id, context: session.teamId, revision: person.account.revision, active: !person.account.active,
+        }} next={link} label={person.account.active ? 'Desativar conta' : 'Ativar conta'} success="acesso" quiet>
+          {person.account.active && <><p className="muted">A desativação encerra as sessões abertas e preserva o histórico.</p><TextField name="reason" label="Motivo (opcional)" limit={240} /></>}
+        </ActionForm>}
+      </Panel>
+      <Panel title="Vínculos">
+        {person.memberships.length ? person.memberships.map(item => <div className="setting-row" key={item.teamId + item.role}>
+          <div><strong>{roleLabels[item.role]}</strong><small>{item.team.name} · {item.active ? 'Ativo' : 'Inativo'}</small></div>
+          <a className="button" href={link + '?equipe=' + item.teamId + '&funcao=' + item.role + '#vinculo'}>Editar vínculo</a>
+        </div>) : <Empty>Nenhum vínculo neste ambiente.</Empty>}
+        {selected && <MembershipForm teams={teams} initialTeam={selected.id} initialRole={selectedRole}
+          memberships={person.memberships} options={options} personId={person.id} context={session.teamId} link={link} />}
+      </Panel>
+    </div>
+  </>;
+}
+
+export async function TeamsPage({ tx, session, record, q, editing }: Props) {
+  if (!record) {
+    const rows = await readers.teams.list(tx, session, q);
+    return <>
+      <Heading title="Equipes" detail="Acompanhe os artistas e a organização de cada equipe." category="Gestão">
+        {!session.teamId && <AddLink href="/equipes/novo">Nova equipe</AddLink>}
+      </Heading>
+      <Search href="/equipes" endpoint="teams" label="Buscar equipe" value={q} />
+      <section className="panel listing" aria-label="Equipes cadastradas">
+        {rows.length ? rows.map(team => <Row key={team.id} href={'/equipes/' + team.id} name={team.name} sub={team.organization.name} />)
+          : <Empty>Nenhuma equipe encontrada.</Empty>}
+      </section>
+    </>;
+  }
+  if (record === 'novo') {
+    const orgs = await organizations(tx, session);
+    return <>
+      <Back href="/equipes">Equipes</Back>
+      <Heading title="Nova equipe" category="Gestão" />
+      <Panel title="Dados da equipe">
+        <ActionForm action="team.create" fixed={{ context: session.teamId }} next="/equipes/{id}" label="Salvar equipe" cancel="/equipes" success="cadastro">
+          <TextField name="name" label="Nome da equipe" required />
+          <label>Organização<select name="organizationId" required defaultValue=""><option value="" disabled>Escolha a organização</option>
+            {orgs.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>
+        </ActionForm>
+      </Panel>
+    </>;
+  }
+  const team = await readers.teams.detail(tx, session, record);
+  if (!team) throw missing();
+  const link = '/equipes/' + team.id;
+  const available = session.teamId ? [] : (await readers.artists.list(tx, session, '')).filter(artist => !team.artists.some(item => item.artist.id === artist.id));
+  return <>
+    <Back href="/equipes">Equipes</Back>
+    <Heading title={team.name} detail={team.organization.name} category="Gestão">
+      {!editing && <AddLink href={link + '?editar=1'}>Editar equipe</AddLink>}
+    </Heading>
+    <div className="stack">
+      {editing && <Panel title="Editar equipe">
+        <ActionForm action="team.update" fixed={{ context: session.teamId, id: team.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
+          <TextField name="name" label="Nome da equipe" value={team.name} required />
+        </ActionForm>
+      </Panel>}
+      <Panel title="Artistas da equipe">
+        {team.artists.length ? team.artists.map(({ artist }) => <Row key={artist.id} href={'/artistas/' + artist.id} name={artist.name} />)
+          : <Empty>Esta equipe ainda não tem artistas vinculados.</Empty>}
+        <div className="actions"><AddLink href={'/artistas/novo?equipe=' + team.id}>Novo artista nesta equipe</AddLink></div>
+        {available.length > 0 && <details className="field-group"><summary>Vincular artista cadastrado</summary>
+          <ActionForm action="artist.link" fixed={{ context: session.teamId, teamId: team.id }} label="Vincular artista" next={link} success="vinculo">
+            <label>Artista<select name="artistId" required defaultValue=""><option value="" disabled>Escolha o artista</option>
+              {available.map(artist => <option key={artist.id} value={artist.id}>{artist.name}</option>)}</select></label>
+          </ActionForm>
+        </details>}
+      </Panel>
+    </div>
+  </>;
+}
+
+export async function ArtistsPage({ tx, session, record, q, team, editing }: Props) {
+  if (!record) {
+    const rows = await readers.artists.list(tx, session, q);
+    return <>
+      <Heading title="Artistas" detail="Artistas disponíveis no seu ambiente.">
+        {can(session, 'teams') && <AddLink href="/artistas/novo">Novo artista</AddLink>}
+      </Heading>
+      <Search href="/artistas" endpoint="artists" label="Buscar artista" value={q} />
+      <section aria-label="Artistas cadastrados">
+        {rows.length ? <div className="shortcut-grid">
+          {rows.map(artist => <a className="panel artist-card" key={artist.id} href={'/artistas/' + artist.id}>
+            <Monogram name={artist.name} />
+            <h2>{artist.name}</h2>
+            <span aria-hidden="true">Ver cadastro ›</span>
+          </a>)}
+        </div> : <div className="panel"><Empty>{q ? 'Nenhum artista encontrado.' : 'Nenhum artista disponível neste ambiente.'}</Empty></div>}
+      </section>
+    </>;
+  }
+  if (record === 'novo' && can(session, 'teams')) {
+    const people = await readers.people.list(tx, session, '');
+    const teams = session.teamId ? session.teams.filter(item => item.id === session.teamId) : session.teams;
+    return <>
+      <Back href="/artistas">Artistas</Back>
+      <Heading title="Novo artista" category="Gestão" />
+      <Panel title="Dados do artista">
+        <ActionForm action="artist.create" fixed={{ context: session.teamId }} next="/artistas/{id}" label="Salvar artista" cancel="/artistas" success="cadastro">
+          <TextField name="name" label="Nome artístico" required />
+          <label>Equipe do artista<select name="teamId" defaultValue={teams.some(item => item.id === team) ? team : session.teamId ?? ''} required>
+            <option value="" disabled>Escolha a equipe</option>{teams.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>
+          <label>Pessoa já cadastrada (opcional)<select name="personId">
+            <option value="">Nenhuma pessoa selecionada</option>{people.map(person => <option key={person.id} value={person.id}>{person.name}{person.reference ? ' · ' + person.reference : ''}</option>)}
+          </select></label>
+        </ActionForm>
+      </Panel>
+    </>;
+  }
+  const item = await readers.artists.detail(tx, session, record);
+  if (!item) throw missing();
+  const editable = can(session, 'teams');
+  const link = '/artistas/' + item.id;
+  return <>
+    <Back href="/artistas">Artistas</Back>
+    <Heading title={item.name} category="Artista">
+      {editable && !editing && <AddLink href={link + '?editar=1'}>Editar nome</AddLink>}
+    </Heading>
+    {editing && editable && <Panel title="Dados do artista">
+      <ActionForm action="artist.update" fixed={{ context: session.teamId, id: item.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
+        <TextField name="name" label="Nome artístico" value={item.name} required />
+      </ActionForm>
+    </Panel>}
+  </>;
+}
+
+const eventLabels: Record<string, string> = {
+  'person.create': 'Pessoa cadastrada', 'person.update': 'Pessoa atualizada', 'team.create': 'Equipe cadastrada',
+  'team.update': 'Equipe atualizada', 'artist.create': 'Artista cadastrado', 'artist.update': 'Artista atualizado',
+  'artist.link': 'Artista vinculado', 'membership.set': 'Vínculo ajustado', 'account.active': 'Situação da conta alterada',
+  'client.create': 'Cliente cadastrado', 'client.update': 'Cliente atualizado', 'wallet.set': 'Carteira ajustada',
+  'venue.create': 'Local cadastrado', 'venue.update': 'Local atualizado', context: 'Ambiente aberto',
+};
+const detailLabels: Record<string, string> = {
+  name: 'Nome', reference: 'Referência', active: 'Acesso', email: 'E-mail', phone: 'Telefone', city: 'Cidade',
+  country: 'País', documentType: 'Tipo de documento', documentNumber: 'Documento', documentCountry: 'País emissor',
+  region: 'Estado ou região', postalCode: 'CEP ou código postal', street: 'Logradouro', addressNumber: 'Número',
+  complement: 'Complemento', contactName: 'Contato do local', contactPhone: 'Telefone do local', role: 'Função', artistNames: 'Artistas', seller: 'Vendedor',
+};
+function HistoryValues({ title, values }: { title: string; values: Prisma.JsonValue }) {
+  const entries = values && typeof values === 'object' && !Array.isArray(values)
+    ? Object.entries(values).filter(([key]) => Object.hasOwn(detailLabels, key))
+    : [];
+  if (!entries.length) return null;
+  return <div><h3>{title}</h3><dl className="info-grid">
+    {entries.map(([key, value]) => <div key={key}><dt>{detailLabels[key]}</dt><dd>
+      {typeof value === 'boolean' ? (value ? 'Ativo' : 'Inativo') : (key === 'role' && typeof value === 'string' && Object.hasOwn(roleLabels, value) ?
+        roleLabels[value as Role] : (Array.isArray(value) ? value.join(', ') || 'Nenhum' : String(value ?? 'Em branco')))}
+    </dd></div>)}
+  </dl></div>;
+}
+function auditLabel(value: Prisma.JsonValue) {
+  if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.label === 'string') return value.label;
+  return null;
+}
+
+export async function AuditPage({ tx, session }: Props) {
+  const events = await audit(tx, session);
+  return <>
+    <Heading title="Histórico de alterações" detail="Confira quem alterou cadastros e acessos." category="Gestão" />
+    <section className="panel listing" aria-label="Alterações recentes">
+      {events.length ? events.map(event => <details key={event.id} className="event">
+        <summary><strong>{eventLabels[event.action] ?? 'Cadastro alterado'}</strong><small>
+          {event.actor.person.name} · {event.team?.name ?? 'Nine Shows'} · {event.at.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
+        </small></summary>
+        <div className="stack">
+          {auditLabel(event.after) && <p><strong>{auditLabel(event.after)}</strong></p>}
+          <HistoryValues title="Antes" values={event.before} />
+          <HistoryValues title="Depois" values={event.after} />
+          {event.reason && <p>{event.reason}</p>}
+          {!event.before && !event.after && <p className="muted">Alteração registrada.</p>}
+        </div>
+      </details>) : <Empty>Nenhuma alteração registrada neste ambiente.</Empty>}
+    </section>
+  </>;
+}

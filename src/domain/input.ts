@@ -3,7 +3,7 @@ import { roles } from './policy';
 
 export const id = z.uuid();
 const title = z.string().trim().min(1).max(160);
-const optionalText = (max: number) => z.string().trim().max(max).optional().transform(v => v || null);
+const optionalText = (max: number) => z.string().trim().max(max).transform(v => v || null).optional();
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const address = {
   country: optionalText(80), region: optionalText(100), city: optionalText(120),
@@ -11,7 +11,7 @@ const address = {
   addressNumber: optionalText(30), complement: optionalText(100),
 };
 const client = z.strictObject({
-  name: title, email: z.union([email, z.literal('')]).optional().transform(v => v || null),
+  name: title, email: z.union([email, z.literal('')]).transform(v => v || null).optional(),
   phone: optionalText(60), documentType: optionalText(60), documentNumber: optionalText(80),
   documentCountry: optionalText(80), ...address,
 });

@@ -1,0 +1,74 @@
+import { cookies } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
+import { id } from '@/domain/input';
+import { roles, type Role, type Area } from '@/domain/policy';
+import { can, cookieName, readAs } from '@/server/access';
+import { Problem } from '@/server/problems';
+import { CatalogPage } from '@/ui/catalog-page';
+import { Home } from '@/ui/home';
+import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
+import { Shell } from '@/ui/shell';
+import { Heading } from '@/ui/shared';
+
+const pages = {
+  inicio: null, clientes: 'clients', locais: 'venues', pessoas: 'people',
+  equipes: 'teams', artistas: 'artists', historico: 'audit',
+} as const satisfies Record<string, Area | null>;
+const messages: Record<string, string> = {
+  cadastro: 'Cadastro salvo.', vinculo: 'Vínculo salvo.', acesso: 'Acesso atualizado.',
+};
+type Query = Partial<Record<'q' | 'editar' | 'equipe' | 'funcao' | 'salvo', string | string[]>>;
+
+function scalar(value: string | string[] | undefined) {
+  return typeof value === 'string' ? value : undefined;
+}
+export const dynamic = 'force-dynamic';
+export default async function Workspace({ params, searchParams }: {
+  params: Promise<{ section: string; record?: string[] }>; searchParams: Promise<Query>;
+}) {
+  const [{ section, record: parts = [] }, search, jar] = await Promise.all([params, searchParams, cookies()]);
+  const record = parts[0];
+  if (!Object.hasOwn(pages, section) || parts.length > 1 || (record && record !== 'novo' && !id.safeParse(record).success) ||
+      (record && (section === 'inicio' || section === 'historico'))) notFound();
+  const token = jar.get(cookieName)?.value;
+  if (!token) redirect('/login');
+  try {
+    return await readAs(token, async (tx, session) => {
+      const area = pages[section as keyof typeof pages];
+      let content;
+      if (area && !can(session, area)) {
+        content = <><Heading title="Acesso indisponível" /><p className="notice" role="status">Este ambiente não permite abrir esta página.</p></>;
+      } else {
+        const q = (scalar(search.q) ?? '').trim().slice(0, 160);
+        const editing = scalar(search.editar) === '1';
+        const chosenRole = scalar(search.funcao) as Role | undefined;
+        const props = {
+          tx, session, record, q, editing, team: scalar(search.equipe),
+          role: chosenRole && roles.includes(chosenRole) ? chosenRole : undefined,
+        };
+        try {
+          switch (section) {
+            case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
+            case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
+            case 'pessoas': content = await PeoplePage(props); break;
+            case 'equipes': content = await TeamsPage(props); break;
+            case 'artistas': content = await ArtistsPage(props); break;
+            case 'historico': content = await AuditPage(props); break;
+            default: content = <Home session={session} />;
+          }
+        } catch (error) {
+          if (!(error instanceof Problem) || error.status !== 404) throw error;
+          content = <><Heading title="Cadastro indisponível" /><p className="notice" role="status">{error.message}</p></>;
+        }
+      }
+      const saved = scalar(search.salvo);
+      return <Shell session={session} section={section}>
+        {saved && Object.hasOwn(messages, saved) && <p className="notice success" role="status">{messages[saved]}</p>}
+        {content}
+      </Shell>;
+    });
+  } catch (error) {
+    if (error instanceof Problem && error.status === 401) redirect('/login?expired=1');
+    throw error;
+  }
+}

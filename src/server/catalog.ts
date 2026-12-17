@@ -81,8 +81,21 @@ export const readers = {
     list(tx: Prisma.TransactionClient, session: Session, q: string) {
       requireArea(session, 'people');
       return tx.person.findMany({
-        where: { inEnvironment: true, ...named(q) }, orderBy: [...sorted], take: 100,
-        select: { id: true, name: true, reference: true, account: { select: { active: true } } },
+        where: {
+          inEnvironment: true,
+          ...(q ? { OR: [
+            named(q), { reference: { contains: q } },
+            { memberships: { some: { active: true, team: { ...teamScope(session), name: { contains: q } } } } },
+            { memberships: { some: {
+              active: true, team: teamScope(session), artists: { some: { teamArtist: { artist: { name: { contains: q } } } } },
+            } } },
+          ] } : {}),
+        },
+        orderBy: [...sorted], take: 100,
+        select: {
+          id: true, name: true, reference: true, account: { select: { active: true } },
+          memberships: { where: { active: true, team: teamScope(session) }, select: { team: { select: { name: true } } } },
+        },
       });
     },
     detail(tx: Prisma.TransactionClient, session: Session, id: string) {
@@ -126,9 +139,16 @@ export function organizations(tx: Prisma.TransactionClient, session: Session) {
   return tx.organization.findMany({ where: { participates: true }, select: { id: true, name: true }, orderBy: [...sorted] });
 }
 
-export function artistOptions(tx: Prisma.TransactionClient, session: Session, teamId: string) {
+export async function artistOptions(tx: Prisma.TransactionClient, session: Session, personId: string) {
   requireArea(session, 'access');
-  return tx.artist.findMany({ where: { teams: { some: { teamId, team: teamScope(session) } } }, select: artistFields, orderBy: [...sorted] });
+  const options = await tx.teamArtist.findMany({
+    where: { team: teamScope(session) },
+    select: { teamId: true, artist: { select: { ...artistFields, personId: true } } },
+    orderBy: [{ artist: { name: 'asc' } }, { artistId: 'asc' }],
+  });
+  return options.map(({ teamId, artist }) => ({
+    teamId, id: artist.id, name: artist.name, self: artist.personId === personId,
+  }));
 }
 
 export function walletOptions(tx: Prisma.TransactionClient, session: Session, clientId: string, teamId: string) {

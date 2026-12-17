@@ -14,4 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run lint && npm run build && npm run typecheck
       - run: npm run db:local && npm run db:migrate && npm run db:migrate && npm run db:status && npm run db:diff
+      - run: npm run db:seed
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:unit && npm run test:web
       - run: npm audit

@@ -51,7 +51,7 @@ export async function GET(req: NextRequest, context: Context) {
 
 const cookieOptions = { httpOnly: true, sameSite: 'strict', path: '/' } as const;
 async function body(req: NextRequest) {
-  if (!req.headers.get('content-type')?.startsWith('application/json')) throw new Problem(415, 'Formato inválido.');
+  if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new Problem(415, 'Formato inválido.');
   if (!req.body) throw new Problem(422, 'Confira os dados enviados.');
   const stream = req.body.getReader();
   const decoder = new TextDecoder();

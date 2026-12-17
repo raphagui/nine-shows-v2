@@ -12,13 +12,17 @@ type AuditValue = Prisma.InputJsonObject;
 
 function log(tx: Tx, session: Session, event: {
   teamId?: string | null; action: Command['action']; entity: string; entityId: string;
-  before?: AuditValue; after?: AuditValue; reason?: string | null;
+  before?: AuditValue; after?: AuditValue; reason?: string | null; label?: string;
 }) {
-  return tx.auditEvent.create({ data: { teamId: session.teamId, actorId: session.accountId, ...event } });
+  const { label, after, ...fields } = event;
+  return tx.auditEvent.create({ data: {
+    teamId: session.teamId, actorId: session.accountId, ...fields,
+    after: label ? { ...after, label } : after,
+  } });
 }
 
-function catalogChange<T extends Record<string, string | null>>(record: T, updated: T) {
-  const keys = Object.keys(updated).filter(key => record[key] !== updated[key]);
+function catalogChange<T extends Record<string, string | null | undefined>>(record: T, updated: T) {
+  const keys = Object.keys(updated).filter(key => updated[key] !== undefined && record[key] !== updated[key]);
   return {
     before: Object.fromEntries(keys.map(key => [key, record[key]])),
     after: Object.fromEntries(keys.map(key => [key, updated[key]])),
@@ -59,7 +63,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       requireArea(session, 'people');
       const { name, reference } = cmd;
       const person = await tx.person.create({ data: { name, reference, inEnvironment: true }, select: { id: true } });
-      await log(tx, session, { action, entity: 'person', entityId: person.id, after: { name, reference } });
+      await log(tx, session, { action, entity: 'person', entityId: person.id, label: name, after: { name, reference: reference ?? null } });
       return person;
     }
     case 'person.update': {
@@ -69,7 +73,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const change = catalogChange(person, data);
       if (Object.keys(change.after).length) {
         await tx.person.update({ where: { id: person.id }, data });
-        await log(tx, session, { action, entity: 'person', entityId: person.id, ...change });
+        await log(tx, session, { action, entity: 'person', entityId: person.id, label: cmd.name, ...change });
       }
       return { id: person.id };
     }
@@ -80,7 +84,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const team = await tx.team.create({
         data: { name: cmd.name, organizationId: org.id }, select: { id: true },
       });
-      await log(tx, session, { action, teamId: team.id, entity: 'team', entityId: team.id, after: { name: cmd.name, organizationId: org.id } });
+      await log(tx, session, { action, teamId: team.id, entity: 'team', entityId: team.id, label: cmd.name, after: { name: cmd.name, organizationId: org.id } });
       return team;
     }
     case 'team.update': {
@@ -88,7 +92,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const team = await findTeam(tx, session, cmd.id);
       if (team.name !== cmd.name) {
         await tx.team.update({ where: { id: team.id }, data: { name: cmd.name } });
-        await log(tx, session, { action, teamId: team.id, entity: 'team', entityId: team.id, before: { name: team.name }, after: { name: cmd.name } });
+        await log(tx, session, { action, teamId: team.id, entity: 'team', entityId: team.id, label: cmd.name, before: { name: team.name }, after: { name: cmd.name } });
       }
       return { id: team.id };
     }
@@ -100,7 +104,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
         data: { name: cmd.name, personId: person?.id, teams: { create: { teamId: team.id } } },
         select: { id: true },
       });
-      await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, after: { name: cmd.name, personId: person?.id ?? null } });
+      await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, label: cmd.name, after: { name: cmd.name, personId: person?.id ?? null } });
       return artist;
     }
     case 'artist.update': {
@@ -109,7 +113,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       if (!artist) throw missing();
       if (artist.name !== cmd.name) {
         await tx.artist.update({ where: { id: artist.id }, data: { name: cmd.name } });
-        await log(tx, session, { action, entity: 'artist', entityId: artist.id, before: { name: artist.name }, after: { name: cmd.name } });
+        await log(tx, session, { action, entity: 'artist', entityId: artist.id, label: cmd.name, before: { name: artist.name }, after: { name: cmd.name } });
       }
       return { id: artist.id };
     }
@@ -117,13 +121,13 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       requireArea(session, 'teams');
       const team = await findTeam(tx, session, cmd.teamId);
       const artist = await tx.artist.findFirst({
-        where: { id: cmd.artistId, teams: { some: { team: participant } } }, select: { id: true },
+        where: { id: cmd.artistId, teams: { some: { team: participant } } }, select: { id: true, name: true },
       });
       if (!artist) throw missing();
       const key = { teamId: team.id, artistId: artist.id };
       if (!await tx.teamArtist.findUnique({ where: { teamId_artistId: key } })) {
         await tx.teamArtist.create({ data: key });
-        await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, after: key });
+        await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, label: artist.name, after: key });
       }
       return { id: artist.id };
     }
@@ -134,13 +138,16 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const artistIds = [...new Set(cmd.artistIds)].sort();
       const artists = await tx.teamArtist.findMany({
         where: { teamId: team.id, artistId: { in: artistIds }, ...(cmd.role === 'ARTIST' ? { artist: { personId: person.id } } : {}) },
-        select: { artistId: true },
+        select: { artistId: true, artist: { select: { name: true } } },
       });
       if (artists.length !== artistIds.length) throw missing();
       const key = { personId: person.id, teamId: team.id, role: cmd.role };
       const where = { personId_teamId_role: key };
-      const prior = await tx.membership.findUnique({ where, include: { artists: { select: { artistId: true }, orderBy: { artistId: 'asc' } } } });
-      const before = prior ? { active: prior.active, artistIds: prior.artists.map(scope => scope.artistId) } : undefined;
+      const prior = await tx.membership.findUnique({ where, include: { artists: { select: { artistId: true, teamArtist: { select: { artist: { select: { name: true } } } } }, orderBy: { artistId: 'asc' } } } });
+      const before = prior ? {
+        role: cmd.role, active: prior.active, artistIds: prior.artists.map(scope => scope.artistId),
+        artistNames: prior.artists.map(scope => scope.teamArtist.artist.name),
+      } : undefined;
       if (prior && prior.active === cmd.active && JSON.stringify(before?.artistIds) === JSON.stringify(artistIds)) return { id: person.id };
       await tx.membership.upsert({
         where, create: { ...key, active: cmd.active }, update: { active: cmd.active },
@@ -148,8 +155,8 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       await tx.artistScope.deleteMany({ where: key });
       if (artistIds.length) await tx.artistScope.createMany({ data: artistIds.map(artistId => ({ ...key, artistId })) });
       await log(tx, session, {
-        action, teamId: team.id, entity: 'membership', entityId: person.id, before,
-        after: { ...key, active: cmd.active, artistIds }, reason: cmd.reason,
+        action, teamId: team.id, entity: 'membership', entityId: person.id, label: person.name, before,
+        after: { ...key, active: cmd.active, artistIds, artistNames: artists.map(scope => scope.artist.name) }, reason: cmd.reason,
       });
       return { id: person.id };
     }
@@ -157,7 +164,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       requireArea(session, 'access');
       const account = await tx.account.findFirst({
         where: { id: cmd.id, person: { inEnvironment: true } },
-        select: { id: true, personId: true, active: true, nineAdmin: true, revision: true },
+        select: { id: true, personId: true, active: true, nineAdmin: true, revision: true, person: { select: { name: true } } },
       });
       if (!account) throw missing();
       if (account.nineAdmin) throw forbidden();
@@ -166,7 +173,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
         await tx.account.update({ where: { id: account.id }, data: { active: cmd.active, revision: { increment: 1 } } });
         if (!cmd.active) await tx.session.deleteMany({ where: { accountId: account.id } });
         await log(tx, session, {
-          action, entity: 'account', entityId: account.id, before: { active: account.active },
+          action, entity: 'account', entityId: account.id, label: account.person.name, before: { active: account.active },
           after: { active: cmd.active }, reason: cmd.reason,
         });
       }
@@ -179,7 +186,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
         data: { ...cmd.data, teamId: team.id, ...(session.identity.nineAdmin ? {} : { wallet: { create: { personId: session.identity.personId } } }) },
         select: { id: true },
       });
-      await log(tx, session, { action, teamId: team.id, entity: 'client', entityId: created.id, after: { name: cmd.data.name } });
+      await log(tx, session, { action, teamId: team.id, entity: 'client', entityId: created.id, label: cmd.data.name, after: { name: cmd.data.name } });
       return created;
     }
     case 'client.update': {
@@ -190,15 +197,15 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const change = catalogChange(prior, cmd.data);
       if (Object.keys(change.after).length) {
         await tx.client.update({ where: { id: current.id }, data: { ...cmd.data, revision: { increment: 1 } } });
-        await log(tx, session, { action, teamId: current.teamId, entity: 'client', entityId: current.id, ...change });
+        await log(tx, session, { action, teamId: current.teamId, entity: 'client', entityId: current.id, label: cmd.data.name, ...change });
       }
       return { id: current.id };
     }
     case 'wallet.set': {
       requireArea(session, 'access');
-      const scoped = await tx.client.findFirst({ where: { ...clientScope(session), id: cmd.clientId }, select: { id: true, teamId: true } });
+      const scoped = await tx.client.findFirst({ where: { ...clientScope(session), id: cmd.clientId }, select: { id: true, teamId: true, name: true } });
       if (!scoped) throw missing();
-      await findPerson(tx, cmd.personId);
+      const person = await findPerson(tx, cmd.personId);
       const key = { clientId: scoped.id, personId: cmd.personId };
       const where = { clientId_personId: key };
       const prior = await tx.walletGrant.findUnique({ where, select: { active: true } });
@@ -208,8 +215,8 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       if (prior?.active !== cmd.active) {
         await tx.walletGrant.upsert({ where, create: { ...key, active: cmd.active }, update: { active: cmd.active } });
         await log(tx, session, {
-          action, teamId: scoped.teamId, entity: 'wallet', entityId: scoped.id,
-          before: prior ?? undefined, after: { ...key, active: cmd.active }, reason: cmd.reason,
+          action, teamId: scoped.teamId, entity: 'wallet', entityId: scoped.id, label: scoped.name,
+          before: prior ?? undefined, after: { ...key, seller: person.name, active: cmd.active }, reason: cmd.reason,
         });
       }
       return { id: scoped.id };
@@ -218,7 +225,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       requireArea(session, 'venues');
       const team = await findTeam(tx, session, cmd.teamId);
       const created = await tx.venue.create({ data: { ...cmd.data, addedByTeamId: team.id }, select: { id: true } });
-      await log(tx, session, { action, teamId: team.id, entity: 'venue', entityId: created.id, after: { name: cmd.data.name } });
+      await log(tx, session, { action, teamId: team.id, entity: 'venue', entityId: created.id, label: cmd.data.name, after: { name: cmd.data.name } });
       return created;
     }
     case 'venue.update': {
@@ -230,7 +237,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const change = catalogChange(prior, cmd.data);
       if (Object.keys(change.after).length) {
         await tx.venue.update({ where: { id: current.id }, data: { ...cmd.data, revision: { increment: 1 } } });
-        await log(tx, session, { action, teamId: current.addedByTeamId, entity: 'venue', entityId: current.id, ...change });
+        await log(tx, session, { action, teamId: current.addedByTeamId, entity: 'venue', entityId: current.id, label: cmd.data.name, ...change });
       }
       return { id: current.id };
     }

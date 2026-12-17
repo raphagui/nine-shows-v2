@@ -1,0 +1,124 @@
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+
+> nine-shows-v2@0.1.0 build
+> npm run generate && next build
+
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+Prisma schema loaded from prisma/schema.prisma.
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+▲ Next.js 16.5.3 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 177ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 732ms
+  Running TypeScript ...
+  Finished TypeScript in 2.8s ...
+  Collecting page data using 1 worker ...
+  Generating static pages using 1 worker (0/4) ...
+  Generating static pages using 1 worker (1/4)
+  Generating static pages using 1 worker (2/4)
+  Generating static pages using 1 worker (3/4)
+✓ Generating static pages using 1 worker (4/4) in 112ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /[section]/[[...record]]
+├ ƒ /api/foundation/[[...path]]
+└ ƒ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECK D08 exercitado.
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+> nine-shows-v2@0.1.0 test:unit
+> node --import tsx --test tests/policy.test.ts
+
+✔ papéis acumulam no ambiente e lista artística vazia permanece vazia (1.698289ms)
+✔ ADMIN institucional precisa de identidade ativa e ambiente participante (0.154132ms)
+✔ G08 preserva autoria e benefício próprios após revogação, com conta ativa (0.215565ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 180.21149
+
+> nine-shows-v2@0.1.0 test:web
+> node --env-file=.env.local scripts/test-web.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 238ms
+✓ Running next.config.ts took 61ms
+✔ sessão real, expiração, logout, origem e respostas sem enumeração (2843.087478ms)
+✔ busca, detalhe, payload, carteiras e contexto de duas equipes (530.041677ms)
+✔ Gestão Nine e externa, Produção, Financeiro e Artista usam alçadas equivalentes (2136.647835ms)
+✔ criação e correção conservam ID e trilha e versões não se sobrescrevem (120.231414ms)
+✔ G08 e revogação entre leitura prévia e escrita, com duas sessões (237.488385ms)
+✔ desativação real descarta as duas sessões e preserva os fatos e a auditoria (344.975461ms)
+✔ limitação persistida por identificador desconhecido (1923.916955ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8336.640379
+✔ ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revoga sessão em uso (9415.568073ms)
+✔ Comercial em 390 px reutiliza local e cliente, protege rascunho e salva cadastro internacional (4663.767457ms)
+✔ externo tem menu equivalente, isolamento de carteiras e layout em 1024×640 e 320 px (3458.545033ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17960.693572
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 147ms
+✓ Running next.config.ts took 40ms
+Smoke após reinício: sessão opaca e cadastros continuaram disponíveis no MariaDB local.
+found 0 vulnerabilities
