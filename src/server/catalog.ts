@@ -93,7 +93,7 @@ export const readers = {
         },
         orderBy: [...sorted], take: 100,
         select: {
-          id: true, name: true, reference: true, account: { select: { active: true } },
+          id: true, name: true, reference: true, account: { select: { active: true, nineAdmin: true } },
           memberships: { where: { active: true, team: teamScope(session) }, select: { team: { select: { name: true } } } },
         },
       });
@@ -107,7 +107,7 @@ export const readers = {
           account: { select: { id: true, email: true, active: true, nineAdmin: true, revision: true } },
           memberships: {
             where: { team: teamScope(session) }, orderBy: [{ team: { name: 'asc' } }, { role: 'asc' }],
-            select: { active: true, teamId: true, role: true, team: { select: { name: true } }, artists: { select: { artistId: true } } },
+            select: { active: true, revision: true, teamId: true, role: true, team: { select: { name: true } }, artists: { select: { artistId: true } } },
           },
         },
       });
@@ -159,7 +159,7 @@ export function walletOptions(tx: Prisma.TransactionClient, session: Session, cl
       { wallet: { some: { clientId, active: true } } },
     ] },
     orderBy: [...sorted],
-    select: { id: true, name: true, reference: true, wallet: { where: { clientId }, select: { active: true } } },
+    select: { id: true, name: true, reference: true, wallet: { where: { clientId }, select: { active: true, revision: true } } },
   });
 }
 
