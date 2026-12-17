@@ -15,7 +15,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [UX-CON-01 R0 navegável](design/NINE_UX_STUDY_CONTRACTS_R0.html) | Estudo inicial de contratos, quatro tipos de evento, edição, prévia e versões simuladas; pesquisa/limites em D01-CON-01; feedback inicial favorável com pedido de refinamento; preservado |
 | [UX-CON-01 R1 navegável](design/NINE_UX_STUDY_CONTRACTS_R1.html) | Refinamento solicitado: seis modelos, biblioteca contextual, editor compacto, prévia e versões; avaliação humana V54 favorável com ressalvas; direção R2 aceita V55, sucedido pelo estudo R2 V56 |
 | [UX-CON-01 R2 navegável](design/NINE_UX_STUDY_CONTRACTS_R2.html) | V56, organização semântica, seis modelos específicos, rider anexo, ensaio JS focal; feedback V57 favorável, sucedido por R3; browser/jurídico pendentes |
-| [UX-CON-01 R3 navegável](design/NINE_UX_STUDY_CONTRACTS_R3.html) | V57, biblioteca ADMIN, criação/edição/duplicação, salvar cláusulas de rascunho, persistência local simulada; avaliação focal/jurídica pendentes |
+| [UX-CON-01 R3 navegável](design/NINE_UX_STUDY_CONTRACTS_R3.html) | V57, biblioteca ADMIN, criação/edição/duplicação, salvar cláusulas de rascunho, persistência local simulada; reprovação focal V58, sucedido por R4 |
+| [UX-CON-01 R4 navegável](design/NINE_UX_STUDY_CONTRACTS_R4.html) | V58, salvar modelo em diálogo curto, biblioteca por assuntos, editor menos denso; avaliação focal e navegador/jurídico pendentes |
 | [Complemento D09.8: notificações e ações](decisions/D09-NOTIFICACOES-E-ACOES.md) | NT01–05, necessidade transversal expressa, proposta de UX/canais/segurança, avaliação UX-03B e E6/E7 pendentes |
 | [Complemento D03/D09: cadastros e UX](decisions/D03-D09-CADASTROS-E-UX.md) | Feedback R3, visibilidade, dados internacionais, calendário/hora e resumo Agenda; propostas finas |
 | [SCENARIOS](SCENARIOS.md) | Índice modular S01–S102; S92–102 referencia revisões e retificações |

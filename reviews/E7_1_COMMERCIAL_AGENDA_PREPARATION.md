@@ -64,3 +64,6 @@ Operador autoriza prosseguir; novo HTML R2 e registro na autoridade [D01-CON-01]
 
 ## V57 — feedback R2 e biblioteca R3 (17/12/2026 BRT)
 Operador aprova direção R2 e solicita modelos reutilizáveis; R3 estudo independente publicado e teste JS focal registrado em [D01-CON-01](../docs/decisions/D01-CONDICOES-ESPECIAIS.md#v57--feedback-humano-r2-e-refinamento-focal-r3-17122026-brt). Não implementar gerador na missão E7.1 em andamento; browser e jurídico pendentes. HEAD observado 857e69f, main 9b99f04 e PR #1 aberta, sem retorno novo. Próximo avaliação focal e revisão A–C quando recebida. Nenhum deploy, Codex/Work ou 1.x.
+
+## V58 — simplificação focal dos contratos e HEAD externo avançado (17/12/2026 BRT)
+Operador reprova fluxo salvar modelo do R3 e comenta excesso de informação no gerador. R4 corrige em estudo independente, conforme [D01-CON-01](../docs/decisions/D01-CONDICOES-ESPECIAIS.md#v58--reprovação-focal-r3-e-simplificação-r4-17122026-brt); testes DOM simulados, sem homologação. HEAD E7.1 observado cb1d2c5652724885e1cf8853979f2b11ee9da078 (avanço remoto, não afirma conclusão ou evidência A–C); main 9b99f04, PR #1 aberta. Revisar retorno quando informado, nenhuma escrita na branch externa, deploy, Codex/Work ou 1.x.
