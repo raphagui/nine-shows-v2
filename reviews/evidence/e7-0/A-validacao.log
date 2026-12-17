@@ -1,0 +1,38 @@
+v24.22.3
+11.19.1
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+JÁ APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+JÁ APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+Sentinela preservada, constraints e checksums conferidos. Histórico do ensaio separado do Prisma Migrate.
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+JÁ APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+JÁ APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+Sentinela preservada, constraints e checksums conferidos. Histórico do ensaio separado do Prisma Migrate.
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+found 0 vulnerabilities

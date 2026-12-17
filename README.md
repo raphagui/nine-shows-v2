@@ -1,5 +1,19 @@
 # Nine Shows 2.0
 
-Produto, arquitetura e desenvolvimento da nova ferramenta de operação de Shows da Nine. Repositório privado, independente de [Nine Shows 1.x](https://github.com/raphagui/nine-music-shows). Fase inicial de pré-produção; nenhum código de aplicação, stack ou banco definitivo autorizado.
+Fundação E7.0 para ensaio local com dados fictícios. Consulte a [missão](reviews/E7_0_FOUNDATION_MISSION.md) e o [checkpoint](docs/CURRENT_STATE.md).
 
-**Comece aqui:** [retomada](docs/RESUME.md) → [AGENTS.md](AGENTS.md) → [estado atual](docs/CURRENT_STATE.md) → [índice](docs/INDEX.md). O estado técnico vem do GitHub remoto, não do chat. A 1.x é referência histórica/técnica, nunca base automaticamente normativa da 2.0.
+## Execução local
+
+Com Node 24 LTS (veja `.nvmrc`), npm e Docker disponíveis:
+
+```sh
+npm ci
+npm run db:local
+npm run db:migrate
+npm run build
+npm start
+```
+
+Abra http://127.0.0.1:3000. A instalação local cria credenciais aleatórias em `.env.local` e publica o MariaDB apenas em loopback. O wrapper valida banco, usuário, versão, hostname e sinalização do ensaio antes de executar DDL. O boot da aplicação não executa migrations. `npm run db:stop` pausa o contêiner local.
+
+Quando o download oficial do schema engine ou checksum estiver indisponível, `npm run db:verify-ddl` ensaia as mesmas duas migrations SQL em um banco descartável vazio. O ensaio registra seus próprios checksums e histórico. Para retomar Prisma Migrate, use um alvo novo, separado da instância do ensaio. A geração do Prisma Client TypeScript usa o gerador oficial fixado no lockfile, independente do schema engine nativo.

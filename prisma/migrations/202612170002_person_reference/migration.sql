@@ -1,0 +1,1 @@
+ALTER TABLE `Person` ADD COLUMN `reference` VARCHAR(160) NULL;

@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  MANAGER
+  SELLER
+  PRODUCER
+  FINANCE
+  ARTIST
+}
+
+model Person {
+  id           String @id @default(uuid()) @db.Char(36)
+  name         String @db.VarChar(160)
+  inEnvironment Boolean @default(false)
+  reference    String? @db.VarChar(160)
+  account      Account?
+  memberships  Membership[]
+  artists      Artist[]
+  wallet       WalletGrant[]
+  authored     HistoricalFact[] @relation("CommercialAuthor")
+  rights       HistoricalFact[] @relation("EconomicBeneficiary")
+  origins      LegacyIdentity[]
+  @@index([name])
+}
+
+model Account {
+  id           String @id @default(uuid()) @db.Char(36)
+  personId     String @unique @db.Char(36)
+  person       Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+  email        String @unique @db.VarChar(254)
+  passwordHash String @db.VarChar(255)
+  active       Boolean @default(false)
+  nineAdmin    Boolean @default(false)
+  revision     Int @default(0)
+  sessions     Session[]
+  audit        AuditEvent[]
+  origins      LegacyIdentity[]
+}
+
+model Organization {
+  id            String @id @default(uuid()) @db.Char(36)
+  name          String @db.VarChar(160)
+  participates  Boolean @default(false)
+  teams         Team[]
+  @@index([participates, name])
+}
+
+model Team {
+  id           String @id @default(uuid()) @db.Char(36)
+  name         String @db.VarChar(160)
+  organizationId String @db.Char(36)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  memberships  Membership[]
+  artists      TeamArtist[]
+  clients      Client[]
+  venues       Venue[]
+  audit        AuditEvent[]
+  sessions     Session[]
+  facts        HistoricalFact[]
+  @@unique([organizationId, name])
+}
+
+model Artist {
+  id       String @id @default(uuid()) @db.Char(36)
+  name     String @db.VarChar(160)
+  personId String? @db.Char(36)
+  person   Person? @relation(fields: [personId], references: [id], onDelete: Restrict)
+  teams    TeamArtist[]
+  @@index([name])
+}
+
+model TeamArtist {
+  teamId   String @db.Char(36)
+  artistId String @db.Char(36)
+  team     Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  artist   Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  scopes   ArtistScope[]
+  @@id([teamId, artistId])
+}
+
+model Membership {
+  personId String @db.Char(36)
+  teamId   String @db.Char(36)
+  role     Role
+  active   Boolean @default(true)
+  person   Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+  team     Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  artists  ArtistScope[]
+  @@id([personId, teamId, role])
+  @@index([teamId, active])
+}
+
+model ArtistScope {
+  personId String @db.Char(36)
+  teamId   String @db.Char(36)
+  role     Role
+  artistId String @db.Char(36)
+  membership Membership @relation(fields: [personId, teamId, role], references: [personId, teamId, role], onDelete: Restrict)
+  teamArtist TeamArtist @relation(fields: [teamId, artistId], references: [teamId, artistId], onDelete: Restrict)
+  @@id([personId, teamId, role, artistId])
+}
+
+model Client {
+  id              String @id @default(uuid()) @db.Char(36)
+  teamId          String @db.Char(36)
+  team            Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  name            String @db.VarChar(160)
+  email           String? @db.VarChar(254)
+  phone           String? @db.VarChar(60)
+  documentType    String? @db.VarChar(60)
+  documentNumber  String? @db.VarChar(80)
+  documentCountry String? @db.VarChar(80)
+  country         String? @db.VarChar(80)
+  region          String? @db.VarChar(100)
+  city            String? @db.VarChar(120)
+  postalCode      String? @db.VarChar(30)
+  street          String? @db.VarChar(180)
+  addressNumber   String? @db.VarChar(30)
+  complement      String? @db.VarChar(100)
+  revision        Int @default(0)
+  wallet          WalletGrant[]
+  origins         LegacyIdentity[]
+  @@index([teamId, name])
+}
+
+model WalletGrant {
+  clientId  String @db.Char(36)
+  personId  String @db.Char(36)
+  active    Boolean @default(true)
+  client    Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  person    Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+  @@id([clientId, personId])
+  @@index([personId, active, clientId])
+}
+
+model Venue {
+  id            String @id @default(uuid()) @db.Char(36)
+  addedByTeamId String @db.Char(36)
+  team          Team @relation(fields: [addedByTeamId], references: [id], onDelete: Restrict)
+  name          String @db.VarChar(160)
+  country       String? @db.VarChar(80)
+  region        String? @db.VarChar(100)
+  city          String? @db.VarChar(120)
+  postalCode    String? @db.VarChar(30)
+  street        String? @db.VarChar(180)
+  addressNumber String? @db.VarChar(30)
+  complement    String? @db.VarChar(100)
+  contactName   String? @db.VarChar(160)
+  contactPhone  String? @db.VarChar(60)
+  revision      Int @default(0)
+  origins       LegacyIdentity[]
+  @@index([name])
+}
+
+// IDs namespaced by source and entity. Target FKs keep mapped identities resolvable.
+model LegacyIdentity {
+  namespace  String @db.VarChar(100)
+  entity     String @db.VarChar(32)
+  externalId String @db.VarChar(150)
+  personId   String? @db.Char(36)
+  accountId  String? @db.Char(36)
+  clientId   String? @db.Char(36)
+  venueId    String? @db.Char(36)
+  sourceRevision String @db.VarChar(100)
+  reviewedAt DateTime?
+  person     Person? @relation(fields: [personId], references: [id], onDelete: Restrict)
+  account    Account? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  client     Client? @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  venue      Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  @@id([namespace, entity, externalId])
+}
+
+model Session {
+  tokenHash String @id @db.Char(64)
+  accountId String @db.Char(36)
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  teamId    String? @db.Char(36)
+  team      Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  expiresAt DateTime @db.DateTime(3)
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model LoginWindow {
+  key      String @id @db.Char(64)
+  window   Int
+  attempts Int
+}
+
+// A single lock row coordinates revalidation and writes in this small installation.
+model AuthorityGate {
+  id Int @id
+}
+
+model AuditEvent {
+  id       String @id @default(uuid()) @db.Char(36)
+  at       DateTime @default(now()) @db.DateTime(3)
+  actorId  String @db.Char(36)
+  actor    Account @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  teamId   String? @db.Char(36)
+  team     Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  action   String @db.VarChar(50)
+  entity   String @db.VarChar(30)
+  entityId String @db.VarChar(155)
+  before   Json?
+  after    Json?
+  reason   String? @db.VarChar(240)
+  @@index([teamId, at])
+}
+
+// Minimal synthetic facts for the G08 policy, independent of current memberships.
+model HistoricalFact {
+  id          String @id @default(uuid()) @db.Char(36)
+  teamId      String @db.Char(36)
+  team        Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  authorId    String @db.Char(36)
+  author      Person @relation("CommercialAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  beneficiaryId String? @db.Char(36)
+  beneficiary Person? @relation("EconomicBeneficiary", fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  subject     String @db.VarChar(160)
+  occurredAt  DateTime @db.Date
+  @@index([authorId, occurredAt])
+  @@index([beneficiaryId, occurredAt])
+}

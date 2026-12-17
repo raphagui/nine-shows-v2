@@ -137,7 +137,8 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Proposta E6.4 de integrações e migração](../discovery/E6_INTEGRATIONS_MIGRATION.md) | Contratos conceituais Google/R2/PDF/e-mail/cron, exportação seletiva D08 e recuperação; sem execução |
 | [Plano E6.5 de provas tecnológicas](../discovery/E6_VALIDATION_PLAN.md) | Critérios, autorizações, histórico V13–38 e portão; laboratório Hostinger executado no recorte V38 |
 | [Relatório Hostinger V38](../discovery/E6_HOSTINGER_VALIDATION_REPORT.md) | Matriz V01–09, provas nativas Prisma, integridade, PDFs, tarefas simuladas, recuperação, evidências, limitações e parecer candidato |
-| [Parecer V39 e preparação do portão E6→E7](../discovery/E6_GATE_RECOMMENDATION.md) | Recomendação arquitetural, delta E5/E4/D08 e escopo candidato E7.0; decisão humana/autorizações pendentes |
+| [Parecer V39 e aprovação V40](../discovery/E6_GATE_RECOMMENDATION.md) | Direção arquitetural aceita, portão E7.0 limitado em paralelo à HO06, delta E5/E4/D08 e limites | 
+| [Missão E7.0 — fundação](../reviews/E7_0_FOUNDATION_MISSION.md) | Escopo autorizado e preparado, checkpoints A/B/C, critérios de aceite, base e limites; execução na branch exclusiva |
 | [Relatório E6.5 local](https://github.com/raphagui/nine-shows-v2/blob/9a2744cda60f592571490439cbff4f63b17d36cd/discovery/E6_LOCAL_VALIDATION_REPORT.md) | Execução local publicada em lab/e6-feasibility, evidência do executor; ver V13 para revisão e limites |
 | [Relatório complementar V14](https://github.com/raphagui/nine-shows-v2/blob/4a28de10898d7b9fabb72451ef1f2c799fcb476c/discovery/E6_PRISMA_COMPLEMENT_REPORT.md) | Prova focal bloqueada pelo proxy antes do download; V02 continua parcial, ver V15 |
 | [Relatório V17-A](https://github.com/raphagui/nine-shows-v2/blob/5e9cc40b12aadf8a1a34e603ca8903d17af6c02e/discovery/E6_HOSTINGER_READY_REPORT.md) | Pacote experimental publicado e revisado no V19; ZIP/checksums conferidos, sem ensaio host |
