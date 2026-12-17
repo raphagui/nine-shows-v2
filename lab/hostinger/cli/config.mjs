@@ -67,3 +67,19 @@ export function assertGrants(grants, database) {
       && !/WITH GRANT OPTION/i.test(line);
   }), 'grant_fora_do_schema_exclusivo');
 }
+
+// V37: laboratório Hostinger confirmado. Sem fallback TCP nem resolução DNS.
+export function localSocket(config) {
+  assert(config.host === '127.0.0.1' && config.port === 3306
+    && config.server === 'br-asc-web1939.main-hosting.eu', 'alvo_socket_fora_do_recorte_v37');
+  const path = '/var/lib/mysql/mysql.sock';
+  for (const [dir, uid] of [['/', 0], ['/var', 0], ['/var/lib', 0], ['/var/lib/mysql', 991]]) {
+    const st = lstatSync(dir);
+    assert(st.isDirectory() && st.uid === uid && (st.mode & 0o022) === 0
+      && uid !== process.getuid(), 'ancestral_socket_nao_confiavel');
+  }
+  const st = lstatSync(path);
+  assert(st.isSocket() && st.uid === 991 && st.uid !== process.getuid()
+    && realpathSync(path) === path, 'socket_local_nao_confiavel');
+  return path;
+}
