@@ -8,7 +8,9 @@ const migrations = ['202612160001_initial', '202612160002_expand'];
 const migrationDir = join(appDir, 'prisma/migrations');
 
 async function verifiedEngine() {
-  const { getBinaryTargetForCurrentPlatform } = await import('@prisma/get-platform');
+  // O pacote instalado é CommonJS; a exportação nomeada ESM não é garantida.
+  const { default: platformApi } = await import('@prisma/get-platform');
+  const { getBinaryTargetForCurrentPlatform } = platformApi;
   const lock = JSON.parse(readFileSync(join(appDir, 'package-lock.json')));
   const commit = lock.packages['node_modules/@prisma/engines-version'].version.split('.').at(-1);
   assert(/^[a-f0-9]{40}$/.test(commit), 'commit_de_engine_invalido');
