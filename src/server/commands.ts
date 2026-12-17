@@ -144,19 +144,20 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const key = { personId: person.id, teamId: team.id, role: cmd.role };
       const where = { personId_teamId_role: key };
       const prior = await tx.membership.findUnique({ where, include: { artists: { select: { artistId: true, teamArtist: { select: { artist: { select: { name: true } } } } }, orderBy: { artistId: 'asc' } } } });
+      if ((prior?.revision ?? null) !== cmd.expectedRevision) throw changed();
       const before = prior ? {
-        role: cmd.role, active: prior.active, artistIds: prior.artists.map(scope => scope.artistId),
+        role: cmd.role, active: prior.active, revision: prior.revision, artistIds: prior.artists.map(scope => scope.artistId),
         artistNames: prior.artists.map(scope => scope.teamArtist.artist.name),
       } : undefined;
       if (prior && prior.active === cmd.active && JSON.stringify(before?.artistIds) === JSON.stringify(artistIds)) return { id: person.id };
       await tx.membership.upsert({
-        where, create: { ...key, active: cmd.active }, update: { active: cmd.active },
+        where, create: { ...key, active: cmd.active }, update: { active: cmd.active, revision: { increment: 1 } },
       });
       await tx.artistScope.deleteMany({ where: key });
       if (artistIds.length) await tx.artistScope.createMany({ data: artistIds.map(artistId => ({ ...key, artistId })) });
       await log(tx, session, {
         action, teamId: team.id, entity: 'membership', entityId: person.id, label: person.name, before,
-        after: { ...key, active: cmd.active, artistIds, artistNames: artists.map(scope => scope.artist.name) }, reason: cmd.reason,
+        after: { ...key, active: cmd.active, revision: prior ? prior.revision + 1 : 0, artistIds, artistNames: artists.map(scope => scope.artist.name) }, reason: cmd.reason,
       });
       return { id: person.id };
     }
@@ -208,7 +209,8 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
       const person = await findPerson(tx, cmd.personId);
       const key = { clientId: scoped.id, personId: cmd.personId };
       const where = { clientId_personId: key };
-      const prior = await tx.walletGrant.findUnique({ where, select: { active: true } });
+      const prior = await tx.walletGrant.findUnique({ where, select: { active: true, revision: true } });
+      if ((prior?.revision ?? null) !== cmd.expectedRevision) throw changed();
       if (cmd.active && !await tx.membership.findFirst({
         where: { personId: cmd.personId, teamId: scoped.teamId, role: 'SELLER', active: true }, select: { personId: true },
       })) throw new Problem(409, 'Vincule esta pessoa ao Comercial da equipe antes de liberar a carteira.');
@@ -216,7 +218,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<{ id?: st
         await tx.walletGrant.upsert({ where, create: { ...key, active: cmd.active }, update: { active: cmd.active } });
         await log(tx, session, {
           action, teamId: scoped.teamId, entity: 'wallet', entityId: scoped.id, label: scoped.name,
-          before: prior ?? undefined, after: { ...key, seller: person.name, active: cmd.active }, reason: cmd.reason,
+          before: prior ?? undefined, after: { ...key, seller: person.name, active: cmd.active, revision: prior ? prior.revision + 1 : 0 }, reason: cmd.reason,
         });
       }
       return { id: scoped.id };
