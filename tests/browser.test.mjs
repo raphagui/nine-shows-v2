@@ -106,6 +106,7 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
       await admin.getByLabel('Situação', { exact: true }).selectOption('false');
       await admin.getByRole('button', { name: 'Salvar vínculo' }).click();
       await admin.getByText('Vínculo salvo.', { exact: true }).waitFor();
+      await admin.getByText('Conta ativa · sem vínculo neste ambiente', { exact: true }).waitFor();
       await seller.getByRole('button', { name: 'Salvar alterações' }).click();
       await seller.getByRole('alert').getByText('Seu ambiente mudou. Abra o cadastro novamente.').waitFor();
       assert.equal(await seller.getByLabel('Telefone', { exact: true }).inputValue(), '+55 00 0000 7321');
@@ -122,7 +123,11 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
       await admin.getByText('Vínculo ajustado', { exact: true }).first().waitFor();
       await capture(admin, 'C07-historico-1440');
     } finally {
-      await command(admin, { action: 'membership.set', context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: [artist.nine] });
+      const response = await admin.request.get(origin + '/api/foundation/people/' + key(101));
+      assert.equal(response.status(), 200);
+      const person = await response.json();
+      const link = person.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
+      await command(admin, { action: 'membership.set', context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: [artist.nine], expectedRevision: link.revision });
     }
   } finally { await browser.close(); }
 });
