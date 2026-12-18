@@ -673,6 +673,24 @@ export const command = z.discriminatedUnion('action', [
     showId: id,
     reason: z.string().trim().min(1).max(300),
   }),
+
+  // E7.5 · Notificações internas contextuais (NT01-NT05 / EMAIL_MOCK local)
+  z.strictObject({
+    ...action('notification.read'), ...context,
+    eventKey: z.string().trim().min(3).max(180),
+    read: z.boolean(),
+  }),
+  z.strictObject({
+    ...action('notification.readAll'), ...context,
+  }),
+  z.strictObject({
+    ...action('notification.syncMock'), ...context,
+    simulateFailureEventKey: z.string().trim().min(3).max(180).nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('notification.retryMock'), ...context,
+    eventKey: z.string().trim().min(3).max(180),
+  }),
 ]);
 
 export type Command = z.infer<typeof command>;

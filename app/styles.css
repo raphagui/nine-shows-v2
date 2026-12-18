@@ -171,12 +171,14 @@ dd { margin: 1px 0 0; }
   .wrap { padding-inline: 24px; }
 }
 @media (max-width: 740px) {
-  .topbar-inner { padding: 8px 16px; flex-wrap: wrap; }
-  .brand-link { margin-right: auto; }
+  .topbar-inner { padding: 8px 16px; flex-wrap: wrap; gap: 8px; }
+  .brand-link { order: 1; margin-right: auto; }
+  .topbar-right { order: 2; min-width: 0; flex-shrink: 1; gap: 6px; }
   .topbar nav { order: 3; width: 100%; }
   .topbar nav a { padding: 6px 9px; }
-  .account summary strong { display: block; max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .account summary small { max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .notif-bell { padding: 5px 8px; min-height: 36px; min-width: 36px; }
+  .account summary strong { display: block; max-width: 82px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .account summary small { max-width: 82px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .account-content { width: min(256px, calc(100vw - 32px)); padding: 14px; }
   .wrap { padding: 16px 16px 34px; }
   .context-strip { margin-bottom: 15px; }
@@ -196,6 +198,12 @@ dd { margin: 1px 0 0; }
   .row-teams { flex: 1 1 100%; padding-left: 35px; order: 4; }
   .row-main { gap: 7px; }
   .row-main .monogram { width: 28px; height: 28px; font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .brand small { display: none; }
+  .account summary strong { max-width: 62px; }
+  .account summary small { display: none; }
+  .topbar-inner { padding: 8px 12px; gap: 6px; }
 }
 
 /* ==========================================================================
@@ -1019,3 +1027,19 @@ dialog.fin-dialog::backdrop {
   .rep-kpis { grid-template-columns: minmax(0, 1fr); }
   .rep-filtergrid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* E7.5 · Sino e central de notificações */
+.topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
+.notif-bell {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 10px; min-height: 38px; min-width: 38px;
+  border-radius: 999px; border: 1px solid #dfe4da;
+  background: #f3f4ef; color: #202820;
+  font-size: 0.84rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.notif-bell:hover, .notif-bell[aria-current="page"] { background: #eaf2e6; border-color: #315c40; }
+.notif-badge {
+  background: #315c40; color: #ffffff;
+  border-radius: 999px; padding: 1px 6px; font-size: 0.75rem; line-height: 1.35;
+}
+.error-text { color: #8c2d23; font-weight: 600; }

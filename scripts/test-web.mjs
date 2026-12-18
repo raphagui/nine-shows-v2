@@ -68,6 +68,8 @@ try {
   await run('tests/e73-http.test.mjs');
   await clearLoginWindow();
   await run('tests/e74-http.test.mjs');
+  await clearLoginWindow();
+  await run('tests/e75-http.test.mjs');
   if (!process.argv.includes('--http-only')) {
     await clearLoginWindow();
     await run('tests/browser.test.mjs');
@@ -77,6 +79,8 @@ try {
     await run('tests/e73-browser.test.mjs');
     await clearLoginWindow();
     await run('tests/e74-browser.test.mjs');
+    await clearLoginWindow();
+    await run('tests/e75-browser.test.mjs');
   }
   await clearLoginWindow();
   const auth = await request('login', {

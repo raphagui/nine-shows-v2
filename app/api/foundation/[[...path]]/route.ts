@@ -27,6 +27,7 @@ import {
   listTeamFees,
 } from '@/server/finance';
 import { buildReportsCsv, getReportsPayload } from '@/server/reports';
+import { listNotifications } from '@/server/notifications';
 import { apply } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -187,6 +188,16 @@ export async function GET(req: NextRequest, context: Context) {
             q: sp.get('q') ?? undefined,
             groupBy: sp.get('groupBy') ?? undefined,
             rankMetric: sp.get('rankMetric') ?? undefined,
+          }),
+        );
+      }
+      if (area === 'notifications' && !record) {
+        const sp = req.nextUrl.searchParams;
+        return json(
+          await listNotifications(tx, session, {
+            filter: sp.get('filter') ?? undefined,
+            category: sp.get('category') ?? undefined,
+            q: sp.get('q') ?? undefined,
           }),
         );
       }

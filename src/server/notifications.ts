@@ -1,0 +1,719 @@
+import 'server-only';
+import { addCivilDays, resolveDealTotal, resolveEffectiveShowPhase, todaySaoPaulo } from '@/domain/commercial';
+import { computeDealReceiptAccount, computeTeamFeeSummary } from '@/domain/finance';
+import {
+  buildSafeMockEmailPayload,
+  dedupAndRankCandidates,
+  filterNotifications,
+  type NotificationCandidate,
+  type NotificationItem,
+} from '@/domain/notifications';
+import { artistsForAction, canOpenShowFinance, membershipsAt } from '@/domain/policy';
+import type { Prisma } from '@/generated/prisma/client';
+import type { Session } from './access';
+import { resolveNineTeamId } from './finance';
+import { forbidden, missing } from './problems';
+import { toProductionAuthShow } from './production';
+
+type Tx = Prisma.TransactionClient;
+
+const participant = { organization: { participates: true } } as const;
+
+function parseMoneyMap(raw: Prisma.JsonValue | null | undefined): Record<string, bigint> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, bigint> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === null || v === undefined || v === '') continue;
+    try {
+      out[k] = BigInt(String(v));
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+function resolveShowFinanceTeamIdLocal(show: { financeTeamId: string | null; artistTeamId: string }): string {
+  return show.financeTeamId ?? show.artistTeamId;
+}
+
+export async function deriveNotificationCandidates(
+  tx: Tx,
+  session: Session,
+): Promise<NotificationCandidate[]> {
+  if (!session.identity.active) return [];
+  const today = todaySaoPaulo();
+  const soonCutoff = addCivilDays(today, 30);
+  const nineTeamId = await resolveNineTeamId(tx);
+  const personId = session.identity.personId;
+  const isGlobalAdmin = session.identity.nineAdmin && (session.teamId === null || session.teamId === nineTeamId);
+  const activeTeamId = session.teamId;
+
+  const teamFinArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'finance.read')) : new Set<string>();
+  const teamCommArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'commercial.read')) : new Set<string>();
+  const teamProdArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'production.read')) : new Set<string>();
+  const teamAgendaArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'agenda.read')) : new Set<string>();
+  const hasSellerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'SELLER' && m.active));
+  const hasManagerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.active));
+  const hasArtistRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'ARTIST' && m.active));
+  const hasProducerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'PRODUCER' && m.active));
+  const isNineFinance = isGlobalAdmin || (activeTeamId === nineTeamId && teamFinArtists.size > 0);
+
+  // Consulta enxuta: sem Pix, sem documentos privados (apenas IDs/metadados/status).
+  const deals = await tx.deal.findMany({
+    where: { team: participant },
+    select: {
+      id: true,
+      teamId: true,
+      ownerPersonId: true,
+      priceMode: true,
+      packageComposition: true,
+      packageTotalCents: true,
+      packageFeeCents: true,
+      packageLogisticsCents: true,
+      owner: { select: { name: true } },
+      client: { select: { name: true } },
+      installments: {
+        orderBy: [{ position: 'asc' }],
+        select: { id: true, position: true, amountCents: true, percentUnits: true, dueDate: true },
+      },
+      evidences: {
+        where: { type: 'SIGNAL' },
+        orderBy: [{ recordedAt: 'desc' }],
+        select: {
+          id: true,
+          amountCents: true,
+          paidAt: true,
+          recordedAt: true,
+          checkStatus: true,
+          recordedByPerson: { select: { name: true } },
+          scopes: { select: { showId: true } },
+        },
+      },
+      receipts: {
+        where: { voidedAt: null },
+        select: {
+          id: true,
+          kind: true,
+          amountCents: true,
+          receivedAt: true,
+          book: true,
+          holderIsNineOrg: true,
+          holderPersonId: true,
+          holderTeamId: true,
+          signalEvidenceId: true,
+          installmentId: true,
+          originShowId: true,
+          splitGroupId: true,
+          attributions: { orderBy: [{ version: 'desc' }], take: 1, select: { values: true } },
+        },
+      },
+      shows: {
+        orderBy: [{ id: 'asc' }],
+        select: {
+          id: true,
+          dealId: true,
+          title: true,
+          artistId: true,
+          artistTeamId: true,
+          financeTeamId: true,
+          productionTeamId: true,
+          productionResponsiblePersonId: true,
+          productionMode: true,
+          financeMode: true,
+          phase: true,
+          commercialDate: true,
+          clockTime: true,
+          overnight: true,
+          effectiveDate: true,
+          confirmedEvidenceId: true,
+          confirmedAt: true,
+          createdAt: true,
+          updatedAt: true,
+          priceCents: true,
+          feeCents: true,
+          logisticsCents: true,
+          pricingComposition: true,
+          artist: { select: { name: true, personId: true } },
+          productionDeliveries: {
+            select: {
+              id: true,
+              teamId: true,
+              deliveredAt: true,
+              deliveredByPerson: { select: { name: true } },
+            },
+          },
+          teamFeeRules: {
+            orderBy: [{ version: 'desc' }],
+            take: 1,
+            select: { mode: true, fixedAmountCents: true, percentUnits: true, debtorTeamId: true },
+          },
+          teamFeeEntries: {
+            where: { voidedAt: null },
+            orderBy: [{ declaredAt: 'desc' }],
+            select: {
+              id: true,
+              debtorTeamId: true,
+              amountCents: true,
+              status: true,
+              conferenceStatus: true,
+              holderIsNineOrg: true,
+              holderPersonId: true,
+              holderDivergent: true,
+              declaredAt: true,
+              declaredByPerson: { select: { name: true } },
+            },
+          },
+          financialClosures: {
+            orderBy: [{ version: 'desc' }],
+            take: 1,
+            select: {
+              id: true,
+              teamId: true,
+              version: true,
+              closedAt: true,
+              reviewOpen: true,
+              artistDocumentId: true,
+              closedByPerson: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const candidates: NotificationCandidate[] = [];
+
+  for (const deal of deals) {
+    const dealTotal = resolveDealTotal({
+      priceMode: deal.priceMode,
+      packageComposition: deal.packageComposition,
+      packageTotalCents: deal.packageTotalCents,
+      packageFeeCents: deal.packageFeeCents,
+      packageLogisticsCents: deal.packageLogisticsCents,
+      shows: deal.shows.map(s => ({
+        phase: resolveEffectiveShowPhase(s, today),
+        priceCents: s.priceCents,
+        feeCents: s.feeCents,
+        logisticsCents: s.logisticsCents,
+        pricingComposition: s.pricingComposition,
+      })),
+    }).total;
+
+    const allCanceled =
+      deal.shows.length > 0 && deal.shows.every(s => resolveEffectiveShowPhase(s, today) === 'CANCELED');
+
+    const receiptAccount = computeDealReceiptAccount({
+      dealTotalCents: dealTotal,
+      showIds: deal.shows.map(s => s.id),
+      allCanceled,
+      installments: deal.installments,
+      signals: deal.evidences
+        .filter(ev => ev.amountCents !== null && ev.paidAt !== null)
+        .map(ev => ({
+          id: ev.id,
+          amountCents: ev.amountCents!,
+          paidAt: ev.paidAt!,
+          scopeShowIds: ev.scopes.map(sc => sc.showId),
+          latestConferenceStatus: ev.checkStatus,
+          latestConferenceNote: null,
+        })),
+      receipts: deal.receipts.map(r => ({
+        id: r.id,
+        kind: r.kind,
+        amountCents: r.amountCents,
+        receivedAt: r.receivedAt,
+        book: r.book,
+        holderIsNineOrg: r.holderIsNineOrg,
+        holderPersonId: r.holderPersonId,
+        holderTeamId: r.holderTeamId,
+        holderName: null,
+        signalEvidenceId: r.signalEvidenceId,
+        installmentId: r.installmentId,
+        originShowId: r.originShowId,
+        splitGroupId: r.splitGroupId,
+        note: null,
+        voided: false,
+        attributions: parseMoneyMap(r.attributions[0]?.values),
+      })),
+    });
+
+    const canSeeDealFinance = (s: typeof deal.shows[number]): boolean => {
+      const finTeamId = resolveShowFinanceTeamIdLocal(s);
+      if (isGlobalAdmin) return true;
+      return Boolean(activeTeamId && finTeamId === activeTeamId && teamFinArtists.has(s.artistId));
+    };
+    const canSeeDealCommercial = (s: typeof deal.shows[number]): boolean => {
+      if (isGlobalAdmin) return true;
+      if (!activeTeamId) return false;
+      const teamMatches = deal.teamId === activeTeamId;
+      if (!teamMatches) return false;
+      if (hasManagerRole && teamCommArtists.has(s.artistId)) return true;
+      if (hasSellerRole && deal.ownerPersonId === personId && teamCommArtists.has(s.artistId)) return true;
+      return false;
+    };
+    const hasFullDealScope =
+      isGlobalAdmin || (deal.shows.length > 0 && deal.shows.every(s => canSeeDealFinance(s) || canSeeDealCommercial(s)));
+
+    // 1) Sinais comerciais (pendente de conferência / não localizado)
+    for (const sig of receiptAccount.signals) {
+      if (sig.status === 'CONFIRMED') continue; // Fato real resolvido -> não mantém pendência falsa!
+      const rawEv = deal.evidences.find(e => e.id === sig.evidenceId);
+      const scopedShows = deal.shows.filter(s => sig.scopeShowIds.includes(s.id));
+      const finShow = scopedShows.find(s => canSeeDealFinance(s)) ?? null;
+      const commShow = scopedShows.find(s => canSeeDealCommercial(s)) ?? null;
+      if (!finShow && !commShow) continue;
+
+      const isMissing = sig.status === 'MISSING';
+      const targetShow = finShow ?? commShow!;
+      const href = finShow && canOpenShowFinance(session.identity, activeTeamId, toProductionAuthShow({ ...finShow, deal }, today))
+        ? `/financeiro/${finShow.id}`
+        : commShow
+          ? `/comercial/${deal.id}`
+          : null;
+
+      candidates.push({
+        eventKey: `signal:${sig.evidenceId}:${sig.status}`,
+        category: finShow ? 'FINANCE' : 'COMMERCIAL',
+        urgency: isMissing ? 'urgent' : 'action',
+        title: isMissing ? 'Sinal não localizado' : 'Sinal aguardando conferência',
+        contextLabel: `${targetShow.artist.name} · ${targetShow.title}`,
+        reason: isMissing
+          ? 'O Financeiro marcou o sinal informado como não localizado. Verifique o comprovante ou regularize com o contratante.'
+          : 'Há um sinal informado no Comercial aguardando conferência financeira.',
+        actorName: rawEv?.recordedByPerson?.name ?? deal.owner.name,
+        occurredAt: rawEv?.recordedAt ? rawEv.recordedAt.toISOString().slice(0, 10) : sig.paidAt,
+        dueDate: null,
+        href,
+        resolved: false,
+        safeEmailSubject: isMissing
+          ? 'Pendência de sinal não localizado'
+          : 'Sinal informado aguardando conferência',
+        safeEmailSummary: `Apresentação "${targetShow.artist.name}" requer verificação de sinal no Nine Shows.`,
+      });
+    }
+
+    // 2) Parcelas conhecidas próximas ou vencidas (somente se escopo integral do acordo — CF01/NT04!)
+    if (hasFullDealScope && !allCanceled && (receiptAccount.dealRemainingCents === null || receiptAccount.dealRemainingCents > 0n)) {
+      const anchorShow = deal.shows[0];
+      for (const inst of receiptAccount.installments) {
+        if (!inst.dueDate || inst.dueDate > soonCutoff) continue;
+        if (inst.remainingCents !== null && inst.remainingCents <= 0n) continue; // Já quitada!
+        const overdue = inst.dueDate < today;
+        const canFin = anchorShow ? canSeeDealFinance(anchorShow) : isGlobalAdmin;
+        candidates.push({
+          eventKey: `installment:${inst.id}:${overdue ? 'overdue' : 'due'}`,
+          category: canFin ? 'FINANCE' : 'COMMERCIAL',
+          urgency: overdue ? 'urgent' : 'action',
+          title: overdue ? 'Parcela vencida em aberto' : 'Parcela próxima do vencimento',
+          contextLabel: deal.shows.length > 1
+            ? `Pacote (${deal.shows.length} apresentações)`
+            : `${anchorShow.artist.name} · ${anchorShow.title}`,
+          reason: overdue
+            ? 'Há parcela prevista com vencimento ultrapassado e saldo em aberto no acordo.'
+            : 'Há parcela prevista com vencimento dentro dos próximos 30 dias.',
+          actorName: deal.owner.name,
+          occurredAt: null,
+          dueDate: inst.dueDate,
+          href: canFin && anchorShow ? `/financeiro/${anchorShow.id}` : `/comercial/${deal.id}`,
+          resolved: false,
+          safeEmailSubject: overdue ? 'Parcela vencida no Nine Shows' : 'Parcela próxima do vencimento',
+          safeEmailSummary: 'Confira o vencimento e a conciliação da parcela no ambiente autenticado.',
+        });
+      }
+    }
+
+    // 3) Eventos por apresentação (deduplicados por pessoa mesmo com múltiplos papéis!)
+    for (const s of deal.shows) {
+      const finTeamId = resolveShowFinanceTeamIdLocal(s);
+      const effPhase = resolveEffectiveShowPhase(s, today);
+      const finAllowed = canSeeDealFinance(s);
+      const commAllowed = canSeeDealCommercial(s);
+      const prodAllowed = Boolean(
+        isGlobalAdmin ||
+        (activeTeamId &&
+          (s.productionTeamId === activeTeamId || s.productionResponsiblePersonId === personId) &&
+          teamProdArtists.has(s.artistId) &&
+          (hasProducerRole || hasManagerRole)),
+      );
+      const artistAllowed = Boolean(
+        hasArtistRole && activeTeamId && s.artist.personId === personId && teamAgendaArtists.has(s.artistId),
+      );
+      if (!finAllowed && !commAllowed && !prodAllowed && !artistAllowed) continue;
+
+      const latestClosure = s.financialClosures.find(c => c.teamId === finTeamId) ?? null;
+
+      // 3a) Alteração relevante de fase (cancelado / adiado / confirmado)
+      if (effPhase === 'CANCELED') {
+        candidates.push({
+          eventKey: `show.phase:${s.id}:CANCELED`,
+          category: artistAllowed && !finAllowed && !commAllowed ? 'ARTIST' : finAllowed ? 'FINANCE' : 'COMMERCIAL',
+          urgency: 'urgent',
+          title: 'Apresentação cancelada',
+          contextLabel: `${s.artist.name} · ${s.title}`,
+          reason: finAllowed
+            ? 'Apresentação cancelada. Confirme retenção, devolução ou resolução financeira quando houver movimentação.'
+            : 'Esta apresentação consta como cancelada na agenda.',
+          actorName: null,
+          occurredAt: s.updatedAt.toISOString().slice(0, 10),
+          dueDate: s.commercialDate,
+          href: finAllowed
+            ? `/financeiro/${s.id}`
+            : commAllowed
+              ? `/comercial/${deal.id}`
+              : prodAllowed
+                ? `/producao/${s.id}`
+                : `/agenda${s.commercialDate ? '?data=' + s.commercialDate : ''}`,
+          resolved: !finAllowed, // Financeiro mantém alerta acionável até resolução; demais papéis = ciência
+          safeEmailSubject: 'Apresentação cancelada na agenda',
+          safeEmailSummary: `A apresentação de "${s.artist.name}" foi atualizada para cancelada.`,
+        });
+      } else if (effPhase === 'POSTPONED') {
+        candidates.push({
+          eventKey: `show.phase:${s.id}:POSTPONED`,
+          category: artistAllowed && !commAllowed && !prodAllowed ? 'ARTIST' : prodAllowed && !commAllowed ? 'PRODUCTION' : 'COMMERCIAL',
+          urgency: 'urgent',
+          title: 'Apresentação adiada',
+          contextLabel: `${s.artist.name} · ${s.title}`,
+          reason: 'A data comercial foi alterada ou marcada como adiada. Confira agenda e alinhamentos operacionais.',
+          actorName: null,
+          occurredAt: s.updatedAt.toISOString().slice(0, 10),
+          dueDate: s.commercialDate,
+          href: prodAllowed && !commAllowed
+            ? `/producao/${s.id}`
+            : commAllowed
+              ? `/comercial/${deal.id}`
+              : `/agenda${s.commercialDate ? '?data=' + s.commercialDate : ''}`,
+          resolved: true,
+          safeEmailSubject: 'Apresentação adiada na agenda',
+          safeEmailSummary: `A apresentação de "${s.artist.name}" recebeu atualização de adiamento.`,
+        });
+      } else if (s.confirmedEvidenceId && effPhase === 'ACTIVE') {
+        // Deduplica: se a pessoa é vendedora + produtora, recebe UMA ciência contextualizada!
+        candidates.push({
+          eventKey: `show.confirmed:${s.id}`,
+          category: prodAllowed && !finAllowed && !commAllowed ? 'PRODUCTION' : artistAllowed && !finAllowed && !commAllowed ? 'ARTIST' : 'COMMERCIAL',
+          urgency: 'info',
+          title: 'Show confirmado',
+          contextLabel: `${s.artist.name} · ${s.title}`,
+          reason: prodAllowed
+            ? 'Apresentação confirmada e disponível para organização da Produção.'
+            : 'Apresentação confirmada na agenda.',
+          actorName: deal.owner.name,
+          occurredAt: s.confirmedAt ? s.confirmedAt.toISOString().slice(0, 10) : null,
+          dueDate: s.commercialDate,
+          href: prodAllowed
+            ? `/producao/${s.id}`
+            : finAllowed
+              ? `/financeiro/${s.id}`
+              : commAllowed
+                ? `/comercial/${deal.id}`
+                : `/agenda${s.commercialDate ? '?data=' + s.commercialDate : ''}`,
+          resolved: true,
+          safeEmailSubject: 'Apresentação confirmada no Nine Shows',
+          safeEmailSummary: `Há uma apresentação confirmada para "${s.artist.name}".`,
+        });
+      }
+
+      // 3b) Prestação de contas entregue aguardando conferência/fechamento financeiro
+      const delivery = s.productionDeliveries.find(d => d.teamId === finTeamId) ?? s.productionDeliveries[0] ?? null;
+      if (finAllowed && delivery && (!latestClosure || latestClosure.reviewOpen)) {
+        candidates.push({
+          eventKey: `delivery.review:${delivery.id}`,
+          category: 'FINANCE',
+          urgency: 'action',
+          title: 'Prestação entregue para revisão financeira',
+          contextLabel: `${s.artist.name} · ${s.title}`,
+          reason: latestClosure?.reviewOpen
+            ? 'Revisão financeira aberta após entrega da Produção.'
+            : 'A Produção concluiu a prestação de contas. Revise custos, recebimentos e fechamento.',
+          actorName: delivery.deliveredByPerson.name,
+          occurredAt: delivery.deliveredAt.toISOString().slice(0, 10),
+          dueDate: s.commercialDate,
+          href: `/financeiro/${s.id}`,
+          resolved: false,
+          safeEmailSubject: 'Prestação de contas entregue',
+          safeEmailSummary: `A Produção entregou a prestação da apresentação "${s.artist.name}".`,
+        });
+      }
+
+      // 3c) Taxa Nine Shows de equipe externa (declarada / não localizada)
+      const isExternalManaged = s.financeMode === 'EXTERNAL' || (s.financeMode === 'UNASSIGNED' && s.artistTeamId !== nineTeamId);
+      if (isExternalManaged && (isNineFinance || finAllowed)) {
+        const tfRule = s.teamFeeRules[0]
+          ? {
+              mode: s.teamFeeRules[0].mode,
+              fixedAmountCents: s.teamFeeRules[0].fixedAmountCents,
+              percentUnits: s.teamFeeRules[0].percentUnits,
+              debtorTeamId: s.teamFeeRules[0].debtorTeamId ?? finTeamId,
+              source: 'SHOW_OVERRIDE' as const,
+            }
+          : null;
+        const tfSummary = computeTeamFeeSummary(
+          tfRule,
+          s.feeCents ?? s.priceCents,
+          s.teamFeeEntries.map(e => ({
+            id: e.id,
+            amountCents: e.amountCents,
+            status: e.status,
+            conferenceStatus: e.conferenceStatus,
+            holderIsNineOrg: e.holderIsNineOrg,
+            holderPersonId: e.holderPersonId,
+            holderDivergent: e.holderDivergent,
+            voided: false,
+          })),
+          true,
+        );
+        if (tfSummary.applicable && (tfSummary.notLocatedPendingCents > 0n || tfSummary.declaredPendingCents > 0n)) {
+          const notLoc = tfSummary.notLocatedPendingCents > 0n;
+          const latestEntry = s.teamFeeEntries[0];
+          candidates.push({
+            eventKey: `teamfee:${s.id}:${notLoc ? 'NOT_LOCATED' : 'DECLARED'}`,
+            category: 'TEAM_FEE',
+            urgency: notLoc ? 'urgent' : 'action',
+            title: notLoc ? 'Taxa externa não localizada' : 'Taxa externa aguardando conferência',
+            contextLabel: `${s.artist.name} · ${s.title}`,
+            reason: notLoc
+              ? 'Pagamento de taxa externa marcado como não localizado. Confira o comprovante.'
+              : 'Equipe externa informou pagamento de taxa Nine Shows para conferência.',
+            actorName: latestEntry?.declaredByPerson?.name ?? null,
+            occurredAt: latestEntry ? latestEntry.declaredAt.toISOString().slice(0, 10) : null,
+            dueDate: s.commercialDate,
+            href: `/financeiro/${s.id}`,
+            resolved: false,
+            safeEmailSubject: notLoc ? 'Taxa externa não localizada' : 'Taxa externa informada',
+            safeEmailSummary: `Atualização de taxa referente à apresentação de "${s.artist.name}".`,
+          });
+        }
+      }
+
+      // 3d) Demonstrativo fechado do Artista disponível
+      if (artistAllowed && latestClosure?.artistDocumentId) {
+        candidates.push({
+          eventKey: `statement:${latestClosure.id}`,
+          category: 'ARTIST',
+          urgency: 'info',
+          title: `Demonstrativo fechado v${latestClosure.version} disponível`,
+          contextLabel: `${s.artist.name} · ${s.title}`,
+          reason: 'O demonstrativo PDF desta apresentação está pronto para consulta.',
+          actorName: latestClosure.closedByPerson.name,
+          occurredAt: latestClosure.closedAt.toISOString().slice(0, 10),
+          dueDate: s.commercialDate,
+          href: `/api/foundation/documents/${latestClosure.artistDocumentId}`,
+          resolved: true,
+          safeEmailSubject: `Demonstrativo v${latestClosure.version} disponível`,
+          safeEmailSummary: `O demonstrativo fechado da apresentação "${s.artist.name}" está disponível no sistema.`,
+        });
+      }
+    }
+  }
+
+  return dedupAndRankCandidates(candidates);
+}
+
+export async function listNotifications(
+  tx: Tx,
+  session: Session,
+  opts: { filter?: string | null; category?: string | null; q?: string | null } = {},
+) {
+  if (!session.identity.active) throw forbidden();
+  const candidates = await deriveNotificationCandidates(tx, session);
+  const personId = session.identity.personId;
+  const keys = candidates.map(c => c.eventKey);
+
+  const [reads, deliveries] = keys.length
+    ? await Promise.all([
+        tx.notificationRead.findMany({
+          where: { personId, eventKey: { in: keys } },
+          select: { eventKey: true },
+        }),
+        tx.notificationDelivery.findMany({
+          where: { personId, eventKey: { in: keys }, channel: 'EMAIL_MOCK' },
+          select: { eventKey: true, status: true, attempts: true, lastError: true },
+        }),
+      ])
+    : [[], []];
+
+  const readSet = new Set(reads.map(r => r.eventKey));
+  const deliveryMap = new Map(deliveries.map(d => [d.eventKey, d]));
+
+  const allItems: NotificationItem[] = candidates.map(c => {
+    const del = deliveryMap.get(c.eventKey);
+    return {
+      ...c,
+      read: readSet.has(c.eventKey),
+      deliveryStatus: del?.status ?? null,
+      deliveryAttempts: del?.attempts ?? 0,
+      deliveryError: del?.lastError ?? null,
+    };
+  });
+
+  const unreadCount = allItems.filter(i => !i.read).length;
+  const pendingCount = allItems.filter(i => !i.resolved).length;
+  const urgentCount = allItems.filter(i => !i.resolved && i.urgency === 'urgent').length;
+
+  return {
+    items: filterNotifications(allItems, opts),
+    counts: {
+      total: allItems.length,
+      unread: unreadCount,
+      pending: pendingCount,
+      urgent: urgentCount,
+    },
+  };
+}
+
+export async function getUnreadNotificationBadge(tx: Tx, session: Session): Promise<{ unread: number; pending: number }> {
+  if (!session.identity.active) return { unread: 0, pending: 0 };
+  const result = await listNotifications(tx, session);
+  return { unread: result.counts.unread, pending: result.counts.pending };
+}
+
+export async function setNotificationReadState(
+  tx: Tx,
+  session: Session,
+  cmd: { eventKey: string; read: boolean },
+) {
+  if (!session.identity.active) throw forbidden();
+  const candidates = await deriveNotificationCandidates(tx, session);
+  if (!candidates.some(c => c.eventKey === cmd.eventKey)) {
+    throw missing();
+  }
+  const personId = session.identity.personId;
+  if (cmd.read) {
+    await tx.notificationRead.upsert({
+      where: { personId_eventKey: { personId, eventKey: cmd.eventKey } },
+      update: { readAt: new Date() },
+      create: { personId, eventKey: cmd.eventKey },
+    });
+  } else {
+    await tx.notificationRead.deleteMany({ where: { personId, eventKey: cmd.eventKey } });
+  }
+  return { ok: true, eventKey: cmd.eventKey, read: cmd.read };
+}
+
+export async function markAllNotificationsRead(tx: Tx, session: Session) {
+  if (!session.identity.active) throw forbidden();
+  const candidates = await deriveNotificationCandidates(tx, session);
+  const personId = session.identity.personId;
+  for (const c of candidates) {
+    await tx.notificationRead.upsert({
+      where: { personId_eventKey: { personId, eventKey: c.eventKey } },
+      update: { readAt: new Date() },
+      create: { personId, eventKey: c.eventKey },
+    });
+  }
+  return { ok: true, count: candidates.length };
+}
+
+/**
+ * Sincronização idempotente do ensaio local EMAIL_MOCK (sem SMTP, sem rede, sem dados confidenciais).
+ * Falhas simuladas são registradas para retentativa sem bloquear nenhuma operação de negócio.
+ */
+export async function syncMockEmailOutbox(
+  tx: Tx,
+  session: Session,
+  opts: { simulateFailureEventKey?: string | null } = {},
+) {
+  if (!session.identity.active) throw forbidden();
+  const candidates = await deriveNotificationCandidates(tx, session);
+  const personId = session.identity.personId;
+  let sent = 0;
+  let failed = 0;
+  let skippedExisting = 0;
+
+  for (const c of candidates) {
+    const existing = await tx.notificationDelivery.findUnique({
+      where: {
+        eventKey_personId_channel: { eventKey: c.eventKey, personId, channel: 'EMAIL_MOCK' },
+      },
+      select: { id: true, status: true, attempts: true },
+    });
+    if (existing && (existing.status === 'SENT_MOCK' || existing.status === 'SKIPPED_REVOKED')) {
+      skippedExisting += 1;
+      continue;
+    }
+    const payload = buildSafeMockEmailPayload(c);
+    const shouldFail = Boolean(opts.simulateFailureEventKey && opts.simulateFailureEventKey === c.eventKey);
+    if (existing) {
+      await tx.notificationDelivery.update({
+        where: { id: existing.id },
+        data: {
+          subject: payload.subject,
+          linkPath: payload.linkPath,
+          payload,
+          attempts: { increment: 1 },
+          status: shouldFail ? 'FAILED' : 'SENT_MOCK',
+          lastError: shouldFail ? 'Falha transitória simulada (laboratório EMAIL_MOCK).' : null,
+          sentAt: shouldFail ? null : new Date(),
+        },
+      });
+    } else {
+      await tx.notificationDelivery.create({
+        data: {
+          eventKey: c.eventKey,
+          personId,
+          channel: 'EMAIL_MOCK',
+          subject: payload.subject,
+          linkPath: payload.linkPath,
+          payload,
+          attempts: 1,
+          status: shouldFail ? 'FAILED' : 'SENT_MOCK',
+          lastError: shouldFail ? 'Falha transitória simulada (laboratório EMAIL_MOCK).' : null,
+          sentAt: shouldFail ? null : new Date(),
+        },
+      });
+    }
+    if (shouldFail) failed += 1;
+    else sent += 1;
+  }
+
+  return { ok: true, sent, failed, skippedExisting };
+}
+
+export async function retryMockEmailDelivery(
+  tx: Tx,
+  session: Session,
+  cmd: { eventKey: string },
+) {
+  if (!session.identity.active) throw forbidden();
+  const personId = session.identity.personId;
+  const existing = await tx.notificationDelivery.findUnique({
+    where: {
+      eventKey_personId_channel: { eventKey: cmd.eventKey, personId, channel: 'EMAIL_MOCK' },
+    },
+  });
+  if (!existing) throw missing();
+  if (existing.status === 'SENT_MOCK') {
+    return { ok: true, status: 'SENT_MOCK', attempts: existing.attempts, idempotent: true };
+  }
+  // Revalida autorização atual ANTES de reenviar (NT04: revogação impede novo envio!)
+  const candidates = await deriveNotificationCandidates(tx, session);
+  const authorized = candidates.find(c => c.eventKey === cmd.eventKey);
+  if (!authorized) {
+    await tx.notificationDelivery.update({
+      where: { id: existing.id },
+      data: {
+        status: 'SKIPPED_REVOKED',
+        attempts: { increment: 1 },
+        lastError: 'Acesso revogado ou fora do escopo atual antes do reenvio.',
+      },
+    });
+    return { ok: true, status: 'SKIPPED_REVOKED', attempts: existing.attempts + 1, idempotent: false };
+  }
+
+  const payload = buildSafeMockEmailPayload(authorized);
+  await tx.notificationDelivery.update({
+    where: { id: existing.id },
+    data: {
+      subject: payload.subject,
+      linkPath: payload.linkPath,
+      payload,
+      status: 'SENT_MOCK',
+      attempts: { increment: 1 },
+      lastError: null,
+      sentAt: new Date(),
+    },
+  });
+  return { ok: true, status: 'SENT_MOCK', attempts: existing.attempts + 1, idempotent: false };
+}

@@ -85,6 +85,8 @@ model Person {
   closuresArtistPayee       ShowFinancialClosure[] @relation("ClosureArtistPayeePerson")
   closuresClosed            ShowFinancialClosure[] @relation("ClosureCloserPerson")
   closuresReviewed          ShowFinancialClosure[] @relation("ClosureReviewerPerson")
+  notificationReads         NotificationRead[]
+  notificationDeliveries    NotificationDelivery[]
   @@index([name])
   @@index([ownerTeamId])
 }
@@ -1340,4 +1342,45 @@ model ShowFinancialClosure {
   @@unique([showId, teamId, version])
   @@index([showId, teamId, closedAt])
   @@index([artistDocumentId])
+}
+
+enum NotificationDeliveryChannel {
+  EMAIL_MOCK
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT_MOCK
+  FAILED
+  SKIPPED_REVOKED
+}
+
+model NotificationRead {
+  id       String @id @default(uuid()) @db.Char(36)
+  personId String @db.Char(36)
+  person   Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+  eventKey String @db.VarChar(180)
+  readAt   DateTime @default(now()) @db.DateTime(3)
+  @@unique([personId, eventKey])
+  @@index([personId, readAt])
+}
+
+model NotificationDelivery {
+  id         String @id @default(uuid()) @db.Char(36)
+  eventKey   String @db.VarChar(180)
+  personId   String @db.Char(36)
+  person     Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+  channel    NotificationDeliveryChannel @default(EMAIL_MOCK)
+  subject    String @db.VarChar(160)
+  linkPath   String @db.VarChar(200)
+  status     NotificationDeliveryStatus @default(PENDING)
+  attempts   Int @default(0)
+  lastError  String? @db.VarChar(240)
+  payload    Json
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+  updatedAt  DateTime @updatedAt @db.DateTime(3)
+  sentAt     DateTime? @db.DateTime(3)
+  @@unique([eventKey, personId, channel])
+  @@index([personId, status])
+  @@index([status, updatedAt])
 }

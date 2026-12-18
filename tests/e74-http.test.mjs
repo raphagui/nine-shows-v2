@@ -281,56 +281,67 @@ test('E0 (E74-R01) · paridade Financeiro <-> Relatórios <-> CSV: retenção 15
   assert.equal(repFeeMatch?.amountCents, '10000', 'Paridade ADMIN Relatórios commDue <-> Financeiro');
 
   // 2) Regra de carreira versionada por DATA DA VENDA (2026-12-10) != data do Show (2027-10-15) e override explícito careerRuleId
+  // Preserva divisão 50/50 (Sol da Serra + Joana Dias) para não perturbar fixtures posteriores e restaura defaults ao final!
+  const seededShares = [{ personId: key(103), percent: '50' }, { personId: key(106), percent: '50' }];
   await data(command(admin, 'finance.careerRule.save', {
     context: null, artistId: artist.nine, effectiveDate: '2026-01-01',
     defaultFeePercent: '10', defaultCommissionPercent: '5',
-    shares: [{ personId: key(103), percent: '100' }],
+    shares: seededShares,
     reason: 'Regra E0 2026',
   }));
   const rule2027Res = await data(command(admin, 'finance.careerRule.save', {
     context: null, artistId: artist.nine, effectiveDate: '2027-01-01',
     defaultFeePercent: '20', defaultCommissionPercent: '12',
-    shares: [{ personId: key(103), percent: '100' }],
+    shares: seededShares,
     reason: 'Regra E0 2027',
   }));
-  const s2Created = await data(command(seller, 'deal.create', {
-    context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
-    shows: [{
-      artistId: artist.nine, title: 'E0RuleDate ' + randomUUID().slice(0, 4), venueId: venue.common,
-      commercialDate: '2027-10-20', clockTime: '21:00', pricingComposition: 'FEE', fee: '10000,00',
-    }],
-  }));
-  const d2 = await data(get('deals/' + s2Created.id, seller));
-  const s2Id = d2.shows[0].id;
-  await data(command(seller, 'evidence.signal.record', {
-    context: workspace.nine, dealId: d2.id, dealRevision: d2.revision,
-    requestId: 'e0-r2-' + randomUUID().slice(0, 8), showIds: [s2Id],
-    amount: '1000,00', paidAt: '2026-12-10',
-  }));
-  // Sem override explícito: soldDate = 2026-12-10 -> regra 2026 (Fee 10% = 1.000, Comissão 5% = 500)
-  const finRule26 = await data(get('finance/' + s2Id, finance));
-  const selRule26 = await data(get('reports?view=seller&period=all&tab=commissions', seller));
-  assert.equal(finRule26.economics.feeCents, '100000');
-  assert.equal(finRule26.economics.commissionCents, '50000');
-  assert.equal(selRule26.ownCommissions.rows.find(r => r.showId === s2Id)?.dueCents, finRule26.economics.commissionCents);
+  try {
+    const s2Created = await data(command(seller, 'deal.create', {
+      context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+      shows: [{
+        artistId: artist.nine, title: 'E0RuleDate ' + randomUUID().slice(0, 4), venueId: venue.common,
+        commercialDate: '2027-10-20', clockTime: '21:00', pricingComposition: 'FEE', fee: '10000,00',
+      }],
+    }));
+    const d2 = await data(get('deals/' + s2Created.id, seller));
+    const s2Id = d2.shows[0].id;
+    await data(command(seller, 'evidence.signal.record', {
+      context: workspace.nine, dealId: d2.id, dealRevision: d2.revision,
+      requestId: 'e0-r2-' + randomUUID().slice(0, 8), showIds: [s2Id],
+      amount: '1000,00', paidAt: '2026-12-10',
+    }));
+    // Sem override explícito: soldDate = 2026-12-10 -> regra 2026 (Fee 10% = 1.000, Comissão 5% = 500)
+    const finRule26 = await data(get('finance/' + s2Id, finance));
+    const selRule26 = await data(get('reports?view=seller&period=all&tab=commissions', seller));
+    assert.equal(finRule26.economics.feeCents, '100000');
+    assert.equal(finRule26.economics.commissionCents, '50000');
+    assert.equal(selRule26.ownCommissions.rows.find(r => r.showId === s2Id)?.dueCents, finRule26.economics.commissionCents);
 
-  // Com explicit careerRuleId = regra 2027 -> ambas as camadas usam a regra explícita (e com percentuais da regra 2027: Fee 20% = 2.000, Comissão 12% = 1.200)
-  const finDetailRules = finRule26.availableCareerRules ?? [];
-  const rule2027Id = rule2027Res?.id ?? finDetailRules.find(r => r.effectiveDate === '2027-01-01')?.id;
-  assert(rule2027Id, 'Regra 2027 encontrada');
-  await data(command(finance, 'finance.terms.save', {
-    context: workspace.nine, showId: s2Id, soldDate: '2026-12-10',
-    careerRuleId: rule2027Id, compositionMode: 'FEE',
-    feePercent: '20', commissionPercent: '12',
-  }));
-  const finRule27 = await data(get('finance/' + s2Id, finance));
-  assert.equal(finRule27.terms.careerRuleId, rule2027Id, 'Financeiro aplica override explícito de careerRuleId');
-  const selRule27 = await data(get('reports?view=seller&period=all&tab=commissions', seller));
-  assert.equal(finRule27.economics.feeCents, '200000');
-  assert.equal(finRule27.economics.commissionCents, '120000');
-  assert.equal(selRule27.ownCommissions.rows.find(r => r.showId === s2Id)?.dueCents, '120000', 'Override explícito de careerRuleId reflete nos Relatórios');
-  const csvComm = await (await get('reports/export?view=admin&scope=all&period=all&drillMetric=commDue', admin)).text();
-  assert(/R\$\s*1\.200,00/.test(csvComm), `CSV commDue reflete regra explícita 1.200,00 (sample: ${csvComm.slice(0, 400)})`);
+    // Com explicit careerRuleId = regra 2027 -> ambas as camadas usam a regra explícita (e com percentuais da regra 2027: Fee 20% = 2.000, Comissão 12% = 1.200)
+    const finDetailRules = finRule26.availableCareerRules ?? [];
+    const rule2027Id = rule2027Res?.id ?? finDetailRules.find(r => r.effectiveDate === '2027-01-01')?.id;
+    assert(rule2027Id, 'Regra 2027 encontrada');
+    await data(command(finance, 'finance.terms.save', {
+      context: workspace.nine, showId: s2Id, soldDate: '2026-12-10',
+      careerRuleId: rule2027Id, compositionMode: 'FEE',
+      feePercent: '20', commissionPercent: '12',
+    }));
+    const finRule27 = await data(get('finance/' + s2Id, finance));
+    assert.equal(finRule27.terms.careerRuleId, rule2027Id, 'Financeiro aplica override explícito de careerRuleId');
+    const selRule27 = await data(get('reports?view=seller&period=all&tab=commissions', seller));
+    assert.equal(finRule27.economics.feeCents, '200000');
+    assert.equal(finRule27.economics.commissionCents, '120000');
+    assert.equal(selRule27.ownCommissions.rows.find(r => r.showId === s2Id)?.dueCents, '120000', 'Override explícito de careerRuleId reflete nos Relatórios');
+    const csvComm = await (await get('reports/export?view=admin&scope=all&period=all&drillMetric=commDue', admin)).text();
+    assert(/R\$\s*1\.200,00/.test(csvComm), `CSV commDue reflete regra explícita 1.200,00 (sample: ${csvComm.slice(0, 400)})`);
+  } finally {
+    await data(command(admin, 'finance.careerRule.save', {
+      context: null, artistId: artist.nine, effectiveDate: '2027-01-01',
+      defaultFeePercent: '10', defaultCommissionPercent: '5',
+      shares: seededShares,
+      reason: 'Restauração pós-ensaio E0',
+    }));
+  }
 });
 
 test('E0 (E74-R02/R03) · pacote misto 600/400, parcela global não imputada e escopo restrito por equipe', async () => {

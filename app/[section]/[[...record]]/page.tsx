@@ -11,10 +11,12 @@ import { ContractPage } from '@/ui/contract-page';
 import { ContractTemplatesPage } from '@/ui/contract-templates-page';
 import { FinancePage } from '@/ui/finance-page';
 import { Home } from '@/ui/home';
+import { NotificationsPage } from '@/ui/notifications-page';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
 import { ProductionPage } from '@/ui/production-page';
 import { ReportsPage } from '@/ui/reports-page';
 import { Shell } from '@/ui/shell';
+import { getUnreadNotificationBadge } from '@/server/notifications';
 import { Heading } from '@/ui/shared';
 
 const pages = {
@@ -24,6 +26,7 @@ const pages = {
   producao: 'production',
   financeiro: 'finance',
   relatorios: null,
+  notificacoes: null,
   'modelos-contrato': 'contractTemplates',
   clientes: 'clients',
   locais: 'venues',
@@ -39,6 +42,7 @@ const messages: Record<string, string> = {
 };
 type Query = Partial<Record<
   'q' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
+  'filter' | 'category' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
   string | string[]
@@ -60,7 +64,7 @@ export default async function Workspace({ params, searchParams }: {
     !Object.hasOwn(pages, section) ||
     (!isDealContractRoute && parts.length > 1) ||
     (record && record !== 'novo' && !id.safeParse(record).success) ||
-    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios')) ||
+    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes')) ||
     (record === 'novo' && (section === 'producao' || section === 'financeiro'))
   ) {
     notFound();
@@ -116,6 +120,15 @@ export default async function Workspace({ params, searchParams }: {
                 },
               });
               break;
+            case 'notificacoes':
+              content = await NotificationsPage({
+                tx,
+                session,
+                filter: scalar(search.filter),
+                category: scalar(search.category),
+                q,
+              });
+              break;
             case 'modelos-contrato': content = await ContractTemplatesPage({ tx, session }); break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
@@ -136,7 +149,10 @@ export default async function Workspace({ params, searchParams }: {
         }
       }
       const saved = scalar(search.salvo);
-      return <Shell session={session} section={section}>
+      const badge = session.identity.active
+        ? await getUnreadNotificationBadge(tx, session).catch(() => ({ unread: 0, pending: 0 }))
+        : { unread: 0, pending: 0 };
+      return <Shell session={session} section={section} unreadNotifications={badge.unread}>
         {saved && Object.hasOwn(messages, saved) && <p className="notice success" role="status">{messages[saved]}</p>}
         {content}
       </Shell>;

@@ -14,6 +14,7 @@ const expected = [
   '202612180006_e7_2_bfix_document_owner_team',
   '202612180007_e7_3_financeiro',
   '202612180008_e7_3_cfix',
+  '202612180009_e7_5_notifications',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {

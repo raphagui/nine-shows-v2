@@ -70,6 +70,12 @@ import {
   voidObligationPayment,
   voidShowTeamFeeEntry,
 } from './finance';
+import {
+  markAllNotificationsRead,
+  retryMockEmailDelivery,
+  setNotificationReadState,
+  syncMockEmailOutbox,
+} from './notifications';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -422,6 +428,14 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       return closeShowFinancial(tx, session, cmd);
     case 'finance.show.review.open':
       return openShowFinancialReview(tx, session, cmd);
+    case 'notification.read':
+      return setNotificationReadState(tx, session, cmd);
+    case 'notification.readAll':
+      return markAllNotificationsRead(tx, session);
+    case 'notification.syncMock':
+      return syncMockEmailOutbox(tx, session, { simulateFailureEventKey: cmd.simulateFailureEventKey ?? null });
+    case 'notification.retryMock':
+      return retryMockEmailDelivery(tx, session, cmd);
   }
 }
 

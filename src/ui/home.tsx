@@ -4,6 +4,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { getHomeDashboard, getOwnCommercialHistory } from '@/server/commercial';
 import { getOwnCommissionHistory } from '@/server/finance';
+import { listNotifications } from '@/server/notifications';
 import { formatDateBr, formatMoney, formatShowTiming, statusMeta } from './format';
 import { AddLink, Empty, Heading } from './shared';
 
@@ -13,10 +14,11 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
   const canProduction = canAct(session.identity, session.teamId, 'production.read');
   const canFinance = canAct(session.identity, session.teamId, 'finance.read');
   const canSell = canAct(session.identity, session.teamId, 'commercial.sell');
-  const [dashboard, ownHistory, ownCommissions] = await Promise.all([
+  const [dashboard, ownHistory, ownCommissions, notifSummary] = await Promise.all([
     canAgenda || canCommercial || canProduction || canFinance ? getHomeDashboard(tx, session) : Promise.resolve(null),
     !session.teams.length && session.identity.active ? getOwnCommercialHistory(tx, session) : Promise.resolve([]),
     !session.teams.length && session.identity.active ? getOwnCommissionHistory(tx, session) : Promise.resolve([]),
+    session.identity.active ? listNotifications(tx, session, { filter: 'pending' }).catch(() => null) : Promise.resolve(null),
   ]);
 
   const shortcuts = [
@@ -76,6 +78,34 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         <div className="metric">
           <small>Indisponibilidades ativas</small>
           <strong>{dashboard.counts.unavailabilities}</strong>
+        </div>
+      </section>
+    )}
+
+    {notifSummary && notifSummary.items.length > 0 && (
+      <section className="panel inset stack" aria-label="Ações pendentes contextuais">
+        <div className="section-head">
+          <h2>Ações pendentes ({notifSummary.counts.pending})</h2>
+          <Link href="/notificacoes" prefetch={false}>Ver notificações ›</Link>
+        </div>
+        <div className="stack">
+          {notifSummary.items.slice(0, 3).map(item => (
+            <Link
+              key={item.eventKey}
+              href={item.href ?? '/notificacoes'}
+              prefetch={false}
+              className="show-row"
+              style={{ textDecoration: 'none' }}
+            >
+              <div className="show-row-top">
+                <strong>{item.title} · {item.contextLabel}</strong>
+                <span className={`pill ${item.urgency === 'urgent' ? 'warn' : 'ok'}`}>
+                  {item.urgency === 'urgent' ? 'Urgente' : 'Pendente'}
+                </span>
+              </div>
+              <small className="muted">{item.reason}</small>
+            </Link>
+          ))}
         </div>
       </section>
     )}
