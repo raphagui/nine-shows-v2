@@ -89,3 +89,6 @@ Operador pede recomendação para avançar os módulos principais aproveitando n
 
 ### V63 — força-tarefa e entrega integrada
 Operador reafirma V62, solicita usar Gemini Tarefas/Neon para contraparecer independente (como E5), Antigravity/Codex conforme necessidade e cotas, ChatGPT para cruzar evidências/decisões; perguntas de negócio por cenários agrupados e avaliação operacional robusta por usuário e equipe, feedback em lote. [Missão integrada V63](../reviews/E7_INTEGRATED_MISSION.md) preparada com gates A–E, transferência seletiva e QA cruzado; aguardando autorização agrupada de execução sintética. Não alterar E8, publicação, escopo de dados reais ou restrições.
+
+### V64 — autorização agrupada
+Operador autoriza construção sintética A–E conforme [missão E7](../reviews/E7_INTEGRATED_MISSION.md#v64--autorização-de-execução-17122026-brt). Preservar gates internos, homologação agrupada e restrições de publicação/E8. Começar R01b, seguir B após validação técnica.
