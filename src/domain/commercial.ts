@@ -600,24 +600,51 @@ export type UnavailabilityEntry = {
   active: boolean;
 };
 
+export type UnavailabilityEvaluation = {
+  entry: UnavailabilityEntry;
+  definite: boolean;
+  blocked: boolean;
+  boundary: 'commercial_date' | 'effective_date_logistics';
+  logisticsNotice: boolean;
+  logisticsEntry: UnavailabilityEntry | null;
+};
+
+// D01-DISPONIBILIDADE (V54): a data comercial governa o bloqueio diário.
+// Bloqueio na sexta impede sexta D+1; bloqueio apenas no sábado NÃO impede sexta D+1 (gera apenas aviso informativo de logística).
 export function evaluateUnavailability(
   show: Pick<RadarCandidate, 'artistId' | 'commercialDate' | 'clockTime' | 'overnight' | 'effectiveDate' | 'durationMinutes'>,
   blocks: readonly UnavailabilityEntry[],
-) {
+): UnavailabilityEvaluation | null {
   if (!show.commercialDate || !isCivilDate(show.commercialDate)) return null;
   const eff = show.effectiveDate ?? effectiveCivilDate(show.commercialDate, show.clockTime, show.overnight);
-  const dates = eff && eff !== show.commercialDate ? [show.commercialDate, eff] : [show.commercialDate];
-  const entry = blocks.find(b => b.active && b.artistId === show.artistId && dates.includes(b.date));
-  if (!entry) return null;
-  // D01-DISPONIBILIDADE: bloqueio definitivo quando a data civil da apresentação coincide com a indisponibilidade.
-  // Casos de borda D+1 / virada por duração ficam marcados com boundary='overnight_edge' (questão fina aberta documentada).
-  const isOvernightEdge = entry.date !== show.commercialDate || show.overnight;
-  const definite = entry.date === show.commercialDate && !show.overnight;
-  return {
-    entry,
-    definite,
-    boundary: isOvernightEdge ? ('overnight_edge' as const) : ('same_day' as const),
-  };
+  const commercialEntry =
+    blocks.find(b => b.active && b.artistId === show.artistId && b.date === show.commercialDate) ?? null;
+  const logisticsEntry =
+    show.overnight && eff && eff !== show.commercialDate
+      ? (blocks.find(b => b.active && b.artistId === show.artistId && b.date === eff) ?? null)
+      : null;
+
+  if (commercialEntry) {
+    return {
+      entry: commercialEntry,
+      definite: true,
+      blocked: true,
+      boundary: 'commercial_date',
+      logisticsNotice: Boolean(logisticsEntry),
+      logisticsEntry,
+    };
+  }
+  if (logisticsEntry) {
+    return {
+      entry: logisticsEntry,
+      definite: false,
+      blocked: false,
+      boundary: 'effective_date_logistics',
+      logisticsNotice: true,
+      logisticsEntry,
+    };
+  }
+  return null;
 }
 
 // D01-VALOR-MINIMO-ARTISTA / S92: compara cachê comparável (nunca bruto com logística nem null=0). Aviso não bloqueante.
@@ -642,26 +669,49 @@ export function checkMinimumFee(
   };
 }
 
-// S27: expiração determinística e não destrutiva de negociações nunca confirmadas com data efetiva passada.
+// S27 (V54/V60): carência técnica delegada/reversível de 7 dias corridos após a data comercial (mantém D+7 inteiro; expira em D+8, relógio civil America/Sao_Paulo).
+export const NEGOTIATION_GRACE_DAYS = 7;
+
+export type ExpirationCandidate = {
+  id: string;
+  phase: 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
+  confirmedEvidenceId: string | null;
+  commercialDate: string | null;
+  clockTime?: string | null;
+  overnight?: boolean;
+  effectiveDate?: string | null;
+};
+
+export function negotiationExpirationDate(commercialDate: string): string {
+  return addCivilDays(commercialDate, NEGOTIATION_GRACE_DAYS + 1);
+}
+
+export function isNegotiationExpired(
+  show: Omit<ExpirationCandidate, 'id'>,
+  todayCivilDate: string,
+): boolean {
+  if (!isCivilDate(todayCivilDate)) throw new RangeError('Data de referência inválida.');
+  if (show.phase !== 'ACTIVE' || show.confirmedEvidenceId !== null) return false;
+  if (!show.commercialDate || !isCivilDate(show.commercialDate)) return false;
+  const lastGraceDay = addCivilDays(show.commercialDate, NEGOTIATION_GRACE_DAYS);
+  return todayCivilDate > lastGraceDay;
+}
+
+export function resolveEffectiveShowPhase(
+  show: Omit<ExpirationCandidate, 'id'>,
+  todayCivilDate: string,
+): ExpirationCandidate['phase'] {
+  return isNegotiationExpired(show, todayCivilDate) ? 'EXPIRED' : show.phase;
+}
+
 export function findExpiredShowIds(
-  shows: ReadonlyArray<{
-    id: string;
-    phase: 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
-    confirmedEvidenceId: string | null;
-    commercialDate: string | null;
-    clockTime: string | null;
-    overnight: boolean;
-    effectiveDate: string | null;
-  }>,
-  asOfCivilDate: string,
+  shows: ReadonlyArray<ExpirationCandidate>,
+  todayCivilDate: string,
 ): string[] {
-  if (!isCivilDate(asOfCivilDate)) throw new RangeError('Data de referência inválida.');
+  if (!isCivilDate(todayCivilDate)) throw new RangeError('Data de referência inválida.');
   const expired: string[] = [];
   for (const show of shows) {
-    if (show.phase !== 'ACTIVE' || show.confirmedEvidenceId !== null) continue;
-    if (!show.commercialDate || !isCivilDate(show.commercialDate)) continue;
-    const eff = show.effectiveDate ?? effectiveCivilDate(show.commercialDate, show.clockTime, show.overnight);
-    if (eff && eff < asOfCivilDate) expired.push(show.id);
+    if (isNegotiationExpired(show, todayCivilDate)) expired.push(show.id);
   }
   return expired;
 }

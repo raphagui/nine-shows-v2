@@ -7,15 +7,17 @@ import {
   computeScheduleRadar,
   effectiveCivilDate,
   evaluateUnavailability,
-  findExpiredShowIds,
   formatCents,
   formatCivilDate,
   installmentLimits,
+  isNegotiationExpired,
+  negotiationExpirationDate,
   normalizeClockTime,
   parseCents,
   parseCivilDate,
   parsePercentUnits,
   resolveDealTotal,
+  resolveEffectiveShowPhase,
   resolveShowValue,
   serializeBigInt,
   todaySaoPaulo,
@@ -1088,7 +1090,8 @@ export async function updateShowSchedule(tx: Tx, session: Session, cmd: Extract<
   const show = await loadShowForMutation(tx, cmd.id);
   if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
   if (show.revision !== cmd.revision) throw changed();
-  if (show.phase === 'POSTPONED' || show.phase === 'EXPIRED') {
+  const effectivePhase = resolveEffectiveShowPhase(show, todaySaoPaulo());
+  if (effectivePhase === 'POSTPONED' || effectivePhase === 'EXPIRED') {
     throw new Problem(422, 'Use a ação de reagendamento ou recuperação para definir uma nova data.');
   }
 
@@ -1193,10 +1196,12 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
   if (!canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show)) throw forbidden();
   if (show.revision !== cmd.revision) throw changed();
 
+  const today = todaySaoPaulo();
+  const effectivePhase = resolveEffectiveShowPhase(show, today);
   const allowedTargets =
-    show.phase === 'ACTIVE'
+    effectivePhase === 'ACTIVE'
       ? ['POSTPONED', 'CANCELED']
-      : show.phase === 'POSTPONED' || show.phase === 'EXPIRED'
+      : effectivePhase === 'POSTPONED' || effectivePhase === 'EXPIRED'
         ? ['ACTIVE', 'CANCELED']
         : [];
   if (!allowedTargets.includes(cmd.phase)) {
@@ -1238,18 +1243,25 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
       show.dealId,
       'show.canceled',
       `Apresentação cancelada · ${show.artist.name} (evidências e histórico preservados)`,
-      { commercialDate: show.commercialDate, confirmed: Boolean(show.confirmedEvidenceId), note: cmd.note ?? null },
+      { commercialDate: show.commercialDate, confirmed: Boolean(show.confirmedEvidenceId), priorPhase: effectivePhase, note: cmd.note ?? null },
       show.id,
     );
   } else {
     const next = parseSchedule(cmd);
-    if (show.phase === 'POSTPONED' && show.confirmedEvidenceId && !next.commercialDate) {
+    if (effectivePhase === 'POSTPONED' && show.confirmedEvidenceId && !next.commercialDate) {
       throw new Problem(422, 'Informe a nova data acordada para reagendar o compromisso confirmado.');
     }
-    if (show.phase === 'EXPIRED' && next.commercialDate && next.commercialDate === show.commercialDate) {
+    if (effectivePhase === 'EXPIRED' && next.commercialDate && next.commercialDate === show.commercialDate) {
       throw new Problem(422, 'Informe uma nova data ou deixe a data a definir para recuperar a negociação.');
     }
-    if (show.phase === 'POSTPONED' && next.commercialDate && next.commercialDate === show.priorCommercialDate && !cmd.retainPriorDate) {
+    if (
+      effectivePhase === 'EXPIRED' &&
+      next.commercialDate &&
+      isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: next.commercialDate }, today)
+    ) {
+      throw new Problem(422, 'A data informada já ultrapassou a carência vigente. Informe uma data atual/futura ou deixe a data a definir.');
+    }
+    if (effectivePhase === 'POSTPONED' && next.commercialDate && next.commercialDate === show.priorCommercialDate && !cmd.retainPriorDate) {
       throw new Problem(422, 'Para retornar à data anterior, indique que ela foi novamente acordada.');
     }
     if (show.confirmedEvidenceId && next.commercialDate) {
@@ -1263,14 +1275,14 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
         revision: { increment: 1 },
       },
     });
-    const label = show.phase === 'EXPIRED' ? 'Negociação recuperada' : 'Apresentação reagendada';
+    const label = effectivePhase === 'EXPIRED' ? 'Negociação recuperada' : 'Apresentação reagendada';
     await recordRevision(
       tx,
       session,
       show.dealId,
-      show.phase === 'EXPIRED' ? 'show.recovered' : 'show.rescheduled',
+      effectivePhase === 'EXPIRED' ? 'show.recovered' : 'show.rescheduled',
       `${label} · ${show.artist.name}: ${formatCivilDate(show.priorCommercialDate ?? show.commercialDate)} → ${formatCivilDate(next.commercialDate)}`,
-      { after: next, note: cmd.note ?? null },
+      { priorPhase: effectivePhase, after: next, note: cmd.note ?? null },
       show.id,
     );
   }
@@ -1281,7 +1293,7 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
     entity: 'show',
     entityId: show.id,
     label: show.title,
-    before: { phase: show.phase, commercialDate: show.commercialDate },
+    before: { phase: effectivePhase, commercialDate: show.commercialDate },
     after: { phase: cmd.phase, commercialDate: cmd.commercialDate ?? null },
     reason: cmd.note ?? null,
   });
@@ -1314,11 +1326,20 @@ export async function recordSignalEvidence(tx: Tx, session: Session, cmd: Extrac
     throw new Problem(422, 'Informe o valor positivo e a data do pagamento ocorrido.');
   }
 
+  const today = todaySaoPaulo();
   const targetShows = deal.shows.filter(s => uniqueShowIds.includes(s.id));
   const historical = Boolean(cmd.historical);
-  const eligible = (s: typeof targetShows[number]) =>
-    historical ? s.phase === 'EXPIRED' && !s.confirmedEvidenceId : s.phase === 'ACTIVE';
-  if (targetShows.length !== uniqueShowIds.length || targetShows.some(s => !eligible(s))) {
+  if (targetShows.length !== uniqueShowIds.length) {
+    throw new Problem(422, 'Selecione apenas apresentações elegíveis abrangidas pelo sinal.');
+  }
+  if (!historical && targetShows.some(s => resolveEffectiveShowPhase(s, today) === 'EXPIRED')) {
+    throw new Problem(409, 'Esta negociação encerrou após a carência de 7 dias da data comercial. Recupere-a com nova data ou registre o fato tardio.');
+  }
+  const eligible = (s: typeof targetShows[number]) => {
+    const eff = resolveEffectiveShowPhase(s, today);
+    return historical ? eff === 'EXPIRED' && !s.confirmedEvidenceId : eff === 'ACTIVE';
+  };
+  if (targetShows.some(s => !eligible(s))) {
     throw new Problem(422, 'Selecione apenas apresentações elegíveis abrangidas pelo sinal.');
   }
   const newlyConfirmed = targetShows.filter(s => !s.confirmedEvidenceId);
@@ -1437,10 +1458,11 @@ export async function extendSignalEvidence(tx: Tx, session: Session, cmd: Extrac
     throw new Problem(422, 'Este sinal não é elegível para ampliação automática neste cliente ou situação.');
   }
 
+  const today = todaySaoPaulo();
   const targets = deal.shows.filter(s => addIds.includes(s.id));
   if (
     targets.length !== addIds.length ||
-    targets.some(s => s.phase !== 'ACTIVE' || s.confirmedEvidenceId !== null || existingIds.includes(s.id))
+    targets.some(s => resolveEffectiveShowPhase(s, today) !== 'ACTIVE' || s.confirmedEvidenceId !== null || existingIds.includes(s.id))
   ) {
     throw new Problem(422, 'Selecione apenas apresentações ativas em negociação ainda fora da abrangência deste sinal.');
   }
@@ -1512,11 +1534,20 @@ export async function recordContractEvidence(tx: Tx, session: Session, cmd: Extr
     throw new Problem(422, 'Anexe um documento assinado válido vinculado a este acordo antes de confirmar por contrato.');
   }
 
+  const today = todaySaoPaulo();
   const targetShows = deal.shows.filter(s => uniqueShowIds.includes(s.id));
   const historical = Boolean(cmd.historical);
-  const eligible = (s: typeof targetShows[number]) =>
-    historical ? s.phase === 'EXPIRED' && !s.confirmedEvidenceId : s.phase === 'ACTIVE';
-  if (targetShows.length !== uniqueShowIds.length || targetShows.some(s => !eligible(s))) {
+  if (targetShows.length !== uniqueShowIds.length) {
+    throw new Problem(422, 'Selecione apenas apresentações ativas abrangidas pelo contrato assinado.');
+  }
+  if (!historical && targetShows.some(s => resolveEffectiveShowPhase(s, today) === 'EXPIRED')) {
+    throw new Problem(409, 'Esta negociação encerrou após a carência de 7 dias da data comercial. Recupere-a com nova data ou registre o fato tardio.');
+  }
+  const eligible = (s: typeof targetShows[number]) => {
+    const eff = resolveEffectiveShowPhase(s, today);
+    return historical ? eff === 'EXPIRED' && !s.confirmedEvidenceId : eff === 'ACTIVE';
+  };
+  if (targetShows.some(s => !eligible(s))) {
     throw new Problem(422, 'Selecione apenas apresentações ativas abrangidas pelo contrato assinado.');
   }
 
@@ -1627,13 +1658,14 @@ export async function createUnavailability(tx: Tx, session: Session, cmd: Extrac
     throw new Problem(409, `Já existe indisponibilidade ativa para ${artist.name} em ${formatCivilDate(date)}.`);
   }
 
-  // D01-DISPONIBILIDADE: nunca cancelar ou adiar Show confirmado automaticamente!
+  // D01-DISPONIBILIDADE (V54): a data comercial governa o bloqueio diário.
+  // Nunca cancelar ou adiar Show confirmado automaticamente; show confirmado de sexta D+1 não impede bloquear sábado!
   const confirmedConflict = await tx.show.findFirst({
     where: {
       artistId: artist.id,
       phase: 'ACTIVE',
       confirmedEvidenceId: { not: null },
-      OR: [{ commercialDate: date }, { effectiveDate: date }],
+      commercialDate: date,
     },
     select: { id: true, title: true },
   });
@@ -1740,68 +1772,11 @@ export async function updateArtistCommercial(tx: Tx, session: Session, cmd: Extr
   return { id: artist.id };
 }
 
-export async function expirePastNegotiationsTx(tx: Tx, session: Session, asOfDate?: string | null) {
-  if (!canAct(session.identity, session.teamId, 'commercial.read')) throw forbidden();
-  let refDate: string;
-  try {
-    refDate = parseCivilDate(asOfDate ?? null, 'Data de referência') ?? todaySaoPaulo();
-  } catch (error) {
-    domainError(error);
-  }
-
-  const candidates = await tx.show.findMany({
-    where: {
-      phase: 'ACTIVE',
-      confirmedEvidenceId: null,
-      commercialDate: { not: null },
-      deal: {
-        team: participant,
-        ...(session.teamId ? { teamId: session.teamId } : {}),
-      },
-    },
-    include: {
-      artist: { select: { name: true } },
-      deal: { include: { shows: { select: { id: true, artistId: true, artistTeamId: true } } } },
-    },
-  });
-
-  const authorized = candidates.filter(show =>
-    canEditShowLocal(session.identity, session.teamId, toAuthDeal(show.deal), show),
-  );
-  const expiredIds = findExpiredShowIds(authorized, refDate);
-  for (const showId of expiredIds) {
-    const show = authorized.find(s => s.id === showId)!;
-    await tx.show.update({
-      where: { id: show.id },
-      data: { phase: 'EXPIRED', revision: { increment: 1 } },
-    });
-    await recordRevision(
-      tx,
-      session,
-      show.dealId,
-      'show.expired',
-      `Negociação encerrada por data passada · ${show.artist.name} (${formatCivilDate(show.commercialDate)})`,
-      { commercialDate: show.commercialDate, effectiveDate: show.effectiveDate, asOfDate: refDate },
-      show.id,
-    );
-    await auditLog(tx, session, {
-      teamId: show.deal.teamId,
-      action: 'negotiations.expire',
-      entity: 'show',
-      entityId: show.id,
-      label: show.title,
-      before: { phase: 'ACTIVE' },
-      after: { phase: 'EXPIRED', asOfDate: refDate },
-    });
-  }
-  return { expiredCount: expiredIds.length, expiredIds };
-}
-
 // ============================================================================
-// Leitores (executados em readAs com RepeatableRead)
+// Leitores (executados em readAs com RepeatableRead; zero writes em leitura)
 // ============================================================================
 
-async function loadRadarPool(tx: Tx, artistIds: readonly string[]): Promise<RadarCandidate[]> {
+async function loadRadarPool(tx: Tx, artistIds: readonly string[], today: string): Promise<RadarCandidate[]> {
   if (!artistIds.length) return [];
   const rows = await tx.show.findMany({
     where: {
@@ -1824,10 +1799,12 @@ async function loadRadarPool(tx: Tx, artistIds: readonly string[]): Promise<Rada
       confirmedEvidenceId: true,
     },
   });
-  return rows.map(row => ({
-    ...row,
-    confirmed: row.confirmedEvidenceId !== null,
-  }));
+  return rows
+    .filter(row => resolveEffectiveShowPhase(row, today) === 'ACTIVE')
+    .map(row => ({
+      ...row,
+      confirmed: row.confirmedEvidenceId !== null,
+    }));
 }
 
 export async function listAgenda(
@@ -1862,10 +1839,11 @@ export async function listAgenda(
     take: 400,
   });
 
+  const today = todaySaoPaulo();
   const visible = rawShows.filter(show => canSeeAgendaShow(session.identity, session.teamId, show.deal.teamId, show));
   const artistIds = [...new Set(visible.map(s => s.artistId))];
   const [radarPool, unavailRows] = await Promise.all([
-    loadRadarPool(tx, artistIds),
+    loadRadarPool(tx, artistIds, today),
     tx.artistUnavailability.findMany({
       where: {
         active: true,
@@ -1904,9 +1882,10 @@ export async function listAgenda(
       const canOpenCommercial = canReadShowCommercial(session.identity, session.teamId, authDeal, show);
       const isOwnArtist = show.artist.personId === session.identity.personId;
       const confirmed = show.confirmedEvidenceId !== null;
+      const effectivePhase = resolveEffectiveShowPhase(show, today);
       const statusKey =
-        show.phase !== 'ACTIVE'
-          ? show.phase
+        effectivePhase !== 'ACTIVE'
+          ? effectivePhase
           : confirmed
             ? 'CONFIRMED'
             : 'NEGOTIATION';
@@ -1921,7 +1900,7 @@ export async function listAgenda(
           effectiveDate: show.effectiveDate,
           durationMinutes: show.durationMinutes,
           city: show.city ?? show.venue?.city ?? null,
-          phase: show.phase,
+          phase: effectivePhase,
           confirmed,
         },
         radarPool,
@@ -1945,7 +1924,7 @@ export async function listAgenda(
         venueName: show.venue?.name ?? null,
         city: show.city ?? show.venue?.city ?? null,
         region: show.region ?? show.venue?.region ?? null,
-        phase: show.phase,
+        phase: effectivePhase,
         confirmed,
         statusKey,
         ownerName: show.deal.owner.name,
@@ -1964,6 +1943,7 @@ export async function listAgenda(
         })),
         unavailableWarning: Boolean(unavail),
         unavailableDefinite: Boolean(unavail?.definite),
+        unavailableLogisticsNotice: Boolean(unavail?.logisticsNotice),
         isArtistOnly,
       };
     })
@@ -2011,41 +1991,50 @@ export async function listDeals(
           venue: { select: { id: true, name: true, city: true, region: true } },
         },
       },
-      evidences: { select: { id: true, type: true } },
+      evidences: { select: { id: true, type: true, scopes: { select: { showId: true } } } },
     },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: 200,
   });
 
+  const today = todaySaoPaulo();
   const needle = (filters.q ?? '').trim().toLowerCase();
   const visible = deals
     .filter(deal => canReadDeal(session.identity, session.teamId, toAuthDeal(deal)))
     .map(deal => {
       const authDeal = toAuthDeal(deal);
       const visibleShows = deal.shows.filter(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
+      const visibleShowIds = new Set(visibleShows.map(s => s.id));
       const fullDealVisible = visibleShows.length === deal.shows.length;
       const totals = fullDealVisible ? resolveDealTotal(deal) : { total: null, knownSubtotal: null, complete: false };
-      const confirmedCount = visibleShows.filter(s => s.confirmedEvidenceId !== null && s.phase === 'ACTIVE').length;
-      const activeCount = visibleShows.filter(s => s.phase === 'ACTIVE').length;
-      const allCanceled = visibleShows.length > 0 && visibleShows.every(s => s.phase === 'CANCELED');
-      const allPostponed = visibleShows.length > 0 && visibleShows.every(s => s.phase === 'POSTPONED');
-      const allExpired = visibleShows.length > 0 && visibleShows.every(s => s.phase === 'EXPIRED');
+      const phasedShows = visibleShows.map(s => ({ ...s, effectivePhase: resolveEffectiveShowPhase(s, today) }));
+      const confirmedCount = phasedShows.filter(s => s.confirmedEvidenceId !== null && (s.effectivePhase === 'ACTIVE' || s.effectivePhase === 'HISTORICAL')).length;
+      const activeCount = phasedShows.filter(s => s.effectivePhase === 'ACTIVE').length;
+      const allCanceled = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'CANCELED');
+      const allPostponed = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'POSTPONED');
+      const allExpired = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'EXPIRED');
+      const allHistorical = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'HISTORICAL');
       const statusKey = allCanceled
         ? 'CANCELED'
         : allPostponed
           ? 'POSTPONED'
           : allExpired
             ? 'EXPIRED'
-            : confirmedCount > 0 && confirmedCount === activeCount
-              ? 'CONFIRMED'
-              : confirmedCount > 0
-                ? 'PARTIAL'
-                : 'NEGOTIATION';
-      const firstShow = visibleShows[0];
-      const hasSignal = deal.evidences.some(e => e.type === 'SIGNAL');
-      const hasContract = deal.evidences.some(e => e.type === 'CONTRACT');
-      // Em pacote misto visto por gestor externo de equipe diferente da venda, não vazar carteira privada de outra equipe.
-      const showClientName = fullDealVisible || deal.teamId === session.teamId || session.identity.nineAdmin;
+            : allHistorical
+              ? 'HISTORICAL'
+              : confirmedCount > 0 && (activeCount === 0 || confirmedCount >= activeCount)
+                ? 'CONFIRMED'
+                : confirmedCount > 0
+                  ? 'PARTIAL'
+                  : 'NEGOTIATION';
+      const firstShow = phasedShows[0];
+      const relevantEvidences = fullDealVisible
+        ? deal.evidences
+        : deal.evidences.filter(e => e.scopes.some(sc => visibleShowIds.has(sc.showId)));
+      const hasSignal = relevantEvidences.some(e => e.type === 'SIGNAL');
+      const hasContract = relevantEvidences.some(e => e.type === 'CONTRACT');
+      // E71-R03: em visão parcial de pacote misto, não expor contratante fora do escopo integral.
+      const showClientName = fullDealVisible || session.identity.nineAdmin;
       return {
         id: deal.id,
         teamId: deal.teamId,
@@ -2060,7 +2049,7 @@ export async function listDeals(
         knownSubtotalCents: serializeBigInt(totals.knownSubtotal),
         statusKey,
         confirmedCount,
-        totalShows: visibleShows.length,
+        totalShows: phasedShows.length,
         hasSignal,
         hasContract,
         primaryDate: firstShow?.commercialDate ?? null,
@@ -2070,7 +2059,7 @@ export async function listDeals(
         primaryCity: firstShow?.city ?? firstShow?.venue?.city ?? null,
         primaryRegion: firstShow?.region ?? firstShow?.venue?.region ?? null,
         title: firstShow?.title ?? 'Acordo comercial',
-        shows: visibleShows.map(s => ({
+        shows: phasedShows.map(s => ({
           id: s.id,
           artistId: s.artistId,
           artistName: s.artist.name,
@@ -2078,7 +2067,7 @@ export async function listDeals(
           commercialDate: s.commercialDate,
           clockTime: s.clockTime,
           overnight: s.overnight,
-          phase: s.phase,
+          phase: s.effectivePhase,
           confirmed: s.confirmedEvidenceId !== null,
         })),
       };
@@ -2150,13 +2139,15 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
   const authDeal = toAuthDeal(deal);
   if (!canReadDeal(session.identity, session.teamId, authDeal)) return null;
 
+  const today = todaySaoPaulo();
   const visibleShows = deal.shows.filter(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
+  const visibleShowIds = new Set(visibleShows.map(s => s.id));
   const fullDealVisible = visibleShows.length === deal.shows.length;
   const canEditAgreement = canManageAgreementScope(session.identity, session.teamId, authDeal);
 
   const artistIds = [...new Set(visibleShows.map(s => s.artistId))];
   const [radarPool, unavailRows] = await Promise.all([
-    loadRadarPool(tx, artistIds),
+    loadRadarPool(tx, artistIds, today),
     tx.artistUnavailability.findMany({
       where: { artistId: { in: artistIds }, active: true },
       select: { id: true, artistId: true, date: true, active: true },
@@ -2171,7 +2162,37 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
       )
     : null;
 
-  const showClientFull = fullDealVisible || deal.teamId === session.teamId || session.identity.nineAdmin;
+  // E71-R03: visão parcial de pacote misto não expõe contratante nem campos globais do acordo.
+  const showClientFull = fullDealVisible || session.identity.nineAdmin;
+
+  const autoExpiredRevisions = visibleShows
+    .filter(s => s.phase === 'ACTIVE' && resolveEffectiveShowPhase(s, today) === 'EXPIRED' && s.commercialDate)
+    .map(s => {
+      const cutDate = negotiationExpirationDate(s.commercialDate!);
+      return {
+        id: `sys-expired-${s.id}`,
+        version: 0,
+        kind: 'show.auto_expired',
+        summary: `Negociação encerrada automaticamente após carência de 7 dias da data comercial (${formatCivilDate(s.commercialDate)} → corte D+8 em ${formatCivilDate(cutDate)}) · ${s.artist.name}`,
+        actorName: 'Sistema (regra S27 · D+8)',
+        at: `${cutDate}T03:00:00.000Z`,
+      };
+    });
+
+  const persistedRevisions = deal.termRevisions
+    .filter(r => (fullDealVisible ? true : r.showId !== null && visibleShowIds.has(r.showId)))
+    .map(r => ({
+      id: r.id,
+      version: r.version,
+      kind: r.kind,
+      summary: r.summary,
+      actorName: r.actorPerson.name,
+      at: r.at.toISOString(),
+    }));
+
+  const combinedRevisions = [...autoExpiredRevisions, ...persistedRevisions].sort((a, b) =>
+    b.at.localeCompare(a.at),
+  );
 
   return {
     id: deal.id,
@@ -2208,9 +2229,10 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
           addressNumber: deal.client.addressNumber,
           postalCode: deal.client.postalCode,
         }
-      : { id: deal.client.id, name: 'Contratante restrito ao acordo', phone: null, email: null, documentType: null, documentNumber: null, city: null, region: null, country: null, street: null, addressNumber: null, postalCode: null },
+      : { id: null, name: 'Contratante restrito ao acordo', phone: null, email: null, documentType: null, documentNumber: null, city: null, region: null, country: null, street: null, addressNumber: null, postalCode: null },
     shows: visibleShows.map(show => {
       const confirmed = show.confirmedEvidenceId !== null;
+      const effectivePhase = resolveEffectiveShowPhase(show, today);
       const valueCents = resolveShowValue(show);
       const minCheck = checkMinimumFee(show, show.artist.minimumFeeCents);
       const radar = computeScheduleRadar(
@@ -2224,7 +2246,7 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
           effectiveDate: show.effectiveDate,
           durationMinutes: show.durationMinutes,
           city: show.city ?? show.venue?.city ?? null,
-          phase: show.phase,
+          phase: effectivePhase,
           confirmed,
         },
         radarPool,
@@ -2261,7 +2283,8 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         city: show.city,
         region: show.region,
         country: show.country,
-        phase: show.phase,
+        phase: effectivePhase,
+        autoExpired: show.phase === 'ACTIVE' && effectivePhase === 'EXPIRED',
         confirmed,
         confirmedEvidenceId: show.confirmedEvidenceId,
         confirmedAt: show.confirmedAt?.toISOString() ?? null,
@@ -2276,6 +2299,7 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         radar,
         unavailableWarning: Boolean(unavail),
         unavailableDefinite: Boolean(unavail?.definite),
+        unavailableLogisticsNotice: Boolean(unavail?.logisticsNotice),
         unavailableBoundary: unavail?.boundary ?? null,
         conditions: {
           riderTitle: show.riderTitle,
@@ -2316,39 +2340,60 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         }
       : null,
     evidences: deal.evidences
-      .filter(ev => fullDealVisible || ev.scopes.some(sc => visibleShows.some(vs => vs.id === sc.showId)))
-      .map(ev => ({
-        id: ev.id,
-        type: ev.type,
-        amountCents: serializeBigInt(ev.amountCents),
-        paidAt: ev.paidAt,
-        checkStatus: ev.checkStatus,
-        signedDeclared: ev.signedDeclared,
-        clientNameAtRecord: ev.clientNameAtRecord,
-        note: ev.note,
-        historical: ev.historical,
-        recordedByName: ev.recordedByPerson.name,
-        recordedAt: ev.recordedAt.toISOString(),
-        document: ev.document,
-        showIds: ev.scopes.map(s => s.showId),
-        originalShowIds: ev.scopes.filter(s => s.isOriginal).map(s => s.showId),
-        canExtend:
-          canEditAgreement &&
-          ev.type === 'SIGNAL' &&
-          !ev.historical &&
-          ev.clientIdAtRecord === deal.clientId &&
-          visibleShows.some(s => s.phase === 'ACTIVE' && !s.confirmedEvidenceId && !ev.scopes.some(sc => sc.showId === s.id)),
-      })),
-    revisions: deal.termRevisions
-      .filter(r => fullDealVisible || !r.showId || visibleShows.some(vs => vs.id === r.showId))
-      .map(r => ({
-        id: r.id,
-        version: r.version,
-        kind: r.kind,
-        summary: r.summary,
-        actorName: r.actorPerson.name,
-        at: r.at.toISOString(),
-      })),
+      .filter(ev => fullDealVisible || ev.scopes.some(sc => visibleShowIds.has(sc.showId)))
+      .map(ev => {
+        if (!fullDealVisible) {
+          // E71-R03: projeção mínima autorizada em pacote misto sem vazar valores comuns, cliente histórico, documento global ou showIds ocultos.
+          const scopedVisible = ev.scopes.filter(sc => visibleShowIds.has(sc.showId));
+          return {
+            id: ev.id,
+            type: ev.type,
+            amountCents: null,
+            paidAt: ev.paidAt,
+            checkStatus: ev.checkStatus,
+            signedDeclared: ev.signedDeclared,
+            clientNameAtRecord: null,
+            note: null,
+            historical: ev.historical,
+            recordedByName: null,
+            recordedAt: ev.recordedAt.toISOString(),
+            document: null,
+            showIds: scopedVisible.map(s => s.showId),
+            originalShowIds: scopedVisible.filter(s => s.isOriginal).map(s => s.showId),
+            canExtend: false,
+            restrictedScope: true,
+          };
+        }
+        return {
+          id: ev.id,
+          type: ev.type,
+          amountCents: serializeBigInt(ev.amountCents),
+          paidAt: ev.paidAt,
+          checkStatus: ev.checkStatus,
+          signedDeclared: ev.signedDeclared,
+          clientNameAtRecord: ev.clientNameAtRecord,
+          note: ev.note,
+          historical: ev.historical,
+          recordedByName: ev.recordedByPerson.name,
+          recordedAt: ev.recordedAt.toISOString(),
+          document: ev.document,
+          showIds: ev.scopes.map(s => s.showId),
+          originalShowIds: ev.scopes.filter(s => s.isOriginal).map(s => s.showId),
+          canExtend:
+            canEditAgreement &&
+            ev.type === 'SIGNAL' &&
+            !ev.historical &&
+            ev.clientIdAtRecord === deal.clientId &&
+            visibleShows.some(
+              s =>
+                resolveEffectiveShowPhase(s, today) === 'ACTIVE' &&
+                !s.confirmedEvidenceId &&
+                !ev.scopes.some(sc => sc.showId === s.id),
+            ),
+          restrictedScope: false,
+        };
+      }),
+    revisions: combinedRevisions,
   };
 }
 
@@ -2472,6 +2517,7 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
 // G08: histórico próprio de vendas para conta ativa (mesmo após revogação de equipe).
 export async function getOwnCommercialHistory(tx: Tx, session: Session) {
   if (!session.identity.active) throw missing();
+  const today = todaySaoPaulo();
   const deals = await tx.deal.findMany({
     where: {
       team: participant,
@@ -2500,7 +2546,7 @@ export async function getOwnCommercialHistory(tx: Tx, session: Session) {
         artistName: s.artist.name,
         commercialDate: s.commercialDate,
         confirmed: s.confirmedEvidenceId !== null,
-        phase: s.phase,
+        phase: resolveEffectiveShowPhase(s, today),
       })),
     }));
 }
@@ -2518,20 +2564,18 @@ export async function authorizeDocumentDownload(tx: Tx, session: Session, docume
           shows: { select: { id: true, artistId: true, artistTeamId: true } },
         },
       },
-      evidences: { include: { scopes: { select: { showId: true } } } },
     },
   });
   if (!doc) return null;
   const authDeal = toAuthDeal(doc.deal);
   if (!canReadDeal(session.identity, session.teamId, authDeal)) return null;
-  // Se o documento está vinculado a evidência de escopo específico, exige leitura de ao menos uma apresentação abrangida.
-  const scopedIds = doc.evidences.flatMap(e => e.scopes.map(s => s.showId));
-  if (scopedIds.length > 0) {
-    const allowed = doc.deal.shows
-      .filter(s => scopedIds.includes(s.id))
-      .some(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
-    if (!allowed) return null;
-  }
+  // E71-R03: documento binário comum do acordo não pode ser segmentado por apresentação.
+  // Por padrão exige escopo integral do acordo (ou ADMIN Nine), mesmo em confirmação parcial ou antes de vincular evidência.
+  const fullDealVisible =
+    session.identity.nineAdmin ||
+    (doc.deal.shows.length > 0 &&
+      doc.deal.shows.every(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s)));
+  if (!fullDealVisible) return null;
   return {
     id: doc.id,
     originalName: doc.originalName,

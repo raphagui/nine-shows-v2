@@ -8,7 +8,6 @@ import { artistScope, clientScope, participant, venueScope } from './catalog';
 import {
   createDeal,
   createUnavailability,
-  expirePastNegotiationsTx,
   extendSignalEvidence,
   includeShowInDeal,
   recordContractEvidence,
@@ -300,8 +299,6 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       return createUnavailability(tx, session, cmd);
     case 'unavailability.remove':
       return removeUnavailability(tx, session, cmd);
-    case 'negotiations.expire':
-      return expirePastNegotiationsTx(tx, session, cmd.asOfDate);
   }
 }
 

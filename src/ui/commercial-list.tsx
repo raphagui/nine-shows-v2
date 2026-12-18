@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { formatMoney, formatShowTiming, postCommand, statusMeta } from './format';
+import { formatMoney, formatShowTiming, statusMeta } from './format';
 
 export type CommercialDealSummary = {
   id: string;
@@ -50,19 +49,16 @@ type Props = {
     confirmedValueCents: string | null;
   };
   items: CommercialDealSummary[];
-  context: string | null;
-  canSell: boolean;
 };
 
-export function CommercialList({ summary, items, context, canSell }: Props) {
-  const router = useRouter();
+const INACTIVE_STATUSES = new Set(['CANCELED', 'EXPIRED', 'HISTORICAL']);
+
+export function CommercialList({ summary, items }: Props) {
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState('ACTIVE_DEFAULT');
   const [artistId, setArtistId] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [month, setMonth] = useState('');
-  const [expiring, setExpiring] = useState(false);
-  const [notice, setNotice] = useState('');
 
   const artistOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -81,7 +77,11 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return items.filter(deal => {
-      if (status && deal.statusKey !== status) return false;
+      if (status === 'ACTIVE_DEFAULT') {
+        if (INACTIVE_STATUSES.has(deal.statusKey)) return false;
+      } else if (status !== 'ALL' && deal.statusKey !== status) {
+        return false;
+      }
       if (artistId && !deal.shows.some(s => s.artistId === artistId)) return false;
       if (ownerId && deal.ownerPersonId !== ownerId) return false;
       if (month && !deal.shows.some(s => s.commercialDate?.startsWith(month))) return false;
@@ -102,28 +102,7 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
     });
   }, [items, q, status, artistId, ownerId, month]);
 
-  const hasFilters = Boolean(q || status || artistId || ownerId || month);
-
-  async function expirePast() {
-    setExpiring(true);
-    setNotice('');
-    try {
-      const res = await postCommand<{ expiredCount: number }>({
-        action: 'negotiations.expire',
-        context,
-      });
-      setNotice(
-        res.expiredCount > 0
-          ? `${res.expiredCount} apresentação(ões) em aberto com data passada encerrada(s).`
-          : 'Nenhuma negociação aberta com data passada para encerrar.',
-      );
-      router.refresh();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Não foi possível encerrar negociações passadas.');
-    } finally {
-      setExpiring(false);
-    }
-  }
+  const hasFilters = Boolean(q || status !== 'ACTIVE_DEFAULT' || artistId || ownerId || month);
 
   return (
     <>
@@ -142,8 +121,6 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
         </div>
       </section>
 
-      {notice && <p className="notice success" role="status">{notice}</p>}
-
       <search className="filter-panel" aria-label="Filtrar negociações">
         <div className="filter-grid">
           <label>
@@ -158,13 +135,15 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
           <label>
             Situação
             <select value={status} onChange={e => setStatus(e.target.value)}>
-              <option value="">Todas</option>
+              <option value="ACTIVE_DEFAULT">Ativas (padrão)</option>
+              <option value="ALL">Todas (inclui encerradas/canceladas)</option>
               <option value="NEGOTIATION">Em negociação</option>
               <option value="PARTIAL">Parcialmente confirmado</option>
               <option value="CONFIRMED">Confirmado</option>
               <option value="POSTPONED">Adiado</option>
               <option value="CANCELED">Cancelado</option>
               <option value="EXPIRED">Encerrada</option>
+              <option value="HISTORICAL">Histórico tardio</option>
             </select>
           </label>
           <label>
@@ -192,18 +171,21 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
               <button
                 type="button"
                 className="button small"
-                onClick={() => { setQ(''); setStatus(''); setArtistId(''); setOwnerId(''); setMonth(''); }}
+                onClick={() => { setQ(''); setStatus('ACTIVE_DEFAULT'); setArtistId(''); setOwnerId(''); setMonth(''); }}
               >
                 Limpar filtros
               </button>
             )}
             <small className="muted">
               {filtered.length} {filtered.length === 1 ? 'negociação exibida' : 'negociações exibidas'}
+              {summary.expired > 0 && status === 'ACTIVE_DEFAULT'
+                ? ` · ${summary.expired} encerrada(s) fora das ativas (regra D+8)`
+                : ''}
             </small>
           </div>
-          {canSell && (
-            <button type="button" className="button small" disabled={expiring} onClick={expirePast}>
-              {expiring ? 'Verificando…' : 'Encerrar negociações passadas'}
+          {summary.expired > 0 && status !== 'EXPIRED' && (
+            <button type="button" className="button small ghost" onClick={() => setStatus('EXPIRED')}>
+              Ver encerradas ({summary.expired})
             </button>
           )}
         </div>
@@ -244,7 +226,7 @@ export function CommercialList({ summary, items, context, canSell }: Props) {
           })
         ) : (
           <p className="empty">
-            {hasFilters ? 'Nenhuma negociação encontrada com os filtros atuais.' : 'Nenhuma negociação registrada neste ambiente.'}
+            {hasFilters ? 'Nenhuma negociação encontrada com os filtros atuais.' : 'Nenhuma negociação ativa neste ambiente.'}
           </p>
         )}
       </section>

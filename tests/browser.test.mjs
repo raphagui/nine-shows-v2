@@ -272,9 +272,10 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     await axe(page);
     await capture(page, 'E71-01-inicio-1440');
 
-    // Agenda R5.2 (Mês/Semana/Dia/Lista + modal resumo S90)
+    // Agenda R5.2 + E71-R04 (filtro padrão não mistura cancelados/encerrados como pendências sem data)
     await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Agenda', exact: true }).click();
     await heading(page, 'Agenda');
+    assert.equal(await page.getByText('Show Expirável S27').count(), 0, 'E71-R04: cancelado sem data não deve poluir pendências ativas');
     await verifyLayout(page);
     await axe(page);
     await capture(page, 'E71-02-agenda-1440');
@@ -285,17 +286,20 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     await page.getByRole('link', { name: 'Abrir ficha comercial' }).waitFor();
     await page.getByRole('button', { name: 'Fechar', exact: true }).click();
 
-    // Comercial R5.2
+    // Comercial R5.2 + E71-R01 (sem botão manual de expiração; encerradas saem das ativas automaticamente)
     await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
     await heading(page, 'Comercial');
+    assert.equal(await page.getByRole('button', { name: /Encerrar negociações passadas/i }).count(), 0);
     await verifyLayout(page);
     await axe(page);
     await capture(page, 'E71-03-comercial-1440');
 
-    // Novo Show 5 cards + contextual "+ Novo cliente" e "+ Novo local" preservando rascunho
+    // Novo Show 5 cards + captura no topo (scroll 0 comparável com ref-R52-novo-show-1440) + modais contextuais
     await page.getByRole('link', { name: '+ Novo Show' }).click();
     await heading(page, 'Novo Show');
     await page.getByText('Nenhum artista selecionado ainda.').waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture(page, 'E71-04-novo-show-1440');
 
     const suffix = randomUUID().slice(0, 5);
     const eventName = 'Festival E71 ' + suffix;
@@ -362,7 +366,7 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
 
     await verifyLayout(page);
     await axe(page);
-    await capture(page, 'E71-04-novo-show-1440');
+    await capture(page, 'E71-04b-novo-show-valores-1440');
 
     await page.getByRole('button', { name: 'Salvar negociação' }).click();
     await page.waitForURL(/\/comercial\/[0-9a-f-]+/);
@@ -427,9 +431,24 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     assert.equal(dlRes.status(), 200);
     assert.deepEqual(Buffer.from(await dlRes.body()), pdfPayload);
 
-    // Adiar e remarcar Banda Horizonte sem recarregar (S30/S93 sem F5)
+    // E71-R04: menu contextual "Mais ações" fecha com Escape devolvendo foco, fecha fora, e adia/remarca sem F5
     const bandaCard = page.locator('.show-card', { hasText: 'Banda Horizonte' }).first();
-    await bandaCard.getByRole('button', { name: 'Adiar', exact: true }).click();
+    const rowMenu = bandaCard.locator('.row-menu');
+    const menuTrigger = rowMenu.locator('summary');
+    await menuTrigger.click();
+    await rowMenu.locator('xpath=self::*[@open]').waitFor({ state: 'attached' });
+    await bandaCard.getByRole('button', { name: 'Editar local' }).focus();
+    await page.keyboard.press('Escape');
+    await rowMenu.locator('xpath=self::*[@open]').waitFor({ state: 'detached' });
+    assert(await menuTrigger.evaluate(el => el === document.activeElement), 'E71-R04: Escape deve devolver foco ao gatilho do menu contextual');
+
+    await menuTrigger.click();
+    await rowMenu.locator('xpath=self::*[@open]').waitFor({ state: 'attached' });
+    await page.locator('h1').click();
+    await rowMenu.locator('xpath=self::*[@open]').waitFor({ state: 'detached' });
+
+    await menuTrigger.click();
+    await bandaCard.getByRole('button', { name: 'Adiar apresentação', exact: true }).click();
     const phaseDialog = page.locator('dialog[open]');
     await phaseDialog.getByRole('button', { name: 'Confirmar alteração' }).click();
     await phaseDialog.waitFor({ state: 'detached' });
@@ -477,13 +496,29 @@ test('E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem 
     await axe(mob);
     await capture(mob, 'E71-10-ficha-390');
 
-    // 320px estreito: Agenda e Comercial sem rolagem horizontal
+    // 320px estreito: Agenda e Ficha Comercial sem rolagem horizontal (E71-R04)
     await mob.setViewportSize({ width: 320, height: 680 });
     await mob.goto(origin + '/agenda');
     await heading(mob, 'Agenda');
     await verifyLayout(mob);
     await capture(mob, 'E71-12-mobile-320');
+    await mob.goto(origin + '/comercial/' + fixtureDeal.packageOpen);
+    await heading(mob, 'Festival Horizonte');
+    await verifyLayout(mob);
     await mobCtx.close();
+
+    // E71-R03 na UI: gestao (visão parcial só Sol da Serra) abre pacote misto sem ver Banda Horizonte, valores globais ou links indisponíveis
+    const mgrCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const mgr = await mgrCtx.newPage();
+    await login(mgr, 'gestao');
+    await mgr.goto(origin + '/comercial/' + fixtureDeal.packageOpen);
+    await heading(mgr, 'Festival Horizonte');
+    await mgr.getByText(/Visão parcial do pacote/).waitFor();
+    assert.equal(await mgr.getByText('Banda Horizonte').count(), 0);
+    assert.equal(await mgr.getByRole('link', { name: /Baixar / }).count(), 0);
+    await verifyLayout(mgr);
+    await axe(mgr);
+    await mgrCtx.close();
 
     // 1024x640 externo: isolamento visual no Comercial
     const extCtx = await browser.newContext({ viewport: { width: 1024, height: 640 } });

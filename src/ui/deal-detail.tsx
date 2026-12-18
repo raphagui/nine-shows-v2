@@ -30,6 +30,7 @@ import {
   validateNumericTyping,
   type CompositionValue,
 } from './format';
+import { ContextMenu } from './context-menu';
 import { ModalDialog } from './modal-dialog';
 
 export type DealDetailData = {
@@ -53,7 +54,7 @@ export type DealDetailData = {
   knownSubtotalCents: string | null;
   terms: string | null;
   client: {
-    id: string;
+    id: string | null;
     name: string;
     phone: string | null;
     email: string | null;
@@ -116,6 +117,7 @@ export type DealDetailData = {
     }>;
     unavailableWarning: boolean;
     unavailableDefinite: boolean;
+    unavailableLogisticsNotice?: boolean;
     conditions: {
       riderTitle: string | null;
       riderText: string | null;
@@ -156,10 +158,10 @@ export type DealDetailData = {
     paidAt: string | null;
     checkStatus: 'PENDING' | 'CONFIRMED' | 'MISSING' | null;
     signedDeclared: boolean;
-    clientNameAtRecord: string;
+    clientNameAtRecord: string | null;
     note: string | null;
     historical: boolean;
-    recordedByName: string;
+    recordedByName: string | null;
     recordedAt: string;
     document: {
       id: string;
@@ -172,6 +174,7 @@ export type DealDetailData = {
     showIds: string[];
     originalShowIds: string[];
     canExtend: boolean;
+    restrictedScope?: boolean;
   }>;
   revisions: Array<{
     id: string;
@@ -259,9 +262,9 @@ export function DealDetail({
     | { kind: 'pacts' }
     | { kind: 'installments' }
     | { kind: 'replaceClient' }
-    | { kind: 'signal' }
+    | { kind: 'signal'; historical?: boolean }
     | { kind: 'extendSignal'; evidenceId: string }
-    | { kind: 'contract' };
+    | { kind: 'contract'; historical?: boolean };
 
   const [modal, setModal] = useState<ActiveModal>(null);
   const [dirty, setDirty] = useState(false);
@@ -481,9 +484,11 @@ export function DealDetail({
     setModal({ kind: 'pacts' });
   }
 
-  function openSignalModal() {
-    const active = deal.shows.filter(s => s.phase === 'ACTIVE');
-    setEvShowIds(active.length === 1 ? [active[0].id] : []);
+  function openSignalModal(historical = false, preselectShowId?: string) {
+    const eligible = historical
+      ? deal.shows.filter(s => s.phase === 'EXPIRED' && !s.confirmed)
+      : deal.shows.filter(s => s.phase === 'ACTIVE');
+    setEvShowIds(preselectShowId ? [preselectShowId] : eligible.length === 1 ? [eligible[0].id] : []);
     setSigAmount('');
     setSigPaidAt(today);
     setEvNote('');
@@ -491,19 +496,21 @@ export function DealDetail({
     setEvRequestId(makeRequestId('sig'));
     setModalError('');
     setDirty(false);
-    setModal({ kind: 'signal' });
+    setModal({ kind: 'signal', historical });
   }
 
-  function openContractModal() {
-    const active = deal.shows.filter(s => s.phase === 'ACTIVE');
-    setEvShowIds(active.length === 1 ? [active[0].id] : []);
+  function openContractModal(historical = false, preselectShowId?: string) {
+    const eligible = historical
+      ? deal.shows.filter(s => s.phase === 'EXPIRED' && !s.confirmed)
+      : deal.shows.filter(s => s.phase === 'ACTIVE');
+    setEvShowIds(preselectShowId ? [preselectShowId] : eligible.length === 1 ? [eligible[0].id] : []);
     setEvNote('');
     setEvFile(null);
     setContractSigned(false);
     setEvRequestId(makeRequestId('ctr'));
     setModalError('');
     setDirty(false);
-    setModal({ kind: 'contract' });
+    setModal({ kind: 'contract', historical });
   }
 
   function openExtendSignal(evidenceId: string) {
@@ -928,6 +935,7 @@ export function DealDetail({
         const uploaded = await uploadPrivateDocument(deal.id, 'SIGNAL_PROOF', evFile, context);
         documentId = uploaded.id;
       }
+      const historical = modal?.kind === 'signal' && Boolean(modal.historical);
       await postCommand({
         action: 'evidence.signal.record',
         context,
@@ -939,8 +947,11 @@ export function DealDetail({
         paidAt: sigPaidAt,
         documentId,
         note: evNote.trim() || null,
+        ...(historical ? { historical: true } : {}),
       });
-      return 'Sinal comercial informado e apresentação(ões) confirmada(s).';
+      return historical
+        ? 'Fato tardio (sinal) preservado no histórico da negociação.'
+        : 'Sinal comercial informado e apresentação(ões) confirmada(s).';
     });
   }
 
@@ -981,6 +992,7 @@ export function DealDetail({
     }
     runAction(async () => {
       const uploaded = await uploadPrivateDocument(deal.id, 'CONTRACT_SIGNED', evFile, context);
+      const historical = modal?.kind === 'contract' && Boolean(modal.historical);
       await postCommand({
         action: 'evidence.contract.record',
         context,
@@ -991,12 +1003,16 @@ export function DealDetail({
         documentId: uploaded.id,
         signedDeclared: true,
         note: evNote.trim() || null,
+        ...(historical ? { historical: true } : {}),
       });
-      return 'Contrato assinado armazenado em arquivo privado e vinculado ao acordo.';
+      return historical
+        ? 'Fato tardio (contrato assinado) armazenado em arquivo privado e preservado no histórico.'
+        : 'Contrato assinado armazenado em arquivo privado e vinculado ao acordo.';
     });
   }
 
   const activeShows = deal.shows.filter(s => s.phase === 'ACTIVE');
+  const expiredUnconfirmedShows = deal.shows.filter(s => s.phase === 'EXPIRED' && !s.confirmed);
   const confirmedCount = activeShows.filter(s => s.confirmed).length;
   const overallStatus =
     deal.shows.every(s => s.phase === 'CANCELED')
@@ -1005,11 +1021,13 @@ export function DealDetail({
         ? 'POSTPONED'
         : deal.shows.every(s => s.phase === 'EXPIRED')
           ? 'EXPIRED'
-          : confirmedCount > 0 && confirmedCount === activeShows.length
-            ? 'CONFIRMED'
-            : confirmedCount > 0
-              ? 'PARTIAL'
-              : 'NEGOTIATION';
+          : deal.shows.every(s => s.phase === 'HISTORICAL')
+            ? 'HISTORICAL'
+            : confirmedCount > 0 && confirmedCount === activeShows.length
+              ? 'CONFIRMED'
+              : confirmedCount > 0
+                ? 'PARTIAL'
+                : 'NEGOTIATION';
   const overallMeta = statusMeta(overallStatus);
 
   const canPartialPackage = deal.shows.length > 1 && deal.priceMode === 'PACKAGE' && deal.packageComposition === 'GLOBAL';
@@ -1050,10 +1068,15 @@ export function DealDetail({
       </header>
 
       {notice && <p className="notice success" role="status">{notice}</p>}
+      {!deal.fullDealVisible && (
+        <p className="notice" role="status">
+          Visão parcial do pacote: exibindo apenas as apresentações sob seu escopo. Valores globais, contratante completo e documentos comuns permanecem protegidos.
+        </p>
+      )}
 
       <div className="deal-layout">
         <div className="deal-main">
-          {/* 1 · Apresentações */}
+          {/* 1 · Apresentações (layout enxuto R04 · fiel à Harmonia) */}
           <section className="panel inset stack" aria-label="Apresentações do acordo">
             <div className="section-head">
               <h2>Apresentações ({deal.shows.length})</h2>
@@ -1079,15 +1102,25 @@ export function DealDetail({
 
             {deal.shows.map(show => {
               const sm = statusMeta(showStatusKey(show));
+              const locationLine = [show.venue?.name, show.city ?? show.venue?.city, show.region ?? show.venue?.region]
+                .filter(Boolean)
+                .join(' · ') || 'Local a definir';
+              const showValueVisible = deal.priceMode === 'INDIVIDUAL' || deal.shows.length === 1 || Boolean(show.resolvedValueCents);
               return (
                 <article key={show.id} className="show-card">
                   <div className="show-card-head">
                     <div>
                       <h3>{show.artistName} · {show.title}</h3>
-                      <small className="muted">
-                        {formatShowTiming(show.commercialDate, show.clockTime, show.overnight, show.effectiveDate)}
-                        {show.durationMinutes ? ` · ${show.durationMinutes} min` : ''}
-                      </small>
+                      <div className="show-card-meta">
+                        <span>
+                          {formatShowTiming(show.commercialDate, show.clockTime, show.overnight, show.effectiveDate)}
+                          {show.durationMinutes ? ` · ${show.durationMinutes} min` : ''}
+                        </span>
+                        <span>· {locationLine}</span>
+                        {show.priorCommercialDate && (
+                          <span>· Data anterior: {formatDateBr(show.priorCommercialDate)}</span>
+                        )}
+                      </div>
                     </div>
                     <div className="actions">
                       <span className={`pill ${sm.tone}`}>{sm.label}</span>
@@ -1095,44 +1128,20 @@ export function DealDetail({
                     </div>
                   </div>
 
-                  <dl className="info-grid">
-                    <div>
-                      <dt>Local / Cidade</dt>
-                      <dd>
-                        {[show.venue?.name, show.city ?? show.venue?.city, show.region ?? show.venue?.region]
-                          .filter(Boolean)
-                          .join(' · ') || 'A definir'}
-                      </dd>
-                    </div>
-                    {(deal.priceMode === 'INDIVIDUAL' || deal.shows.length === 1 || show.resolvedValueCents) && (
-                      <div>
-                        <dt>{deal.shows.length > 1 && deal.priceMode === 'PACKAGE' ? 'Valor individual pactuado' : 'Valor da apresentação'}</dt>
-                        <dd>
-                          <strong>{formatMoney(show.resolvedValueCents)}</strong>{' '}
-                          <small className="muted">({compositionLabels[show.pricingComposition]})</small>
-                        </dd>
-                      </div>
-                    )}
-                    {show.priorCommercialDate && (
-                      <div>
-                        <dt>Data anterior registrada</dt>
-                        <dd>{formatDateBr(show.priorCommercialDate)}</dd>
-                      </div>
-                    )}
-                  </dl>
-
                   {show.belowMinimum && show.minimumFeeCents && (
                     <div className="h-alert-banner" role="status">
                       <strong>Valor abaixo do mínimo de referência:</strong> referência do artista é {formatMoney(show.minimumFeeCents)}.
                     </div>
                   )}
 
-                  {show.unavailableWarning && (
+                  {show.unavailableDefinite && (
                     <div className="h-alert-banner danger" role="status">
-                      <strong>Indisponibilidade ativa do artista nesta data:</strong>{' '}
-                      {show.unavailableDefinite
-                        ? 'novas confirmações ficam bloqueadas enquanto o bloqueio estiver ativo.'
-                        : 'verifique a fronteira de madrugada (D+1) com o artista.'}
+                      <strong>Indisponibilidade ativa na data comercial:</strong> novas confirmações ficam bloqueadas enquanto o bloqueio estiver ativo.
+                    </div>
+                  )}
+                  {!show.unavailableDefinite && show.unavailableLogisticsNotice && (
+                    <div className="h-alert-banner" role="status">
+                      <strong>Aviso informativo de logística (D+1):</strong> o artista possui indisponibilidade no dia civil seguinte. A data comercial permanece liberada para confirmação.
                     </div>
                   )}
 
@@ -1150,41 +1159,70 @@ export function DealDetail({
                     </div>
                   )}
 
-                  {show.canEditLocal && (
-                    <div className="actions">
-                      <button type="button" className="button small" onClick={() => openSchedule(show)}>
-                        Editar data e horário
-                      </button>
-                      <button type="button" className="button small" onClick={() => openLocation(show)}>
-                        Editar local
-                      </button>
-                      <button type="button" className="button small" onClick={() => openIdentity(show)}>
-                        Editar evento
-                      </button>
-                      {show.phase === 'ACTIVE' && (
-                        <>
-                          <button type="button" className="button small" onClick={() => openPhase(show, 'POSTPONED')}>
-                            Adiar
-                          </button>
-                          <button type="button" className="button small danger" onClick={() => openPhase(show, 'CANCELED')}>
-                            Cancelar
-                          </button>
-                        </>
-                      )}
-                      {show.phase === 'POSTPONED' && (
-                        <>
-                          <button type="button" className="button small primary" onClick={() => openPhase(show, 'ACTIVE')}>
-                            Remarcar
-                          </button>
-                          <button type="button" className="button small danger" onClick={() => openPhase(show, 'CANCELED')}>
-                            Cancelar
-                          </button>
-                        </>
-                      )}
-                      {show.phase === 'EXPIRED' && (
-                        <button type="button" className="button small primary" onClick={() => openPhase(show, 'ACTIVE')}>
-                          Recuperar negociação
-                        </button>
+                  {(showValueVisible || show.canEditLocal) && (
+                    <div className="show-card-foot">
+                      <div>
+                        {showValueVisible && (
+                          <small className="muted">
+                            {deal.shows.length > 1 && deal.priceMode === 'PACKAGE' ? 'Pactuado: ' : ''}
+                            <strong style={{ color: 'var(--ink)' }}>{formatMoney(show.resolvedValueCents)}</strong>{' '}
+                            ({compositionLabels[show.pricingComposition]})
+                          </small>
+                        )}
+                      </div>
+                      {show.canEditLocal && (
+                        <div className="actions">
+                          {show.phase === 'ACTIVE' && (
+                            <button type="button" className="button small" onClick={() => openSchedule(show)}>
+                              Editar data e horário
+                            </button>
+                          )}
+                          {show.phase === 'POSTPONED' && (
+                            <button type="button" className="button small primary" onClick={() => openPhase(show, 'ACTIVE')}>
+                              Remarcar
+                            </button>
+                          )}
+                          {show.phase === 'EXPIRED' && (
+                            <button type="button" className="button small primary" onClick={() => openPhase(show, 'ACTIVE')}>
+                              Recuperar negociação
+                            </button>
+                          )}
+                          <ContextMenu label="Mais ações" ariaLabel={`Mais ações de ${show.artistName}`}>
+                            <button type="button" className="row-menu-item" onClick={() => openLocation(show)}>
+                              Editar local
+                            </button>
+                            <button type="button" className="row-menu-item" onClick={() => openIdentity(show)}>
+                              Editar evento
+                            </button>
+                            <button type="button" className="row-menu-item" onClick={() => openConditions(show)}>
+                              Editar condições especiais
+                            </button>
+                            {show.phase === 'EXPIRED' && !show.confirmed && deal.canEditAgreement && (
+                              <>
+                                <hr className="row-menu-sep" />
+                                <button type="button" className="row-menu-item" onClick={() => openSignalModal(true, show.id)}>
+                                  Registrar fato tardio (sinal)
+                                </button>
+                                <button type="button" className="row-menu-item" onClick={() => openContractModal(true, show.id)}>
+                                  Registrar fato tardio (contrato)
+                                </button>
+                              </>
+                            )}
+                            {(show.phase === 'ACTIVE' || show.phase === 'POSTPONED' || show.phase === 'EXPIRED') && (
+                              <>
+                                <hr className="row-menu-sep" />
+                                {show.phase === 'ACTIVE' && (
+                                  <button type="button" className="row-menu-item" onClick={() => openPhase(show, 'POSTPONED')}>
+                                    Adiar apresentação
+                                  </button>
+                                )}
+                                <button type="button" className="row-menu-item danger" onClick={() => openPhase(show, 'CANCELED')}>
+                                  Cancelar apresentação
+                                </button>
+                              </>
+                            )}
+                          </ContextMenu>
+                        </div>
                       )}
                     </div>
                   )}
@@ -1212,19 +1250,23 @@ export function DealDetail({
                     <button type="button" className="button small" onClick={() => openNegotiation(false)}>
                       Editar negociação
                     </button>
-                    {(canPartialPackage || canPartialSingle) && (
-                      <button
-                        type="button"
-                        className="button small"
-                        onClick={() => openPartial(canPartialPackage ? null : deal.shows[0].id)}
-                      >
-                        Complementar composição
-                      </button>
-                    )}
-                    {canPacts && (
-                      <button type="button" className="button small" onClick={openPacts}>
-                        Valores individuais pactuados
-                      </button>
+                    {(canPartialPackage || canPartialSingle || canPacts) && (
+                      <ContextMenu label="Mais opções" ariaLabel="Mais opções da negociação">
+                        {(canPartialPackage || canPartialSingle) && (
+                          <button
+                            type="button"
+                            className="row-menu-item"
+                            onClick={() => openPartial(canPartialPackage ? null : deal.shows[0].id)}
+                          >
+                            Complementar composição
+                          </button>
+                        )}
+                        {canPacts && (
+                          <button type="button" className="row-menu-item" onClick={openPacts}>
+                            Valores individuais pactuados
+                          </button>
+                        )}
+                      </ContextMenu>
                     )}
                   </div>
                 )}
@@ -1400,7 +1442,7 @@ export function DealDetail({
                   type="button"
                   className="button small"
                   onClick={() => {
-                    setNextClientId(deal.client.id);
+                    setNextClientId(deal.client.id ?? '');
                     setModalError('');
                     setDirty(false);
                     setModal({ kind: 'replaceClient' });
@@ -1443,10 +1485,10 @@ export function DealDetail({
 
             {deal.canEditAgreement && activeShows.length > 0 && (
               <div className="stack">
-                <button type="button" className="button primary" onClick={openSignalModal}>
+                <button type="button" className="button primary" onClick={() => openSignalModal(false)}>
                   Informar sinal
                 </button>
-                <button type="button" className="button" onClick={openContractModal}>
+                <button type="button" className="button" onClick={() => openContractModal(false)}>
                   Anexar contrato assinado
                 </button>
               </div>
@@ -1457,9 +1499,16 @@ export function DealDetail({
                 {deal.evidences.map(ev => (
                   <article key={ev.id} className="evidence-card">
                     <div className="show-row-top">
-                      <strong>{ev.type === 'SIGNAL' ? 'Sinal informado' : 'Contrato assinado'}</strong>
+                      <strong>
+                        {ev.type === 'SIGNAL' ? 'Sinal informado' : 'Contrato assinado'}
+                        {ev.historical ? ' (fato tardio)' : ''}
+                      </strong>
                       <span className="pill confirmed">
-                        {ev.type === 'SIGNAL' ? formatMoney(ev.amountCents) : 'Assinado'}
+                        {ev.restrictedScope
+                          ? 'Confirmado'
+                          : ev.type === 'SIGNAL'
+                            ? formatMoney(ev.amountCents)
+                            : 'Assinado'}
                       </span>
                     </div>
                     {ev.type === 'SIGNAL' && ev.paidAt && (
@@ -1468,14 +1517,16 @@ export function DealDetail({
                         {ev.checkStatus ? ` · ${checkStatusLabels[ev.checkStatus]}` : ''}
                       </small>
                     )}
-                    <small className="muted">
-                      Cliente no registro: <strong>{ev.clientNameAtRecord}</strong>
-                    </small>
+                    {!ev.restrictedScope && ev.clientNameAtRecord && (
+                      <small className="muted">
+                        Cliente no registro: <strong>{ev.clientNameAtRecord}</strong>
+                      </small>
+                    )}
                     <small className="muted">
                       Abrangência: {ev.showIds.map(id => showNameById.get(id) ?? 'Apresentação').join(' · ')}
                     </small>
-                    {ev.note && <small>{ev.note}</small>}
-                    {ev.document && (
+                    {!ev.restrictedScope && ev.note && <small>{ev.note}</small>}
+                    {!ev.restrictedScope && ev.document && (
                       <div className="actions" style={{ marginTop: 4 }}>
                         <a
                           className="button small"
@@ -1487,6 +1538,9 @@ export function DealDetail({
                         </a>
                       </div>
                     )}
+                    {ev.restrictedScope && (
+                      <small className="muted">Documento e valores globais do pacote permanecem restritos ao escopo integral.</small>
+                    )}
                     {ev.canExtend && (
                       <button
                         type="button"
@@ -1497,7 +1551,9 @@ export function DealDetail({
                       </button>
                     )}
                     <small className="muted">
-                      Registrado por {ev.recordedByName} em {formatTimestampBr(ev.recordedAt)}
+                      {ev.recordedByName
+                        ? `Registrado por ${ev.recordedByName} em ${formatTimestampBr(ev.recordedAt)}`
+                        : `Registrado em ${formatTimestampBr(ev.recordedAt)}`}
                     </small>
                   </article>
                 ))}
@@ -1513,7 +1569,7 @@ export function DealDetail({
               <div className="stack">
                 {deal.revisions.map(rev => (
                   <div key={rev.id} className="rev-item">
-                    <strong>v{rev.version} · {rev.summary}</strong>
+                    <strong>{rev.version > 0 ? `v${rev.version} · ` : 'Automático · '}{rev.summary}</strong>
                     <small className="muted">{rev.actorName} · {formatTimestampBr(rev.at)}</small>
                   </div>
                 ))}
@@ -2175,12 +2231,16 @@ export function DealDetail({
         </form>
       </ModalDialog>
 
-      {/* Confirm by Signal Modal (PAR-H04 / PAR-C01) */}
+      {/* Confirm by Signal Modal (PAR-H04 / PAR-C01 / S27 fato tardio) */}
       <ModalDialog
         open={modal?.kind === 'signal'}
         onClose={() => setModal(null)}
-        title="Informar sinal comercial"
-        subtitle="Confirma apenas as apresentações selecionadas. Não cria lançamento de caixa nem recibo."
+        title={modal?.kind === 'signal' && modal.historical ? 'Registrar fato tardio (sinal)' : 'Informar sinal comercial'}
+        subtitle={
+          modal?.kind === 'signal' && modal.historical
+            ? 'Preserva no histórico um sinal real ocorrido para negociação encerrada após D+7, sem criar caixa nem recibo.'
+            : 'Confirma apenas as apresentações selecionadas. Não cria lançamento de caixa nem recibo.'
+        }
         editable
         dirty={dirty}
         wide
@@ -2195,8 +2255,8 @@ export function DealDetail({
       >
         <form id="m-signal" className="form-body" onSubmit={submitSignal}>
           <fieldset className="form-body">
-            <legend style={{ fontWeight: 700, marginBottom: 6 }}>Selecione quais apresentações este sinal confirma *</legend>
-            {activeShows.map(s => (
+            <legend style={{ fontWeight: 700, marginBottom: 6 }}>Selecione quais apresentações este sinal abrange *</legend>
+            {(modal?.kind === 'signal' && modal.historical ? expiredUnconfirmedShows : activeShows).map(s => (
               <label key={s.id} className="h-checkcard">
                 <input
                   type="checkbox"
@@ -2281,12 +2341,16 @@ export function DealDetail({
         )}
       </ModalDialog>
 
-      {/* Attach Signed Contract Modal (S24/S25) */}
+      {/* Attach Signed Contract Modal (S24/S25 / S27 fato tardio) */}
       <ModalDialog
         open={modal?.kind === 'contract'}
         onClose={() => setModal(null)}
-        title="Anexar contrato assinado"
-        subtitle="Exige envio real de arquivo privado (PDF ou imagem) e declaração de assinatura pelas partes."
+        title={modal?.kind === 'contract' && modal.historical ? 'Registrar fato tardio (contrato assinado)' : 'Anexar contrato assinado'}
+        subtitle={
+          modal?.kind === 'contract' && modal.historical
+            ? 'Armazena o contrato assinado em arquivo privado e preserva o histórico sem confirmar artificialmente show futuro.'
+            : 'Exige envio real de arquivo privado (PDF ou imagem) e declaração de assinatura pelas partes.'
+        }
         editable
         dirty={dirty}
         wide
@@ -2302,7 +2366,7 @@ export function DealDetail({
         <form id="m-contract" className="form-body" onSubmit={submitContract}>
           <fieldset className="form-body">
             <legend style={{ fontWeight: 700, marginBottom: 6 }}>Apresentações abrangidas pelo contrato *</legend>
-            {activeShows.map(s => (
+            {(modal?.kind === 'contract' && modal.historical ? expiredUnconfirmedShows : activeShows).map(s => (
               <label key={s.id} className="h-checkcard">
                 <input type="checkbox" checked={evShowIds.includes(s.id)} onChange={() => toggleShowSelection(s.id)} />
                 <span><strong>{disambiguatedShowLabel(s)}</strong></span>

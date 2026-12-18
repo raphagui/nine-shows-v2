@@ -37,8 +37,6 @@ export async function CommercialPage({
         <CommercialList
           summary={data.summary}
           items={data.items}
-          context={session.teamId}
-          canSell={canSell}
         />
       </>
     );

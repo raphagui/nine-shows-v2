@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  addCivilDays,
   allowsInstallmentRevision,
   amountFromPercent,
   calculateInstallmentPlan,
@@ -16,11 +17,14 @@ import {
   installmentLimits,
   isCivilDate,
   isClockTime,
+  isNegotiationExpired,
+  negotiationExpirationDate,
   normalizeClockTime,
   parseCents,
   parseCivilDate,
   parsePercentUnits,
   resolveDealTotal,
+  resolveEffectiveShowPhase,
   serializeBigInt,
   shareOfTotal,
   suggestsOvernight,
@@ -216,10 +220,12 @@ test('S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponib
   assert.equal(alerts[0].kind, 'overlap');
   assert.equal(alerts[0].differentCity, true);
 
-  // Indisponibilidade mesmo dia (definitivo) vs borda D+1
+  // Indisponibilidade V54: data comercial governa bloqueio; sábado bloqueado não impede sexta D+1 (apenas aviso logístico)
   const block = { id: 'u1', artistId: 'a1', date: '2026-12-03', active: true };
   assert.equal(evaluateUnavailability(s2, [block])?.definite, true);
-  assert.equal(evaluateUnavailability(s1, [block])?.boundary, 'overnight_edge');
+  assert.equal(evaluateUnavailability(s1, [block])?.definite, false);
+  assert.equal(evaluateUnavailability(s1, [block])?.boundary, 'effective_date_logistics');
+  assert.equal(evaluateUnavailability(s1, [block])?.logisticsNotice, true);
 
   // Mínimo S92: compara cachê, nunca bruto com logística
   assert.equal(
@@ -231,15 +237,103 @@ test('S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponib
     false,
   );
 
-  // Expiração S27: só expira negociação ativa não confirmada cuja data efetiva passou
+  // Expiração S27 (V54/V60): mantém todo D+7 e expira somente a partir de D+8 pela data comercial
   const expired = findExpiredShowIds(
     [
-      { id: 'past-open', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-01', clockTime: '21:00', overnight: false, effectiveDate: '2026-12-01' },
-      { id: 'past-d1-still-today', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-01', clockTime: '02:00', overnight: true, effectiveDate: '2026-12-02' },
-      { id: 'past-confirmed', phase: 'ACTIVE', confirmedEvidenceId: 'ev1', commercialDate: '2026-12-01', clockTime: '21:00', overnight: false, effectiveDate: '2026-12-01' },
+      { id: 'd8-open', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-01', clockTime: '21:00', overnight: false, effectiveDate: '2026-12-01' },
+      { id: 'd7-open', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-02', clockTime: '21:00', overnight: false, effectiveDate: '2026-12-02' },
+      { id: 'd8-d1-open', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-01', clockTime: '02:00', overnight: true, effectiveDate: '2026-12-02' },
+      { id: 'd8-confirmed', phase: 'ACTIVE', confirmedEvidenceId: 'ev1', commercialDate: '2026-12-01', clockTime: '21:00', overnight: false, effectiveDate: '2026-12-01' },
+      { id: 'd8-postponed', phase: 'POSTPONED', confirmedEvidenceId: null, commercialDate: '2026-12-01', clockTime: null, overnight: false, effectiveDate: '2026-12-01' },
       { id: 'undated', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: null, clockTime: null, overnight: false, effectiveDate: null },
     ],
-    '2026-12-02',
+    '2026-12-09',
   );
-  assert.deepEqual(expired, ['past-open']);
+  assert.deepEqual(expired, ['d8-open', 'd8-d1-open']);
+});
+
+test('E71-R01 (S27): carência D+7/D+8, virada de mês/bissexto/ano, D+1, confirmados/adiados/sem data e pacote parcial', () => {
+  // Virada de mês (janeiro → fevereiro)
+  assert.equal(isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-01-28' }, '2026-02-04'), false);
+  assert.equal(isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-01-28' }, '2026-02-05'), true);
+  assert.equal(negotiationExpirationDate('2026-01-28'), '2026-02-05');
+
+  // Ano bissexto (2028-02-29 existe)
+  assert.equal(addCivilDays('2028-02-24', 7), '2028-03-02');
+  assert.equal(isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2028-02-24' }, '2028-03-02'), false);
+  assert.equal(isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2028-02-24' }, '2028-03-03'), true);
+
+  // Virada de ano (dezembro → janeiro)
+  assert.equal(isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-28' }, '2027-01-04'), false);
+  assert.equal(isNegotiationExpired({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-28' }, '2027-01-05'), true);
+
+  // D+1 segue data comercial (2026-12-10 + 7 = 17 ativo; 18 expirado mesmo sendo madrugada de 11)
+  const d1Show = { phase: 'ACTIVE' as const, confirmedEvidenceId: null, commercialDate: '2026-12-10', clockTime: '02:30', overnight: true, effectiveDate: '2026-12-11' };
+  assert.equal(resolveEffectiveShowPhase(d1Show, '2026-12-17'), 'ACTIVE');
+  assert.equal(resolveEffectiveShowPhase(d1Show, '2026-12-18'), 'EXPIRED');
+
+  // Confirmado, adiado, cancelado, histórico e sem data não expiram
+  assert.equal(resolveEffectiveShowPhase({ phase: 'ACTIVE', confirmedEvidenceId: 'ev-1', commercialDate: '2025-01-01' }, '2026-12-17'), 'ACTIVE');
+  assert.equal(resolveEffectiveShowPhase({ phase: 'POSTPONED', confirmedEvidenceId: null, commercialDate: '2025-01-01' }, '2026-12-17'), 'POSTPONED');
+  assert.equal(resolveEffectiveShowPhase({ phase: 'CANCELED', confirmedEvidenceId: null, commercialDate: '2025-01-01' }, '2026-12-17'), 'CANCELED');
+  assert.equal(resolveEffectiveShowPhase({ phase: 'HISTORICAL', confirmedEvidenceId: 'ev-2', commercialDate: '2025-01-01' }, '2026-12-17'), 'HISTORICAL');
+  assert.equal(resolveEffectiveShowPhase({ phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: null }, '2026-12-17'), 'ACTIVE');
+
+  // Pacote parcial: apenas a apresentação não confirmada expira em D+8
+  const partialIds = findExpiredShowIds(
+    [
+      { id: 'pkg-confirmed', phase: 'ACTIVE', confirmedEvidenceId: 'ev-1', commercialDate: '2026-12-01' },
+      { id: 'pkg-open', phase: 'ACTIVE', confirmedEvidenceId: null, commercialDate: '2026-12-01' },
+    ],
+    '2026-12-09',
+  );
+  assert.deepEqual(partialIds, ['pkg-open']);
+});
+
+test('E71-R02 (S82 V54): bloqueio governado pela data comercial independe da ordem dos registros e preserva radar efetivo', () => {
+  const fridayD1 = {
+    artistId: 'a1',
+    commercialDate: '2027-08-20',
+    clockTime: '02:00',
+    overnight: true,
+    effectiveDate: '2027-08-21',
+    durationMinutes: 90,
+  };
+  const saturdayShow = {
+    artistId: 'a1',
+    commercialDate: '2027-08-21',
+    clockTime: '22:00',
+    overnight: false,
+    effectiveDate: '2027-08-21',
+    durationMinutes: 90,
+  };
+  const blockFri = { id: 'b-fri', artistId: 'a1', date: '2027-08-20', active: true };
+  const blockSat = { id: 'b-sat', artistId: 'a1', date: '2027-08-21', active: true };
+
+  // 1. Sexta bloqueada / sábado livre -> sexta D+1 BLOQUEADA
+  const friOnly = evaluateUnavailability(fridayD1, [blockFri]);
+  assert.equal(friOnly?.definite, true);
+  assert.equal(friOnly?.blocked, true);
+  assert.equal(friOnly?.entry.id, 'b-fri');
+  assert.equal(friOnly?.logisticsNotice, false);
+
+  // 2. Sexta livre / sábado bloqueado -> sexta D+1 PERMITIDA (apenas aviso logístico)
+  const satOnly = evaluateUnavailability(fridayD1, [blockSat]);
+  assert.equal(satOnly?.definite, false);
+  assert.equal(satOnly?.blocked, false);
+  assert.equal(satOnly?.logisticsNotice, true);
+  assert.equal(satOnly?.boundary, 'effective_date_logistics');
+
+  // 3. Ambas bloqueadas em qualquer ordem -> SEMPRE bloqueado pela sexta (entry = b-fri) + aviso logístico
+  for (const order of [[blockFri, blockSat], [blockSat, blockFri]]) {
+    const both = evaluateUnavailability(fridayD1, order);
+    assert.equal(both?.definite, true);
+    assert.equal(both?.blocked, true);
+    assert.equal(both?.entry.id, 'b-fri');
+    assert.equal(both?.logisticsNotice, true);
+    assert.equal(both?.logisticsEntry?.id, 'b-sat');
+  }
+
+  // 4. Sábado comercial bloqueado -> show comercial de sábado BLOQUEADO
+  assert.equal(evaluateUnavailability(saturdayShow, [blockSat])?.definite, true);
 });

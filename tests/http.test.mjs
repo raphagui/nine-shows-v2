@@ -653,7 +653,7 @@ test('E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/c
     }
   }
 
-  // S27 expiração e recuperação + S30/S93 adiar, remarcar e cancelar
+  // S27 expiração automática (sem botão manual) e recuperação + S30/S93 adiar, remarcar e cancelar
   const pastDeal = await data(command(seller, 'deal.create', {
     context: workspace.nine,
     teamId: workspace.nine,
@@ -661,10 +661,11 @@ test('E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/c
     priceMode: 'INDIVIDUAL',
     shows: [{ artistId: artist.nine, title: 'Show Expirável S27', commercialDate: '2025-05-10' }],
   }));
-  const expRes = await data(command(seller, 'negotiations.expire', { context: workspace.nine, asOfDate: '2026-12-17' }));
-  assert(expRes.expiredCount >= 1);
+  // Tentativa de forçar data arbitrária via comando antigo negotiations.expire é rejeitada (422)
+  await data(command(seller, 'negotiations.expire', { context: workspace.nine, asOfDate: '2099-01-01' }), 422);
   let pd = await data(get('deals/' + pastDeal.id, seller));
   assert.equal(pd.shows[0].phase, 'EXPIRED');
+  assert(pd.revisions.some(r => r.kind === 'show.auto_expired' && r.actorName.includes('Sistema')));
 
   // Recuperar (EXPIRED -> ACTIVE com nova data)
   await data(command(seller, 'show.phase.set', {
@@ -715,6 +716,346 @@ test('E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/c
     await data(get('deals', seller), 403);
     const ownDeals = await data(get('own-deals', seller));
     assert(ownDeals.some(d => d.id === fixtureDeal.confirmed), 'G08 deve preservar consulta às vendas próprias enquanto conta ativa');
+  } finally {
+    const pNow = await data(get('people/' + key(101), admin));
+    const linkNow = pNow.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
+    await data(command(admin, 'membership.set', {
+      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: origArtists, expectedRevision: linkNow.revision,
+    }));
+  }
+});
+
+function shiftIsoDate(iso, deltaDays) {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+test('E71-R01 HTTP: D+7 ativo, D+8 expirado automaticamente sem write em leitura, fato tardio, recuperação e concorrência', async () => {
+  const home = await data(get('home', seller));
+  const today = home.today;
+  const d7Date = shiftIsoDate(today, -7); // Hoje é D+7 -> ainda dentro da carência!
+  const d8Date = shiftIsoDate(today, -8); // Hoje é D+8 -> expirado automaticamente!
+
+  // 1. Negociação em D+7 permanece ACTIVE em Comercial, Agenda e Início
+  const dealD7 = await data(command(seller, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nine, title: 'Carência D+7 Ativa', commercialDate: d7Date, clockTime: '21:00' }],
+  }));
+  const d7Detail = await data(get('deals/' + dealD7.id, seller));
+  assert.equal(d7Detail.shows[0].phase, 'ACTIVE');
+  const dealsD7 = await data(get('deals', seller));
+  assert.equal(dealsD7.items.find(d => d.id === dealD7.id).statusKey, 'NEGOTIATION');
+
+  // 2. Pacote em D+8 (com D+1 madrugada): sai das ativas automaticamente em Agenda, Comercial, Início e Ficha sem atribuir ao vendedor
+  const dealD8 = await data(command(seller, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    shows: [
+      { artistId: artist.nine, title: 'D+8 Expirado Madrugada', commercialDate: d8Date, clockTime: '02:00', overnight: true },
+      { artistId: artist.nineSecond, title: 'D+8 Irmão Fato Tardio', commercialDate: d8Date, clockTime: '22:00' },
+    ],
+  }));
+  const d8Detail = await data(get('deals/' + dealD8.id, seller));
+  const showA = d8Detail.shows.find(s => s.artistId === artist.nine);
+  const showB = d8Detail.shows.find(s => s.artistId === artist.nineSecond);
+  assert.equal(showA.phase, 'EXPIRED');
+  assert.equal(showB.phase, 'EXPIRED');
+  assert(d8Detail.revisions.some(r => r.kind === 'show.auto_expired' && r.actorName.includes('Sistema')));
+  // Consistência em Agenda, Comercial e Início (fora das pendentes ativas)
+  const agendaD8 = await data(get('agenda', seller));
+  assert.equal(agendaD8.items.find(i => i.id === showA.id).statusKey, 'EXPIRED');
+  const dealsD8 = await data(get('deals', seller));
+  assert.equal(dealsD8.items.find(d => d.id === dealD8.id).statusKey, 'EXPIRED');
+  const homeD8 = await data(get('home', seller));
+  assert(!homeD8.pendingConfirmations.some(d => d.id === dealD8.id));
+
+  // 3. Confirmação normal (historical=false) sobre show D+8 expirado é bloqueada (409)
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine,
+    dealId: dealD8.id,
+    dealRevision: d8Detail.revision,
+    requestId: 'sig-exp-' + randomUUID().slice(0, 8),
+    showIds: [showA.id],
+    amount: '3000,00',
+    paidAt: d8Date,
+  }), 409);
+
+  // 4. Tentativa de recuperar showA para data que também já venceu D+8 -> rejeitada (422)
+  await data(command(seller, 'show.phase.set', {
+    context: workspace.nine,
+    id: showA.id,
+    revision: showA.revision,
+    phase: 'ACTIVE',
+    commercialDate: shiftIsoDate(today, -12),
+  }), 422);
+
+  // 5. Recuperação concorrente em showA: uma vence (200), a outra recebe 409
+  const futureDate = shiftIsoDate(today, 30);
+  const recRace = await Promise.all([futureDate, shiftIsoDate(today, 31)].map(commercialDate =>
+    command(seller, 'show.phase.set', {
+      context: workspace.nine,
+      id: showA.id,
+      revision: showA.revision,
+      phase: 'ACTIVE',
+      commercialDate,
+      note: 'Recuperação R01',
+    }),
+  ));
+  assert.deepEqual(recRace.map(r => r.status).sort(), [200, 409]);
+
+  // 6. Fato tardio legítimo (historical=true) em showB preserva identidade e trilha sem confirmar como futuro
+  const afterRec = await data(get('deals/' + dealD8.id, seller));
+  assert.equal(afterRec.shows.find(s => s.id === showA.id).phase, 'ACTIVE');
+  assert.equal(afterRec.shows.find(s => s.id === showB.id).phase, 'EXPIRED');
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine,
+    dealId: dealD8.id,
+    dealRevision: afterRec.revision,
+    requestId: 'sig-hist-' + randomUUID().slice(0, 8),
+    showIds: [showB.id],
+    amount: '4500,00',
+    paidAt: d8Date,
+    historical: true,
+    note: 'Sinal real informado tardiamente',
+  }));
+  const afterHist = await data(get('deals/' + dealD8.id, seller));
+  assert.equal(afterHist.shows.find(s => s.id === showB.id).phase, 'HISTORICAL');
+  assert.equal(afterHist.shows.find(s => s.id === showB.id).confirmed, true);
+  assert.equal(afterHist.id, dealD8.id);
+});
+
+test('E71-R02 HTTP (V54): bloqueio pela data comercial em sexta D+1/sábado, criação de bloqueio no sábado, sinal/contrato/remarcação e concorrência', async () => {
+  if (handlerMode) return;
+  const artistCookie = await login('artista');
+  const createdBlocks = [];
+  try {
+    // Caso 1: Sexta livre (2027-08-20) / Sábado bloqueado (2027-08-21) -> show sexta D+1 (01:30 sáb) PERMITIDO para confirmar por sinal e contrato!
+    const satBlock = await data(command(artistCookie, 'unavailability.create', {
+      context: workspace.nine, artistId: artist.nine, date: '2027-08-21', reason: 'Sábado reservado V54',
+    }));
+    createdBlocks.push(satBlock.id);
+
+    const friD1Deal = await data(command(seller, 'deal.create', {
+      context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+      shows: [{ artistId: artist.nine, title: 'Sexta D+1 com Sábado Bloqueado', commercialDate: '2027-08-20', clockTime: '01:30', overnight: true }],
+    }));
+    let friDetail = await data(get('deals/' + friD1Deal.id, seller));
+    assert.equal(friDetail.shows[0].unavailableDefinite, false);
+    assert.equal(friDetail.shows[0].unavailableLogisticsNotice, true);
+
+    // Confirma por sinal -> 200 (sábado bloqueado não impede sexta D+1!)
+    await data(command(seller, 'evidence.signal.record', {
+      context: workspace.nine, dealId: friD1Deal.id, dealRevision: friDetail.revision,
+      requestId: 'sig-v54-ok-' + randomUUID().slice(0, 8), showIds: [friDetail.shows[0].id], amount: '6000,00', paidAt: '2027-07-10',
+    }));
+
+    // Caso 2: Confirmar sexta D+1 (2027-08-27 02:00 efetiva 28) -> depois bloquear SÁBADO (2027-08-28) é PERMITIDO (200), bloquear SEXTA (2027-08-27) é IMPEDIDO (409)!
+    const fri2Deal = await data(command(seller, 'deal.create', {
+      context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+      shows: [{ artistId: artist.nine, title: 'Sexta D+1 Confirmada Antes', commercialDate: '2027-08-27', clockTime: '02:00', overnight: true }],
+    }));
+    const fri2Detail = await data(get('deals/' + fri2Deal.id, seller));
+    await data(command(seller, 'evidence.signal.record', {
+      context: workspace.nine, dealId: fri2Deal.id, dealRevision: fri2Detail.revision,
+      requestId: 'sig-v54-f2-' + randomUUID().slice(0, 8), showIds: [fri2Detail.shows[0].id], amount: '5000,00', paidAt: '2027-07-10',
+    }));
+    const sat2Block = await data(command(artistCookie, 'unavailability.create', {
+      context: workspace.nine, artistId: artist.nine, date: '2027-08-28', reason: 'Sábado após sexta D+1',
+    }));
+    createdBlocks.push(sat2Block.id);
+    await data(command(artistCookie, 'unavailability.create', {
+      context: workspace.nine, artistId: artist.nine, date: '2027-08-27', reason: 'Tentativa na sexta confirmada',
+    }), 409);
+
+    // Caso 3: Sexta bloqueada (2027-09-03) / Sábado livre (2027-09-04) -> sexta D+1 BLOQUEADA para sinal (409), contrato (409) e remarcação (409)!
+    const friBlock = await data(command(artistCookie, 'unavailability.create', {
+      context: workspace.nine, artistId: artist.nine, date: '2027-09-03', reason: 'Sexta privada bloqueada',
+    }));
+    createdBlocks.push(friBlock.id);
+
+    const blockedD1 = await data(command(seller, 'deal.create', {
+      context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+      shows: [{ artistId: artist.nine, title: 'Sexta Bloqueada D+1', commercialDate: '2027-09-03', clockTime: '01:30', overnight: true }],
+    }));
+    const bDetail = await data(get('deals/' + blockedD1.id, seller));
+    assert.equal(bDetail.shows[0].unavailableDefinite, true);
+
+    await data(command(seller, 'evidence.signal.record', {
+      context: workspace.nine, dealId: blockedD1.id, dealRevision: bDetail.revision,
+      requestId: 'sig-v54-blk-' + randomUUID().slice(0, 8), showIds: [bDetail.shows[0].id], amount: '4000,00', paidAt: '2027-08-01',
+    }), 409);
+
+    const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'utf8');
+    const up = await uploadDoc(seller, {
+      dealId: blockedD1.id, kind: 'CONTRACT_SIGNED', context: workspace.nine, fileName: 'ctr-v54.pdf', mimeType: 'application/pdf', bytes: pdfBytes,
+    });
+    assert.equal(up.status, 201);
+    const upDoc = await up.json();
+    await data(command(seller, 'evidence.contract.record', {
+      context: workspace.nine, dealId: blockedD1.id, dealRevision: bDetail.revision,
+      requestId: 'ctr-v54-blk-' + randomUUID().slice(0, 8), showIds: [bDetail.shows[0].id], documentId: upDoc.id, signedDeclared: true,
+    }), 409);
+
+    // Remarcar show já confirmado (fri2) para sexta bloqueada 2027-09-03 D+1 -> 409!
+    const fri2Current = await data(get('deals/' + fri2Deal.id, seller));
+    await data(command(seller, 'show.schedule.update', {
+      context: workspace.nine, id: fri2Current.shows[0].id, revision: fri2Current.shows[0].revision,
+      commercialDate: '2027-09-03', clockTime: '01:30', overnight: true,
+    }), 409);
+
+    // Concorrência sob AuthorityGate: confirmação simultânea + criação de indisponibilidade na mesma data comercial (2027-09-10) -> [200, 409]
+    const raceDeal = await data(command(seller, 'deal.create', {
+      context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+      shows: [{ artistId: artist.nine, title: 'Corrida S82', commercialDate: '2027-09-10', clockTime: '22:00' }],
+    }));
+    const rd = await data(get('deals/' + raceDeal.id, seller));
+    const [sigRes, blkRes] = await Promise.all([
+      command(seller, 'evidence.signal.record', {
+        context: workspace.nine, dealId: raceDeal.id, dealRevision: rd.revision,
+        requestId: 'sig-race-' + randomUUID().slice(0, 8), showIds: [rd.shows[0].id], amount: '3000,00', paidAt: '2027-08-01',
+      }),
+      command(artistCookie, 'unavailability.create', {
+        context: workspace.nine, artistId: artist.nine, date: '2027-09-10', reason: 'Corrida com confirmação',
+      }),
+    ]);
+    assert.deepEqual([sigRes.status, blkRes.status].sort(), [200, 409]);
+    if (blkRes.status === 200) createdBlocks.push((await blkRes.json()).id);
+  } finally {
+    const curAgenda = await data(get('agenda', artistCookie));
+    for (const id of createdBlocks) {
+      const found = curAgenda.unavailabilities.find(u => u.id === id);
+      if (found) {
+        await data(command(artistCookie, 'unavailability.remove', {
+          context: workspace.nine, id: found.id, revision: found.revision, reason: 'Limpeza R02',
+        }));
+      }
+    }
+  }
+});
+
+test('E71-R03 HTTP: escopo de documento comum e projeção mínima de pacote misto (A visível, B oculto)', async () => {
+  if (handlerMode) return;
+  const managerCookie = await login('gestao'); // Marina Campos: MANAGER somente de artist.nine (Sol da Serra), SEM acesso a artist.nineSecond (Banda Horizonte)
+
+  const pkg = await data(command(seller, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.seller,
+    priceMode: 'PACKAGE',
+    packageComposition: 'GLOBAL',
+    packageTotal: '50000,00',
+    terms: 'TERMO-SIGILOSO-PACOTE-R03',
+    shows: [
+      { artistId: artist.nine, title: 'Pacote Misto R03 A', commercialDate: '2027-10-10', clockTime: '21:00' },
+      { artistId: artist.nineSecond, title: 'Pacote Misto R03 B Oculto', commercialDate: '2027-10-10', clockTime: '23:00' },
+    ],
+  }));
+  let fullDetail = await data(get('deals/' + pkg.id, seller));
+  const showA = fullDetail.shows.find(s => s.artistId === artist.nine);
+  const showB = fullDetail.shows.find(s => s.artistId === artist.nineSecond);
+  const pdfBytes = Buffer.from('%PDF-1.4\n% R03 mixed package doc\n%%EOF\n', 'utf8');
+  const expectedSha = createHash('sha256').update(pdfBytes).digest('hex');
+
+  // 1. Documento comum ainda NÃO associado a nenhuma evidência
+  const upUnlinked = await uploadDoc(seller, {
+    dealId: pkg.id, kind: 'SIGNAL_PROOF', context: workspace.nine, fileName: 'comum-nao-vinculado.pdf', mimeType: 'application/pdf', bytes: pdfBytes,
+  });
+  assert.equal(upUnlinked.status, 201);
+  const unlinkedDoc = await upUnlinked.json();
+  // Gestor com visão parcial (só A) NÃO pode baixar documento comum não vinculado -> 404
+  assert.equal((await downloadDoc(managerCookie, unlinkedDoc.id)).status, 404);
+  // Vendedor integral e ADMIN Nine podem baixar -> 200
+  assert.equal((await downloadDoc(seller, unlinkedDoc.id)).status, 200);
+  assert.equal((await downloadDoc(admin, unlinkedDoc.id)).status, 200);
+
+  // 2. Sinal cobrindo A+B com comprovante real + contrato assinado cobrindo apenas A (parcial)
+  const upSig = await uploadDoc(seller, {
+    dealId: pkg.id, kind: 'SIGNAL_PROOF', context: workspace.nine, fileName: 'sinal-ab.pdf', mimeType: 'application/pdf', bytes: pdfBytes,
+  });
+  assert.equal(upSig.status, 201);
+  const sigDoc = await upSig.json();
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine, dealId: pkg.id, dealRevision: fullDetail.revision,
+    requestId: 'sig-r03-ab-' + randomUUID().slice(0, 8), showIds: [showA.id, showB.id],
+    amount: '20000,00', paidAt: '2027-09-01', documentId: sigDoc.id, note: 'NOTA-GLOBAL-R03',
+  }));
+
+  fullDetail = await data(get('deals/' + pkg.id, seller));
+  const upCtr = await uploadDoc(seller, {
+    dealId: pkg.id, kind: 'CONTRACT_SIGNED', context: workspace.nine, fileName: 'contrato-parcial-a.pdf', mimeType: 'application/pdf', bytes: pdfBytes,
+  });
+  assert.equal(upCtr.status, 201);
+  const ctrDoc = await upCtr.json();
+  await data(command(seller, 'evidence.contract.record', {
+    context: workspace.nine, dealId: pkg.id, dealRevision: fullDetail.revision,
+    requestId: 'ctr-r03-a-' + randomUUID().slice(0, 8), showIds: [showA.id],
+    documentId: ctrDoc.id, signedDeclared: true, note: 'NOTA-CONTRATO-R03',
+  }));
+
+  // 3. Download: gestor parcial (só A) recebe 404 tanto para sinal A+B quanto para contrato parcial A (arquivo inteiro do acordo!)
+  assert.equal((await downloadDoc(managerCookie, sigDoc.id)).status, 404);
+  assert.equal((await downloadDoc(managerCookie, ctrDoc.id)).status, 404);
+  const sellerCtrDl = await downloadDoc(seller, ctrDoc.id);
+  assert.equal(sellerCtrDl.status, 200);
+  assert.equal(sellerCtrDl.headers.get('x-document-sha256'), expectedSha);
+  assert.equal((await downloadDoc(admin, ctrDoc.id)).status, 200);
+
+  // 4. Ficha parcial de gestao: zero vazamento de B, valores globais, cliente, notas, metadados de arquivo ou revisões comuns
+  const partialView = await data(get('deals/' + pkg.id, managerCookie));
+  const partialRaw = JSON.stringify(partialView);
+  assert.equal(partialView.fullDealVisible, false);
+  assert.equal(partialView.shows.length, 1);
+  assert.equal(partialView.shows[0].id, showA.id);
+  assert.equal(partialView.shows[0].confirmed, true);
+  assert.equal(partialView.totalCents, null);
+  assert.equal(partialView.terms, null);
+  assert.deepEqual(partialView.installments, []);
+  assert.equal(partialView.client.id, null);
+  assert.equal(partialView.client.name, 'Contratante restrito ao acordo');
+  assert(!partialRaw.includes(showB.id), 'Não pode vazar ID de apresentação oculta B');
+  assert(!partialRaw.includes('Banda Horizonte'), 'Não pode vazar nome de artista oculto B');
+  assert(!partialRaw.includes('TERMO-SIGILOSO-PACOTE-R03'), 'Não pode vazar termos globais');
+  assert(!partialRaw.includes('NOTA-GLOBAL-R03'), 'Não pode vazar nota global da evidência');
+  assert(!partialRaw.includes('NOTA-CONTRATO-R03'), 'Não pode vazar nota de contrato comum');
+  assert(!partialRaw.includes('2000000'), 'Não pode vazar valor global do sinal');
+  assert(!partialRaw.includes('5000000'), 'Não pode vazar valor global do pacote');
+  assert(!partialRaw.includes('sinal-ab.pdf'), 'Não pode vazar nome do documento comum');
+  assert(!partialRaw.includes('contrato-parcial-a.pdf'), 'Não pode vazar nome do contrato comum');
+  assert(!partialRaw.includes('Festival Pedra Clara'), 'Não pode vazar nome do cliente/carteira');
+  for (const ev of partialView.evidences) {
+    assert.equal(ev.restrictedScope, true);
+    assert.equal(ev.amountCents, null);
+    assert.equal(ev.clientNameAtRecord, null);
+    assert.equal(ev.document, null);
+    assert.deepEqual(ev.showIds, [showA.id]);
+  }
+
+  // Listagem de gestao também não vaza valor global nem nome do cliente
+  const managerList = await data(get('deals', managerCookie));
+  const listedPkg = managerList.items.find(d => d.id === pkg.id);
+  assert.equal(listedPkg.totalCents, null);
+  assert.equal(listedPkg.clientName, 'Contratante restrito ao acordo');
+  assert.equal(listedPkg.totalShows, 1);
+
+  // 5. Revogação do escopo do vendedor bloqueia download imediato, mantendo G08 own-deals sem carteira/documentos
+  const pBefore = await data(get('people/' + key(101), admin));
+  const linkBefore = pBefore.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');
+  const origArtists = linkBefore.artists.map(a => a.artistId);
+  try {
+    await data(command(admin, 'membership.set', {
+      context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: false, artistIds: [], expectedRevision: linkBefore.revision,
+    }));
+    assert.equal((await downloadDoc(seller, ctrDoc.id)).status, 404);
+    const own = await data(get('own-deals', seller));
+    assert(own.some(d => d.id === pkg.id));
+    assert(!JSON.stringify(own).includes('Festival Pedra Clara'));
+    assert(!JSON.stringify(own).includes('contrato-parcial-a.pdf'));
   } finally {
     const pNow = await data(get('people/' + key(101), admin));
     const linkNow = pNow.memberships.find(m => m.teamId === workspace.nine && m.role === 'SELLER');

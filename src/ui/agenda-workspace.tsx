@@ -38,6 +38,7 @@ export type AgendaShowItem = {
   }>;
   unavailableWarning: boolean;
   unavailableDefinite: boolean;
+  unavailableLogisticsNotice?: boolean;
   isArtistOnly: boolean;
 };
 
@@ -147,7 +148,7 @@ export function AgendaWorkspace({
   const [cursorMonth, setCursorMonth] = useState(parsedAnchor.month);
   const [selectedDate, setSelectedDate] = useState(defaultAnchor);
   const [artistFilter, setArtistFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE_DEFAULT');
   const [activeShow, setActiveShow] = useState<AgendaShowItem | null>(null);
   const [notice, setNotice] = useState('');
 
@@ -178,7 +179,13 @@ export function AgendaWorkspace({
     () =>
       items.filter(item => {
         if (artistFilter && item.artistId !== artistFilter) return false;
-        if (statusFilter && item.statusKey !== statusFilter) return false;
+        if (statusFilter === 'ACTIVE_DEFAULT') {
+          if (item.statusKey === 'CANCELED' || item.statusKey === 'EXPIRED' || item.statusKey === 'HISTORICAL') {
+            return false;
+          }
+        } else if (statusFilter !== 'ALL' && item.statusKey !== statusFilter) {
+          return false;
+        }
         return true;
       }),
     [items, artistFilter, statusFilter],
@@ -214,7 +221,10 @@ export function AgendaWorkspace({
   const weekDays = useMemo(() => buildWeekDays(selectedDate), [selectedDate]);
   const selectedDayShows = showsByDate.get(selectedDate) ?? [];
   const selectedDayBlocks = blocksByDate.get(selectedDate) ?? [];
-  const tbdShows = showsByDate.get('TBD') ?? [];
+  // E71-R04: apenas compromissos ativos ou adiados sem data entram em "Sem data comercial definida" (nunca cancelados ou encerrados).
+  const tbdShows = (showsByDate.get('TBD') ?? []).filter(
+    s => s.phase === 'ACTIVE' || s.phase === 'POSTPONED',
+  );
 
   function shiftMonth(delta: number) {
     const d = new Date(Date.UTC(cursorYear, cursorMonth + delta, 1));
@@ -319,8 +329,11 @@ export function AgendaWorkspace({
             {show.radarCount > 0 && (
               <span className="pill negotiation">Radar: {show.radarCount} agenda(s) próxima(s)</span>
             )}
-            {show.unavailableWarning && (
-              <span className="pill danger">Artista com indisponibilidade na data</span>
+            {show.unavailableDefinite && (
+              <span className="pill danger">Indisponibilidade na data comercial</span>
+            )}
+            {!show.unavailableDefinite && show.unavailableLogisticsNotice && (
+              <span className="pill negotiation">Aviso logístico D+1</span>
             )}
           </div>
         )}
@@ -364,20 +377,22 @@ export function AgendaWorkspace({
           <label>
             Situação
             <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-              <option value="">Todas as situações</option>
+              <option value="ACTIVE_DEFAULT">Ativos (padrão)</option>
+              <option value="ALL">Todas (inclui cancelados/encerradas)</option>
               <option value="CONFIRMED">Confirmado</option>
               <option value="NEGOTIATION">Em negociação</option>
               <option value="POSTPONED">Adiado</option>
               <option value="CANCELED">Cancelado</option>
               <option value="EXPIRED">Encerrada</option>
+              <option value="HISTORICAL">Histórico tardio</option>
             </select>
           </label>
           <div className="filter-actions">
-            {(artistFilter || statusFilter) && (
+            {(artistFilter || statusFilter !== 'ACTIVE_DEFAULT') && (
               <button
                 type="button"
                 className="button"
-                onClick={() => { setArtistFilter(''); setStatusFilter(''); }}
+                onClick={() => { setArtistFilter(''); setStatusFilter('ACTIVE_DEFAULT'); }}
               >
                 Limpar filtros
               </button>
@@ -706,10 +721,14 @@ export function AgendaWorkspace({
               </div>
             )}
 
-            {activeShow.unavailableWarning && (
+            {activeShow.unavailableDefinite && (
               <div className="h-alert-banner danger" role="status">
-                <strong>Atenção de indisponibilidade:</strong> há bloqueio ativo do artista para esta data.
-                {activeShow.unavailableDefinite ? ' Novas confirmações ficam bloqueadas enquanto a indisponibilidade estiver ativa.' : ''}
+                <strong>Bloqueio na data comercial:</strong> há indisponibilidade ativa do artista nesta data comercial. Novas confirmações ficam impedidas enquanto o bloqueio estiver ativo.
+              </div>
+            )}
+            {!activeShow.unavailableDefinite && activeShow.unavailableLogisticsNotice && (
+              <div className="h-alert-banner" role="status">
+                <strong>Aviso informativo de logística (D+1):</strong> o artista possui indisponibilidade no dia civil seguinte. A data comercial permanece liberada para confirmação.
               </div>
             )}
 

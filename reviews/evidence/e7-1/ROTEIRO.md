@@ -11,7 +11,8 @@ Ambiente sintético local: Node `24.22.3 LTS`, Next.js `16.5.3` (produção), Pr
 | `A-validacao.log` | Checkpoint A: `npm run generate`, `npm run test:unit` (15/15), `npm run typecheck`, `npm run lint` e `npm run build` com saída 0. |
 | `B-validacao.log` | Checkpoint B: `npm run typecheck`, `npm run lint`, `npm run test:unit` e `npm run build` após implementação de todas as telas e modais E7.1 + ajuste H01. |
 | `C-referencias.log` | SHA-256 dos quatro estudos visuais aprovados (`NINE_UX_STUDY_02_A_R5_2.html`, `NINE_UX_STUDY_02_A_HARMONIA.html`, `NINE_UX_STUDY_03_B.html`, `NINE_UX_STUDY_01_A.html`) e registro da abertura local em Chromium por HTTP. |
-| `C-regressao.log` | Bateria final completa em base limpa: `db:migrate`, `db:seed`, `generate`, `lint`, `typecheck`, `test:unit` (15/15), `build`, `test:web` (12/12 HTTP + 6/6 Playwright incluindo E7.0, H01 desktop/mobile, E7.1 completo, `axe-core` com 0 violações, `verifyLayout` com 0 rolagem horizontal e smoke pós-reinício) e `npm audit` (0 vulnerabilidades). |
+| `C-regressao.log` | Bateria inicial do Checkpoint C (pré-V60): 15 unit + 12 HTTP + 6 Playwright + smoke pós-reinício + `npm audit`. |
+| `V60-regressao.log` | Bateria final pós-correções **V60 (E71-R01 a E71-R04)** em base limpa: `db:migrate/status/diff/seed`, `generate`, `lint`, `typecheck`, `test:unit` (17/17), `build`, `test:web` (15/15 HTTP + 6/6 Playwright incluindo E7.0, H01, E7.1, R01–R04, `axe-core` com 0 violações, `verifyLayout` em 1440/1024/390/320 e smoke pós-reinício) e `npm audit` (0 vulnerabilidades). |
 
 ## 2. Referências visuais aprovadas (baseline de comparação)
 
@@ -29,10 +30,11 @@ Ambiente sintético local: Node `24.22.3 LTS`, Next.js `16.5.3` (produção), Pr
 | Captura | Viewport | Perfil / Tela | Ponto verificado |
 | --- | --- | --- | --- |
 | `E71-01-inicio-1440.png` | 1440×900 | Comercial · `/inicio` | Métricas reais, próximas apresentações, negociações em andamento, atalho `+ Novo Show`, alinhamento superior e `axe` limpo. |
-| `E71-02-agenda-1440.png` | 1440×900 | Comercial · `/agenda` | Calendário mensal (`Dezembro de 2026`), filtros Artista/Situação, alternador `Mês/Semana/Dia/Lista`, painel lateral do dia e legenda de cores. |
-| `E71-03-comercial-1440.png` | 1440×900 | Comercial · `/comercial` | Sub-abas `Negociações | Clientes | Locais`, 3 indicadores, barra `<search>`, botão `Encerrar negociações passadas` e cartões clicáveis. |
-| `E71-04-novo-show-1440.png` | 1440×900 | Comercial · `/comercial/novo` | 5 etapas numeradas, seleção multiartista sem pré-seleção, modais contextuais `+ Novo cliente`/`+ Novo local` preservando rascunho, D+1 explícito, 4 composições e parcelas numeradas com barra de preenchimento e resumo fixo. |
-| `E71-05-ficha-1440.png` | 1440×900 | Comercial · `/comercial/[id]` | Ficha Harmonia com apresentações, badge D+1 (`11/07/2027`), valores individuais, barra lateral de confirmação/documentos e histórico de revisões. |
+| `E71-02-agenda-1440.png` | 1440×900 | Comercial · `/agenda` | Calendário mensal (`Dezembro de 2026`), filtro padrão `Ativos (padrão)` (sem misturar cancelados/encerrados em `Sem data comercial definida` — **E71-R04**), alternador `Mês/Semana/Dia/Lista` e painel lateral limpo. |
+| `E71-03-comercial-1440.png` | 1440×900 | Comercial · `/comercial` | Sub-abas `Negociações | Clientes | Locais`, 3 indicadores, filtro `Ativas (padrão)`, sem botão manual de expiração (**E71-R01**) e cartões clicáveis com D+1 explícito. |
+| `E71-04-novo-show-1440.png` | 1440×900 | Comercial · `/comercial/novo` (topo, scroll 0) | Comparação direta de topo com `ref-R52-novo-show-1440.png`: etapas `01 · Identificação` e `02 · Evento`, sem artista pré-selecionado, botões contextuais `+ Novo cliente`/`+ Novo local` e resumo fixo à direita. |
+| `E71-04b-novo-show-valores-1440.png` | 1440×900 | Comercial · `/comercial/novo` (etapa 04 preenchida) | 4 composições comerciais, total live (`R$ 60.000,00`), parcelas numeradas com barra de preenchimento e resumo atualizado com destaque D+1. |
+| `E71-05-ficha-1440.png` | 1440×900 | Comercial · `/comercial/[id]` | Ficha Harmonia enxuta (**E71-R04**): 1 ação direta (`Editar data e horário`) + menu contextual `Mais ações ▾` (fecha fora e com `Escape`), mantendo apresentações + `Negociação e valores` acima da dobra. |
 | `E71-06-modal-negociacao-harm-h01-1440.png` | 1440×900 | Comercial · Modal `Editar negociação` | Alerta contextual **HARM-H01** exibindo excesso exato (`R$ 10.000,00`) sem alterar parcelas silenciosamente + guarda **PF-H07** contra clique no backdrop. |
 | `E71-07-modal-sinal-c01-1440.png` | 1440×900 | Comercial · Modal `Informar sinal` | Desambiguação completa **PAR-H04 / PAR-C01** (`Artista · Evento · Data · Horário · D+1 · Cidade/UF`) e upload opcional de comprovante privado. |
 | `E71-08-agenda-390.png` | 390×844 | Comercial · `/agenda` (mobile touch) | Alternador `Mês | Semana | Dia | Lista` integralmente visível sem corte (corrigindo recorte observado na referência 390px) e 0 rolagem horizontal. |

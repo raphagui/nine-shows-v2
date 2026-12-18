@@ -240,10 +240,6 @@ export const command = z.discriminatedUnion('action', [
     ...action('unavailability.remove'), ...context, ...target,
     reason: nullableText(240),
   }),
-  z.strictObject({
-    ...action('negotiations.expire'), ...context,
-    asOfDate: dateText,
-  }),
 ]);
 
 export type Command = z.infer<typeof command>;
