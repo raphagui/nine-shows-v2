@@ -753,6 +753,7 @@ export async function issueContractDocumentVersion(
     const doc = await tx.privateDocument.create({
       data: {
         dealId: deal.id,
+        ownerTeamId: deal.teamId,
         kind: 'CONTRACT_DRAFT_PDF',
         version: (priorDoc?.version ?? 0) + 1,
         originalName: stored.originalName,

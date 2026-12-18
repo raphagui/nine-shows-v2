@@ -2657,12 +2657,35 @@ export async function authorizeDocumentDownload(tx: Tx, session: Session, docume
     if (!doc.show || !doc.show.deal.team.organization.participates) return null;
     const today = todaySaoPaulo();
     const authShow = toProductionAuthShow(doc.show, today);
-    // Artista nunca acessa comprovantes de despesa; exige Produção (não artista) ou Financeiro/ADMIN autorizado.
+    // E72-R01: ADMIN Nine mantém acesso transversal (context=null) inclusive para reconciliar legados sem ownerTeamId;
+    // quando operando em contexto de equipe específica, respeita a titularidade do documento.
+    if (session.identity.nineAdmin) {
+      if (session.teamId !== null && doc.ownerTeamId !== session.teamId) return null;
+      return {
+        id: doc.id,
+        originalName: doc.originalName,
+        mimeType: doc.mimeType,
+        byteSize: doc.byteSize,
+        sha256: doc.sha256,
+        storageKey: doc.storageKey,
+      };
+    }
+    // Comprovante sem ownerTeamId (órfão ou ambíguo em migração) ou de outra equipe é estritamente negado.
+    if (!doc.ownerTeamId || !session.teamId || session.teamId !== doc.ownerTeamId) return null;
+    // Artista nunca acessa comprovantes de despesa.
     if (isArtistOnlyProductionView(session.identity, session.teamId, authShow)) return null;
-    const allowed =
+    const activeTeamAllowed =
       canOpenShowProduction(session.identity, session.teamId, authShow) ||
       canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
-    if (!allowed) return null;
+    // D03/G08: continuidade histórica da própria equipe proprietária após troca de responsabilidade do Show.
+    const historicalTeamAllowed =
+      !activeTeamAllowed &&
+      authShow.confirmed &&
+      (canActOnArtist(session.identity, session.teamId, 'production.assign', doc.show.artistId) ||
+        canActOnArtist(session.identity, session.teamId, 'finance.handoff', doc.show.artistId) ||
+        (canActOnArtist(session.identity, session.teamId, 'production.operate', doc.show.artistId) &&
+          doc.uploadedByPersonId === session.identity.personId));
+    if (!activeTeamAllowed && !historicalTeamAllowed) return null;
     return {
       id: doc.id,
       originalName: doc.originalName,

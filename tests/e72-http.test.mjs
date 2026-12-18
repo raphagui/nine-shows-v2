@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import mariadb from 'mariadb';
 import {
   artist,
   client,
@@ -11,6 +12,7 @@ import {
   venue,
   workspace,
 } from '../scripts/fixture-ids.mjs';
+import { dbConfig } from '../src/server/synthetic-db.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const requestOrigin = process.env.E7_HTTP_TEST_TARGET ?? origin;
@@ -821,4 +823,448 @@ test('E7.2 Contratos R4 · biblioteca de modelos exclusiva ADMIN Nine, versões 
   assert.equal((await downloadDoc(manager, pkgV1.documentId)).status, 404);
   // Seller (escopo integral de ambos os artistas) baixa normalmente!
   assert.equal((await downloadDoc(seller, pkgV1.documentId)).status, 200);
+});
+
+test('E72-R01 · isolamento de comprovante por ownerTeamId com duas equipes no mesmo Show, troca de responsabilidade e órfão NULL', async () => {
+  await ensureSessions();
+  const { dealId, showId } = await createConfirmedShow({
+    title: 'E72-R01 Isolamento ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-09-10',
+    assignElisa: true,
+  });
+
+  // 1) Equipe Nine (Elisa) envia comprovante ANTES de vincular a um lançamento
+  const upNine = await uploadProof(elisa, {
+    showId,
+    context: workspace.nine,
+    fileName: 'comprovante-equipe-nine.png',
+  });
+  assert.equal(upNine.status, 201);
+  const proofNine = await upNine.json();
+
+  // Equipe Nine anexa o próprio comprovante ao seu custo -> permitido (200)
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    kind: 'EXPENSE',
+    description: 'Despesa Nine com comprovante próprio',
+    amount: '120,00',
+    receiverId: key(102),
+    proofDocumentId: proofNine.id,
+  }));
+
+  // 2) ADMIN vincula o artista à equipe externa, concede escopo operacional à equipe externa e muda a responsabilidade do Show
+  //    Agora DUAS equipes têm autorização legítima sobre seus respectivos custos no MESMO Show!
+  await data(command(admin, 'artist.link', {
+    context: null,
+    teamId: workspace.external,
+    artistId: artist.nine,
+  }));
+  const extLinks = async (role, active, artistIds) => {
+    const mauro = await data(get('people/' + key(107), admin));
+    const current = mauro?.memberships?.find(m => m.teamId === workspace.external && m.role === role);
+    await data(command(admin, 'membership.set', {
+      context: null,
+      personId: key(107),
+      teamId: workspace.external,
+      role,
+      active,
+      artistIds,
+      expectedRevision: current ? current.revision : null,
+      reason: 'Ensaio E72-R01 duas equipes no mesmo show',
+    }));
+  };
+
+  try {
+    await extLinks('PRODUCER', true, [artist.nine]);
+    await extLinks('FINANCE', true, [artist.nine]);
+
+    const showBeforeShift = await data(get('production/' + showId, admin));
+    await data(command(admin, 'production.assign', {
+      context: null,
+      showId,
+      showRevision: showBeforeShift.revision,
+      productionMode: 'EXTERNAL',
+      productionTeamId: workspace.external,
+      productionResponsiblePersonId: key(107),
+      financeMode: 'EXTERNAL',
+      financeTeamId: workspace.external,
+    }));
+
+    // 3) Equipe externa envia seu próprio comprovante (antes de vincular a lançamento!)
+    const extBytes = Buffer.concat([SAMPLE_PNG_BYTES, Buffer.from('ext-marker')]);
+    const upExt = await uploadProof(extManager, {
+      showId,
+      context: workspace.external,
+      fileName: 'comprovante-equipe-externa.png',
+      bytes: extBytes,
+    });
+    assert.equal(upExt.status, 201);
+    const proofExt = await upExt.json();
+
+    // 4) Vínculo cruzado estritamente NEGADO (404):
+    //    - Equipe externa tenta anexar comprovante da Nine
+    await data(command(extManager, 'production.entry.save', {
+      context: workspace.external,
+      showId,
+      area: 'producao',
+      kind: 'EXPENSE',
+      description: 'Tentativa externa com comprovante alheio',
+      amount: '80,00',
+      proofDocumentId: proofNine.id,
+    }), 404);
+    //    - Equipe Nine (Financeiro com aceite nineCost) tenta anexar comprovante externo ainda sem vínculo
+    await data(command(finance, 'production.entry.save', {
+      context: workspace.nine,
+      showId,
+      area: 'financeiro',
+      kind: 'EXPENSE',
+      description: 'Tentativa Nine com comprovante externo',
+      amount: '90,00',
+      nineCost: true,
+      proofDocumentId: proofExt.id,
+    }), 404);
+
+    //    - Equipe externa anexa o próprio comprovante -> 200 OK
+    await data(command(extManager, 'production.entry.save', {
+      context: workspace.external,
+      showId,
+      area: 'producao',
+      kind: 'EXPENSE',
+      description: 'Despesa externa com comprovante próprio',
+      amount: '180,00',
+      proofDocumentId: proofExt.id,
+    }));
+
+    // 5) GET direto por ID: isolamento estrito entre equipes + continuidade histórica D03/G08 após troca de responsabilidade!
+    assert.equal((await downloadDoc(extManager, proofNine.id)).status, 404, 'Equipe externa não pode baixar comprovante da Nine');
+    assert.equal((await downloadDoc(extManager, proofExt.id)).status, 200, 'Equipe externa baixa seu próprio comprovante');
+
+    assert.equal((await downloadDoc(finance, proofExt.id)).status, 404, 'Equipe Nine (Financeiro) não pode baixar comprovante externo');
+    assert.equal((await downloadDoc(manager, proofExt.id)).status, 404, 'Equipe Nine (Gestão) não pode baixar comprovante externo');
+    assert.equal((await downloadDoc(elisa, proofExt.id)).status, 404, 'Equipe Nine (Produtora) não pode baixar comprovante externo');
+
+    // Continuidade histórica: após troca de responsabilidade para equipe externa, Nine mantém leitura legítima de seu próprio comprovante
+    assert.equal((await downloadDoc(elisa, proofNine.id)).status, 200, 'Uploader da equipe proprietária mantém acesso histórico');
+    assert.equal((await downloadDoc(finance, proofNine.id)).status, 200, 'Financeiro da equipe proprietária mantém acesso histórico');
+    assert.equal((await downloadDoc(manager, proofNine.id)).status, 200, 'Gestor da equipe proprietária mantém acesso histórico');
+
+    // Artista e Vendedor continuam bloqueados (404) em ambos os comprovantes
+    assert.equal((await downloadDoc(artistUser, proofNine.id)).status, 404);
+    assert.equal((await downloadDoc(artistUser, proofExt.id)).status, 404);
+    assert.equal((await downloadDoc(seller, proofNine.id)).status, 404);
+    assert.equal((await downloadDoc(seller, proofExt.id)).status, 404);
+
+    // Metadados na ficha de Produção respeitam estritamente ownerTeamId
+    const detailExt = await data(get('production/' + showId, extManager));
+    assert(detailExt.entries.some(e => e.proofDocument?.id === proofExt.id));
+    assert(!detailExt.entries.some(e => e.proofDocument?.id === proofNine.id));
+    const detailNine = await data(get('production/' + showId, finance));
+    assert(detailNine.entries.some(e => e.proofDocument?.id === proofNine.id));
+    assert(!detailNine.entries.some(e => e.proofDocument?.id === proofExt.id));
+
+    // ADMIN Nine: acesso transversal (context=null) lê ambos; em contexto de equipe específica respeita a equipe ativa!
+    assert.equal((await downloadDoc(admin, proofNine.id)).status, 200);
+    assert.equal((await downloadDoc(admin, proofExt.id)).status, 200);
+    await data(command(admin, 'context', { teamId: workspace.nine }));
+    assert.equal((await downloadDoc(admin, proofNine.id)).status, 200);
+    assert.equal((await downloadDoc(admin, proofExt.id)).status, 404);
+    await data(command(admin, 'context', { teamId: null }));
+
+    // 6) Comprovante legado órfão (ownerTeamId = NULL): negado a todos os não-ADMIN (404) e vedado para vínculo; ADMIN reconcilia (200)
+    const orphanId = randomUUID();
+    const db = await mariadb.createConnection(dbConfig());
+    try {
+      const [row] = await db.query('SELECT storageKey, sha256, byteSize FROM PrivateDocument WHERE id = ?', [proofNine.id]);
+      const orphanKey = row.storageKey;
+      // Criar cópia com storageKey único reaproveitando o mesmo arquivo? Não: usar upload real e zerar ownerTeamId em SQL para simular legado órfão!
+      assert(orphanKey);
+    } finally {
+      await db.end();
+    }
+    const upOrphan = await uploadProof(elisa, { showId, context: workspace.nine, fileName: 'legado-orfao.png' });
+    // Elisa não pode fazer upload após troca de responsabilidade -> usar ADMIN para gerar o arquivo físico e simular legado com ownerTeamId=NULL!
+    assert.equal(upOrphan.status, 403);
+    const upOrphanAdmin = await uploadProof(admin, { showId, context: null, fileName: 'legado-orfao.png' });
+    assert.equal(upOrphanAdmin.status, 201);
+    const orphanDoc = await upOrphanAdmin.json();
+    const db2 = await mariadb.createConnection(dbConfig());
+    try {
+      await db2.query('UPDATE PrivateDocument SET ownerTeamId = NULL WHERE id = ?', [orphanDoc.id]);
+    } finally {
+      await db2.end();
+    }
+    assert.equal((await downloadDoc(elisa, orphanDoc.id)).status, 404, 'Órfão sem ownerTeamId negado à produtora');
+    assert.equal((await downloadDoc(finance, orphanDoc.id)).status, 404, 'Órfão sem ownerTeamId negado ao financeiro');
+    assert.equal((await downloadDoc(extManager, orphanDoc.id)).status, 404, 'Órfão sem ownerTeamId negado à equipe externa');
+    await data(command(extManager, 'production.entry.save', {
+      context: workspace.external,
+      showId,
+      area: 'producao',
+      kind: 'EXPENSE',
+      description: 'Tentativa vínculo órfão',
+      amount: '50,00',
+      proofDocumentId: orphanDoc.id,
+    }), 404);
+    assert.equal((await downloadDoc(admin, orphanDoc.id)).status, 200, 'ADMIN Nine transversal acessa órfão para reconciliação');
+    assert(dealId && orphanId);
+  } finally {
+    await data(command(admin, 'context', { teamId: null }));
+    await extLinks('PRODUCER', false, []);
+    await extLinks('FINANCE', false, []);
+  }
+});
+
+test('E72-R02 · autoridade server-side sobre funding/costCategory, bloqueio de quitação fictícia pela Produção e coerência de saldo', async () => {
+  await ensureSessions();
+  const { showId } = await createConfirmedShow({
+    title: 'E72-R02 Alcada Funding ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-09-20',
+    assignElisa: true,
+  });
+
+  // 1) Reprodução na CRIAÇÃO: produtora (area=producao) tentando gravar funding NINE_PAID / OTHER_PAID / REFUND ou costCategory OWN/LOGISTICS -> 403!
+  for (const badFunding of ['NINE_PAID', 'OTHER_PAID', 'REFUND']) {
+    await data(command(elisa, 'production.entry.save', {
+      context: workspace.nine,
+      showId,
+      area: 'producao',
+      kind: 'EXPENSE',
+      description: `Bypass ${badFunding}`,
+      amount: '500,00',
+      receiverId: key(102),
+      funding: badFunding,
+    }), 403);
+  }
+  for (const badCat of ['OWN', 'LOGISTICS']) {
+    await data(command(elisa, 'production.entry.save', {
+      context: workspace.nine,
+      showId,
+      area: 'producao',
+      kind: 'EXPENSE',
+      description: `Bypass ${badCat}`,
+      amount: '500,00',
+      receiverId: key(102),
+      costCategory: badCat,
+    }), 403);
+  }
+  const emptyCheck = await data(get('production/' + showId, finance));
+  assert.equal(emptyCheck.entries.length, 0);
+  assert.equal(emptyCheck.totals.dueCents, '0');
+  assert.equal(emptyCheck.totals.previouslyPaidCents, '0');
+
+  // 2) Produtora cria custo ordinário não quitado -> funding=DUE, costCategory=UNCLASSIFIED, dueCents=500,00
+  const created = await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    kind: 'EXPENSE',
+    description: 'Som adicional',
+    amount: '500,00',
+    receiverId: key(102),
+  }));
+  const afterCreate = await data(get('production/' + showId, finance));
+  assert.equal(afterCreate.entries[0].funding, 'DUE');
+  assert.equal(afterCreate.entries[0].costCategory, 'UNCLASSIFIED');
+  assert.equal(afterCreate.totals.dueCents, '50000');
+  assert.equal(afterCreate.totals.previouslyPaidCents, '0');
+
+  // 3) Reprodução na ALTERAÇÃO: produtora tenta alterar funding ou costCategory via POST direto -> 403 e saldo inalterado!
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: created.id,
+    entryRevision: created.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional',
+    amount: '500,00',
+    receiverId: key(102),
+    funding: 'NINE_PAID',
+  }), 403);
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: created.id,
+    entryRevision: created.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional',
+    amount: '500,00',
+    receiverId: key(102),
+    funding: 'OTHER_PAID',
+  }), 403);
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: created.id,
+    entryRevision: created.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional',
+    amount: '500,00',
+    receiverId: key(102),
+    costCategory: 'LOGISTICS',
+  }), 403);
+
+  // Negativos por papel/contexto: produtora, vendedor, gestor, artista e externo tentando area='financeiro' -> 403!
+  for (const [actor, ctx] of [
+    [elisa, workspace.nine],
+    [seller, workspace.nine],
+    [manager, workspace.nine],
+    [artistUser, workspace.nine],
+    [extManager, workspace.external],
+  ]) {
+    await data(command(actor, 'production.entry.save', {
+      context: ctx,
+      showId,
+      area: 'financeiro',
+      entryId: created.id,
+      entryRevision: created.revision,
+      kind: 'EXPENSE',
+      description: 'Tentativa indevida financeiro',
+      amount: '500,00',
+      receiverId: key(102),
+      funding: 'NINE_PAID',
+      note: 'Invasão',
+    }), 403);
+  }
+
+  // Confirma saldo/previouslyPaid intocados após todas as tentativas bloqueadas
+  const afterDenied = await data(get('production/' + showId, finance));
+  assert.equal(afterDenied.totals.dueCents, '50000');
+  assert.equal(afterDenied.totals.previouslyPaidCents, '0');
+
+  // 4) Edição neutra pela produtora (alterando valor/descrição) continua direta (200) e mantém funding=DUE
+  const neutralEdit = await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: created.id,
+    entryRevision: created.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional revisado',
+    amount: '550,00',
+    receiverId: key(102),
+  }));
+
+  // 5) Financeiro classifica economicamente (LOGISTICS) com trilha de histórico; edição neutra posterior da produtora PRESERVA classificação!
+  const finClassified = await data(command(finance, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'financeiro',
+    entryId: created.id,
+    entryRevision: neutralEdit.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional revisado',
+    amount: '550,00',
+    receiverId: key(102),
+    costCategory: 'LOGISTICS',
+  }));
+  const afterNeutralPreserve = await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: created.id,
+    entryRevision: finClassified.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional revisado 2',
+    amount: '550,00',
+    receiverId: key(102),
+  }));
+  const checkPreserved = await data(get('production/' + showId, finance));
+  assert.equal(checkPreserved.entries[0].costCategory, 'LOGISTICS');
+  assert(checkPreserved.history.some(h => h.label === 'Situação financeira do custo atualizada'));
+
+  // Produtora tentar reverter costCategory de LOGISTICS para UNCLASSIFIED -> 403!
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: created.id,
+    entryRevision: afterNeutralPreserve.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional revisado 2',
+    amount: '550,00',
+    receiverId: key(102),
+    costCategory: 'UNCLASSIFIED',
+  }), 403);
+
+  // 6) Positivo Financeiro: pagamento parcial real (200,00 de 550,00) + proteção contra duplicação com NINE_PAID (409)
+  await data(command(finance, 'production.payment.record', {
+    context: workspace.nine,
+    showId,
+    entryId: created.id,
+    amount: '200,00',
+    date: '2027-09-21',
+    partial: true,
+  }));
+  await data(command(finance, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'financeiro',
+    entryId: created.id,
+    entryRevision: afterNeutralPreserve.revision,
+    kind: 'EXPENSE',
+    description: 'Som adicional revisado 2',
+    amount: '550,00',
+    receiverId: key(102),
+    funding: 'NINE_PAID',
+    note: 'Não pode duplicar pagamento ativo',
+  }), 409);
+
+  // 7) Registrar Nine como destinatário NÃO equivale a baixa, nem permite pagamento Nine→Nine!
+  const ninePayee = await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    kind: 'EXPENSE',
+    description: 'Passagem aérea Nine',
+    amount: '800,00',
+    receiverIsNineOrg: true,
+  }));
+  const beforeNineRealPay = await data(get('production/' + showId, finance));
+  assert.equal(beforeNineRealPay.totals.costCents, '135000');
+  assert.equal(beforeNineRealPay.totals.paidCents, '20000');
+  assert.equal(beforeNineRealPay.totals.dueCents, '115000', 'Nine como destinatário não suprime saldo devido');
+  assert.equal(beforeNineRealPay.totals.previouslyPaidCents, '0');
+
+  // Financeiro liquida passagem via fato real de pagamento externo (alreadyPaid=true), sem transferência Nine→Nine
+  await data(command(finance, 'production.payment.record', {
+    context: workspace.nine,
+    showId,
+    entryId: ninePayee.id,
+    amount: '800,00',
+    date: '2027-09-18',
+    recipientName: 'Companhia Aérea Fictícia',
+    alreadyPaid: true,
+  }));
+
+  // Quitação prévia excepcional pelo Financeiro exige justificativa (422 sem note; 200 com note e trilha auditada)
+  await data(command(finance, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'financeiro',
+    kind: 'EXPENSE',
+    description: 'Despesa histórica liquidada externamente',
+    amount: '300,00',
+    funding: 'OTHER_PAID',
+  }), 422);
+  await data(command(finance, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'financeiro',
+    kind: 'EXPENSE',
+    description: 'Despesa histórica liquidada externamente',
+    amount: '300,00',
+    funding: 'OTHER_PAID',
+    note: 'Liquidado diretamente fora do caixa conforme recibo conferido',
+  }));
+
+  const finalTotals = (await data(get('production/' + showId, finance))).totals;
+  assert.equal(finalTotals.costCents, '165000');
+  assert.equal(finalTotals.paidCents, '100000');
+  assert.equal(finalTotals.previouslyPaidCents, '30000');
+  assert.equal(finalTotals.dueCents, '35000');
 });

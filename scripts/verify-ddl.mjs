@@ -11,6 +11,7 @@ const expected = [
   '202612170003_access_revision',
   '202612170004_e7_1_commercial_agenda',
   '202612180005_e7_2_production_contracts',
+  '202612180006_e7_2_bfix_document_owner_team',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -106,6 +107,7 @@ try {
     assert.match(prodResTable['Create Table'], /ProductionResource_positive_check/);
     const [privDocTable] = await db.query('SHOW CREATE TABLE PrivateDocument');
     assert.match(privDocTable['Create Table'], /PrivateDocument_production_proof_check/);
+    assert.match(privDocTable['Create Table'], /PrivateDocument_ownerTeamId_fkey/);
     await db.query(
       "INSERT INTO `Show` (id,dealId,artistId,artistTeamId,title,commercialDate,clockTime,overnight,effectiveDate,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000013','e7000000-0000-4000-8000-000000000011','e7000000-0000-4000-8000-000000000010','Show prova E7.2','2027-02-10','21:00',0,'2027-02-10',NOW(3))",
     );

@@ -124,6 +124,7 @@ model Team {
   productionDeliveries ProductionDelivery[]
   productionResources ProductionResource[]
   productionHistoryEvents ProductionHistoryEvent[]
+  ownedDocuments PrivateDocument[] @relation("PrivateDocumentOwnerTeam")
   @@unique([organizationId, name])
 }
 
@@ -498,6 +499,8 @@ model PrivateDocument {
   deal                     Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
   showId                   String? @db.Char(36)
   show                     Show? @relation(fields: [showId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ownerTeamId              String? @db.Char(36)
+  ownerTeam                Team? @relation("PrivateDocumentOwnerTeam", fields: [ownerTeamId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   kind                     DocumentKind
   version                  Int @default(1)
   originalName             String @db.VarChar(180)
@@ -515,6 +518,7 @@ model PrivateDocument {
   contractDocumentVersions ContractDocumentVersion[]
   @@index([dealId, kind, version])
   @@index([showId, kind])
+  @@index([ownerTeamId, showId, kind])
 }
 
 model CommercialEvidence {

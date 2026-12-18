@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { artist, client, deal as fixtureDeal, key, show as fixtureShow, workspace } from '../scripts/fixture-ids.mjs';
+import { artist, client, key, workspace } from '../scripts/fixture-ids.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const password = process.env.E7_FIXTURE_PASSWORD;

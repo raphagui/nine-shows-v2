@@ -133,7 +133,7 @@ export function toProductionAuthShow(show: ShowAuthInput, today: string): Produc
   };
 }
 
-function resolveOperatingTeamId(
+export function resolveOperatingTeamId(
   session: Session,
   show: { productionTeamId: string | null; financeTeamId: string | null; artistTeamId: string; deal: { teamId: string } },
 ): string {
@@ -232,7 +232,7 @@ async function loadShowForProduction(tx: Tx, showId: string) {
             select: { id: true, name: true, reference: true, paymentDestination: true, paymentDestinationType: true },
           },
           proofDocument: {
-            select: { id: true, originalName: true, mimeType: true, byteSize: true, sha256: true },
+            select: { id: true, ownerTeamId: true, originalName: true, mimeType: true, byteSize: true, sha256: true },
           },
           payments: {
             orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
@@ -482,7 +482,9 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
     show.productionTeamId === operatingTeamId;
   const requiresNineCostAck =
-    !isOwnActiveProductionTeam || show.financeMode === 'EXTERNAL' || show.financeMode === 'NONE';
+    !isOwnActiveProductionTeam ||
+    (show.financeMode === 'EXTERNAL' && show.financeTeamId !== operatingTeamId) ||
+    show.financeMode === 'NONE';
 
   const status = resolveProductionStatus(show.productionMode, hasTeamDelivery);
   const scopedActiveEntries = show.productionEntries.filter(
@@ -612,7 +614,16 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
       costCategory: e.costCategory,
       nineCost: e.nineResponsibilityConfirmed,
       note: e.note,
-      proofDocument: e.proofDocument,
+      proofDocument:
+        e.proofDocument && (session.identity.nineAdmin || e.proofDocument.ownerTeamId === operatingTeamId)
+          ? {
+              id: e.proofDocument.id,
+              originalName: e.proofDocument.originalName,
+              mimeType: e.proofDocument.mimeType,
+              byteSize: e.proofDocument.byteSize,
+              sha256: e.proofDocument.sha256,
+            }
+          : null,
       destinationOverride: e.destinationOverride,
       paymentDetails: details,
       balanceCents: serializeBigInt(bal),
@@ -1094,7 +1105,9 @@ export async function saveProductionEntry(
     (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
     show.productionTeamId === operatingTeamId;
   const needsNineAck =
-    !isOwnActiveProductionTeam || show.financeMode === 'EXTERNAL' || show.financeMode === 'NONE';
+    !isOwnActiveProductionTeam ||
+    (show.financeMode === 'EXTERNAL' && show.financeTeamId !== operatingTeamId) ||
+    show.financeMode === 'NONE';
   if (!existing && needsNineAck && cmd.nineCost !== true) {
     throw new Problem(422, 'Confirme a responsabilidade da Nine por este custo específico.');
   }
@@ -1119,22 +1132,59 @@ export async function saveProductionEntry(
   if (cmd.clearProof) {
     nextProofDocId = null;
   } else if (cmd.proofDocumentId !== undefined && cmd.proofDocumentId !== null) {
+    // E72-R01: comprovante só pode ser vinculado se pertencer ao mesmo Show e à mesma equipe operadora (ownerTeamId).
     const proof = await tx.privateDocument.findFirst({
-      where: { id: cmd.proofDocumentId, showId: show.id, kind: 'PRODUCTION_PROOF' },
+      where: {
+        id: cmd.proofDocumentId,
+        showId: show.id,
+        kind: 'PRODUCTION_PROOF',
+        ownerTeamId: operatingTeamId,
+      },
       select: { id: true },
     });
     if (!proof) throw new Problem(404, 'Comprovante de despesa indisponível para este show.');
     nextProofDocId = proof.id;
   }
 
-  const nextCostCategory = cmd.costCategory ?? existing?.costCategory ?? 'UNCLASSIFIED';
-  if (nextCostCategory === 'EXTERNAL_CLIENT' && existing?.costCategory !== 'EXTERNAL_CLIENT') {
+  // E72-R02: autoridade server-side sobre situação financeira (funding) e classificação econômica (costCategory).
+  if (cmd.costCategory === 'EXTERNAL_CLIENT' && existing?.costCategory !== 'EXTERNAL_CLIENT') {
     throw new Problem(422, 'Custos pagos diretamente pelo contratante não devem ser lançados como despesa da equipe.');
   }
-  if (cmd.area !== 'financeiro' && cmd.costCategory === 'EXTERNAL_CLIENT') {
-    throw new Problem(403, 'Finalidade financeira fora do escopo da Produção.');
+
+  const baseFunding = existing?.funding ?? 'DUE';
+  const baseCategory = existing?.costCategory ?? 'UNCLASSIFIED';
+  let nextFunding = baseFunding;
+  let nextCostCategory = baseCategory;
+
+  if (cmd.area === 'producao') {
+    if (cmd.funding !== undefined && cmd.funding !== baseFunding) {
+      throw new Problem(403, 'Alteração de situação financeira de pagamento ou quitação é exclusiva do Financeiro.');
+    }
+    if (cmd.costCategory !== undefined && cmd.costCategory !== baseCategory) {
+      throw new Problem(403, 'Classificação econômica de custos é exclusiva do Financeiro.');
+    }
+  } else {
+    nextFunding = cmd.funding ?? baseFunding;
+    nextCostCategory = cmd.costCategory ?? baseCategory;
+    if (
+      (nextFunding === 'NINE_PAID' || nextFunding === 'OTHER_PAID') &&
+      existing &&
+      activePaymentsOf(existing).length > 0
+    ) {
+      throw new Problem(409, 'Há pagamentos registrados neste lançamento. Confira os pagamentos antes de alterar a situação financeira.');
+    }
+    if (
+      (nextFunding === 'NINE_PAID' || nextFunding === 'OTHER_PAID') &&
+      nextFunding !== baseFunding &&
+      !(cmd.note && cmd.note.trim())
+    ) {
+      throw new Problem(
+        422,
+        'Informe a justificativa do pagamento prévio ou registre o pagamento real no Financeiro.',
+      );
+    }
   }
-  const nextFunding = cmd.funding ?? existing?.funding ?? 'DUE';
+
   if (
     nextCostCategory === 'EXTERNAL_CLIENT' &&
     ((existing && activePaymentsOf(existing).length > 0) || nextFunding === 'NINE_PAID' || nextFunding === 'REFUND')
@@ -1466,12 +1516,16 @@ export async function saveProductionEntry(
       },
       select: { id: true, revision: true },
     });
+    const financialChanged = existing.funding !== nextFunding || existing.costCategory !== nextCostCategory;
+    const historyDetail = financialChanged
+      ? `${displayLabel} · ${existing.funding}→${nextFunding} / ${existing.costCategory}→${nextCostCategory}`
+      : displayLabel;
     await recordProductionHistory(tx, session, {
       showId: show.id,
       teamId: operatingTeamId,
       entryId: updated.id,
-      label,
-      detail: displayLabel,
+      label: financialChanged ? 'Situação financeira do custo atualizada' : label,
+      detail: historyDetail,
     });
     await auditLog(tx, session, {
       teamId: operatingTeamId,
@@ -1479,7 +1533,19 @@ export async function saveProductionEntry(
       entity: 'production-entry',
       entityId: updated.id,
       label: displayLabel,
-      after: { showId: show.id, kind, amountCents: serializeBigInt(amountCents), area: cmd.area },
+      before: {
+        amountCents: serializeBigInt(existing.amountCents),
+        funding: existing.funding,
+        costCategory: existing.costCategory,
+      },
+      after: {
+        showId: show.id,
+        kind,
+        amountCents: serializeBigInt(amountCents),
+        funding: nextFunding,
+        costCategory: nextCostCategory,
+        area: cmd.area,
+      },
     });
     return updated;
   }
@@ -1527,7 +1593,14 @@ export async function saveProductionEntry(
     entity: 'production-entry',
     entityId: created.id,
     label: displayLabel,
-    after: { showId: show.id, kind, amountCents: serializeBigInt(amountCents), area: cmd.area },
+    after: {
+      showId: show.id,
+      kind,
+      amountCents: serializeBigInt(amountCents),
+      funding: nextFunding,
+      costCategory: nextCostCategory,
+      area: cmd.area,
+    },
   });
 
   return created;
@@ -1625,6 +1698,10 @@ export async function deliverProduction(
 
   const snapshotEntries = scopedEntries.map(e => {
     const details = resolveEntryPaymentDetails(toDestSnapshotInput(e));
+    const safeProof =
+      e.proofDocument && (session.identity.nineAdmin || e.proofDocument.ownerTeamId === operatingTeamId)
+        ? e.proofDocument
+        : null;
     return {
       id: e.id,
       kind: e.kind,
@@ -1636,8 +1713,8 @@ export async function deliverProduction(
       funding: e.funding,
       costCategory: e.costCategory,
       note: e.note,
-      proofDocumentId: e.proofDocumentId,
-      proofName: e.proofDocument?.originalName ?? null,
+      proofDocumentId: safeProof?.id ?? null,
+      proofName: safeProof?.originalName ?? null,
     };
   });
 

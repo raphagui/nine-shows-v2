@@ -10,7 +10,7 @@ import { cookieName, readAs, requireSession } from '@/server/access';
 import { withAuthority } from '@/server/authority';
 import { participant } from '@/server/catalog';
 import { forbidden, missing, Problem } from '@/server/problems';
-import { toProductionAuthShow } from '@/server/production';
+import { resolveOperatingTeamId, toProductionAuthShow } from '@/server/production';
 import { removePrivateFile, savePrivateFile } from '@/server/storage';
 
 export const dynamic = 'force-dynamic';
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
         });
         if (!show) throw missing();
         const authShow = toProductionAuthShow(show, todaySaoPaulo());
-        const operatingTeamId = session.teamId ?? show.productionTeamId ?? show.financeTeamId ?? show.artistTeamId;
+        const operatingTeamId = resolveOperatingTeamId(session, show);
         const hasDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
         const allowed =
           canEditShowProduction(session.identity, session.teamId, authShow, hasDelivery) ||
@@ -133,6 +133,7 @@ export async function POST(req: NextRequest) {
         const doc = await tx.privateDocument.create({
           data: {
             dealId: deal.id,
+            ownerTeamId: deal.teamId,
             kind,
             version,
             originalName: stored.originalName,
@@ -184,7 +185,7 @@ export async function POST(req: NextRequest) {
       });
       if (!show) throw missing();
       const authShow = toProductionAuthShow(show, todaySaoPaulo());
-      const operatingTeamId = session.teamId ?? show.productionTeamId ?? show.financeTeamId ?? show.artistTeamId;
+      const operatingTeamId = resolveOperatingTeamId(session, show);
       const hasDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
       const allowed =
         canEditShowProduction(session.identity, session.teamId, authShow, hasDelivery) ||
@@ -201,6 +202,7 @@ export async function POST(req: NextRequest) {
         data: {
           dealId: show.dealId,
           showId: show.id,
+          ownerTeamId: operatingTeamId,
           kind: 'PRODUCTION_PROOF',
           version,
           originalName: stored.originalName,
@@ -231,6 +233,7 @@ export async function POST(req: NextRequest) {
           after: {
             label: doc.originalName,
             showId: show.id,
+            ownerTeamId: operatingTeamId,
             kind: doc.kind,
             version: doc.version,
             sha256: doc.sha256,
