@@ -713,6 +713,212 @@ export type ObligationLineSummary = Readonly<{
   directQuote: string | null;
 }>;
 
+/**
+ * Data canônica de vigência da regra econômica/carreira (paridade Financeiro ↔ Relatórios).
+ */
+export function resolveShowEconomicRuleDate(input: {
+  latestTermsSoldDate: string | null | undefined;
+  confirmedAt: Date | string | null | undefined;
+  firstSignalPaidAt: string | null | undefined;
+  createdAt: Date | string;
+}): string {
+  if (input.latestTermsSoldDate) return input.latestTermsSoldDate;
+  if (input.confirmedAt) {
+    return typeof input.confirmedAt === 'string'
+      ? input.confirmedAt.slice(0, 10)
+      : input.confirmedAt.toISOString().slice(0, 10);
+  }
+  if (input.firstSignalPaidAt) return input.firstSignalPaidAt;
+  return typeof input.createdAt === 'string'
+    ? input.createdAt.slice(0, 10)
+    : input.createdAt.toISOString().slice(0, 10);
+}
+
+export type ShowAttributedReceiptInput = {
+  receiptId: string;
+  amountCents: bigint;
+  book: ReceiptBook;
+  holderIsNineOrg: boolean;
+  holderPersonId: string | null;
+  holderTeamId: string | null;
+  receivedAt: string;
+};
+
+/**
+ * Resolve recebimentos atribuídos, devoluções, multas, pendências e repasses canônicos
+ * para um par (Show, equipe/livro). Fonte única compartilhada por Financeiro e Relatórios (E74-R01).
+ */
+export function resolveShowReceiptAndTransferInputs(input: {
+  showId: string;
+  dealShowIds: readonly string[];
+  showFinanceTeams: ReadonlyMap<string, string>;
+  receiptInputs: readonly ReceiptInput[];
+  signals: readonly ComputedSignal[];
+  activeTransfers: readonly {
+    toTeamId: string;
+    showId: string | null;
+    amountCents: bigint;
+    holderDivergent: boolean;
+  }[];
+  operatingTeamId: string;
+  nineTeamId: string;
+  effectiveScope: ProductionMode;
+  payerIsNineOrg: boolean;
+  payerPersonId: string | null;
+}): {
+  attributedReceipts: ShowAttributedReceiptInput[];
+  refundedForShowCents: bigint;
+  finesReceivedForShowCents: bigint;
+  finesPaidForShowCents: bigint;
+  externalHeldForThisShowCents: bigint;
+  inboundTransferToShowCents: bigint;
+  pendingInboundTransferCents: bigint;
+  divergentInboundTransferCents: bigint;
+  receiptIssues: string[];
+} {
+  const isNineContext = input.operatingTeamId === input.nineTeamId;
+  const isSharedDeal = input.dealShowIds.length > 1;
+  const distinctFinanceTeams = new Set(
+    input.dealShowIds.map(id => input.showFinanceTeams.get(id)).filter(Boolean),
+  );
+  const isMixedMultiTeamDeal = isSharedDeal && distinctFinanceTeams.size > 1;
+
+  const receiptIssues: string[] = [];
+  const attributedReceipts: ShowAttributedReceiptInput[] = [];
+  let refundedForShowCents = 0n;
+  let finesReceivedForShowCents = 0n;
+  let finesPaidForShowCents = 0n;
+  let externalHeldForThisShowCents = 0n;
+
+  for (const r of input.receiptInputs) {
+    if (r.voided) continue;
+    // CF02: devoluções e multas em pacotes usam atribuição explícita ou originShowId; nunca são imputadas 100% em cada irmão!
+    if (r.kind === 'REFUND' || r.kind === 'FINE_RECEIVED' || r.kind === 'FINE_PAID') {
+      let amountForShow = 0n;
+      if (!isSharedDeal) {
+        amountForShow = r.amountCents;
+      } else if (r.attributions && Object.keys(r.attributions).length > 0) {
+        const sumAttr = Object.values(r.attributions).reduce((a, b) => a + b, 0n);
+        if (sumAttr > r.amountCents) {
+          receiptIssues.push('Atribuições da devolução/multa excedem o valor efetivo.');
+          continue;
+        }
+        amountForShow = r.attributions[input.showId] ?? 0n;
+        if (sumAttr < r.amountCents && (isNineContext || amountForShow > 0n)) {
+          receiptIssues.push('Há devolução ou multa do pacote com saldo ainda não atribuído entre apresentações.');
+        }
+      } else if (r.originShowId) {
+        amountForShow = r.originShowId === input.showId ? r.amountCents : 0n;
+      } else {
+        receiptIssues.push('Há devolução ou multa do pacote com atribuição pendente entre as apresentações.');
+      }
+      if (r.kind === 'REFUND') refundedForShowCents += amountForShow;
+      else if (r.kind === 'FINE_RECEIVED') finesReceivedForShowCents += amountForShow;
+      else finesPaidForShowCents += amountForShow;
+      continue;
+    }
+
+    const linkedSignal = r.signalEvidenceId
+      ? input.signals.find(s => s.evidenceId === r.signalEvidenceId) ?? null
+      : null;
+    const scopeIds = linkedSignal ? linkedSignal.scopeShowIds : input.dealShowIds;
+    const appliesToShow = scopeIds.includes(input.showId);
+
+    if (linkedSignal?.incoherent && appliesToShow) {
+      receiptIssues.push(linkedSignal.incoherentReason ?? 'Vínculo do sinal incoerente.');
+      continue;
+    }
+
+    let credit = 0n;
+    if (!isSharedDeal) {
+      credit = appliesToShow ? r.amountCents : 0n;
+    } else if (r.attributions && Object.keys(r.attributions).length > 0) {
+      const sumAttr = Object.values(r.attributions).reduce((a, b) => a + b, 0n);
+      if (sumAttr > r.amountCents) {
+        receiptIssues.push('Atribuições do depósito excedem o recebimento efetivo.');
+        continue;
+      }
+      credit = r.attributions[input.showId] ?? 0n;
+      if (credit > 0n && !appliesToShow) {
+        receiptIssues.push('Atribuição histórica fora do escopo confirmado do sinal.');
+      }
+      if (sumAttr < r.amountCents && appliesToShow) {
+        receiptIssues.push('Depósito do pacote com saldo ainda não atribuído entre apresentações.');
+      }
+    } else if (scopeIds.length === 1 && scopeIds[0] === input.showId) {
+      credit = r.amountCents;
+    } else if (r.originShowId === input.showId) {
+      credit = r.amountCents;
+    } else if (appliesToShow) {
+      receiptIssues.push('Depósito do pacote com atribuição a conferir entre as apresentações.');
+    }
+
+    if (credit > 0n) {
+      const custodianTeam = r.holderTeamId ?? (r.book === 'INTERNAL' ? input.nineTeamId : null);
+      const isCrossCustody = Boolean(isMixedMultiTeamDeal && custodianTeam && custodianTeam !== input.operatingTeamId);
+      if (r.book === 'UNKNOWN') {
+        receiptIssues.push('Confira onde o recebimento foi recebido (caixa interno ou externo).');
+      } else if (isNineContext && input.effectiveScope === 'INTERNAL' && r.book === 'EXTERNAL' && !isMixedMultiTeamDeal) {
+        receiptIssues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
+      } else if (isNineContext && input.effectiveScope === 'INTERNAL' && !isCrossCustody) {
+        const holderMatches = input.payerIsNineOrg
+          ? r.holderIsNineOrg
+          : Boolean(input.payerPersonId && r.holderPersonId === input.payerPersonId);
+        if (!holderMatches) {
+          receiptIssues.push('Confira o titular efetivo do recebimento em relação ao pagador do Show.');
+        }
+      }
+      if (isCrossCustody) {
+        externalHeldForThisShowCents += credit;
+      }
+      attributedReceipts.push({
+        receiptId: r.id,
+        amountCents: credit,
+        book: r.book,
+        holderIsNineOrg: r.holderIsNineOrg,
+        holderPersonId: r.holderPersonId,
+        holderTeamId: custodianTeam,
+        receivedAt: r.receivedAt,
+      });
+    }
+  }
+
+  for (const sig of input.signals) {
+    if (sig.scopeShowIds.includes(input.showId) && sig.status === 'PENDING') {
+      receiptIssues.push('Confira o sinal informado antes do fechamento.');
+    }
+    if (sig.scopeShowIds.includes(input.showId) && sig.incoherent) {
+      receiptIssues.push(sig.incoherentReason ?? 'Confira o vínculo do sinal.');
+    }
+  }
+
+  const inboundToOperating = input.activeTransfers.filter(
+    t => t.toTeamId === input.operatingTeamId && (!t.showId || t.showId === input.showId),
+  );
+  const inboundTransferToShowCents = inboundToOperating
+    .filter(t => !t.holderDivergent)
+    .reduce((acc, t) => acc + t.amountCents, 0n);
+  const divergentInboundTransferCents = inboundToOperating
+    .filter(t => t.holderDivergent)
+    .reduce((acc, t) => acc + t.amountCents, 0n);
+  const pendingInboundTransferCents =
+    externalHeldForThisShowCents > inboundTransferToShowCents
+      ? externalHeldForThisShowCents - inboundTransferToShowCents
+      : 0n;
+
+  return {
+    attributedReceipts,
+    refundedForShowCents,
+    finesReceivedForShowCents,
+    finesPaidForShowCents,
+    externalHeldForThisShowCents,
+    inboundTransferToShowCents,
+    pendingInboundTransferCents,
+    divergentInboundTransferCents,
+    receiptIssues,
+  };
+}
+
 export function computeShowFinancePosition(input: ShowEconomicInput) {
   const { terms, grossCents, phase } = input;
   const isCanceled = phase === 'CANCELED';

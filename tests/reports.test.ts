@@ -345,3 +345,97 @@ test('Escala sintética isolada · 1.200 apresentações reconciliadas em centav
   assert.equal(model.metrics.cancel.entries.length, 60);
   console.log(`Escala sintética Relatórios: 1.200 apresentações processadas em ${elapsedMs.toFixed(1)} ms (ambiente local, não certificação de carga).`);
 });
+
+test('E0 (E74-R01/R02) · paridade ADV17 retenção 1500 (2000-500), fatias 600/400 e ordem invariante', async () => {
+  const { computeShowFinancePosition, computeTeamFeeSummary, resolveShowReceiptAndTransferInputs } = await import('../src/domain/finance');
+
+  // 1) Retenção 1500 (2000 recebido - 500 devolvido) em Show cancelado não pode ser tratada como devolução integral!
+  const retentionFacts = resolveShowReceiptAndTransferInputs({
+    showId: 's-ret',
+    dealShowIds: ['s-ret'],
+    showFinanceTeams: new Map([['s-ret', 't-nine']]),
+    receiptInputs: [
+      { id: 'r1', kind: 'RECEIPT', signalEvidenceId: null, installmentId: null, amountCents: 200000n, receivedAt: '2026-12-01', book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine', holderTeamId: 't-nine', originShowId: 's-ret', splitGroupId: null, note: null, voided: false, attributions: null },
+      { id: 'r2', kind: 'REFUND', signalEvidenceId: null, installmentId: null, amountCents: 50000n, receivedAt: '2026-12-02', book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine', holderTeamId: 't-nine', originShowId: 's-ret', splitGroupId: null, note: null, voided: false, attributions: null },
+    ],
+    signals: [],
+    activeTransfers: [],
+    operatingTeamId: 't-nine',
+    nineTeamId: 't-nine',
+    effectiveScope: 'INTERNAL',
+    payerIsNineOrg: true,
+    payerPersonId: null,
+  });
+  const baseInput = {
+    showId: 's-ret',
+    phase: 'CANCELED' as const,
+    confirmed: true,
+    grossCents: 1000000n,
+    commercialComposition: 'FEE' as const,
+    commercialFeeCents: null,
+    commercialLogisticsCents: null,
+    careerRule: null,
+    careerPayeeMeta: new Map(),
+    costs: [{ id: 'c1', name: 'Custo real', kind: 'EXPENSE' as const, amountCents: 20000n, funding: 'DUE' as const, costCategory: 'UNCLASSIFIED' as const, hasPayee: true, removed: false, payments: [] }],
+    obligationPayments: [],
+    teamFeeSummary: computeTeamFeeSummary(null, null, [], false),
+    operatingTeamId: 't-nine',
+    isNineContext: true,
+    ...retentionFacts,
+  };
+  const posPending = computeShowFinancePosition({
+    ...baseInput,
+    terms: {
+      scope: 'INTERNAL', payerIsNineOrg: true, payerPersonId: null, payerName: 'Nine',
+      holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine',
+      feeUnits: 1000n, feeIsNineOrg: true, feePersonId: null, feeCreditorName: 'Nine', feeCreditorDestination: null, feeCreditorDestinationType: null, feeSpecific: false,
+      commissionUnits: 500n, commissionPersonId: 'u-ana', commissionCreditorName: 'Ana', commissionCreditorDestination: null, commissionCreditorDestinationType: null, commissionSpecific: false,
+      compositionMode: 'FEE', baseFeeCents: null, logisticsBudgetCents: null,
+      canceledTermsConfirmed: false, canceledFeeCents: null, canceledCommissionCents: null,
+    },
+  });
+  assert.equal(posPending.isCanceledFullyRefunded, false, 'Retenção de 1500 nunca é devolução integral');
+  assert.equal(posPending.canceledNeedsResolution, true);
+  assert.equal(posPending.baseFeeCents, 150000n);
+  assert.equal(posPending.resultCents, 130000n, '1500 retido - 200 custo = 1300 provisório');
+
+  const posResolved = computeShowFinancePosition({
+    ...baseInput,
+    terms: {
+      scope: 'INTERNAL', payerIsNineOrg: true, payerPersonId: null, payerName: 'Nine',
+      holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine',
+      feeUnits: 1000n, feeIsNineOrg: true, feePersonId: null, feeCreditorName: 'Nine', feeCreditorDestination: null, feeCreditorDestinationType: null, feeSpecific: false,
+      commissionUnits: 500n, commissionPersonId: 'u-ana', commissionCreditorName: 'Ana', commissionCreditorDestination: null, commissionCreditorDestinationType: null, commissionSpecific: false,
+      compositionMode: 'FEE', baseFeeCents: null, logisticsBudgetCents: null,
+      canceledTermsConfirmed: true, canceledFeeCents: 15000n, canceledCommissionCents: 10000n,
+    },
+  });
+  assert.equal(posResolved.canceledNeedsResolution, false);
+  assert.equal(posResolved.feeCents, 15000n);
+  assert.equal(posResolved.commissionCents, 10000n);
+  assert.equal(posResolved.resultCents, 105000n, '1500 - 200 - 150 - 100 = 1050 exato');
+
+  // 2) E74-R02: fatias explícitas 600/400 + parcela global sem imputar ao 1º Show + invariância de ordem
+  const sA = makeShow({ id: 's-a', dealId: 'd-pkg', artistId: 'art-a', artistName: 'Artista A', uf: 'SP', city: 'São Paulo', grossCents: null, baseCacheCents: null, dealTotalCents: 1000000n, priceMode: 'PACKAGE', showCountInDeal: 2 });
+  const sB = makeShow({ id: 's-b', dealId: 'd-pkg', artistId: 'art-b', artistName: 'Artista B', uf: 'RJ', city: 'Rio', grossCents: null, baseCacheCents: null, dealTotalCents: 1000000n, priceMode: 'PACKAGE', showCountInDeal: 2 });
+  const deal = makeDeal('d-pkg', [sA, sB], { priceMode: 'PACKAGE', dealTotalCents: 1000000n, datedInstallmentsTotalCents: 500000n });
+  const recA = { id: 'rec:s:s-a', dealId: 'd-pkg', showId: 's-a', showTitle: 'Show A', artistId: 'art-a', artistName: 'Artista A', ownerPersonId: 'u-ana', ownerName: 'Ana', uf: 'SP', city: 'São Paulo', venueId: 'v-1', venueName: 'Casa 1', teamId: 't-nine', teamName: 'Nine', isFullNineArtist: true, isNineSold: true, kind: 'RECEIPT' as const, amountCents: 60000n, date: '2026-10-12', book: 'INTERNAL' as const, holderTeamId: 't-nine', holderLabel: 'Nine', unattributed: false, unattributedAmountCents: 0n };
+  const recB = { id: 'rec:s:s-b', dealId: 'd-pkg', showId: 's-b', showTitle: 'Show B', artistId: 'art-b', artistName: 'Artista B', ownerPersonId: 'u-ana', ownerName: 'Ana', uf: 'RJ', city: 'Rio', venueId: 'v-1', venueName: 'Casa 1', teamId: 't-nine', teamName: 'Nine', isFullNineArtist: true, isNineSold: true, kind: 'RECEIPT' as const, amountCents: 40000n, date: '2026-10-12', book: 'INTERNAL' as const, holderTeamId: 't-nine', holderLabel: 'Nine', unattributed: false, unattributedAmountCents: 0n };
+  const instGlobal = { id: 'inst-1', dealId: 'd-pkg', showId: null, showTitle: 'Cliente 1', artistId: null, artistName: 'Pacote (2 apresentações)', ownerPersonId: 'u-ana', ownerName: 'Ana', uf: '', city: '', venueId: null, venueName: 'Pacote (previsão global)', teamId: 't-nine', teamName: 'Nine', isFullNineArtist: true, isNineSold: true, dueDate: '2026-10-25', amountCents: 500000n, allCanceled: false };
+
+  const dsFwd = emptyDataset({ deals: [deal], shows: [sA, sB], receipts: [recA, recB], installments: [instGlobal] });
+  const dsRev = emptyDataset({ deals: [deal], shows: [sB, sA], receipts: [recB, recA], installments: [instGlobal] });
+  const allFwd = buildReportsModel(dsFwd, makeFilters());
+  const allRev = buildReportsModel(dsRev, makeFilters());
+  assert.equal(allFwd.metrics.clientReceipts.valueCents, 100000n);
+  assert.equal(allRev.metrics.clientReceipts.valueCents, 100000n);
+  assert.equal(allFwd.metrics.plan.valueCents, 500000n);
+  assert.equal(allFwd.metrics.unknownPlan.valueCents, 500000n);
+
+  const onlyA = buildReportsModel(dsFwd, makeFilters({ artistId: 'art-a' }));
+  const onlyB = buildReportsModel(dsRev, makeFilters({ artistId: 'art-b' }));
+  assert.equal(onlyA.metrics.clientReceipts.valueCents, 60000n, 'Filtro A mostra só fatia 600');
+  assert.equal(onlyB.metrics.clientReceipts.valueCents, 40000n, 'Filtro B mostra só fatia 400');
+  assert.equal(onlyA.metrics.plan.valueCents, 0n, 'Parcela global não imputada ao Artista A');
+  assert.equal(onlyA.metrics.unknownPlan.valueCents, 0n, 'Saldo global sem data não imputado ao Artista A');
+});

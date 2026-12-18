@@ -1402,7 +1402,7 @@ function buildCoreMetrics(
             : 'Multa paga',
     amountCents: r.amountCents,
     unitCount: 1,
-    groupKey: r.artistId ?? r.dealId,
+    groupKey: r.artistId ?? (r.unattributed ? 'pacote:pendente' : r.dealId),
     artistId: r.artistId,
     artistName: r.artistName,
     sellerName: isArtist || isProducer ? null : r.ownerName,
@@ -1432,7 +1432,7 @@ function buildCoreMetrics(
     kind: 'Previsão negociada',
     amountCents: i.amountCents,
     unitCount: 1,
-    groupKey: i.artistId ?? i.dealId,
+    groupKey: i.artistId ?? 'pacote:global',
     artistId: i.artistId,
     artistName: i.artistName,
     sellerName: isArtist || isProducer ? null : i.ownerName,
@@ -1443,7 +1443,7 @@ function buildCoreMetrics(
     href: i.showId && canSeeFinance ? `/financeiro/${i.showId}` : null,
   }));
 
-  // Saldo contratado sem previsão datada (M21 — posição vigente da coorte!)
+  // Saldo contratado sem previsão datada (M21 — posição vigente da coorte, sem imputar pacote global ao primeiro Show!)
   const cohortDealIds = new Set(soldActive.map(s => s.dealId));
   const unknownPlanEntries: ReportEntry[] = [];
   for (const dealId of [...cohortDealIds].sort()) {
@@ -1451,25 +1451,47 @@ function buildCoreMetrics(
     if (!deal || deal.allCanceled || deal.dealTotalCents === null) continue;
     const gap = deal.dealTotalCents > deal.datedInstallmentsTotalCents ? deal.dealTotalCents - deal.datedInstallmentsTotalCents : 0n;
     if (gap <= 0n) continue;
-    const rep = deal.shows[0];
+    const isSingle = deal.shows.length === 1;
+    const rep = isSingle ? deal.shows[0] : null;
+    if (
+      !factMatchesFilters(
+        {
+          artistId: rep?.artistId ?? null,
+          artistName: rep ? rep.artistName : `Pacote (${deal.shows.length} apresentações)`,
+          ownerPersonId: deal.ownerPersonId,
+          ownerName: deal.ownerName,
+          uf: rep?.uf ?? '',
+          city: rep?.city ?? '',
+          venueId: rep?.venueId ?? null,
+          venueName: rep ? rep.venueName : 'Pacote (previsão global)',
+          teamId: deal.teamId,
+          showTitle: rep ? rep.title : deal.clientName,
+          isFullNineArtist: rep ? rep.isFullNineArtist : deal.shows.some(s => s.isFullNineArtist),
+          isNineSold: rep ? rep.isNineSold : deal.commercialOrigin === 'NINE' || deal.shows.some(s => s.isNineSold),
+        },
+        f,
+      )
+    ) {
+      continue;
+    }
     unknownPlanEntries.push({
       id: `unplan:${deal.id}`,
       showId: rep?.id ?? null,
       dealId: deal.id,
-      label: rep ? `${rep.artistName} · ${rep.title}` : deal.clientName,
+      label: rep ? `${rep.artistName} · ${rep.title}` : `Pacote (${deal.shows.length} apresentações) · ${deal.clientName || 'Acordo'}`,
       sublabel: 'Saldo sem data definida',
       date: deal.saleDate,
       kind: 'Saldo sem previsão datada',
       amountCents: gap,
       unitCount: 1,
-      groupKey: deal.id,
+      groupKey: rep ? rep.artistId : 'pacote:global',
       artistId: rep?.artistId ?? null,
-      artistName: rep?.artistName ?? 'Pacote',
-      sellerName: rep?.ownerName ?? null,
+      artistName: rep ? rep.artistName : `Pacote (${deal.shows.length} apresentações)`,
+      sellerName: isArtist || isProducer ? null : deal.ownerName,
       teamName: deal.teamName,
       uf: rep?.uf ?? '',
       city: rep?.city ?? '',
-      venueName: rep?.venueName ?? '',
+      venueName: rep ? rep.venueName : 'Pacote (previsão global)',
       href: rep && canSeeFinance ? `/financeiro/${rep.id}` : null,
     });
   }
@@ -1546,14 +1568,14 @@ function buildCoreMetrics(
       venueName: p.venueName,
       href: canSeeFinance ? `/financeiro/${p.showId}` : null,
     }));
-  const feeDueEntries: ReportEntry[] = soldActive
-    .filter(s => s.isNineManagedFinance || s.feeDueCents !== null)
+  const feeDueEntries: ReportEntry[] = confirmedInSale
+    .filter(s => (s.isNineManagedFinance || s.feeDueCents !== null) && (s.effectivePhase !== 'CANCELED' || (s.feeDueCents ?? 0n) > 0n))
     .map(s => ({
       id: `feedue:${s.id}`,
       showId: s.id,
       dealId: s.dealId,
       label: `${s.artistName} · ${s.title}`,
-      sublabel: 'Fee devido na coorte',
+      sublabel: s.effectivePhase === 'CANCELED' ? 'Fee confirmado em cancelamento com retenção' : 'Fee devido na coorte',
       date: s.saleDate,
       kind: 'Fee devido',
       amountCents: s.feeDueCents,
@@ -1568,14 +1590,18 @@ function buildCoreMetrics(
       venueName: s.venueName,
       href: canSeeFinance ? `/financeiro/${s.id}` : null,
     }));
-  const feeOpenEntries: ReportEntry[] = soldActive
-    .filter(s => (s.isNineManagedFinance || s.feeOpenCents !== null) && (s.feeOpenCents === null || s.feeOpenCents > 0n))
+  const feeOpenEntries: ReportEntry[] = confirmedInSale
+    .filter(
+      s =>
+        (s.isNineManagedFinance || s.feeOpenCents !== null) &&
+        (s.effectivePhase !== 'CANCELED' ? (s.feeOpenCents === null || s.feeOpenCents > 0n) : (s.feeOpenCents ?? 0n) > 0n),
+    )
     .map(s => ({
       id: `feeopen:${s.id}`,
       showId: s.id,
       dealId: s.dealId,
       label: `${s.artistName} · ${s.title}`,
-      sublabel: 'Posição vigente da coorte',
+      sublabel: s.effectivePhase === 'CANCELED' ? 'Fee pendente em cancelamento com retenção' : 'Posição vigente da coorte',
       date: s.saleDate,
       kind: 'Fee pendente',
       amountCents: s.feeOpenCents,
@@ -1660,14 +1686,14 @@ function buildCoreMetrics(
   }));
 
   const commDueEntries: ReportEntry[] = (dataset.canViewAllCommissions
-    ? soldActive.filter(s => s.commissionDueCents !== null)
+    ? confirmedInSale.filter(s => s.commissionDueCents !== null && (s.effectivePhase !== 'CANCELED' || s.commissionDueCents > 0n))
     : []
   ).map(s => ({
     id: `commdue:${s.id}`,
     showId: s.id,
     dealId: s.dealId,
     label: `${s.artistName} · ${s.title}`,
-    sublabel: s.commissionCreditorName ?? 'Credor comercial',
+    sublabel: s.effectivePhase === 'CANCELED' ? `${s.commissionCreditorName ?? 'Credor comercial'} · retenção` : (s.commissionCreditorName ?? 'Credor comercial'),
     date: s.saleDate,
     kind: 'Comissão devida',
     amountCents: s.commissionDueCents,
@@ -1684,7 +1710,7 @@ function buildCoreMetrics(
   }));
 
   const commEstEntries: ReportEntry[] = (dataset.canViewAllCommissions
-    ? soldActive.filter(s => s.commissionEstimatedCents !== null)
+    ? confirmedInSale.filter(s => s.commissionEstimatedCents !== null && (s.effectivePhase !== 'CANCELED' || s.commissionEstimatedCents > 0n))
     : []
   ).map(s => ({
     id: `commest:${s.id}`,

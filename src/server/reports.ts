@@ -12,15 +12,18 @@ import {
   computeShowFinancePosition,
   computeTeamFeeSummary,
   resolveActiveCareerRule,
+  resolveShowEconomicRuleDate,
+  resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
+  type ReceiptInput,
 } from '@/domain/finance';
 import {
   artistsForAction,
   canOpenShowFinance,
   membershipsAt,
 } from '@/domain/policy';
-import { computeEntryBalance } from '@/domain/production';
+import { computeEntryBalance, type ProductionMode } from '@/domain/production';
 import {
   buildCsvDocument,
   buildReportsModel,
@@ -419,14 +422,33 @@ export async function getReportsPayload(
         },
         receipts: {
           where: { voidedAt: null },
-          include: {
-            attributions: { orderBy: [{ version: 'desc' }], take: 1 },
+          select: {
+            id: true,
+            kind: true,
+            amountCents: true,
+            receivedAt: true,
+            book: true,
+            holderIsNineOrg: true,
+            holderPersonId: true,
+            holderTeamId: true,
+            signalEvidenceId: true,
+            installmentId: true,
+            originShowId: true,
+            splitGroupId: true,
+            attributions: { orderBy: [{ version: 'desc' }], take: 1, select: { values: true } },
           },
           orderBy: [{ receivedAt: 'asc' }],
         },
         teamTransfers: {
           where: { voidedAt: null },
-          include: {
+          select: {
+            id: true,
+            showId: true,
+            fromTeamId: true,
+            toTeamId: true,
+            amountCents: true,
+            transferredAt: true,
+            holderDivergent: true,
             fromTeam: { select: { id: true, name: true } },
             toTeam: { select: { id: true, name: true } },
           },
@@ -447,11 +469,49 @@ export async function getReportsPayload(
             },
             economicTerms: {
               orderBy: [{ version: 'desc' }],
-              include: { team: { select: { id: true, name: true } } },
+              select: {
+                teamId: true,
+                scope: true,
+                soldDate: true,
+                explicitRule: true,
+                careerRuleId: true,
+                payerIsNineOrg: true,
+                payerPersonId: true,
+                holderIsNineOrg: true,
+                holderPersonId: true,
+                feeUnits: true,
+                feeIsNineOrg: true,
+                feePersonId: true,
+                feeSpecific: true,
+                commissionUnits: true,
+                commissionPersonId: true,
+                commissionSpecific: true,
+                compositionMode: true,
+                baseFeeCents: true,
+                logisticsBudgetCents: true,
+                canceledTermsConfirmed: true,
+                canceledFeeCents: true,
+                canceledCommissionCents: true,
+                team: { select: { id: true, name: true } },
+              },
             },
             obligationPayments: {
               where: { voidedAt: null },
-              include: {
+              select: {
+                id: true,
+                teamId: true,
+                obligationKind: true,
+                obligationKey: true,
+                settlementType: true,
+                amountCents: true,
+                coverageKind: true,
+                coverageCents: true,
+                paidAt: true,
+                recipientPersonId: true,
+                recipientName: true,
+                creditorPersonId: true,
+                creditorIsNineOrg: true,
+                divergence: true,
                 team: { select: { id: true, name: true } },
                 creditorPerson: { select: { id: true, name: true } },
               },
@@ -459,11 +519,32 @@ export async function getReportsPayload(
             },
             productionEntries: {
               where: { removedAt: null },
-              include: {
+              select: {
+                id: true,
+                ownerTeamId: true,
+                description: true,
+                kind: true,
+                amountCents: true,
+                funding: true,
+                costCategory: true,
+                payeeIsNineOrg: true,
+                receiverPersonId: true,
+                payeeNameFree: true,
+                personId: true,
+                payeeNameSnapshot: true,
                 person: { select: { id: true, name: true } },
                 receiverPerson: { select: { id: true, name: true } },
                 payments: {
                   where: { voidedAt: null },
+                  select: {
+                    id: true,
+                    amountCents: true,
+                    divergence: true,
+                    alreadyPaid: true,
+                    paidAt: true,
+                    recipientPersonId: true,
+                    recipientName: true,
+                  },
                   orderBy: [{ paidAt: 'asc' }],
                 },
               },
@@ -471,14 +552,40 @@ export async function getReportsPayload(
             teamFeeRules: {
               orderBy: [{ version: 'desc' }],
               take: 1,
+              select: {
+                mode: true,
+                fixedAmountCents: true,
+                percentUnits: true,
+                debtorTeamId: true,
+              },
             },
             teamFeeEntries: {
               where: { voidedAt: null },
-              include: { debtorTeam: { select: { id: true, name: true } } },
+              select: {
+                id: true,
+                debtorTeamId: true,
+                amountCents: true,
+                status: true,
+                conferenceStatus: true,
+                holderIsNineOrg: true,
+                holderPersonId: true,
+                holderDivergent: true,
+                paidAt: true,
+                debtorTeam: { select: { id: true, name: true } },
+              },
               orderBy: [{ paidAt: 'asc' }],
             },
             financialClosures: {
               orderBy: [{ version: 'desc' }],
+              select: {
+                teamId: true,
+                version: true,
+                closedAt: true,
+                reviewOpen: true,
+                resultCents: true,
+                snapshot: true,
+                artistDocumentId: true,
+              },
             },
           },
           orderBy: [{ id: 'asc' }],
@@ -532,20 +639,49 @@ export async function getReportsPayload(
   const hasManagerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER'));
   const hasSellerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'SELLER'));
 
-  const canSeeShowInView = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
+  const hasShowFinanceScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
+    if (isAdmin) return true;
+    if (!isTeam || !activeTeamId) return false;
     const finTeamId = resolveShowFinanceTeamIdLocal(show);
+    if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
+      return finTeamId === nineTeamId || deal.teamId === nineTeamId || show.artistTeamId === nineTeamId;
+    }
+    return finTeamId === activeTeamId && teamFinanceArtists.has(show.artistId);
+  };
+
+  const hasShowCommercialScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
+    if (isAdmin) return true;
+    if (!isTeam || !activeTeamId) return false;
+    if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
+      return deal.teamId === nineTeamId || show.artistTeamId === nineTeamId;
+    }
+    return deal.teamId === activeTeamId && teamCommercialArtists.has(show.artistId);
+  };
+
+  const hasShowProductionScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
+    if (isAdmin) return true;
+    if (!isTeam || !activeTeamId) return false;
+    const finTeamId = resolveShowFinanceTeamIdLocal(show);
+    if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
+      return show.productionTeamId === nineTeamId || finTeamId === nineTeamId || show.artistTeamId === nineTeamId;
+    }
+    return (show.productionTeamId === activeTeamId || show.artistTeamId === activeTeamId) && teamProductionArtists.has(show.artistId);
+  };
+
+  const hasFullDealFinanceScope = (deal: typeof dealsRaw[number]): boolean =>
+    deal.shows.length > 0 && deal.shows.every(s => hasShowFinanceScope(deal, s));
+
+  const hasFullDealReadScope = (deal: typeof dealsRaw[number]): boolean =>
+    deal.shows.length > 0 && deal.shows.every(s => hasShowFinanceScope(deal, s) || hasShowCommercialScope(deal, s));
+
+  const canSeeShowInView = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
     if (isAdmin) return true;
     if (isTeam && activeTeamId) {
-      if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
-        return finTeamId === nineTeamId || deal.teamId === nineTeamId || show.artistTeamId === nineTeamId;
-      }
-      const belongsTeam = finTeamId === activeTeamId || deal.teamId === activeTeamId || show.artistTeamId === activeTeamId || show.productionTeamId === activeTeamId;
-      if (!belongsTeam) return false;
-      const inArtistScope =
-        teamFinanceArtists.has(show.artistId) ||
-        teamCommercialArtists.has(show.artistId) ||
-        teamProductionArtists.has(show.artistId);
-      return inArtistScope;
+      return (
+        hasShowFinanceScope(deal, show) ||
+        hasShowCommercialScope(deal, show) ||
+        hasShowProductionScope(deal, show)
+      );
     }
     if (isSeller) {
       return deal.ownerPersonId === personId;
@@ -601,6 +737,30 @@ export async function getReportsPayload(
       return acc;
     }, 0n);
 
+    const receiptInputs: ReceiptInput[] = deal.receipts.map(r => ({
+      id: r.id,
+      kind: r.kind,
+      amountCents: r.amountCents,
+      receivedAt: r.receivedAt,
+      book: r.book,
+      holderIsNineOrg: r.holderIsNineOrg,
+      holderPersonId: r.holderPersonId,
+      holderTeamId: r.holderTeamId,
+      holderName:
+        r.book === 'INTERNAL'
+          ? (r.holderIsNineOrg ? 'Nine Shows' : (personNameMap.get(r.holderPersonId ?? '') ?? 'Pessoa'))
+          : r.book === 'EXTERNAL'
+            ? (teamNameMap.get(r.holderTeamId ?? '') ?? 'Equipe')
+            : 'Não identificado',
+      signalEvidenceId: r.signalEvidenceId,
+      installmentId: r.installmentId,
+      originShowId: r.originShowId,
+      splitGroupId: r.splitGroupId,
+      note: null,
+      voided: false,
+      attributions: parseMoneyMapJson(r.attributions[0]?.values),
+    }));
+
     const receiptAccount = computeDealReceiptAccount({
       dealTotalCents: dealTotal,
       showIds: deal.shows.map(s => s.id),
@@ -622,30 +782,12 @@ export async function getReportsPayload(
           latestConferenceStatus: ev.checkStatus,
           latestConferenceNote: null,
         })),
-      receipts: deal.receipts.map(r => ({
-        id: r.id,
-        kind: r.kind,
-        amountCents: r.amountCents,
-        receivedAt: r.receivedAt,
-        book: r.book,
-        holderIsNineOrg: r.holderIsNineOrg,
-        holderPersonId: r.holderPersonId,
-        holderTeamId: r.holderTeamId,
-        holderName:
-          r.book === 'INTERNAL'
-            ? (r.holderIsNineOrg ? 'Nine Shows' : (personNameMap.get(r.holderPersonId ?? '') ?? 'Pessoa'))
-            : r.book === 'EXTERNAL'
-              ? (teamNameMap.get(r.holderTeamId ?? '') ?? 'Equipe')
-              : 'Não identificado',
-        signalEvidenceId: r.signalEvidenceId,
-        installmentId: r.installmentId,
-        originShowId: r.originShowId,
-        splitGroupId: null,
-        note: r.note,
-        voided: false,
-        attributions: parseMoneyMapJson(r.attributions[0]?.values),
-      })),
+      receipts: receiptInputs,
     });
+
+    const showFinanceTeamMap = new Map(deal.shows.map(s => [s.id, resolveShowFinanceTeamIdLocal(s)]));
+    const dealShowIds = deal.shows.map(s => s.id);
+    const showById = new Map(deal.shows.map(s => [s.id, s]));
 
     const visibleShowsForDeal = deal.shows.filter(s => canSeeShowInView(deal, s));
 
@@ -704,7 +846,7 @@ export async function getReportsPayload(
       }
     }
 
-    // Coleta Minhas Comissões (UX4-COM-01 + G08) para qualquer Show onde personId seja credor OU destinatário efetivo!
+    // Coleta Minhas Comissões (UX4-COM-01 + G08 + E74-R01 paridade canônica por livro!)
     for (const s of deal.shows) {
       if (!s.confirmedEvidenceId) continue;
       const finTeamId = resolveShowFinanceTeamIdLocal(s);
@@ -715,20 +857,68 @@ export async function getReportsPayload(
           : s.confirmedEvidence
             ? toCivilSaoPaulo(s.confirmedEvidence.recordedAt)
             : null;
-      const matchingTerms = s.economicTerms.find(t => t.commissionPersonId === personId);
+      const matchingTerms = s.economicTerms.find(t => t.teamId === finTeamId && t.commissionPersonId === personId)
+        ?? s.economicTerms.find(t => t.commissionPersonId === personId);
       const matchingPayments = s.obligationPayments.filter(
         p => p.obligationKind === 'COMMISSION' && (p.creditorPersonId === personId || p.recipientPersonId === personId),
       );
-      const isDefaultOwnerCreditor = deal.ownerPersonId === personId && (!s.economicTerms[0]?.commissionPersonId || s.economicTerms[0]?.commissionPersonId === personId);
+      const finBookTerms = s.economicTerms.find(t => t.teamId === finTeamId) ?? null;
+      const isDefaultOwnerCreditor =
+        deal.ownerPersonId === personId &&
+        (!finBookTerms?.commissionPersonId || finBookTerms.commissionPersonId === personId);
       if (!matchingTerms && matchingPayments.length === 0 && !isDefaultOwnerCreditor) continue;
 
       const operatingTeamId =
         matchingTerms?.teamId ??
         matchingPayments[0]?.teamId ??
         finTeamId;
+      const isOperatingNine = operatingTeamId === nineTeamId;
       const termsForTeam = s.economicTerms.find(t => t.teamId === operatingTeamId) ?? null;
+      const firstSignal = receiptAccount.signals.find(sig => sig.scopeShowIds.includes(s.id));
+      const ruleDate = resolveShowEconomicRuleDate({
+        latestTermsSoldDate: termsForTeam?.soldDate,
+        confirmedAt: s.confirmedAt,
+        firstSignalPaidAt: firstSignal?.paidAt,
+        createdAt: s.createdAt,
+      });
       const artistRules = rulesByArtist.get(s.artistId) ?? [];
-      const activeRule = resolveActiveCareerRule(artistRules, s.commercialDate ?? saleDate ?? today);
+      const activeRule = resolveActiveCareerRule(
+        artistRules,
+        ruleDate,
+        termsForTeam?.explicitRule ? termsForTeam.careerRuleId : null,
+      );
+      const defaultScope: ProductionMode =
+        s.financeMode !== 'UNASSIGNED'
+          ? s.financeMode
+          : s.productionMode !== 'UNASSIGNED'
+            ? s.productionMode
+            : isOperatingNine
+              ? 'INTERNAL'
+              : 'EXTERNAL';
+      const effectiveScope = termsForTeam?.scope ?? defaultScope;
+      const payerIsNineOrg = termsForTeam ? termsForTeam.payerIsNineOrg : isOperatingNine && !activeRule?.defaultPayerPersonId;
+      const payerPersonId = termsForTeam
+        ? termsForTeam.payerPersonId
+        : (!payerIsNineOrg ? (activeRule?.defaultPayerPersonId ?? null) : null);
+      const holderIsNineOrg = termsForTeam ? termsForTeam.holderIsNineOrg : isOperatingNine && !activeRule?.defaultHolderPersonId;
+      const holderPersonId = termsForTeam
+        ? termsForTeam.holderPersonId
+        : (!holderIsNineOrg ? (activeRule?.defaultHolderPersonId ?? null) : null);
+
+      const canonicalFacts = resolveShowReceiptAndTransferInputs({
+        showId: s.id,
+        dealShowIds,
+        showFinanceTeams: showFinanceTeamMap,
+        receiptInputs,
+        signals: receiptAccount.signals,
+        activeTransfers: deal.teamTransfers,
+        operatingTeamId,
+        nineTeamId,
+        effectiveScope,
+        payerIsNineOrg,
+        payerPersonId,
+      });
+
       const gross =
         deal.shows.length === 1
           ? (resolveShowValue(s) ?? dealTotal)
@@ -748,6 +938,52 @@ export async function getReportsPayload(
           removed: false,
           payments: e.payments.map(p => ({ amountCents: p.amountCents, divergence: p.divergence, voided: false, alreadyPaid: p.alreadyPaid })),
         }));
+      const isExtManaged = s.financeMode === 'EXTERNAL' || (s.financeMode === 'UNASSIGNED' && s.artistTeamId !== nineTeamId);
+      const calcBaseOwn =
+        termsForTeam?.compositionMode === 'FEE' || termsForTeam?.compositionMode === 'CLIENT_LOGISTICS'
+          ? gross
+          : termsForTeam?.compositionMode === 'BREAKDOWN'
+            ? termsForTeam.baseFeeCents
+            : s.pricingComposition === 'FEE' || s.pricingComposition === 'CLIENT_LOGISTICS'
+              ? gross
+              : s.pricingComposition === 'BREAKDOWN'
+                ? s.feeCents
+                : s.feeCents;
+      const effTeamFeeRule = s.teamFeeRules[0]
+        ? {
+            mode: s.teamFeeRules[0].mode,
+            fixedAmountCents: s.teamFeeRules[0].fixedAmountCents,
+            percentUnits: s.teamFeeRules[0].percentUnits,
+            debtorTeamId: s.teamFeeRules[0].debtorTeamId ?? finTeamId,
+            source: 'SHOW_OVERRIDE' as const,
+          }
+        : activeRule && activeRule.defaultExternalFeeMode !== 'EXEMPT'
+          ? {
+              mode: activeRule.defaultExternalFeeMode,
+              fixedAmountCents: activeRule.defaultExternalFeeAmountCents,
+              percentUnits: activeRule.defaultExternalFeePercentUnits,
+              debtorTeamId: finTeamId,
+              source: 'ARTIST_DEFAULT' as const,
+            }
+          : null;
+      const ownTeamFeeSummary = !isOperatingNine
+        ? computeTeamFeeSummary(
+            effTeamFeeRule,
+            calcBaseOwn,
+            s.teamFeeEntries.map(e => ({
+              id: e.id,
+              amountCents: e.amountCents,
+              status: e.status,
+              conferenceStatus: e.conferenceStatus,
+              holderIsNineOrg: e.holderIsNineOrg,
+              holderPersonId: e.holderPersonId,
+              holderDivergent: e.holderDivergent,
+              voided: false,
+            })),
+            isExtManaged,
+          )
+        : computeTeamFeeSummary(null, null, [], false);
+
       const pos = computeShowFinancePosition({
         showId: s.id,
         phase: effPhase,
@@ -757,12 +993,12 @@ export async function getReportsPayload(
         commercialFeeCents: s.feeCents,
         commercialLogisticsCents: s.logisticsCents,
         terms: {
-          scope: termsForTeam?.scope ?? (operatingTeamId === nineTeamId ? 'INTERNAL' : 'EXTERNAL'),
-          payerIsNineOrg: termsForTeam?.payerIsNineOrg ?? operatingTeamId === nineTeamId,
-          payerPersonId: termsForTeam?.payerPersonId ?? null,
+          scope: effectiveScope,
+          payerIsNineOrg,
+          payerPersonId,
           payerName: 'Pagador',
-          holderIsNineOrg: termsForTeam?.holderIsNineOrg ?? operatingTeamId === nineTeamId,
-          holderPersonId: termsForTeam?.holderPersonId ?? null,
+          holderIsNineOrg,
+          holderPersonId,
           holderName: 'Titular',
           feeUnits: termsForTeam ? termsForTeam.feeUnits : (activeRule?.defaultFeeUnits ?? null),
           feeIsNineOrg: termsForTeam ? termsForTeam.feeIsNineOrg : !activeRule?.defaultFeePersonId,
@@ -803,24 +1039,25 @@ export async function getReportsPayload(
             destinationSnapshot: null,
             destinationTypeSnapshot: null,
             divergence: p.divergence,
-            note: p.note,
+            note: null,
             voided: false,
           })),
-        attributedReceipts: [],
-        refundedForShowCents: 0n,
-        finesReceivedForShowCents: 0n,
-        finesPaidForShowCents: 0n,
-        receiptIssues: [],
-        inboundTransferToShowCents: 0n,
-        pendingInboundTransferCents: 0n,
-        divergentInboundTransferCents: 0n,
-        teamFeeSummary: computeTeamFeeSummary(null, null, [], false),
+        attributedReceipts: canonicalFacts.attributedReceipts,
+        refundedForShowCents: canonicalFacts.refundedForShowCents,
+        finesReceivedForShowCents: canonicalFacts.finesReceivedForShowCents,
+        finesPaidForShowCents: canonicalFacts.finesPaidForShowCents,
+        receiptIssues: canonicalFacts.receiptIssues,
+        inboundTransferToShowCents: canonicalFacts.inboundTransferToShowCents,
+        pendingInboundTransferCents: canonicalFacts.pendingInboundTransferCents,
+        divergentInboundTransferCents: canonicalFacts.divergentInboundTransferCents,
+        teamFeeSummary: ownTeamFeeSummary,
         operatingTeamId,
-        isNineContext: operatingTeamId === nineTeamId,
+        isNineContext: isOperatingNine,
       });
       const commLine = pos.lines.find(l => l.kind === 'COMMISSION' && l.creditorPersonId === personId);
-      const paidForMe = matchingPayments.reduce((acc, p) => acc + p.amountCents, 0n);
-      const lastPaidDate = matchingPayments.length ? matchingPayments[matchingPayments.length - 1].paidAt : null;
+      const bookMatchingPayments = matchingPayments.filter(p => p.teamId === operatingTeamId);
+      const paidForMe = bookMatchingPayments.reduce((acc, p) => acc + p.amountCents, 0n);
+      const lastPaidDate = bookMatchingPayments.length ? bookMatchingPayments[bookMatchingPayments.length - 1].paidAt : null;
       const isRevoked = !membershipsAt(session.identity, operatingTeamId).some(m => m.active);
       ownCommissions.push({
         showId: s.id,
@@ -832,10 +1069,10 @@ export async function getReportsPayload(
         showDate: s.commercialDate,
         phase: effPhase,
         roleKind: commLine || (isDefaultOwnerCreditor && paidForMe === 0n) ? 'CREDITOR' : 'PAYEE',
-        estimatedCents: commLine ? commLine.dueCents : null,
-        dueCents: commLine ? commLine.dueCents : null,
+        estimatedCents: pos.canceledNeedsResolution ? null : (commLine ? commLine.dueCents : null),
+        dueCents: pos.canceledNeedsResolution ? null : (commLine ? commLine.dueCents : null),
         paidCents: paidForMe,
-        openCents: commLine ? commLine.remainingCents : null,
+        openCents: pos.canceledNeedsResolution ? null : (commLine ? commLine.remainingCents : null),
         lastPaidDate,
         canOpenFinance: canOpenShowFinance(session.identity, activeTeamId, toProductionAuthShow({ ...s, deal }, today)),
         revokedTeam: isRevoked && !session.identity.nineAdmin,
@@ -860,7 +1097,11 @@ export async function getReportsPayload(
       const isNineSold = deal.commercialOrigin === 'NINE' || deal.teamId === nineTeamId;
       const isNineManagedFinance = finTeamId === nineTeamId;
       const operatingTeamId = isAdmin ? finTeamId : (activeTeamId ?? finTeamId);
-      const hasBookAccess = isAdmin || operatingTeamId === finTeamId || (isTeam && activeTeamId === finTeamId);
+      const isOperatingNine = operatingTeamId === nineTeamId;
+      const showFinCap = hasShowFinanceScope(deal, s);
+      const showCommCap = hasShowCommercialScope(deal, s);
+      const showProdCap = hasShowProductionScope(deal, s);
+      const hasBookAccess = isAdmin || (isTeam && showFinCap && operatingTeamId === finTeamId);
 
       const gross =
         deal.shows.length === 1
@@ -868,14 +1109,25 @@ export async function getReportsPayload(
           : deal.priceMode === 'INDIVIDUAL'
             ? resolveShowValue(s)
             : (priceAttrMap?.[s.id] ?? resolveShowValue(s));
-      const latestTerms = s.economicTerms.find(t => t.teamId === operatingTeamId) ?? s.economicTerms[0] ?? null;
+      // E74-R01: nunca recorrer a economicTerms[0] de outro livro!
+      const latestTerms = s.economicTerms.find(t => t.teamId === operatingTeamId) ?? null;
+      const firstSignal = receiptAccount.signals.find(sig => sig.scopeShowIds.includes(s.id));
+      const ruleDate = resolveShowEconomicRuleDate({
+        latestTermsSoldDate: latestTerms?.soldDate,
+        confirmedAt: s.confirmedAt,
+        firstSignalPaidAt: firstSignal?.paidAt,
+        createdAt: s.createdAt,
+      });
       const artistRules = rulesByArtist.get(s.artistId) ?? [];
-      const activeRule = resolveActiveCareerRule(artistRules, s.commercialDate ?? saleDate ?? today);
-
-      const rawCosts = s.productionEntries.filter(e =>
-        isAdmin ? e.ownerTeamId === finTeamId || e.ownerTeamId === nineTeamId : e.ownerTeamId === activeTeamId,
+      const activeRule = resolveActiveCareerRule(
+        artistRules,
+        ruleDate,
+        latestTerms?.explicitRule ? latestTerms.careerRuleId : null,
       );
-      const costsKnown = isAdmin ? (finTeamId === nineTeamId || rawCosts.length > 0) : (activeTeamId === finTeamId || rawCosts.length > 0);
+
+      // E74-R01: nunca misturar custos/pagamentos de outra equipe dentro da mesma posição financeira!
+      const rawCosts = s.productionEntries.filter(e => e.ownerTeamId === operatingTeamId);
+      const costsKnown = hasBookAccess || (isProducer && rawCosts.length > 0);
       const costInputs = rawCosts.map(e => ({
         id: e.id,
         name: e.description,
@@ -888,22 +1140,22 @@ export async function getReportsPayload(
         payments: e.payments.map(p => ({ amountCents: p.amountCents, divergence: p.divergence, voided: false, alreadyPaid: p.alreadyPaid })),
       }));
 
-      const latestClosure =
-        s.financialClosures.find(c => c.teamId === operatingTeamId) ??
-        (isAdmin ? s.financialClosures[0] ?? null : null);
+      const latestClosure = s.financialClosures.find(c => c.teamId === operatingTeamId) ?? null;
 
-      const baseCacheGuess =
-        latestTerms?.compositionMode === 'BREAKDOWN' && latestTerms.baseFeeCents !== null
-          ? latestTerms.baseFeeCents
-          : latestTerms?.compositionMode === 'FEE'
-            ? gross
-            : s.pricingComposition === 'BREAKDOWN' || s.pricingComposition === 'CLIENT_LOGISTICS'
-              ? s.feeCents
-              : s.pricingComposition === 'FEE'
-                ? gross
-                : null;
+      const calcBaseForTeamFee = (() => {
+        if (latestTerms?.compositionMode === 'FEE' || latestTerms?.compositionMode === 'CLIENT_LOGISTICS') return gross;
+        if (latestTerms?.compositionMode === 'BREAKDOWN') return latestTerms.baseFeeCents;
+        if (s.pricingComposition === 'FEE' || s.pricingComposition === 'CLIENT_LOGISTICS') return gross;
+        if (s.pricingComposition === 'BREAKDOWN') return s.feeCents;
+        if (s.feeCents !== null) return s.feeCents;
+        return null;
+      })();
 
-      // Taxa externa (T03)
+      const isExternalManagedShow =
+        s.financeMode === 'EXTERNAL' ||
+        (s.financeMode === 'UNASSIGNED' && s.artistTeamId !== nineTeamId);
+
+      // Taxa externa (T03 — paridade com src/server/finance.ts L690-742)
       const teamFeeSummary = !isNineManagedFinance
         ? computeTeamFeeSummary(
             s.teamFeeRules[0]
@@ -923,7 +1175,7 @@ export async function getReportsPayload(
                     source: 'ARTIST_DEFAULT',
                   }
                 : null,
-            baseCacheGuess,
+            calcBaseForTeamFee,
             s.teamFeeEntries.map(e => ({
               id: e.id,
               amountCents: e.amountCents,
@@ -934,12 +1186,44 @@ export async function getReportsPayload(
               holderDivergent: e.holderDivergent,
               voided: false,
             })),
-            true,
+            isExternalManagedShow,
           )
         : computeTeamFeeSummary(null, null, [], false);
 
-      // Cálculo canônico completo via computeShowFinancePosition (mesma função do Financeiro!)
-      const scopedOblPays = s.obligationPayments.filter(p => (isAdmin ? p.teamId === finTeamId || p.teamId === nineTeamId : p.teamId === operatingTeamId));
+      const defaultScope: ProductionMode =
+        s.financeMode !== 'UNASSIGNED'
+          ? s.financeMode
+          : s.productionMode !== 'UNASSIGNED'
+            ? s.productionMode
+            : isOperatingNine
+              ? 'INTERNAL'
+              : 'EXTERNAL';
+      const effectiveScope = latestTerms?.scope ?? defaultScope;
+      const payerIsNineOrg = latestTerms ? latestTerms.payerIsNineOrg : isOperatingNine && !activeRule?.defaultPayerPersonId;
+      const payerPersonId = latestTerms
+        ? latestTerms.payerPersonId
+        : (!payerIsNineOrg ? (activeRule?.defaultPayerPersonId ?? null) : null);
+      const holderIsNineOrg = latestTerms ? latestTerms.holderIsNineOrg : isOperatingNine && !activeRule?.defaultHolderPersonId;
+      const holderPersonId = latestTerms
+        ? latestTerms.holderPersonId
+        : (!holderIsNineOrg ? (activeRule?.defaultHolderPersonId ?? null) : null);
+
+      const canonicalFacts = resolveShowReceiptAndTransferInputs({
+        showId: s.id,
+        dealShowIds,
+        showFinanceTeams: showFinanceTeamMap,
+        receiptInputs,
+        signals: receiptAccount.signals,
+        activeTransfers: deal.teamTransfers,
+        operatingTeamId,
+        nineTeamId,
+        effectiveScope,
+        payerIsNineOrg,
+        payerPersonId,
+      });
+
+      // Cálculo canônico completo via computeShowFinancePosition (mesma função e mesmos fatos do Financeiro!)
+      const scopedOblPays = s.obligationPayments.filter(p => p.teamId === operatingTeamId);
       const pos = computeShowFinancePosition({
         showId: s.id,
         phase: effPhase,
@@ -949,12 +1233,12 @@ export async function getReportsPayload(
         commercialFeeCents: s.feeCents,
         commercialLogisticsCents: s.logisticsCents,
         terms: {
-          scope: latestTerms?.scope ?? (finTeamId === nineTeamId ? 'INTERNAL' : 'EXTERNAL'),
-          payerIsNineOrg: latestTerms?.payerIsNineOrg ?? finTeamId === nineTeamId,
-          payerPersonId: latestTerms?.payerPersonId ?? null,
+          scope: effectiveScope,
+          payerIsNineOrg,
+          payerPersonId,
           payerName: 'Pagador',
-          holderIsNineOrg: latestTerms?.holderIsNineOrg ?? finTeamId === nineTeamId,
-          holderPersonId: latestTerms?.holderPersonId ?? null,
+          holderIsNineOrg,
+          holderPersonId,
           holderName: 'Titular',
           feeUnits: latestTerms ? latestTerms.feeUnits : (activeRule?.defaultFeeUnits ?? null),
           feeIsNineOrg: latestTerms ? latestTerms.feeIsNineOrg : !activeRule?.defaultFeePersonId,
@@ -993,20 +1277,20 @@ export async function getReportsPayload(
           destinationSnapshot: null,
           destinationTypeSnapshot: null,
           divergence: p.divergence,
-          note: p.note,
+          note: null,
           voided: false,
         })),
-        attributedReceipts: [],
-        refundedForShowCents: 0n,
-        finesReceivedForShowCents: 0n,
-        finesPaidForShowCents: 0n,
-        receiptIssues: [],
-        inboundTransferToShowCents: 0n,
-        pendingInboundTransferCents: 0n,
-        divergentInboundTransferCents: 0n,
+        attributedReceipts: canonicalFacts.attributedReceipts,
+        refundedForShowCents: canonicalFacts.refundedForShowCents,
+        finesReceivedForShowCents: canonicalFacts.finesReceivedForShowCents,
+        finesPaidForShowCents: canonicalFacts.finesPaidForShowCents,
+        receiptIssues: canonicalFacts.receiptIssues,
+        inboundTransferToShowCents: canonicalFacts.inboundTransferToShowCents,
+        pendingInboundTransferCents: canonicalFacts.pendingInboundTransferCents,
+        divergentInboundTransferCents: canonicalFacts.divergentInboundTransferCents,
         teamFeeSummary,
         operatingTeamId,
-        isNineContext: operatingTeamId === nineTeamId,
+        isNineContext: isOperatingNine,
       });
 
       const feeLine = pos.lines.find(l => l.kind === 'FEE') ?? null;
@@ -1024,32 +1308,17 @@ export async function getReportsPayload(
               .reduce((acc, r) => acc + r.amountCents, 0n)
           : null;
 
-      // Emissão de trânsito pendente por Show (sem inventar rateio!)
+      // Emissão de trânsito pendente por Show (fonte única via canonicalFacts!)
       const outboundForShow = deal.teamTransfers
         .filter(t => t.showId === s.id && t.fromTeamId === operatingTeamId)
         .reduce((acc, t) => acc + t.amountCents, 0n);
-      const inboundForShow = deal.teamTransfers
-        .filter(t => t.showId === s.id && t.toTeamId === operatingTeamId)
-        .reduce((acc, t) => acc + t.amountCents, 0n);
-      let crossHeldForShow = 0n;
-      for (const r of deal.receipts) {
-        if (r.kind !== 'RECEIPT' || r.book === 'UNKNOWN') continue;
-        const rAttr = parseMoneyMapJson(r.attributions[0]?.values);
-        const amtForShow =
-          deal.shows.length === 1
-            ? r.amountCents
-            : rAttr && Object.keys(rAttr).length > 0
-              ? (rAttr[s.id] ?? 0n)
-              : r.originShowId === s.id
-                ? r.amountCents
-                : 0n;
-        if (amtForShow <= 0n) continue;
-        const custodian = r.holderTeamId ?? (r.book === 'INTERNAL' ? nineTeamId : null);
-        if (custodian && custodian !== finTeamId && finTeamId === operatingTeamId) {
-          crossHeldForShow += amtForShow;
-        }
-      }
-      const pendingInbound = crossHeldForShow > inboundForShow ? crossHeldForShow - inboundForShow : 0n;
+      const pendingInbound = canonicalFacts.pendingInboundTransferCents;
+      const canSeeShowDealTotal =
+        !isProducer && (isAdmin || (isTeam && hasFullDealReadScope(deal)) || (isSeller && deal.ownerPersonId === personId));
+      const canSeeShowGross = !isProducer && (isAdmin || isSeller || isArtist || (isTeam && (showFinCap || showCommCap)));
+      const canSeeShowFinanceData = isAdmin || (isTeam && showFinCap);
+      const canSeeTaxData = isAdmin || (isTeam && ((activeTeamId === nineTeamId && session.identity.nineAdmin) || (showFinCap && activeTeamId === finTeamId)));
+      const canSeeShowCostsData = isAdmin || (isProducer && showProdCap) || (isTeam && (showFinCap || showProdCap));
 
       const uf = s.region ?? s.venue?.region ?? '';
       const city = s.city ?? s.venue?.city ?? '';
@@ -1080,7 +1349,7 @@ export async function getReportsPayload(
         title: s.title,
         priceMode: deal.priceMode,
         showCountInDeal: deal.shows.length,
-        dealTotalCents: !isProducer && (isAdmin || visibleShowsForDeal.length === deal.shows.length) ? dealTotal : null,
+        dealTotalCents: canSeeShowDealTotal ? dealTotal : null,
         effectivePhase: effPhase,
         confirmed: s.confirmedEvidenceId !== null,
         confirmedEver: s.confirmedEvidenceId !== null,
@@ -1088,37 +1357,48 @@ export async function getReportsPayload(
         showDate: s.commercialDate,
         canceledDate,
         outcomeDate,
-        grossCents: isProducer ? null : gross,
-        baseCacheCents: isProducer ? null : pos.baseFeeCents,
-        logisticsBudgetCents: isProducer ? null : pos.logisticsBudgetCents,
-        feeDueCents: (isAdmin || isTeam) && isNineManagedFinance && hasBookAccess ? (feeLine?.dueCents ?? pos.feeCents ?? null) : null,
-        feeOpenCents: (isAdmin || isTeam) && isNineManagedFinance && hasBookAccess ? (feeLine?.remainingCents ?? null) : null,
-        feeKnown: (isAdmin || isTeam) && isNineManagedFinance && hasBookAccess && (pos.baseFeeCents !== null || feeLine !== null),
-        taxDueCents: isAdmin || isTeam ? (teamFeeSummary.dueCents ?? null) : null,
-        taxOpenCents: isAdmin || isTeam ? (teamFeeSummary.remainingToInformCents ?? null) : null,
-        taxDeclaredCents: isAdmin || isTeam ? teamFeeSummary.declaredPaidCents : 0n,
-        taxConfirmedCents: isAdmin || isTeam ? teamFeeSummary.confirmedPaidCents : 0n,
-        taxNotLocatedCents: isAdmin || isTeam ? teamFeeSummary.notLocatedPendingCents : 0n,
-        taxExcessCents: isAdmin || isTeam ? (teamFeeSummary.excessConfirmedCents > 0n ? teamFeeSummary.excessConfirmedCents : teamFeeSummary.excessDeclaredCents) : 0n,
-        commissionEstimatedCents: canViewAllCommissions ? (commLine?.dueCents ?? null) : null,
-        commissionDueCents: canViewAllCommissions ? (commLine?.dueCents ?? null) : null,
-        commissionOpenCents: canViewAllCommissions ? (commLine?.remainingCents ?? null) : null,
+        grossCents: canSeeShowGross ? gross : null,
+        baseCacheCents: canSeeShowGross ? pos.baseFeeCents : null,
+        logisticsBudgetCents: canSeeShowGross ? pos.logisticsBudgetCents : null,
+        feeDueCents:
+          canSeeShowFinanceData && isNineManagedFinance && hasBookAccess
+            ? (pos.canceledNeedsResolution ? null : (feeLine?.dueCents ?? pos.feeCents ?? null))
+            : null,
+        feeOpenCents:
+          canSeeShowFinanceData && isNineManagedFinance && hasBookAccess
+            ? (pos.canceledNeedsResolution ? null : (feeLine?.remainingCents ?? null))
+            : null,
+        feeKnown:
+          canSeeShowFinanceData &&
+          isNineManagedFinance &&
+          hasBookAccess &&
+          !pos.canceledNeedsResolution &&
+          (pos.baseFeeCents !== null || feeLine !== null),
+        taxDueCents: canSeeTaxData ? (teamFeeSummary.dueCents ?? null) : null,
+        taxOpenCents: canSeeTaxData ? (teamFeeSummary.remainingToInformCents ?? null) : null,
+        taxDeclaredCents: canSeeTaxData ? teamFeeSummary.declaredPaidCents : 0n,
+        taxConfirmedCents: canSeeTaxData ? teamFeeSummary.confirmedPaidCents : 0n,
+        taxNotLocatedCents: canSeeTaxData ? teamFeeSummary.notLocatedPendingCents : 0n,
+        taxExcessCents: canSeeTaxData ? (teamFeeSummary.excessConfirmedCents > 0n ? teamFeeSummary.excessConfirmedCents : teamFeeSummary.excessDeclaredCents) : 0n,
+        commissionEstimatedCents: canViewAllCommissions && !pos.canceledNeedsResolution ? (commLine?.dueCents ?? null) : null,
+        commissionDueCents: canViewAllCommissions && !pos.canceledNeedsResolution ? (commLine?.dueCents ?? null) : null,
+        commissionOpenCents: canViewAllCommissions && !pos.canceledNeedsResolution ? (commLine?.remainingCents ?? null) : null,
         commissionCreditorPersonId: canViewAllCommissions ? (commLine?.creditorPersonId ?? deal.ownerPersonId) : null,
         commissionCreditorName: canViewAllCommissions ? (commLine?.creditorName ?? deal.owner.name) : null,
-        costsKnown,
-        expensesDueCents: hasBookAccess || isProducer ? expensesDue : null,
-        careerKnown: !isProducer && !isSeller && (isAdmin || isTeam || isArtist) && pos.baseFeeCents !== null,
-        sharesProvisionalCents: isAdmin || isTeam ? pos.resultCents : null,
-        closedDate: latestClosure ? toCivilSaoPaulo(latestClosure.closedAt) : null,
-        closedVersion: latestClosure?.version ?? null,
-        closedReviewOpen: latestClosure?.reviewOpen ?? false,
-        closedSharesCents: isArtist ? artistOwnClosedShare : closedSharesTotal,
-        closedCareerRows: isArtist ? closedCareerRows.filter(r => r.personId === personId) : closedCareerRows,
-        closedDocumentId: latestClosure?.artistDocumentId ?? null,
-        resultCents: isAdmin || isTeam ? pos.resultCents : null,
-        coveredTotalCents: isAdmin || isTeam ? pos.coveredTotalCents : 0n,
-        pendingInboundTransferCents: isAdmin || isTeam ? pendingInbound : 0n,
-        pendingOutboundTransferCents: isAdmin || isTeam ? outboundForShow : 0n,
+        costsKnown: canSeeShowCostsData ? costsKnown : false,
+        expensesDueCents: canSeeShowCostsData && (hasBookAccess || isProducer || showProdCap) ? expensesDue : null,
+        careerKnown: !isProducer && !isSeller && (isAdmin || (isTeam && showFinCap) || isArtist) && pos.baseFeeCents !== null && !pos.canceledNeedsResolution,
+        sharesProvisionalCents: canSeeShowFinanceData ? pos.resultCents : null,
+        closedDate: (canSeeShowFinanceData || isArtist) && latestClosure ? toCivilSaoPaulo(latestClosure.closedAt) : null,
+        closedVersion: (canSeeShowFinanceData || isArtist) ? (latestClosure?.version ?? null) : null,
+        closedReviewOpen: (canSeeShowFinanceData || isArtist) ? (latestClosure?.reviewOpen ?? false) : false,
+        closedSharesCents: isArtist ? artistOwnClosedShare : canSeeShowFinanceData ? closedSharesTotal : null,
+        closedCareerRows: isArtist ? closedCareerRows.filter(r => r.personId === personId) : canSeeShowFinanceData ? closedCareerRows : [],
+        closedDocumentId: (canSeeShowFinanceData || isArtist) ? (latestClosure?.artistDocumentId ?? null) : null,
+        resultCents: canSeeShowFinanceData ? pos.resultCents : null,
+        coveredTotalCents: canSeeShowFinanceData ? pos.coveredTotalCents : 0n,
+        pendingInboundTransferCents: canSeeShowFinanceData ? pendingInbound : 0n,
+        pendingOutboundTransferCents: canSeeShowFinanceData ? outboundForShow : 0n,
         canOpenCommercial: isAdmin || (hasSellerRole && sellerActiveArtists.has(s.artistId) && deal.ownerPersonId === personId) || (hasManagerRole && teamCommercialArtists.has(s.artistId)),
         canOpenProduction: isAdmin || (teamProductionArtists.has(s.artistId) && (isProducer || isTeam)),
         canOpenFinance: isAdmin || (hasFinanceRole && teamFinanceArtists.has(s.artistId) && operatingTeamId === finTeamId),
@@ -1126,8 +1406,8 @@ export async function getReportsPayload(
       dealShowsInput.push(showInput);
       datasetShows.push(showInput);
 
-      // Fatos de obrigações (Fee, Comissão, Carreira)
-      if (isAdmin || isTeam) {
+      // Fatos de obrigações (Fee, Comissão, Carreira) — somente com escopo financeiro do Show!
+      if (canSeeShowFinanceData) {
         for (const p of scopedOblPays) {
           if (p.obligationKind === 'COMMISSION' && !canViewAllCommissions) continue;
           const isOwnFee = p.settlementType === 'OWN_FEE_SETTLEMENT';
@@ -1167,8 +1447,8 @@ export async function getReportsPayload(
         }
       }
 
-      // Taxas de equipes externas (entradas reais)
-      if (isAdmin || (isTeam && activeTeamId && (activeTeamId === nineTeamId || activeTeamId === finTeamId))) {
+      // Taxas de equipes externas (entradas reais — escopo financeiro estrito!)
+      if (canSeeTaxData) {
         for (const te of s.teamFeeEntries) {
           if (!isAdmin && activeTeamId !== nineTeamId && te.debtorTeamId !== activeTeamId) continue;
           const kind: ReportTeamFeeEntryFact['kind'] =
@@ -1230,8 +1510,8 @@ export async function getReportsPayload(
         }
       }
 
-      // Custos / pagamentos da Produção (M27 + M29 sem merge por nome textual!)
-      if (isAdmin || isTeam || isProducer) {
+      // Custos / pagamentos da Produção (M27 + M29 sem merge por nome textual e somente no escopo autorizado!)
+      if (canSeeShowCostsData) {
         for (const e of rawCosts) {
           const bal = computeEntryBalance({
             kind: e.kind,
@@ -1314,99 +1594,176 @@ export async function getReportsPayload(
       }
     }
 
-    // Fatos compartilhados de Deal: Recebimentos / Devoluções / Multas (sem duplicar nem imputar 100% por irmão!)
+    // Fatos compartilhados de Deal: Recebimentos / Devoluções / Multas (E74-R02 + E74-R03)
+    // Emite fatias atribuídas individualmente (ordem independente) e mantém residual pendente sem imputar ao 1º Show!
     if (isAdmin || isTeam) {
+      const fullDealFin = isAdmin || hasFullDealFinanceScope(deal);
+      const isSingle = deal.shows.length === 1;
       for (const r of deal.receipts) {
-        if (!isAdmin && activeTeamId) {
-          const isMyCustody =
-            (r.book === 'INTERNAL' && activeTeamId === nineTeamId) ||
-            (r.book === 'EXTERNAL' && r.holderTeamId === activeTeamId);
-          const attrIds = Object.keys(parseMoneyMapJson(r.attributions[0]?.values) ?? {});
-          const touchesVisibleShow =
-            visibleShowsForDeal.some(s => s.id === r.originShowId || attrIds.includes(s.id)) ||
-            visibleShowsForDeal.length === deal.shows.length;
-          if (!isMyCustody && !touchesVisibleShow) continue;
-          if (r.book === 'INTERNAL' && activeTeamId !== nineTeamId && !isMyCustody) continue;
+        if (!isAdmin && activeTeamId && r.book === 'INTERNAL' && activeTeamId !== nineTeamId) {
+          continue;
         }
-        const attr = parseMoneyMapJson(r.attributions[0]?.values) ?? {};
-        const attrKeys = Object.keys(attr).filter(k => attr[k] > 0n);
-        const sumAttr = attrKeys.reduce((acc, k) => acc + attr[k], 0n);
-        const isSingle = deal.shows.length === 1;
-        const primaryShow =
-          (r.originShowId ? visibleShowsForDeal.find(s => s.id === r.originShowId) : null) ??
-          (attrKeys.length === 1 ? visibleShowsForDeal.find(s => s.id === attrKeys[0]) : null) ??
-          (isSingle ? visibleShowsForDeal[0] : visibleShowsForDeal[0] ?? null);
-        const unattributed = !isSingle && attrKeys.length === 0 && !r.originShowId;
-        const unattributedAmt = unattributed
-          ? r.amountCents
-          : !isSingle && attrKeys.length > 0 && sumAttr < r.amountCents
-            ? r.amountCents - sumAttr
-            : 0n;
+        const isMyCustody = Boolean(
+          isAdmin ||
+          (activeTeamId &&
+            ((r.book === 'INTERNAL' && activeTeamId === nineTeamId) ||
+              (r.book === 'EXTERNAL' && r.holderTeamId === activeTeamId))),
+        );
         const holderLabel =
           r.book === 'INTERNAL'
             ? (r.holderIsNineOrg ? 'Caixa Nine (Nine Shows)' : `Caixa Nine (${personNameMap.get(r.holderPersonId ?? '') ?? 'Pessoa'})`)
             : r.book === 'EXTERNAL'
               ? `Caixa externo (${teamNameMap.get(r.holderTeamId ?? '') ?? 'Equipe'})`
               : 'Titular não identificado';
-        datasetReceipts.push({
-          id: r.id,
-          dealId: deal.id,
-          showId: primaryShow?.id ?? null,
-          showTitle: primaryShow ? primaryShow.title : `Pacote (${deal.shows.length} apresentações)`,
-          artistId: primaryShow?.artistId ?? null,
-          artistName: unattributed ? 'Pacote (atribuição pendente)' : (primaryShow?.artist.name ?? 'Pacote'),
-          ownerPersonId: deal.ownerPersonId,
-          ownerName: deal.owner.name,
-          uf: primaryShow?.region ?? primaryShow?.venue?.region ?? '',
-          city: primaryShow?.city ?? primaryShow?.venue?.city ?? '',
-          venueId: primaryShow?.venueId ?? null,
-          venueName: primaryShow?.venue?.name ?? 'Local a definir',
-          teamId: r.holderTeamId ?? (r.book === 'INTERNAL' ? nineTeamId : deal.teamId),
-          teamName: r.holderTeamId ? (teamNameMap.get(r.holderTeamId) ?? deal.team.name) : deal.team.name,
-          isFullNineArtist: primaryShow ? primaryShow.artistTeamId === nineTeamId : deal.shows.some(s => s.artistTeamId === nineTeamId),
-          isNineSold: deal.commercialOrigin === 'NINE' || deal.teamId === nineTeamId,
-          kind: r.kind,
-          amountCents: r.amountCents,
-          date: r.receivedAt,
-          book: r.book,
-          holderTeamId: r.holderTeamId,
-          holderLabel,
-          unattributed,
-          unattributedAmountCents: unattributedAmt,
-        });
+        const teamIdForFact = r.holderTeamId ?? (r.book === 'INTERNAL' ? nineTeamId : deal.teamId);
+        const teamNameForFact = r.holderTeamId ? (teamNameMap.get(r.holderTeamId) ?? deal.team.name) : deal.team.name;
+        const isNineSold = deal.commercialOrigin === 'NINE' || deal.teamId === nineTeamId;
+
+        const pushShowSlice = (targetShow: typeof deal.shows[number], sliceAmt: bigint, suffix: string) => {
+          if (sliceAmt <= 0n) return;
+          if (!isAdmin && !isMyCustody && !hasShowFinanceScope(deal, targetShow)) return;
+          datasetReceipts.push({
+            id: `${r.id}${suffix}`,
+            dealId: deal.id,
+            showId: targetShow.id,
+            showTitle: targetShow.title,
+            artistId: targetShow.artistId,
+            artistName: targetShow.artist.name,
+            ownerPersonId: deal.ownerPersonId,
+            ownerName: deal.owner.name,
+            uf: targetShow.region ?? targetShow.venue?.region ?? '',
+            city: targetShow.city ?? targetShow.venue?.city ?? '',
+            venueId: targetShow.venueId,
+            venueName: targetShow.venue?.name ?? 'Local a definir',
+            teamId: teamIdForFact,
+            teamName: teamNameForFact,
+            isFullNineArtist: targetShow.artistTeamId === nineTeamId,
+            isNineSold,
+            kind: r.kind,
+            amountCents: sliceAmt,
+            date: r.receivedAt,
+            book: r.book,
+            holderTeamId: r.holderTeamId,
+            holderLabel,
+            unattributed: false,
+            unattributedAmountCents: 0n,
+          });
+        };
+
+        const pushUnattributedSlice = (sliceAmt: bigint, suffix: string, labelNote: string) => {
+          if (sliceAmt <= 0n) return;
+          // E74-R03: residual/pacote sem atribuição só aparece para quem detém custódia ou escopo financeiro integral do acordo!
+          if (!isAdmin && !isMyCustody && !fullDealFin) return;
+          datasetReceipts.push({
+            id: `${r.id}${suffix}`,
+            dealId: deal.id,
+            showId: null,
+            showTitle: `Pacote (${deal.shows.length} apresentações)`,
+            artistId: null,
+            artistName: labelNote,
+            ownerPersonId: deal.ownerPersonId,
+            ownerName: deal.owner.name,
+            uf: '',
+            city: '',
+            venueId: null,
+            venueName: 'Pacote sem atribuição',
+            teamId: teamIdForFact,
+            teamName: teamNameForFact,
+            isFullNineArtist: deal.shows.some(s => s.artistTeamId === nineTeamId),
+            isNineSold,
+            kind: r.kind,
+            amountCents: sliceAmt,
+            date: r.receivedAt,
+            book: r.book,
+            holderTeamId: r.holderTeamId,
+            holderLabel,
+            unattributed: true,
+            unattributedAmountCents: sliceAmt,
+          });
+        };
+
+        if (isSingle) {
+          pushShowSlice(deal.shows[0], r.amountCents, '');
+          continue;
+        }
+
+        const attr = parseMoneyMapJson(r.attributions[0]?.values) ?? {};
+        const attrKeys = Object.keys(attr).filter(k => attr[k] > 0n).sort();
+        if (attrKeys.length > 0) {
+          const sumAttr = attrKeys.reduce((acc, k) => acc + attr[k], 0n);
+          if (sumAttr > r.amountCents) {
+            pushUnattributedSlice(r.amountCents, ':inconsistent', 'Pacote (atribuição divergente)');
+            continue;
+          }
+          let attributedKnown = 0n;
+          for (const sid of attrKeys) {
+            const target = showById.get(sid);
+            if (!target) continue;
+            pushShowSlice(target, attr[sid], `:s:${sid}`);
+            attributedKnown += attr[sid];
+          }
+          const residual = r.amountCents - attributedKnown;
+          if (residual > 0n) {
+            pushUnattributedSlice(residual, ':pending', 'Pacote (atribuição pendente)');
+          }
+          continue;
+        }
+
+        if (r.kind === 'RECEIPT' && r.signalEvidenceId) {
+          const linkedSig = receiptAccount.signals.find(sig => sig.evidenceId === r.signalEvidenceId) ?? null;
+          if (linkedSig && linkedSig.scopeShowIds.length === 1) {
+            const scopedShow = showById.get(linkedSig.scopeShowIds[0]);
+            if (scopedShow) {
+              pushShowSlice(scopedShow, r.amountCents, `:sig:${scopedShow.id}`);
+              continue;
+            }
+          }
+        }
+
+        if (r.originShowId) {
+          const originShow = showById.get(r.originShowId);
+          if (originShow) {
+            pushShowSlice(originShow, r.amountCents, `:orig:${originShow.id}`);
+            continue;
+          }
+        }
+
+        pushUnattributedSlice(r.amountCents, ':pending', 'Pacote (atribuição pendente)');
       }
 
-      // Parcelas (M20 — previsão futura!)
-      const repShow = visibleShowsForDeal[0];
-      for (const inst of receiptAccount.installments) {
-        datasetInstallments.push({
-          id: inst.id,
-          dealId: deal.id,
-          showId: repShow?.id ?? null,
-          showTitle: repShow?.title ?? deal.client.name,
-          artistId: repShow?.artistId ?? null,
-          artistName: deal.shows.length > 1 ? `Pacote (${deal.shows.length} Shows)` : (repShow?.artist.name ?? 'Artista'),
-          ownerPersonId: deal.ownerPersonId,
-          ownerName: deal.owner.name,
-          uf: repShow?.region ?? repShow?.venue?.region ?? '',
-          city: repShow?.city ?? repShow?.venue?.city ?? '',
-          venueId: repShow?.venueId ?? null,
-          venueName: repShow?.venue?.name ?? 'Local a definir',
-          teamId: deal.teamId,
-          teamName: deal.team.name,
-          isFullNineArtist: deal.shows.some(s => s.artistTeamId === nineTeamId),
-          isNineSold: deal.commercialOrigin === 'NINE' || deal.teamId === nineTeamId,
-          dueDate: inst.dueDate,
-          amountCents: inst.scheduledCents,
-          allCanceled,
-        });
+      // Parcelas (M20 — previsão futura! E74-R02: não imputar pacote global ao 1º Show; E74-R03: só com escopo integral!)
+      if (isAdmin || hasFullDealReadScope(deal)) {
+        const singleShow = isSingle ? deal.shows[0] : null;
+        for (const inst of receiptAccount.installments) {
+          datasetInstallments.push({
+            id: inst.id,
+            dealId: deal.id,
+            showId: singleShow?.id ?? null,
+            showTitle: singleShow ? singleShow.title : deal.client.name,
+            artistId: singleShow?.artistId ?? null,
+            artistName: singleShow ? singleShow.artist.name : `Pacote (${deal.shows.length} apresentações)`,
+            ownerPersonId: deal.ownerPersonId,
+            ownerName: deal.owner.name,
+            uf: singleShow ? (singleShow.region ?? singleShow.venue?.region ?? '') : '',
+            city: singleShow ? (singleShow.city ?? singleShow.venue?.city ?? '') : '',
+            venueId: singleShow?.venueId ?? null,
+            venueName: singleShow ? (singleShow.venue?.name ?? 'Local a definir') : 'Pacote (previsão global)',
+            teamId: deal.teamId,
+            teamName: deal.team.name,
+            isFullNineArtist: singleShow ? singleShow.artistTeamId === nineTeamId : deal.shows.some(s => s.artistTeamId === nineTeamId),
+            isNineSold: deal.commercialOrigin === 'NINE' || deal.teamId === nineTeamId,
+            dueDate: inst.dueDate,
+            amountCents: inst.scheduledCents,
+            allCanceled,
+          });
+        }
       }
 
-      // Repasses reais (M22)
+      // Repasses reais (M22 — sem fallback a visibleShowsForDeal[0]!)
       for (const t of deal.teamTransfers) {
         if (!isAdmin && activeTeamId && t.fromTeamId !== activeTeamId && t.toTeamId !== activeTeamId) continue;
-        const tShow = deal.shows.find(s => s.id === t.showId) ?? visibleShowsForDeal[0];
-        if (!tShow) continue;
+        const tShow = t.showId ? showById.get(t.showId) ?? null : (isSingle ? deal.shows[0] : null);
+        if (!tShow || (!isAdmin && !canSeeShowInView(deal, tShow))) continue;
         datasetTransfers.push({
           id: t.id,
           dealId: deal.id,
@@ -1432,6 +1789,8 @@ export async function getReportsPayload(
       }
     }
 
+    const canExposeDealTotal =
+      !isProducer && (isAdmin || (isTeam && hasFullDealReadScope(deal)) || (isSeller && deal.ownerPersonId === personId));
     datasetDeals.push({
       id: deal.id,
       teamId: deal.teamId,
@@ -1443,8 +1802,8 @@ export async function getReportsPayload(
       clientId: isArtist || isProducer ? '' : deal.clientId,
       clientName: isArtist || isProducer ? '' : deal.client.name,
       priceMode: deal.priceMode,
-      dealTotalCents: !isProducer && (isAdmin || visibleShowsForDeal.length === deal.shows.length) ? dealTotal : null,
-      datedInstallmentsTotalCents: dealDatedInstallmentsTotal,
+      dealTotalCents: canExposeDealTotal ? dealTotal : null,
+      datedInstallmentsTotalCents: canExposeDealTotal ? dealDatedInstallmentsTotal : 0n,
       allCanceled,
       hasAnyConfirmed,
       saleDate: dealSaleDate,
