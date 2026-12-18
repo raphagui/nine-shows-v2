@@ -147,6 +147,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão E7.1 V60](../reviews/E7_1_COMMERCIAL_AGENDA_REVIEW.md) | Retorno A–C e corretivo V61, Git/logs/PNGs conferidos, R01b residual e portão experimental |
 
 | [Missão integrada E7 V63](../reviews/E7_INTEGRATED_MISSION.md) | Escopo agrupado A–E, fontes, gates técnicos, contraparecer Gemini/Neon e homologação por jornadas; execução sintética autorizada V64 |
+| [Auditoria Gemini V71 — E7.5 hospedada](../reviews/E7_5_GEMINI_E2E_MISSION.md) | Missão independente por jornada/papel, S01–102, externos, pacotes mistos, conciliação, UX e segurança funcional; somente após publicação/smoke sintéticos |
 | [Relatório E6.5 local](https://github.com/raphagui/nine-shows-v2/blob/9a2744cda60f592571490439cbff4f63b17d36cd/discovery/E6_LOCAL_VALIDATION_REPORT.md) | Execução local publicada em lab/e6-feasibility, evidência do executor; ver V13 para revisão e limites |
 | [Relatório complementar V14](https://github.com/raphagui/nine-shows-v2/blob/4a28de10898d7b9fabb72451ef1f2c799fcb476c/discovery/E6_PRISMA_COMPLEMENT_REPORT.md) | Prova focal bloqueada pelo proxy antes do download; V02 continua parcial, ver V15 |
 | [Relatório V17-A](https://github.com/raphagui/nine-shows-v2/blob/5e9cc40b12aadf8a1a34e603ca8903d17af6c02e/discovery/E6_HOSTINGER_READY_REPORT.md) | Pacote experimental publicado e revisado no V19; ZIP/checksums conferidos, sem ensaio host |
