@@ -1,0 +1,1086 @@
+// Regras puras do módulo E7.3 Financeiro (D04, D05, PF-C05..C11, ADV17, RF-04, V55, UX-03B T03).
+// Toda aritmética monetária usa BigInt em centavos e taxas em milionésimos (100% = 1_000_000n).
+// Sem efeitos colaterais, sem banco e sem inventar rateios, retenções ou lembretes entre Shows.
+
+import {
+  computeEntryBalance,
+  hasPaymentDivergence,
+  isExternalDue,
+  sumActivePayments,
+  sumSettledPayments,
+  type EntryCalculationInput,
+  type ProductionMode,
+} from './production';
+import type { PricingComposition } from './commercial';
+export type FinanceShowPhase = 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
+
+export const RATE_SCALE = 1_000_000n;
+export const RATE_ONE_PERCENT = 10_000n;
+
+export type ExternalTeamFeeMode = 'EXEMPT' | 'FIXED' | 'PERCENT';
+export type DealReceiptKind = 'RECEIPT' | 'REFUND' | 'FINE_RECEIVED' | 'FINE_PAID';
+export type ReceiptBook = 'UNKNOWN' | 'INTERNAL' | 'EXTERNAL';
+export type ObligationKind = 'FEE' | 'COMMISSION' | 'CAREER_SHARE';
+export type ObligationSettlementType = 'EXTERNAL_PAYMENT' | 'OWN_FEE_SETTLEMENT';
+export type TeamFeeEntryStatus = 'DECLARED' | 'CONFIRMED';
+export type TeamFeeConferenceStatus = 'PENDING' | 'CONFIRMED' | 'NOT_LOCATED';
+
+export function parseRateUnits(raw: string | number | null | undefined, label = 'Percentual'): bigint | null {
+  if (raw === null || raw === undefined) return null;
+  const cleaned = String(raw).trim().replace(/%/g, '').replace(/\s+/g, '');
+  if (!cleaned) return null;
+  const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned;
+  if (!/^\d+(?:\.\d{1,4})?$/.test(normalized)) {
+    throw new RangeError(`${label}: informe um percentual válido entre 0 e 100.`);
+  }
+  const [intPart, decPart = ''] = normalized.split('.');
+  const units = BigInt(intPart) * RATE_ONE_PERCENT + BigInt(decPart.padEnd(4, '0'));
+  if (units < 0n || units > RATE_SCALE) {
+    throw new RangeError(`${label}: informe um percentual entre 0% e 100%.`);
+  }
+  return units;
+}
+
+export function formatRateUnits(units: bigint | number | null | undefined): string {
+  if (units === null || units === undefined) return '—';
+  const v = typeof units === 'bigint' ? units : BigInt(units);
+  const whole = v / RATE_ONE_PERCENT;
+  const frac = (v % RATE_ONE_PERCENT).toString().padStart(4, '0').replace(/0+$/, '');
+  return frac ? `${whole},${frac}` : `${whole}`;
+}
+
+export function percentOfCents(baseCents: bigint, units: bigint): bigint {
+  if (baseCents <= 0n || units <= 0n) return 0n;
+  return (baseCents * units + RATE_SCALE / 2n) / RATE_SCALE;
+}
+
+export type CareerShareRuleItem = Readonly<{
+  personId: string;
+  name: string;
+  units: bigint;
+}>;
+
+export type CareerShareResult = Readonly<{
+  personId: string;
+  name: string;
+  units: bigint;
+  amountCents: bigint;
+}>;
+
+// S50 · Divisão determinística por maior resto, desempate por personId canônico (invariante à permutação).
+// RF-04 / D04: resultado <= 0 nunca gera repasse negativo.
+export function exactShares(
+  totalCents: bigint,
+  shares: readonly CareerShareRuleItem[],
+): CareerShareResult[] {
+  if (shares.length === 0) return [];
+  const totalUnits = shares.reduce((acc, s) => acc + s.units, 0n);
+  if (totalUnits !== RATE_SCALE) {
+    throw new RangeError('As participações da carreira devem somar exatamente 100%.');
+  }
+  for (const s of shares) {
+    if (s.units < 0n) throw new RangeError('Participação de carreira não pode ser negativa.');
+  }
+  if (totalCents <= 0n) {
+    return shares.map(s => ({
+      personId: s.personId,
+      name: s.name,
+      units: s.units,
+      amountCents: 0n,
+    }));
+  }
+
+  const base = shares.map((s, idx) => {
+    const product = totalCents * s.units;
+    const quotient = product / RATE_SCALE;
+    const remainder = product % RATE_SCALE;
+    return { idx, personId: s.personId, name: s.name, units: s.units, amountCents: quotient, remainder };
+  });
+
+  let leftover = totalCents - base.reduce((acc, item) => acc + item.amountCents, 0n);
+  const ranked = [...base].sort((a, b) => {
+    if (a.remainder !== b.remainder) return a.remainder > b.remainder ? -1 : 1;
+    return a.personId.localeCompare(b.personId, 'en');
+  });
+
+  const bonus = new Map<number, bigint>();
+  for (let i = 0; i < ranked.length && leftover > 0n; i++) {
+    bonus.set(ranked[i].idx, (bonus.get(ranked[i].idx) ?? 0n) + 1n);
+    leftover -= 1n;
+  }
+
+  return base.map(item => ({
+    personId: item.personId,
+    name: item.name,
+    units: item.units,
+    amountCents: item.amountCents + (bonus.get(item.idx) ?? 0n),
+  }));
+}
+
+export type CareerRuleSnapshot = Readonly<{
+  id: string;
+  version: number;
+  effectiveDate: string;
+  artistPayeePersonId: string | null;
+  defaultFeeUnits: bigint | null;
+  defaultFeePersonId: string | null;
+  defaultCommissionUnits: bigint | null;
+  defaultPayerPersonId: string | null;
+  defaultHolderPersonId: string | null;
+  defaultExternalFeeMode: ExternalTeamFeeMode;
+  defaultExternalFeeAmountCents: bigint | null;
+  defaultExternalFeePercentUnits: bigint | null;
+  shares: readonly CareerShareRuleItem[];
+}>;
+
+// S45 · Regra de carreira vigente na data da venda/confirmação (não retroage em alterações futuras).
+export function resolveActiveCareerRule(
+  rules: readonly CareerRuleSnapshot[],
+  soldDate: string | null,
+  explicitRuleId: string | null = null,
+): CareerRuleSnapshot | null {
+  if (!rules.length) return null;
+  if (explicitRuleId) {
+    const found = rules.find(r => r.id === explicitRuleId);
+    if (found) return found;
+  }
+  const ordered = [...rules].sort((a, b) => {
+    if (a.effectiveDate !== b.effectiveDate) return a.effectiveDate.localeCompare(b.effectiveDate);
+    return a.version - b.version;
+  });
+  if (!soldDate) return ordered[ordered.length - 1] ?? null;
+  const eligible = ordered.filter(r => r.effectiveDate <= soldDate);
+  return eligible.length ? eligible[eligible.length - 1] : null;
+}
+
+export type TeamFeeRuleInput = Readonly<{
+  mode: ExternalTeamFeeMode;
+  fixedAmountCents: bigint | null;
+  percentUnits: bigint | null;
+  debtorTeamId: string | null;
+  source: 'SHOW_OVERRIDE' | 'ARTIST_DEFAULT' | 'EXEMPT';
+}>;
+
+export type TeamFeeEntryInput = Readonly<{
+  id: string;
+  amountCents: bigint;
+  status: TeamFeeEntryStatus;
+  conferenceStatus: TeamFeeConferenceStatus;
+  holderIsNineOrg: boolean;
+  holderPersonId: string | null;
+  holderDivergent: boolean;
+  voided: boolean;
+}>;
+
+export type TeamFeeSummary = Readonly<{
+  applicable: boolean;
+  mode: ExternalTeamFeeMode;
+  source: 'SHOW_OVERRIDE' | 'ARTIST_DEFAULT' | 'EXEMPT';
+  ruleLabel: string;
+  debtorTeamId: string | null;
+  dueCents: bigint | null;
+  declaredPaidCents: bigint;
+  confirmedPaidCents: bigint;
+  declaredPendingCents: bigint;
+  notLocatedPendingCents: bigint;
+  divergentConfirmedCents: bigint;
+  remainingToInformCents: bigint | null;
+  remainingToConfirmCents: bigint | null;
+  excessDeclaredCents: bigint;
+  excessConfirmedCents: bigint;
+  status: 'EXEMPT' | 'PENDING' | 'PARTIAL' | 'DECLARED' | 'CONFIRMED' | 'NOT_LOCATED' | 'DIVERGENT' | 'UNKNOWN_BASE';
+}>;
+
+// T03 / D05.5 · Taxa Nine Shows em operações externas:
+// - Padrão EXEMPT: zero obrigação e zero pendência R$ 0.
+// - PERCENT calcula estritamente sobre o cachê original (nunca logística!).
+// - Obrigação compartilhada única: declaração externa + conferência Nine (sem duplicação).
+export function computeTeamFeeSummary(
+  rule: TeamFeeRuleInput | null,
+  baseFeeCents: bigint | null,
+  entries: readonly TeamFeeEntryInput[],
+  isExternalManaged: boolean,
+): TeamFeeSummary {
+  const activeEntries = entries.filter(e => !e.voided);
+  const declaredPaidCents = activeEntries.reduce((acc, e) => acc + e.amountCents, 0n);
+  const confirmedValid = activeEntries.filter(
+    e => e.status === 'CONFIRMED' && e.conferenceStatus === 'CONFIRMED' && !e.holderDivergent,
+  );
+  const confirmedPaidCents = confirmedValid.reduce((acc, e) => acc + e.amountCents, 0n);
+  const notLocatedPendingCents = activeEntries
+    .filter(e => e.status === 'DECLARED' && e.conferenceStatus === 'NOT_LOCATED')
+    .reduce((acc, e) => acc + e.amountCents, 0n);
+  const declaredPendingCents = activeEntries
+    .filter(e => e.status === 'DECLARED' && e.conferenceStatus === 'PENDING')
+    .reduce((acc, e) => acc + e.amountCents, 0n);
+  const divergentConfirmedCents = activeEntries
+    .filter(e => e.status === 'CONFIRMED' && e.holderDivergent)
+    .reduce((acc, e) => acc + e.amountCents, 0n);
+
+  const effectiveRule: TeamFeeRuleInput = rule ?? {
+    mode: 'EXEMPT',
+    fixedAmountCents: null,
+    percentUnits: null,
+    debtorTeamId: null,
+    source: 'EXEMPT',
+  };
+
+  if (!isExternalManaged && activeEntries.length === 0) {
+    return {
+      applicable: false,
+      mode: 'EXEMPT',
+      source: 'EXEMPT',
+      ruleLabel: 'Não aplicável',
+      debtorTeamId: null,
+      dueCents: 0n,
+      declaredPaidCents: 0n,
+      confirmedPaidCents: 0n,
+      declaredPendingCents: 0n,
+      notLocatedPendingCents: 0n,
+      divergentConfirmedCents: 0n,
+      remainingToInformCents: 0n,
+      remainingToConfirmCents: 0n,
+      excessDeclaredCents: 0n,
+      excessConfirmedCents: 0n,
+      status: 'EXEMPT',
+    };
+  }
+
+  let dueCents: bigint | null = 0n;
+  let ruleLabel = 'Isenta';
+  if (effectiveRule.mode === 'FIXED') {
+    dueCents = effectiveRule.fixedAmountCents ?? 0n;
+    ruleLabel = 'Valor fixo';
+  } else if (effectiveRule.mode === 'PERCENT') {
+    const units = effectiveRule.percentUnits ?? 0n;
+    ruleLabel = `${formatRateUnits(units)}% sobre o cachê original`;
+    dueCents = baseFeeCents === null ? null : percentOfCents(baseFeeCents, units);
+  }
+
+  const applicable =
+    (isExternalManaged &&
+      (effectiveRule.mode === 'FIXED'
+        ? (effectiveRule.fixedAmountCents ?? 0n) > 0n
+        : effectiveRule.mode === 'PERCENT'
+          ? (effectiveRule.percentUnits ?? 0n) > 0n
+          : false)) ||
+    activeEntries.length > 0;
+
+  if (!applicable) {
+    return {
+      applicable: false,
+      mode: 'EXEMPT',
+      source: effectiveRule.source,
+      ruleLabel: 'Isenta',
+      debtorTeamId: effectiveRule.debtorTeamId,
+      dueCents: 0n,
+      declaredPaidCents: 0n,
+      confirmedPaidCents: 0n,
+      declaredPendingCents: 0n,
+      notLocatedPendingCents: 0n,
+      divergentConfirmedCents: 0n,
+      remainingToInformCents: 0n,
+      remainingToConfirmCents: 0n,
+      excessDeclaredCents: 0n,
+      excessConfirmedCents: 0n,
+      status: 'EXEMPT',
+    };
+  }
+
+  const remainingToInformCents = dueCents === null ? null : dueCents > declaredPaidCents ? dueCents - declaredPaidCents : 0n;
+  const remainingToConfirmCents = dueCents === null ? null : dueCents > confirmedPaidCents ? dueCents - confirmedPaidCents : 0n;
+  const excessDeclaredCents = dueCents !== null && declaredPaidCents > dueCents ? declaredPaidCents - dueCents : 0n;
+  const excessConfirmedCents = dueCents !== null && confirmedPaidCents > dueCents ? confirmedPaidCents - dueCents : 0n;
+
+  let status: TeamFeeSummary['status'] = 'PENDING';
+  if (dueCents === null) status = 'UNKNOWN_BASE';
+  else if (divergentConfirmedCents > 0n || excessConfirmedCents > 0n || excessDeclaredCents > 0n) status = 'DIVERGENT';
+  else if (notLocatedPendingCents > 0n) status = 'NOT_LOCATED';
+  else if (dueCents === 0n && confirmedPaidCents === 0n && declaredPaidCents === 0n) status = 'EXEMPT';
+  else if (confirmedPaidCents >= dueCents && dueCents > 0n) status = 'CONFIRMED';
+  else if (declaredPaidCents >= dueCents && dueCents > 0n) status = 'DECLARED';
+  else if (declaredPaidCents > 0n || confirmedPaidCents > 0n) status = 'PARTIAL';
+
+  return {
+    applicable,
+    mode: effectiveRule.mode,
+    source: effectiveRule.source,
+    ruleLabel,
+    debtorTeamId: effectiveRule.debtorTeamId,
+    dueCents,
+    declaredPaidCents,
+    confirmedPaidCents,
+    declaredPendingCents,
+    notLocatedPendingCents,
+    divergentConfirmedCents,
+    remainingToInformCents,
+    remainingToConfirmCents,
+    excessDeclaredCents,
+    excessConfirmedCents,
+    status,
+  };
+}
+
+// ============================================================================
+// Recebimentos, Conferência de Sinal e Parcelas (PF-C07 / D05.2 / ADV17)
+// ============================================================================
+
+export type InstallmentInput = Readonly<{
+  id: string;
+  position: number;
+  amountCents: bigint | null;
+  percentUnits: bigint | null;
+  dueDate: string | null;
+}>;
+
+export type SignalInput = Readonly<{
+  id: string;
+  amountCents: bigint;
+  paidAt: string;
+  scopeShowIds: readonly string[];
+  latestConferenceStatus: 'PENDING' | 'CONFIRMED' | 'MISSING' | null;
+  latestConferenceNote: string | null;
+}>;
+
+export type ReceiptInput = Readonly<{
+  id: string;
+  kind: DealReceiptKind;
+  signalEvidenceId: string | null;
+  installmentId: string | null;
+  amountCents: bigint;
+  receivedAt: string;
+  book: ReceiptBook;
+  holderIsNineOrg: boolean;
+  holderPersonId: string | null;
+  holderName: string | null;
+  holderTeamId: string | null;
+  originShowId: string | null;
+  splitGroupId: string | null;
+  note: string | null;
+  voided: boolean;
+  attributions: Readonly<Record<string, bigint>> | null;
+}>;
+
+export type ComputedInstallment = Readonly<{
+  id: string;
+  position: number;
+  scheduledCents: bigint | null;
+  dueDate: string | null;
+  directPaidCents: bigint;
+  absorbedPaidCents: bigint;
+  paidCents: bigint;
+  remainingCents: bigint | null;
+  payableCents: bigint | null;
+  status: 'PAID' | 'PARTIAL' | 'OPEN' | 'UNKNOWN';
+  directQuote: string | null;
+}>;
+
+export type ComputedSignal = Readonly<{
+  evidenceId: string;
+  amountCents: bigint;
+  paidAt: string;
+  scopeShowIds: readonly string[];
+  status: 'PENDING' | 'CONFIRMED' | 'MISSING';
+  linkedReceiptIds: readonly string[];
+  incoherent: boolean;
+  incoherentReason: string | null;
+  note: string | null;
+}>;
+
+export function computeDealReceiptAccount(input: {
+  dealTotalCents: bigint | null;
+  showIds: readonly string[];
+  installments: readonly InstallmentInput[];
+  signals: readonly SignalInput[];
+  receipts: readonly ReceiptInput[];
+}) {
+  const activeReceipts = input.receipts.filter(r => !r.voided);
+  const cashReceipts = activeReceipts.filter(r => r.kind === 'RECEIPT');
+  const refunds = activeReceipts.filter(r => r.kind === 'REFUND');
+  const finesReceived = activeReceipts.filter(r => r.kind === 'FINE_RECEIVED');
+  const finesPaid = activeReceipts.filter(r => r.kind === 'FINE_PAID');
+
+  const grossReceivedCents = cashReceipts.reduce((acc, r) => acc + r.amountCents, 0n);
+  const refundedCents = refunds.reduce((acc, r) => acc + r.amountCents, 0n);
+  const finesReceivedCents = finesReceived.reduce((acc, r) => acc + r.amountCents, 0n);
+  const finesPaidCents = finesPaid.reduce((acc, r) => acc + r.amountCents, 0n);
+  const netReceivedCents = grossReceivedCents - refundedCents;
+
+  // Conferência de sinais: cada sinal pode ter um único vínculo canônico (ou grupo split de 1 depósito dividido).
+  const computedSignals: ComputedSignal[] = input.signals.map(sig => {
+    const linked = cashReceipts.filter(r => r.signalEvidenceId === sig.id);
+    const nonSplitGroups = new Set(linked.map(r => r.splitGroupId ?? r.id));
+    let incoherent = false;
+    let incoherentReason: string | null = null;
+    if (nonSplitGroups.size > 1) {
+      incoherent = true;
+      incoherentReason = 'Mais de um recebimento distinto está vinculado ao mesmo sinal.';
+    } else if (linked.length > 0) {
+      // Verifica se alguma atribuição do recebimento vinculado foge do escopo do sinal
+      for (const r of linked) {
+        if (r.attributions) {
+          for (const [sid, amt] of Object.entries(r.attributions)) {
+            if (amt > 0n && !sig.scopeShowIds.includes(sid)) {
+              incoherent = true;
+              incoherentReason = 'Recebimento vinculado ao sinal possui atribuição fora do escopo confirmado do sinal.';
+            }
+          }
+        }
+      }
+    }
+    const status: 'PENDING' | 'CONFIRMED' | 'MISSING' =
+      linked.length > 0
+        ? 'CONFIRMED'
+        : sig.latestConferenceStatus === 'MISSING'
+          ? 'MISSING'
+          : 'PENDING';
+    return {
+      evidenceId: sig.id,
+      amountCents: sig.amountCents,
+      paidAt: sig.paidAt,
+      scopeShowIds: sig.scopeShowIds,
+      status,
+      linkedReceiptIds: linked.map(r => r.id),
+      incoherent,
+      incoherentReason,
+      note: sig.latestConferenceNote,
+    };
+  });
+
+  const hasPendingSignal = computedSignals.some(s => s.status === 'PENDING');
+  const hasIncoherentSignal = computedSignals.some(s => s.incoherent);
+
+  // PF-C07: cálculo das parcelas com abatimento direto + absorção de sinal/excedente sem duplicar recebimentos!
+  const sortedInsts = [...input.installments].sort((a, b) => a.position - b.position);
+  const scheduledList = sortedInsts.map(inst => {
+    let scheduled: bigint | null = inst.amountCents;
+    if (scheduled === null && inst.percentUnits !== null && input.dealTotalCents !== null) {
+      scheduled = percentOfCents(input.dealTotalCents, inst.percentUnits);
+    }
+    return { inst, scheduled };
+  });
+
+  const instIds = new Set(sortedInsts.map(i => i.id));
+  const directByInst = new Map<string, bigint>(sortedInsts.map(i => [i.id, 0n]));
+  let overflowPool = 0n;
+
+  for (const r of cashReceipts) {
+    if (r.installmentId && instIds.has(r.installmentId)) {
+      directByInst.set(r.installmentId, (directByInst.get(r.installmentId) ?? 0n) + r.amountCents);
+    } else {
+      overflowPool += r.amountCents;
+    }
+  }
+
+  // Primeiro recolhe excessos sobre parcelas específicas no pool de absorção
+  const effectiveDirect = new Map<string, bigint>();
+  for (const { inst, scheduled } of scheduledList) {
+    const dir = directByInst.get(inst.id) ?? 0n;
+    if (scheduled !== null && dir > scheduled) {
+      effectiveDirect.set(inst.id, scheduled);
+      overflowPool += dir - scheduled;
+    } else {
+      effectiveDirect.set(inst.id, dir);
+    }
+  }
+
+  // Cascata PF-C07: pool não vinculado (como sinal confirmado sem installmentId) + excedentes abatem parcelas abertas em ordem!
+  const absorbedByInst = new Map<string, bigint>();
+  for (const { inst, scheduled } of scheduledList) {
+    if (scheduled === null || overflowPool <= 0n) {
+      absorbedByInst.set(inst.id, 0n);
+      continue;
+    }
+    const dir = effectiveDirect.get(inst.id) ?? 0n;
+    const gap = scheduled > dir ? scheduled - dir : 0n;
+    const take = overflowPool < gap ? overflowPool : gap;
+    absorbedByInst.set(inst.id, take);
+    overflowPool -= take;
+  }
+
+  const dealRemainingCents =
+    input.dealTotalCents === null
+      ? null
+      : input.dealTotalCents > netReceivedCents
+        ? input.dealTotalCents - netReceivedCents
+        : 0n;
+  const dealExcessCents =
+    input.dealTotalCents !== null && netReceivedCents > input.dealTotalCents
+      ? netReceivedCents - input.dealTotalCents
+      : 0n;
+
+  const computedInstallments: ComputedInstallment[] = scheduledList.map(({ inst, scheduled }) => {
+    const directPaid = effectiveDirect.get(inst.id) ?? 0n;
+    const absorbedPaid = absorbedByInst.get(inst.id) ?? 0n;
+    const paid = directPaid + absorbedPaid;
+    if (scheduled === null) {
+      return {
+        id: inst.id,
+        position: inst.position,
+        scheduledCents: null,
+        dueDate: inst.dueDate,
+        directPaidCents: directPaid,
+        absorbedPaidCents: absorbedPaid,
+        paidCents: paid,
+        remainingCents: null,
+        payableCents: null,
+        status: 'UNKNOWN',
+        directQuote: null,
+      };
+    }
+    const remaining = scheduled > paid ? scheduled - paid : 0n;
+    const payable =
+      dealRemainingCents !== null && remaining > dealRemainingCents ? dealRemainingCents : remaining;
+    const status: ComputedInstallment['status'] =
+      remaining === 0n ? 'PAID' : paid > 0n ? 'PARTIAL' : 'OPEN';
+    const directQuote =
+      !hasPendingSignal && !hasIncoherentSignal && payable > 0n
+        ? JSON.stringify({
+            installmentId: inst.id,
+            amountCents: payable.toString(),
+            netReceivedCents: netReceivedCents.toString(),
+          })
+        : null;
+    return {
+      id: inst.id,
+      position: inst.position,
+      scheduledCents: scheduled,
+      dueDate: inst.dueDate,
+      directPaidCents: directPaid,
+      absorbedPaidCents: absorbedPaid,
+      paidCents: paid,
+      remainingCents: remaining,
+      payableCents: payable,
+      status,
+      directQuote,
+    };
+  });
+
+  return {
+    grossReceivedCents,
+    refundedCents,
+    netReceivedCents,
+    finesReceivedCents,
+    finesPaidCents,
+    dealRemainingCents,
+    dealExcessCents,
+    signals: computedSignals,
+    installments: computedInstallments,
+    hasPendingSignal,
+    hasIncoherentSignal,
+  };
+}
+
+// ============================================================================
+// Apuração Econômica e Posição de Fechamento do Show (D04/D05/PF-C05/H12)
+// ============================================================================
+
+export type ObligationPaymentInput = Readonly<{
+  id: string;
+  obligationKind: ObligationKind;
+  obligationKey: string;
+  settlementType: ObligationSettlementType;
+  amountCents: bigint;
+  paidAt: string;
+  recipientPersonId: string | null;
+  recipientName: string;
+  destinationSnapshot: string | null;
+  destinationTypeSnapshot: string | null;
+  divergence: boolean;
+  voided: boolean;
+}>;
+
+export type ShowEconomicInput = Readonly<{
+  showId: string;
+  phase: FinanceShowPhase;
+  confirmed: boolean;
+  grossCents: bigint | null;
+  commercialComposition: PricingComposition;
+  commercialFeeCents: bigint | null;
+  commercialLogisticsCents: bigint | null;
+  terms: {
+    scope: ProductionMode;
+    payerIsNineOrg: boolean;
+    payerPersonId: string | null;
+    payerName: string;
+    holderIsNineOrg: boolean;
+    holderPersonId: string | null;
+    holderName: string;
+    feeUnits: bigint | null;
+    feeIsNineOrg: boolean;
+    feePersonId: string | null;
+    feeCreditorName: string;
+    feeCreditorDestination: string | null;
+    feeCreditorDestinationType: string | null;
+    feeSpecific: boolean;
+    commissionUnits: bigint | null;
+    commissionPersonId: string | null;
+    commissionCreditorName: string;
+    commissionCreditorDestination: string | null;
+    commissionCreditorDestinationType: string | null;
+    commissionSpecific: boolean;
+    compositionMode: PricingComposition | null;
+    baseFeeCents: bigint | null;
+    logisticsBudgetCents: bigint | null;
+  };
+  careerRule: CareerRuleSnapshot | null;
+  careerPayeeMeta: ReadonlyMap<string, { name: string; destination: string | null; destinationType: string | null }>;
+  costs: readonly (EntryCalculationInput & { id: string; name: string })[];
+  obligationPayments: readonly ObligationPaymentInput[];
+  attributedReceipts: readonly {
+    receiptId: string;
+    amountCents: bigint;
+    book: ReceiptBook;
+    holderIsNineOrg: boolean;
+    holderPersonId: string | null;
+    holderTeamId: string | null;
+    receivedAt: string;
+  }[];
+  refundedForShowCents: bigint;
+  finesReceivedForShowCents: bigint;
+  finesPaidForShowCents: bigint;
+  receiptIssues: readonly string[];
+  inboundTransferToShowCents: bigint;
+  pendingInboundTransferCents: bigint;
+  divergentInboundTransferCents: bigint;
+  teamFeeSummary: TeamFeeSummary;
+  operatingTeamId: string;
+  isNineContext: boolean;
+}>;
+
+export type ObligationLineSummary = Readonly<{
+  key: string;
+  kind: ObligationKind;
+  label: string;
+  creditorPersonId: string | null;
+  creditorIsNineOrg: boolean;
+  creditorName: string;
+  destination: string | null;
+  destinationType: string | null;
+  units: bigint | null;
+  dueCents: bigint;
+  paidCents: bigint;
+  externalPaidCents: bigint;
+  ownSettledCents: bigint;
+  remainingCents: bigint;
+  ownFee: boolean;
+  ownFeeOverdrawn: boolean;
+  hasDivergence: boolean;
+  directQuote: string | null;
+}>;
+
+export function computeShowFinancePosition(input: ShowEconomicInput) {
+  const { terms, grossCents, phase } = input;
+  const isCanceled = phase === 'CANCELED';
+
+  // Recebimentos atribuídos líquidos
+  const rawAttributedReceived = input.attributedReceipts.reduce((acc, r) => acc + r.amountCents, 0n);
+  const netAttributedReceived = rawAttributedReceived - input.refundedForShowCents;
+  const isCanceledFullyRefunded =
+    isCanceled &&
+    netAttributedReceived <= 0n &&
+    input.finesReceivedForShowCents === 0n;
+
+  // 1) Cachê original & Verba logística protegida (D04 / PF-H12 / S42-S44)
+  let effectiveComposition: PricingComposition = terms.compositionMode ?? input.commercialComposition;
+  let baseFeeCents: bigint | null = null;
+  let logisticsBudgetCents: bigint | null = null;
+
+  if (isCanceledFullyRefunded) {
+    baseFeeCents = 0n;
+    logisticsBudgetCents = 0n;
+  } else if (terms.compositionMode) {
+    effectiveComposition = terms.compositionMode;
+    if (terms.compositionMode === 'FEE' || terms.compositionMode === 'CLIENT_LOGISTICS') {
+      baseFeeCents = grossCents;
+      logisticsBudgetCents = 0n;
+    } else if (terms.compositionMode === 'BREAKDOWN') {
+      baseFeeCents = terms.baseFeeCents;
+      logisticsBudgetCents = terms.logisticsBudgetCents ?? 0n;
+    } else {
+      baseFeeCents = terms.baseFeeCents;
+      logisticsBudgetCents = terms.logisticsBudgetCents;
+    }
+  } else if (input.commercialComposition === 'FEE' || input.commercialComposition === 'CLIENT_LOGISTICS') {
+    baseFeeCents = grossCents;
+    logisticsBudgetCents = 0n;
+  } else if (input.commercialComposition === 'BREAKDOWN') {
+    baseFeeCents = input.commercialFeeCents;
+    logisticsBudgetCents = input.commercialLogisticsCents ?? 0n;
+  } else {
+    // GLOBAL: respeita complementação parcial explícita, mas NUNCA supõe que todo valor global é cachê sem definição!
+    if (input.commercialFeeCents !== null && grossCents !== null) {
+      baseFeeCents = input.commercialFeeCents;
+      logisticsBudgetCents = input.commercialLogisticsCents ?? (grossCents - input.commercialFeeCents);
+    } else {
+      baseFeeCents = null;
+      logisticsBudgetCents = null;
+    }
+  }
+
+  // 2) Custos efetivos (fonte única de Produção; sem classificação obrigatória quando não há verba separada — H07/PF-H12)
+  const activeCosts = input.costs.filter(c => !c.removed && c.costCategory !== 'EXTERNAL_CLIENT');
+  const unknownCostCount = activeCosts.filter(c => c.amountCents === null).length;
+  const totalCostCents = activeCosts.reduce((acc, c) => acc + (c.amountCents ?? 0n), 0n);
+  const logisticsCostCents = activeCosts
+    .filter(c => c.costCategory === 'LOGISTICS')
+    .reduce((acc, c) => acc + (c.amountCents ?? 0n), 0n);
+  const ordinaryCostCents = totalCostCents - logisticsCostCents;
+  const logisticsDeltaCents =
+    logisticsBudgetCents !== null ? logisticsBudgetCents - logisticsCostCents : null;
+
+  const costsExternalPaidCents = activeCosts.reduce(
+    (acc, c) => acc + sumActivePayments(c.payments) + (!isExternalDue(c) && c.amountCents !== null ? c.amountCents : 0n),
+    0n,
+  );
+  const costsDueCents = activeCosts
+    .map(c => computeEntryBalance(c))
+    .filter((b): b is bigint => b !== null && b > 0n)
+    .reduce((acc, b) => acc + b, 0n);
+
+  // 3) Fee Nine & Comissão sobre cachê original (D04: nunca inclui verba logística; ADV17: 0 quando cancelado com devolução total)
+  const feeUnits = isCanceledFullyRefunded ? 0n : (terms.feeUnits ?? 0n);
+  const commissionUnits = isCanceledFullyRefunded ? 0n : (terms.commissionUnits ?? 0n);
+  const feeCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, feeUnits) : 0n;
+  const commissionCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, commissionUnits) : 0n;
+
+  // Taxa Nine Shows devida pela equipe externa quando operando seu próprio financeiro
+  const externalTeamFeeDeducted =
+    !input.isNineContext &&
+    input.teamFeeSummary.applicable &&
+    input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
+    input.teamFeeSummary.dueCents !== null
+      ? input.teamFeeSummary.dueCents
+      : 0n;
+
+  // 4) Resultado da carreira (D04/PF-H12/RF-04): diferença logística entra EXATAMENTE UMA VEZ via gross - totalCost!
+  const effectiveGrossForResult = isCanceled
+    ? netAttributedReceived + input.finesReceivedForShowCents - input.finesPaidForShowCents
+    : grossCents;
+  const resultCents =
+    effectiveGrossForResult !== null && baseFeeCents !== null
+      ? effectiveGrossForResult - totalCostCents - feeCents - commissionCents - externalTeamFeeDeducted
+      : null;
+
+  const negativeResult = resultCents !== null && resultCents < 0n;
+
+  // 5) Divisão da carreira (100% determinística por maior resto; zero se resultado <= 0)
+  const careerShares: CareerShareResult[] =
+    resultCents !== null && input.careerRule && input.careerRule.shares.length > 0
+      ? exactShares(resultCents, input.careerRule.shares)
+      : [];
+
+  // 6) Caixa disponível para acerto de Fee próprio (PF-C05: nunca inventa transferência bancária nem baixa por cálculo!)
+  const activeObPays = input.obligationPayments.filter(p => !p.voided);
+  const obligationsExternalPaidCents = activeObPays
+    .filter(p => p.settlementType !== 'OWN_FEE_SETTLEMENT')
+    .reduce((acc, p) => acc + p.amountCents, 0n);
+  const ownSettledTotalCents = activeObPays
+    .filter(p => p.settlementType === 'OWN_FEE_SETTLEMENT')
+    .reduce((acc, p) => acc + p.amountCents, 0n);
+
+  const directHolderReceivedCents = input.attributedReceipts
+    .filter(r => {
+      if (!input.isNineContext) {
+        return r.book === 'EXTERNAL' && (!r.holderTeamId || r.holderTeamId === input.operatingTeamId);
+      }
+      if (r.book !== 'INTERNAL') return false;
+      if (terms.payerIsNineOrg) return r.holderIsNineOrg;
+      return Boolean(terms.payerPersonId && r.holderPersonId === terms.payerPersonId);
+    })
+    .reduce((acc, r) => acc + r.amountCents, 0n);
+
+  const sameHolderAndPayer =
+    (terms.holderIsNineOrg && terms.payerIsNineOrg) ||
+    (!terms.holderIsNineOrg && !terms.payerIsNineOrg && Boolean(terms.holderPersonId && terms.holderPersonId === terms.payerPersonId));
+
+  const internalHolderReceivedCents =
+    terms.scope === 'INTERNAL' && sameHolderAndPayer
+      ? directHolderReceivedCents + input.inboundTransferToShowCents - input.refundedForShowCents
+      : 0n;
+
+  const availableCashBeforeOwnFee =
+    internalHolderReceivedCents - costsExternalPaidCents - obligationsExternalPaidCents;
+  const availableForNextOwnFee = availableCashBeforeOwnFee - ownSettledTotalCents;
+
+  // 7) Linhas de obrigação (Fee, Comissão, Carreira) — mesa única de pagamentos!
+  const lines: ObligationLineSummary[] = [];
+
+  const buildLine = (spec: {
+    key: string;
+    kind: ObligationKind;
+    label: string;
+    creditorPersonId: string | null;
+    creditorIsNineOrg: boolean;
+    creditorName: string;
+    destination: string | null;
+    destinationType: string | null;
+    units: bigint | null;
+    dueCents: bigint;
+  }) => {
+    const pays = activeObPays.filter(p => p.obligationKey === spec.key);
+    const paidCents = pays.reduce((acc, p) => acc + p.amountCents, 0n);
+    const externalPaidCents = pays
+      .filter(p => p.settlementType !== 'OWN_FEE_SETTLEMENT')
+      .reduce((acc, p) => acc + p.amountCents, 0n);
+    const ownSettledCents = pays
+      .filter(p => p.settlementType === 'OWN_FEE_SETTLEMENT')
+      .reduce((acc, p) => acc + p.amountCents, 0n);
+    const settledValidCents = pays.filter(p => !p.divergence).reduce((acc, p) => acc + p.amountCents, 0n);
+    const remainingCents = spec.dueCents - settledValidCents;
+
+    const ownFee = Boolean(
+      spec.kind === 'FEE' &&
+        terms.scope === 'INTERNAL' &&
+        sameHolderAndPayer &&
+        ((spec.creditorIsNineOrg && terms.payerIsNineOrg) ||
+          (!spec.creditorIsNineOrg && !terms.payerIsNineOrg && spec.creditorPersonId === terms.payerPersonId)),
+    );
+    const ownFeeOverdrawn = Boolean(ownFee && ownSettledCents > 0n && availableCashBeforeOwnFee < ownSettledCents);
+    const hasDivergence = pays.some(p => p.divergence) || remainingCents < 0n || ownFeeOverdrawn;
+
+    let directQuote: string | null = null;
+    if (remainingCents > 0n && !hasDivergence) {
+      if (ownFee) {
+        if ((resultCents === null || resultCents >= 0n) && availableForNextOwnFee >= remainingCents) {
+          directQuote = JSON.stringify({
+            mode: 'OWN_FEE',
+            key: spec.key,
+            amountCents: remainingCents.toString(),
+            recipientName: spec.creditorName,
+          });
+        }
+      } else if (spec.destination) {
+        directQuote = JSON.stringify({
+          mode: 'EXTERNAL',
+          key: spec.key,
+          amountCents: remainingCents.toString(),
+          recipientName: spec.creditorName,
+          destination: spec.destination,
+          destinationType: spec.destinationType || 'PIX',
+        });
+      }
+    }
+
+    lines.push({
+      ...spec,
+      paidCents,
+      externalPaidCents,
+      ownSettledCents,
+      remainingCents,
+      ownFee,
+      ownFeeOverdrawn,
+      hasDivergence,
+      directQuote,
+    });
+  };
+
+  if (feeCents > 0n || activeObPays.some(p => p.obligationKind === 'FEE')) {
+    const feeKey = terms.feeIsNineOrg ? 'FEE:nine' : `FEE:${terms.feePersonId ?? 'unknown'}`;
+    buildLine({
+      key: feeKey,
+      kind: 'FEE',
+      label: `Fee Nine (${formatRateUnits(feeUnits)}%)`,
+      creditorPersonId: terms.feeIsNineOrg ? null : terms.feePersonId,
+      creditorIsNineOrg: terms.feeIsNineOrg,
+      creditorName: terms.feeCreditorName || 'Nine Shows',
+      destination: terms.feeIsNineOrg ? null : terms.feeCreditorDestination,
+      destinationType: terms.feeIsNineOrg ? null : terms.feeCreditorDestinationType,
+      units: feeUnits,
+      dueCents: feeCents,
+    });
+  }
+
+  if (commissionCents > 0n || activeObPays.some(p => p.obligationKind === 'COMMISSION')) {
+    const commKey = `COMMISSION:${terms.commissionPersonId ?? 'unknown'}`;
+    buildLine({
+      key: commKey,
+      kind: 'COMMISSION',
+      label: `Comissão (${formatRateUnits(commissionUnits)}%)`,
+      creditorPersonId: terms.commissionPersonId,
+      creditorIsNineOrg: false,
+      creditorName: terms.commissionCreditorName || 'Vendedor responsável',
+      destination: terms.commissionCreditorDestination,
+      destinationType: terms.commissionCreditorDestinationType,
+      units: commissionUnits,
+      dueCents: commissionCents,
+    });
+  }
+
+  for (const share of careerShares) {
+    const meta = input.careerPayeeMeta.get(share.personId);
+    buildLine({
+      key: `CAREER_SHARE:${share.personId}`,
+      kind: 'CAREER_SHARE',
+      label: `Carreira · ${share.name} (${formatRateUnits(share.units)}%)`,
+      creditorPersonId: share.personId,
+      creditorIsNineOrg: false,
+      creditorName: meta?.name ?? share.name,
+      destination: meta?.destination ?? null,
+      destinationType: meta?.destinationType ?? null,
+      units: share.units,
+      dueCents: share.amountCents,
+    });
+  }
+
+  // Também incluir qualquer pagamento histórico órfão de obrigação que não está nas linhas atuais
+  const coveredKeys = new Set(lines.map(l => l.key));
+  for (const p of activeObPays) {
+    if (coveredKeys.has(p.obligationKey)) continue;
+    coveredKeys.add(p.obligationKey);
+    buildLine({
+      key: p.obligationKey,
+      kind: p.obligationKind,
+      label: p.obligationKind === 'CAREER_SHARE' ? `Carreira (histórico) · ${p.recipientName}` : `${p.obligationKind} (histórico)`,
+      creditorPersonId: null,
+      creditorIsNineOrg: false,
+      creditorName: p.recipientName,
+      destination: p.destinationSnapshot,
+      destinationType: p.destinationTypeSnapshot,
+      units: null,
+      dueCents: 0n,
+    });
+  }
+
+  // 8) Pendências bloqueadoras de fechamento individual (D05.5 — nunca bloqueia por campos neutros nem fecha irmãos!)
+  const issues: string[] = [...input.receiptIssues];
+
+  if (!input.confirmed) {
+    issues.push('Show ainda não confirmado comercialmente.');
+  }
+  if (phase !== 'ACTIVE' && phase !== 'HISTORICAL') {
+    issues.push('Apresentação cancelada, adiada ou expirada não entra em fechamento regular.');
+  }
+  if (terms.scope === 'NONE' || terms.scope === 'UNASSIGNED') {
+    issues.push('Defina o escopo financeiro da apresentação antes de fechar.');
+  }
+  if (grossCents === null) {
+    issues.push('Defina o valor individual desta apresentação antes de fechar.');
+  } else if (netAttributedReceived !== grossCents) {
+    issues.push(
+      netAttributedReceived > grossCents
+        ? 'Recebimento atribuído excede o valor individual do Show.'
+        : 'Recebimento individual ainda incompleto.',
+    );
+  }
+  if (grossCents !== null && baseFeeCents === null) {
+    issues.push('Defina cachê original e verba logística antes do fechamento.');
+  }
+  if (
+    effectiveComposition === 'BREAKDOWN' &&
+    grossCents !== null &&
+    baseFeeCents !== null &&
+    logisticsBudgetCents !== null &&
+    baseFeeCents + logisticsBudgetCents !== grossCents
+  ) {
+    issues.push('A soma de cachê original e verba logística deve corresponder ao valor do Show.');
+  }
+  if (unknownCostCount > 0) {
+    issues.push('Há custos de Produção com valor a definir.');
+  }
+  for (const c of activeCosts) {
+    const bal = computeEntryBalance(c);
+    if (hasPaymentDivergence(c) || (bal !== null && bal > 0n) || (isExternalDue(c) && !c.hasPayee)) {
+      issues.push(`Custo pendente · ${c.name}`);
+    }
+  }
+  if (!input.careerRule) {
+    issues.push('Configure a regra de participação de carreira (100%) do artista.');
+  } else if (!input.careerRule.artistPayeePersonId) {
+    issues.push('Identifique a participação própria do artista para o demonstrativo PDF.');
+  }
+  if (input.pendingInboundTransferCents > 0n) {
+    issues.push('Há repasse pendente de outra equipe para esta apresentação.');
+  }
+  if (input.divergentInboundTransferCents > 0n) {
+    issues.push('Há repasse em titular divergente aguardando conciliação.');
+  }
+  for (const l of lines) {
+    if (l.ownFeeOverdrawn) {
+      issues.push('Recebimento disponível no titular insuficiente para o Fee próprio acertado.');
+    } else if (l.hasDivergence) {
+      issues.push(`Conferir divergência ou excedente em ${l.label}.`);
+    } else if (l.remainingCents > 0n) {
+      issues.push(`${l.ownFee ? 'Falta acertar' : 'Falta pagar'} · ${l.creditorName} (${l.label})`);
+    }
+  }
+  // Taxa Nine Shows aplicável a equipe externa (D05.5: autonomia externa ao informar 100% sem divergência!)
+  if (!input.isNineContext && input.teamFeeSummary.applicable && input.teamFeeSummary.debtorTeamId === input.operatingTeamId) {
+    const tf = input.teamFeeSummary;
+    if (tf.dueCents === null) issues.push('Base da Taxa Nine Shows ainda não definida.');
+    if (tf.excessConfirmedCents > 0n || tf.excessDeclaredCents > 0n) {
+      issues.push('Conferir excedente na Taxa Nine Shows.');
+    }
+    if (tf.divergentConfirmedCents > 0n) {
+      issues.push('Conferir titular divergente no recebimento da Taxa Nine Shows.');
+    }
+    if (tf.notLocatedPendingCents > 0n) {
+      issues.push('Conferir pagamento da Taxa Nine Shows não localizado pela Nine.');
+    }
+    if (tf.remainingToInformCents !== null && tf.remainingToInformCents > 0n) {
+      issues.push('Falta informar o pagamento integral da Taxa Nine Shows.');
+    }
+  }
+
+  const obligationsDueCents = lines.reduce(
+    (acc, l) => acc + (l.remainingCents > 0n ? l.remainingCents : 0n),
+    0n,
+  );
+  const totalToPayCents =
+    costsDueCents +
+    obligationsDueCents +
+    (!input.isNineContext &&
+    input.teamFeeSummary.applicable &&
+    input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
+    input.teamFeeSummary.remainingToInformCents !== null
+      ? input.teamFeeSummary.remainingToInformCents
+      : 0n);
+
+  const externalPaidTotalCents = costsExternalPaidCents + obligationsExternalPaidCents;
+  const dedupedIssues = [...new Set(issues)];
+
+  return {
+    effectiveComposition,
+    grossCents,
+    baseFeeCents,
+    logisticsBudgetCents,
+    ordinaryCostCents,
+    logisticsCostCents,
+    logisticsDeltaCents,
+    totalCostCents,
+    unknownCostCount,
+    feeUnits,
+    feeCents,
+    commissionUnits,
+    commissionCents,
+    externalTeamFeeDeducted,
+    resultCents,
+    negativeResult,
+    careerShares,
+    rawAttributedReceived,
+    netAttributedReceived,
+    costsExternalPaidCents,
+    costsDueCents,
+    obligationsExternalPaidCents,
+    obligationsDueCents,
+    ownSettledTotalCents,
+    externalPaidTotalCents,
+    availableOwnFeeCash: availableForNextOwnFee,
+    totalToPayCents,
+    lines,
+    teamFeeAwaitingNineConfirmation: Boolean(
+      !input.isNineContext &&
+        input.teamFeeSummary.applicable &&
+        input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
+        input.teamFeeSummary.declaredPendingCents > 0n &&
+        (input.teamFeeSummary.remainingToConfirmCents ?? 0n) > 0n,
+    ),
+    issues: dedupedIssues,
+    closeable: dedupedIssues.length === 0,
+  };
+}
+
+// Helper reutilizável para validar pagamentos de custos (já usados em Production)
+export function settledCostAmount(entry: EntryCalculationInput): bigint {
+  return sumSettledPayments(entry.payments);
+}

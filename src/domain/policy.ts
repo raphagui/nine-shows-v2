@@ -29,6 +29,7 @@ export const actions = {
   agenda: ['MANAGER', 'SELLER', 'PRODUCER', 'FINANCE', 'ARTIST'],
   commercial: ['SELLER', 'MANAGER'],
   production: ['MANAGER', 'PRODUCER', 'FINANCE', 'ARTIST'],
+  finance: ['FINANCE'],
   contractTemplates: [],
 } as const satisfies Record<string, readonly Role[]>;
 
@@ -47,6 +48,9 @@ export const commercialActions = {
   'production.assign': ['MANAGER'],
   'production.operate': ['PRODUCER'],
   'finance.handoff': ['FINANCE'],
+  'finance.read': ['FINANCE'],
+  'finance.operate': ['FINANCE'],
+  'career.rule.manage': ['FINANCE', 'MANAGER'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type CommercialAction = keyof typeof commercialActions;
@@ -435,4 +439,88 @@ export function canManageContractForDeal(
 ): boolean {
   if (!identity.active) return false;
   return canManageAgreementScope(identity, teamId, deal);
+}
+
+// ============================================================================
+// E7.3 · Política de Financeiro (D03/D04/D05/UX-03B R1/G08)
+// ============================================================================
+
+export function canOpenShowFinance(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (!identity.active || !show.confirmed) return false;
+  if (identity.nineAdmin) {
+    if (teamId === null) return true;
+    return isShowInTeamScope(show, teamId);
+  }
+  if (!teamId) return false;
+  const financeArtists = artistsForAction(identity, teamId, 'finance.read');
+  return financeArtists.includes(show.artistId) && isShowInTeamScope(show, teamId);
+}
+
+export function canEditShowFinance(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (!canOpenShowFinance(identity, teamId, show)) return false;
+  // Permite conciliação ADV17 em cancelados e adiados na mesma mesa Financeiro (sem fechar show cancelado).
+  return show.phase !== 'EXPIRED';
+}
+
+export function canAccessTeamFeesTab(
+  identity: Identity,
+  teamId: string | null,
+  nineTeamId: string,
+): boolean {
+  if (!identity.active) return false;
+  if (identity.nineAdmin) {
+    return teamId === null || teamId === nineTeamId;
+  }
+  if (teamId !== nineTeamId) return false;
+  return membershipsAt(identity, teamId).some(link => link.role === 'FINANCE');
+}
+
+export function canManageArtistCareerRule(
+  identity: Identity,
+  teamId: string | null,
+  artistId: string,
+): boolean {
+  if (!identity.active) return false;
+  if (identity.nineAdmin) return true;
+  if (!teamId) return false;
+  return artistsForAction(identity, teamId, 'career.rule.manage').includes(artistId);
+}
+
+export function canDownloadArtistStatement(
+  identity: Identity,
+  teamId: string | null,
+  subject: {
+    artistId: string;
+    artistPersonId: string | null;
+    closureTeamId: string;
+    artistPayeePersonId: string | null;
+  },
+): boolean {
+  if (!identity.active) return false;
+  if (identity.nineAdmin) {
+    return teamId === null || teamId === subject.closureTeamId;
+  }
+  // Financeiro da equipe que fechou o Show com escopo do artista
+  if (
+    teamId === subject.closureTeamId &&
+    artistsForAction(identity, teamId, 'finance.read').includes(subject.artistId)
+  ) {
+    return true;
+  }
+  // Próprio Artista do Show (estritamente sua própria apresentação fechada!)
+  const isArtistPerson =
+    Boolean(subject.artistPersonId && subject.artistPersonId === identity.personId) ||
+    Boolean(subject.artistPayeePersonId && subject.artistPayeePersonId === identity.personId);
+  if (!isArtistPerson) return false;
+  return identity.memberships.some(
+    m => m.active && m.role === 'ARTIST' && m.artists.some(a => a.artistId === subject.artistId),
+  );
 }

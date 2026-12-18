@@ -138,6 +138,12 @@ export function resolveOperatingTeamId(
   show: { productionTeamId: string | null; financeTeamId: string | null; artistTeamId: string; deal: { teamId: string } },
 ): string {
   if (session.teamId) return session.teamId;
+  // ADMIN Nine em contexto institucional (session.teamId === null) opera no livro da Nine,
+  // nunca gravando lançamentos, comprovantes ou fechamentos no escopo de uma equipe externa (ADV10 / E72-R01).
+  if (session.identity.nineAdmin) {
+    const nineTeam = session.teams.find(t => t.organization.name === 'Nine');
+    if (nineTeam) return nineTeam.id;
+  }
   return show.productionTeamId ?? show.financeTeamId ?? show.artistTeamId ?? show.deal.teamId;
 }
 
@@ -1045,6 +1051,20 @@ export async function assignProduction(
   return { id: updated.id, revision: updated.revision };
 }
 
+async function assertShowFinanceNotClosed(tx: Tx, showId: string, teamId: string) {
+  const latest = await tx.showFinancialClosure.findFirst({
+    where: { showId, teamId },
+    orderBy: { version: 'desc' },
+    select: { version: true, reviewOpen: true },
+  });
+  if (latest && !latest.reviewOpen) {
+    throw new Problem(
+      409,
+      `Este Show está fechado na versão v${latest.version}. Peça ao Financeiro para abrir a revisão antes de alterar custos ou pagamentos.`,
+    );
+  }
+}
+
 function requireCostEditor(
   session: Session,
   authShow: ProductionShowAuthSubject,
@@ -1081,6 +1101,7 @@ export async function saveProductionEntry(
   const hasTeamDelivery = Boolean(delivery);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
 
   if (!cmd.entryId && cmd.requestId) {
     const existingByReq = await tx.productionEntry.findUnique({
@@ -1619,6 +1640,7 @@ export async function removeProductionEntry(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
 
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
@@ -1874,6 +1896,7 @@ export async function registerProductionPerson(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
 
   const dest = cleanDestination(cmd.destination, cmd.destinationType);
 
@@ -1948,6 +1971,7 @@ export async function savePersonDestination(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
 
   const existing = await findAuthorizedPerson(tx, operatingTeamId, cmd.personId);
   if (!existing) throw new Problem(404, 'Destinatário indisponível para edição neste ambiente.');
@@ -2087,6 +2111,7 @@ async function recordPaymentInternal(
     throw new Problem(403, 'Registro de pagamentos é exclusivo do Financeiro autorizado ou ADMIN Nine.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
   );
@@ -2357,6 +2382,7 @@ export async function voidProductionPayment(
     throw new Problem(403, 'Apenas Financeiro autorizado ou ADMIN Nine pode desfazer anotação de pagamento.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
   );

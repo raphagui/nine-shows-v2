@@ -9,6 +9,7 @@ import { CatalogPage } from '@/ui/catalog-page';
 import { CommercialPage } from '@/ui/commercial-page';
 import { ContractPage } from '@/ui/contract-page';
 import { ContractTemplatesPage } from '@/ui/contract-templates-page';
+import { FinancePage } from '@/ui/finance-page';
 import { Home } from '@/ui/home';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
 import { ProductionPage } from '@/ui/production-page';
@@ -20,6 +21,7 @@ const pages = {
   agenda: 'agenda',
   comercial: 'commercial',
   producao: 'production',
+  financeiro: 'finance',
   'modelos-contrato': 'contractTemplates',
   clientes: 'clients',
   locais: 'venues',
@@ -52,7 +54,7 @@ export default async function Workspace({ params, searchParams }: {
     (!isDealContractRoute && parts.length > 1) ||
     (record && record !== 'novo' && !id.safeParse(record).success) ||
     (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato')) ||
-    (record === 'novo' && section === 'producao')
+    (record === 'novo' && (section === 'producao' || section === 'financeiro'))
   ) {
     notFound();
   }
@@ -81,6 +83,7 @@ export default async function Workspace({ params, searchParams }: {
                 : await CommercialPage({ tx, session, record });
               break;
             case 'producao': content = await ProductionPage({ tx, session, record }); break;
+            case 'financeiro': content = await FinancePage({ tx, session, record }); break;
             case 'modelos-contrato': content = await ContractTemplatesPage({ tx, session }); break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;

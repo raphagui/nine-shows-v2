@@ -423,6 +423,68 @@ try {
         });
       }
     }
+
+    // E7.3 · Regras de carreira iniciais idempotentes (sem percentuais universais de Fee/Comissão — PF-H10)
+    const defaultPixes: ReadonlyArray<readonly [number, string]> = [
+      [101, 'renato.vale@pix.example'],
+      [102, 'elisa.nunes@pix.example'],
+      [103, 'sol.serra@pix.example'],
+      [106, 'joana.dias@pix.example'],
+      [107, 'mauro.brisa@pix.example'],
+      [150, 'alex.palco@pix.example'],
+    ];
+    for (const [personNum, pix] of defaultPixes) {
+      await tx.person.updateMany({
+        where: { id: key(personNum), paymentDestination: null },
+        data: { paymentDestination: pix, paymentDestinationType: 'PIX' },
+      });
+    }
+
+    const seedCareerRules: ReadonlyArray<{
+      artistId: string;
+      artistPayeePersonId: string;
+      shares: Array<{ personId: string; name: string; units: string }>;
+    }> = [
+      {
+        artistId: artist.nine,
+        artistPayeePersonId: key(103),
+        shares: [
+          { personId: key(103), name: 'Sol da Serra', units: '500000' },
+          { personId: key(106), name: 'Joana Dias', units: '500000' },
+        ],
+      },
+      {
+        artistId: artist.nineSecond,
+        artistPayeePersonId: key(150),
+        shares: [
+          { personId: key(150), name: 'Alex Monte', units: '500000' },
+          { personId: key(106), name: 'Joana Dias', units: '500000' },
+        ],
+      },
+      {
+        artistId: artist.external,
+        artistPayeePersonId: key(107),
+        shares: [{ personId: key(107), name: 'Mauro Brisa', units: '1000000' }],
+      },
+    ];
+    for (const rule of seedCareerRules) {
+      const existingCount = await tx.artistCareerRule.count({ where: { artistId: rule.artistId } });
+      if (existingCount === 0) {
+        await tx.artistCareerRule.create({
+          data: {
+            artistId: rule.artistId,
+            version: 1,
+            effectiveDate: '2026-01-01',
+            artistPayeePersonId: rule.artistPayeePersonId,
+            defaultExternalFeeMode: 'EXEMPT',
+            shares: rule.shares,
+            reason: 'Regra inicial sintética de participação de carreira (100%)',
+            createdByAccountId: key(200),
+            createdByPersonId: key(100),
+          },
+        });
+      }
+    }
   });
   console.log('Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.');
 } finally {

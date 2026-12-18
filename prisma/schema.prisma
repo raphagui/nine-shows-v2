@@ -57,6 +57,33 @@ model Person {
   contractTemplateVersionsCreated ContractTemplateVersion[] @relation("ContractTemplateVersionCreatorPerson")
   dealContractDraftsUpdated DealContractDraft[] @relation("DealContractDraftUpdaterPerson")
   contractDocVersionsIssued ContractDocumentVersion[] @relation("ContractDocVersionIssuerPerson")
+  careerRulesPayee          ArtistCareerRule[] @relation("CareerRuleArtistPayee")
+  careerRulesDefaultFee     ArtistCareerRule[] @relation("CareerRuleDefaultFeePerson")
+  careerRulesDefaultPayer   ArtistCareerRule[] @relation("CareerRuleDefaultPayer")
+  careerRulesDefaultHolder  ArtistCareerRule[] @relation("CareerRuleDefaultHolder")
+  careerRulesCreated        ArtistCareerRule[] @relation("CareerRuleCreatorPerson")
+  priceAttributionsCreated  DealShowPriceAttribution[] @relation("PriceAttributionCreatorPerson")
+  dealReceiptsHolder        DealReceipt[] @relation("DealReceiptHolderPerson")
+  dealReceiptsRecorded      DealReceipt[] @relation("DealReceiptRecorderPerson")
+  receiptAttributionsCreated DealReceiptAttribution[] @relation("ReceiptAttributionCreatorPerson")
+  teamTransfersHolder       DealTeamTransfer[] @relation("TeamTransferHolderPerson")
+  teamTransfersRecorded     DealTeamTransfer[] @relation("TeamTransferRecorderPerson")
+  signalConferencesActed    SignalConferenceEvent[] @relation("SignalConferenceActorPerson")
+  economicTermsPayer        ShowEconomicTerms[] @relation("EconomicTermsPayerPerson")
+  economicTermsHolder       ShowEconomicTerms[] @relation("EconomicTermsHolderPerson")
+  economicTermsFee          ShowEconomicTerms[] @relation("EconomicTermsFeePerson")
+  economicTermsCommission   ShowEconomicTerms[] @relation("EconomicTermsCommissionPerson")
+  economicTermsCreated      ShowEconomicTerms[] @relation("EconomicTermsCreatorPerson")
+  obligationPaymentsCreditor ShowObligationPayment[] @relation("ObligationPaymentCreditorPerson")
+  obligationPaymentsRecipient ShowObligationPayment[] @relation("ObligationPaymentRecipientPerson")
+  obligationPaymentsRecorded ShowObligationPayment[] @relation("ObligationPaymentRecorderPerson")
+  teamFeeRulesCreated       ShowTeamFeeRule[] @relation("TeamFeeRuleCreatorPerson")
+  teamFeeEntriesHolder      ShowTeamFeeEntry[] @relation("TeamFeeEntryHolderPerson")
+  teamFeeEntriesDeclared    ShowTeamFeeEntry[] @relation("TeamFeeEntryDeclarerPerson")
+  teamFeeEntriesConfirmed   ShowTeamFeeEntry[] @relation("TeamFeeEntryConfirmerPerson")
+  closuresArtistPayee       ShowFinancialClosure[] @relation("ClosureArtistPayeePerson")
+  closuresClosed            ShowFinancialClosure[] @relation("ClosureCloserPerson")
+  closuresReviewed          ShowFinancialClosure[] @relation("ClosureReviewerPerson")
   @@index([name])
   @@index([ownerTeamId])
 }
@@ -92,6 +119,23 @@ model Account {
   dealContractDraftsUpdated DealContractDraft[] @relation("DealContractDraftUpdaterAccount")
   contractDocVersionsIssued ContractDocumentVersion[] @relation("ContractDocVersionIssuerAccount")
   contractDocVersionsSent ContractDocumentVersion[] @relation("ContractDocVersionSenderAccount")
+  careerRulesCreated ArtistCareerRule[] @relation("CareerRuleCreatorAccount")
+  priceAttributionsCreated DealShowPriceAttribution[] @relation("PriceAttributionCreatorAccount")
+  dealReceiptsRecorded DealReceipt[] @relation("DealReceiptRecorderAccount")
+  dealReceiptsVoided DealReceipt[] @relation("DealReceiptVoiderAccount")
+  receiptAttributionsCreated DealReceiptAttribution[] @relation("ReceiptAttributionCreatorAccount")
+  teamTransfersRecorded DealTeamTransfer[] @relation("TeamTransferRecorderAccount")
+  teamTransfersVoided DealTeamTransfer[] @relation("TeamTransferVoiderAccount")
+  signalConferencesActed SignalConferenceEvent[] @relation("SignalConferenceActorAccount")
+  economicTermsCreated ShowEconomicTerms[] @relation("EconomicTermsCreatorAccount")
+  obligationPaymentsRecorded ShowObligationPayment[] @relation("ObligationPaymentRecorderAccount")
+  obligationPaymentsVoided ShowObligationPayment[] @relation("ObligationPaymentVoiderAccount")
+  teamFeeRulesCreated ShowTeamFeeRule[] @relation("TeamFeeRuleCreatorAccount")
+  teamFeeEntriesDeclared ShowTeamFeeEntry[] @relation("TeamFeeEntryDeclarerAccount")
+  teamFeeEntriesConfirmed ShowTeamFeeEntry[] @relation("TeamFeeEntryConfirmerAccount")
+  teamFeeEntriesVoided ShowTeamFeeEntry[] @relation("TeamFeeEntryVoiderAccount")
+  closuresClosed ShowFinancialClosure[] @relation("ClosureCloserAccount")
+  closuresReviewed ShowFinancialClosure[] @relation("ClosureReviewerAccount")
 }
 
 model Organization {
@@ -125,6 +169,14 @@ model Team {
   productionResources ProductionResource[]
   productionHistoryEvents ProductionHistoryEvent[]
   ownedDocuments PrivateDocument[] @relation("PrivateDocumentOwnerTeam")
+  heldReceipts DealReceipt[] @relation("DealReceiptHolderTeam")
+  transfersSent DealTeamTransfer[] @relation("DealTeamTransferFromTeam")
+  transfersReceived DealTeamTransfer[] @relation("DealTeamTransferToTeam")
+  economicTerms ShowEconomicTerms[]
+  obligationPayments ShowObligationPayment[]
+  teamFeeRulesDebtor ShowTeamFeeRule[] @relation("ShowTeamFeeRuleDebtor")
+  teamFeeEntriesDebtor ShowTeamFeeEntry[] @relation("ShowTeamFeeEntryDebtor")
+  financialClosures ShowFinancialClosure[]
   @@unique([organizationId, name])
 }
 
@@ -140,6 +192,7 @@ model Artist {
   teams                TeamArtist[]
   shows                Show[]
   unavailabilities     ArtistUnavailability[]
+  careerRules          ArtistCareerRule[]
   @@index([name])
 }
 
@@ -347,6 +400,7 @@ enum DocumentKind {
   SIGNAL_PROOF
   PRODUCTION_PROOF
   CONTRACT_DRAFT_PDF
+  ARTIST_STATEMENT_PDF
 }
 
 model Deal {
@@ -377,6 +431,9 @@ model Deal {
   documents             PrivateDocument[]
   contractDraft         DealContractDraft?
   contractVersions      ContractDocumentVersion[]
+  priceAttributions     DealShowPriceAttribution[]
+  receipts              DealReceipt[]
+  teamTransfers         DealTeamTransfer[]
   @@index([teamId, createdAt])
   @@index([ownerPersonId, createdAt])
   @@index([createdByPersonId, createdAt])
@@ -450,6 +507,13 @@ model Show {
   productionDeliveries          ProductionDelivery[]
   productionResources           ProductionResource[]
   productionHistoryEvents       ProductionHistoryEvent[]
+  originReceipts                DealReceipt[] @relation("DealReceiptOriginShow")
+  teamTransfers                 DealTeamTransfer[]
+  economicTerms                 ShowEconomicTerms[]
+  obligationPayments            ShowObligationPayment[]
+  teamFeeRules                  ShowTeamFeeRule[]
+  teamFeeEntries                ShowTeamFeeEntry[]
+  financialClosures             ShowFinancialClosure[]
   @@index([dealId])
   @@index([artistId, commercialDate])
   @@index([artistId, effectiveDate])
@@ -516,6 +580,7 @@ model PrivateDocument {
   evidences                CommercialEvidence[]
   productionProofEntries   ProductionEntry[] @relation("ProductionEntryProof")
   contractDocumentVersions ContractDocumentVersion[]
+  artistStatementClosures  ShowFinancialClosure[] @relation("ClosureArtistDocument")
   @@index([dealId, kind, version])
   @@index([showId, kind])
   @@index([ownerTeamId, showId, kind])
@@ -545,6 +610,8 @@ model CommercialEvidence {
   recordedAt          DateTime @default(now()) @db.DateTime(3)
   scopes              EvidenceScope[]
   confirmedShows      Show[] @relation("ShowConfirmation")
+  linkedReceipts      DealReceipt[]
+  conferenceEvents    SignalConferenceEvent[]
   @@index([dealId, recordedAt])
   @@index([documentId])
 }
@@ -876,4 +943,385 @@ model ContractDocumentVersion {
   @@unique([dealId, version])
   @@index([dealId, issuedAt])
   @@index([documentId])
+}
+
+// ============================================================================
+// E7.3 · Financeiro (D04, D05, COM-FIN-01, PF, UX-01-A, UX-03B R1, ADV17/RF04/V55)
+// ============================================================================
+
+enum ExternalTeamFeeMode {
+  EXEMPT
+  FIXED
+  PERCENT
+}
+
+enum DealReceiptKind {
+  RECEIPT
+  REFUND
+  FINE_RECEIVED
+  FINE_PAID
+}
+
+enum ReceiptBook {
+  UNKNOWN
+  INTERNAL
+  EXTERNAL
+}
+
+enum ObligationKind {
+  FEE
+  COMMISSION
+  CAREER_SHARE
+}
+
+enum ObligationSettlementType {
+  EXTERNAL_PAYMENT
+  OWN_FEE_SETTLEMENT
+}
+
+enum TeamFeeEntryStatus {
+  DECLARED
+  CONFIRMED
+}
+
+enum TeamFeeConferenceStatus {
+  PENDING
+  CONFIRMED
+  NOT_LOCATED
+}
+
+model ArtistCareerRule {
+  id                           String @id @default(uuid()) @db.Char(36)
+  artistId                     String @db.Char(36)
+  artist                       Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  version                      Int
+  effectiveDate                String @db.Char(10)
+  artistPayeePersonId          String? @db.Char(36)
+  artistPayeePerson            Person? @relation("CareerRuleArtistPayee", fields: [artistPayeePersonId], references: [id], onDelete: Restrict)
+  defaultFeeUnits              BigInt?
+  defaultFeePersonId           String? @db.Char(36)
+  defaultFeePerson             Person? @relation("CareerRuleDefaultFeePerson", fields: [defaultFeePersonId], references: [id], onDelete: Restrict)
+  defaultCommissionUnits       BigInt?
+  defaultPayerPersonId         String? @db.Char(36)
+  defaultPayerPerson           Person? @relation("CareerRuleDefaultPayer", fields: [defaultPayerPersonId], references: [id], onDelete: Restrict)
+  defaultHolderPersonId        String? @db.Char(36)
+  defaultHolderPerson          Person? @relation("CareerRuleDefaultHolder", fields: [defaultHolderPersonId], references: [id], onDelete: Restrict)
+  defaultExternalFeeMode       ExternalTeamFeeMode @default(EXEMPT)
+  defaultExternalFeeAmountCents BigInt?
+  defaultExternalFeePercentUnits BigInt?
+  shares                       Json
+  reason                       String? @db.VarChar(240)
+  createdByAccountId           String @db.Char(36)
+  createdByAccount             Account @relation("CareerRuleCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId            String @db.Char(36)
+  createdByPerson              Person @relation("CareerRuleCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt                    DateTime @default(now()) @db.DateTime(3)
+  economicTerms                ShowEconomicTerms[]
+  @@unique([artistId, version])
+  @@index([artistId, effectiveDate])
+}
+
+model DealShowPriceAttribution {
+  id                 String @id @default(uuid()) @db.Char(36)
+  dealId             String @db.Char(36)
+  deal               Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  version            Int
+  values             Json
+  sources            Json?
+  reason             String? @db.VarChar(240)
+  createdByAccountId String @db.Char(36)
+  createdByAccount   Account @relation("PriceAttributionCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId  String @db.Char(36)
+  createdByPerson    Person @relation("PriceAttributionCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  @@unique([dealId, version])
+  @@index([dealId, createdAt])
+}
+
+model DealReceipt {
+  id                  String @id @default(uuid()) @db.Char(36)
+  dealId              String @db.Char(36)
+  deal                Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  requestId           String? @unique @db.VarChar(80)
+  kind                DealReceiptKind @default(RECEIPT)
+  signalEvidenceId    String? @db.Char(36)
+  signalEvidence      CommercialEvidence? @relation(fields: [signalEvidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  installmentId       String? @db.Char(36)
+  amountCents         BigInt
+  receivedAt          String @db.Char(10)
+  book                ReceiptBook @default(UNKNOWN)
+  holderPersonId      String? @db.Char(36)
+  holderPerson        Person? @relation("DealReceiptHolderPerson", fields: [holderPersonId], references: [id], onDelete: Restrict)
+  holderIsNineOrg     Boolean @default(false)
+  holderTeamId        String? @db.Char(36)
+  holderTeam          Team? @relation("DealReceiptHolderTeam", fields: [holderTeamId], references: [id], onDelete: Restrict)
+  originShowId        String? @db.Char(36)
+  originShow          Show? @relation("DealReceiptOriginShow", fields: [originShowId], references: [id], onDelete: Restrict)
+  splitGroupId        String? @db.Char(36)
+  note                String? @db.VarChar(400)
+  recordedByAccountId String @db.Char(36)
+  recordedByAccount   Account @relation("DealReceiptRecorderAccount", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  recordedByPersonId  String @db.Char(36)
+  recordedByPerson    Person @relation("DealReceiptRecorderPerson", fields: [recordedByPersonId], references: [id], onDelete: Restrict)
+  recordedAt          DateTime @default(now()) @db.DateTime(3)
+  voidedAt            DateTime? @db.DateTime(3)
+  voidedByAccountId   String? @db.Char(36)
+  voidedByAccount     Account? @relation("DealReceiptVoiderAccount", fields: [voidedByAccountId], references: [id], onDelete: Restrict)
+  voidedReason        String? @db.VarChar(240)
+  previousSnapshot    Json?
+  revision            Int @default(0)
+  attributions        DealReceiptAttribution[]
+  conferenceEvents    SignalConferenceEvent[]
+  @@index([dealId, voidedAt])
+  @@index([signalEvidenceId])
+  @@index([holderTeamId])
+  @@index([originShowId])
+  @@index([installmentId])
+}
+
+model DealReceiptAttribution {
+  id                 String @id @default(uuid()) @db.Char(36)
+  receiptId          String @db.Char(36)
+  receipt            DealReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  version            Int
+  values             Json
+  auto               Boolean @default(false)
+  reason             String? @db.VarChar(240)
+  createdByAccountId String @db.Char(36)
+  createdByAccount   Account @relation("ReceiptAttributionCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId  String @db.Char(36)
+  createdByPerson    Person @relation("ReceiptAttributionCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  @@unique([receiptId, version])
+  @@index([receiptId, createdAt])
+}
+
+model DealTeamTransfer {
+  id                  String @id @default(uuid()) @db.Char(36)
+  dealId              String @db.Char(36)
+  deal                Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  showId              String? @db.Char(36)
+  show                Show? @relation(fields: [showId], references: [id], onDelete: Restrict)
+  requestId           String? @unique @db.VarChar(80)
+  fromTeamId          String @db.Char(36)
+  fromTeam            Team @relation("DealTeamTransferFromTeam", fields: [fromTeamId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  toTeamId            String @db.Char(36)
+  toTeam              Team @relation("DealTeamTransferToTeam", fields: [toTeamId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  amountCents         BigInt
+  transferredAt       String @db.Char(10)
+  holderPersonId      String? @db.Char(36)
+  holderPerson        Person? @relation("TeamTransferHolderPerson", fields: [holderPersonId], references: [id], onDelete: Restrict)
+  holderIsNineOrg     Boolean @default(false)
+  holderDivergent     Boolean @default(false)
+  counterparty        String? @db.VarChar(160)
+  note                String? @db.VarChar(400)
+  recordedByAccountId String @db.Char(36)
+  recordedByAccount   Account @relation("TeamTransferRecorderAccount", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  recordedByPersonId  String @db.Char(36)
+  recordedByPerson    Person @relation("TeamTransferRecorderPerson", fields: [recordedByPersonId], references: [id], onDelete: Restrict)
+  recordedAt          DateTime @default(now()) @db.DateTime(3)
+  voidedAt            DateTime? @db.DateTime(3)
+  voidedByAccountId   String? @db.Char(36)
+  voidedByAccount     Account? @relation("TeamTransferVoiderAccount", fields: [voidedByAccountId], references: [id], onDelete: Restrict)
+  voidedReason        String? @db.VarChar(240)
+  previousSnapshot    Json?
+  revision            Int @default(0)
+  @@index([dealId, voidedAt])
+  @@index([fromTeamId, toTeamId])
+  @@index([showId])
+}
+
+model SignalConferenceEvent {
+  id             String @id @default(uuid()) @db.Char(36)
+  evidenceId     String @db.Char(36)
+  evidence       CommercialEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  status         SignalCheckStatus
+  receiptId      String? @db.Char(36)
+  receipt        DealReceipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  note           String? @db.VarChar(300)
+  actorAccountId String @db.Char(36)
+  actorAccount   Account @relation("SignalConferenceActorAccount", fields: [actorAccountId], references: [id], onDelete: Restrict)
+  actorPersonId  String @db.Char(36)
+  actorPerson    Person @relation("SignalConferenceActorPerson", fields: [actorPersonId], references: [id], onDelete: Restrict)
+  at             DateTime @default(now()) @db.DateTime(3)
+  @@index([evidenceId, at])
+  @@index([receiptId])
+}
+
+model ShowEconomicTerms {
+  id                   String @id @default(uuid()) @db.Char(36)
+  showId               String @db.Char(36)
+  show                 Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  teamId               String @db.Char(36)
+  team                 Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  version              Int
+  scope                ProductionAssignmentMode
+  soldDate             String? @db.Char(10)
+  careerRuleId         String? @db.Char(36)
+  careerRule           ArtistCareerRule? @relation(fields: [careerRuleId], references: [id], onDelete: Restrict)
+  explicitRule         Boolean @default(false)
+  payerIsNineOrg       Boolean @default(true)
+  payerPersonId        String? @db.Char(36)
+  payerPerson          Person? @relation("EconomicTermsPayerPerson", fields: [payerPersonId], references: [id], onDelete: Restrict)
+  holderIsNineOrg      Boolean @default(true)
+  holderPersonId       String? @db.Char(36)
+  holderPerson         Person? @relation("EconomicTermsHolderPerson", fields: [holderPersonId], references: [id], onDelete: Restrict)
+  feeUnits             BigInt?
+  feeIsNineOrg         Boolean @default(true)
+  feePersonId          String? @db.Char(36)
+  feePerson            Person? @relation("EconomicTermsFeePerson", fields: [feePersonId], references: [id], onDelete: Restrict)
+  feeSpecific          Boolean @default(false)
+  commissionUnits      BigInt?
+  commissionPersonId   String? @db.Char(36)
+  commissionPerson     Person? @relation("EconomicTermsCommissionPerson", fields: [commissionPersonId], references: [id], onDelete: Restrict)
+  commissionSpecific   Boolean @default(false)
+  compositionMode      PricingComposition?
+  baseFeeCents         BigInt?
+  logisticsBudgetCents BigInt?
+  reason               String? @db.VarChar(240)
+  createdByAccountId   String @db.Char(36)
+  createdByAccount     Account @relation("EconomicTermsCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId    String @db.Char(36)
+  createdByPerson      Person @relation("EconomicTermsCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt            DateTime @default(now()) @db.DateTime(3)
+  @@unique([showId, teamId, version])
+  @@index([showId, teamId, createdAt])
+}
+
+model ShowObligationPayment {
+  id                      String @id @default(uuid()) @db.Char(36)
+  requestId               String? @unique @db.VarChar(80)
+  showId                  String @db.Char(36)
+  show                    Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  teamId                  String @db.Char(36)
+  team                    Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  obligationKind          ObligationKind
+  obligationKey           String @db.VarChar(80)
+  creditorPersonId        String? @db.Char(36)
+  creditorPerson          Person? @relation("ObligationPaymentCreditorPerson", fields: [creditorPersonId], references: [id], onDelete: Restrict)
+  creditorIsNineOrg       Boolean @default(false)
+  settlementType          ObligationSettlementType @default(EXTERNAL_PAYMENT)
+  amountCents             BigInt
+  paidAt                  String @db.Char(10)
+  recipientPersonId       String? @db.Char(36)
+  recipientPerson         Person? @relation("ObligationPaymentRecipientPerson", fields: [recipientPersonId], references: [id], onDelete: Restrict)
+  recipientName           String @db.VarChar(160)
+  destinationSnapshot     String? @db.VarChar(180)
+  destinationTypeSnapshot String? @db.VarChar(20)
+  divergence              Boolean @default(false)
+  note                    String? @db.VarChar(300)
+  recordedByAccountId     String @db.Char(36)
+  recordedByAccount       Account @relation("ObligationPaymentRecorderAccount", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  recordedByPersonId      String @db.Char(36)
+  recordedByPerson        Person @relation("ObligationPaymentRecorderPerson", fields: [recordedByPersonId], references: [id], onDelete: Restrict)
+  recordedAt              DateTime @default(now()) @db.DateTime(3)
+  voidedAt                DateTime? @db.DateTime(3)
+  voidedByAccountId       String? @db.Char(36)
+  voidedByAccount         Account? @relation("ObligationPaymentVoiderAccount", fields: [voidedByAccountId], references: [id], onDelete: Restrict)
+  voidedReason            String? @db.VarChar(240)
+  previousSnapshot        Json?
+  revision                Int @default(0)
+  @@index([showId, teamId, voidedAt])
+  @@index([creditorPersonId, obligationKind])
+  @@index([recipientPersonId])
+}
+
+model ShowTeamFeeRule {
+  id                 String @id @default(uuid()) @db.Char(36)
+  showId             String @db.Char(36)
+  show               Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  version            Int
+  mode               ExternalTeamFeeMode @default(EXEMPT)
+  fixedAmountCents   BigInt?
+  percentUnits       BigInt?
+  debtorTeamId       String? @db.Char(36)
+  debtorTeam         Team? @relation("ShowTeamFeeRuleDebtor", fields: [debtorTeamId], references: [id], onDelete: Restrict)
+  reason             String? @db.VarChar(240)
+  createdByAccountId String @db.Char(36)
+  createdByAccount   Account @relation("TeamFeeRuleCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId  String @db.Char(36)
+  createdByPerson    Person @relation("TeamFeeRuleCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  @@unique([showId, version])
+  @@index([showId, createdAt])
+}
+
+model ShowTeamFeeEntry {
+  id                   String @id @default(uuid()) @db.Char(36)
+  requestId            String? @unique @db.VarChar(80)
+  showId               String @db.Char(36)
+  show                 Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  debtorTeamId         String? @db.Char(36)
+  debtorTeam           Team? @relation("ShowTeamFeeEntryDebtor", fields: [debtorTeamId], references: [id], onDelete: Restrict)
+  amountCents          BigInt
+  paidAt               String @db.Char(10)
+  status               TeamFeeEntryStatus @default(DECLARED)
+  conferenceStatus     TeamFeeConferenceStatus @default(PENDING)
+  holderIsNineOrg      Boolean @default(true)
+  holderPersonId       String? @db.Char(36)
+  holderPerson         Person? @relation("TeamFeeEntryHolderPerson", fields: [holderPersonId], references: [id], onDelete: Restrict)
+  holderDivergent      Boolean @default(false)
+  note                 String? @db.VarChar(300)
+  conferenceNote       String? @db.VarChar(300)
+  declaredByAccountId  String @db.Char(36)
+  declaredByAccount    Account @relation("TeamFeeEntryDeclarerAccount", fields: [declaredByAccountId], references: [id], onDelete: Restrict)
+  declaredByPersonId   String @db.Char(36)
+  declaredByPerson     Person @relation("TeamFeeEntryDeclarerPerson", fields: [declaredByPersonId], references: [id], onDelete: Restrict)
+  declaredAt           DateTime @default(now()) @db.DateTime(3)
+  confirmedByAccountId String? @db.Char(36)
+  confirmedByAccount   Account? @relation("TeamFeeEntryConfirmerAccount", fields: [confirmedByAccountId], references: [id], onDelete: Restrict)
+  confirmedByPersonId  String? @db.Char(36)
+  confirmedByPerson    Person? @relation("TeamFeeEntryConfirmerPerson", fields: [confirmedByPersonId], references: [id], onDelete: Restrict)
+  confirmedAt          DateTime? @db.DateTime(3)
+  voidedAt             DateTime? @db.DateTime(3)
+  voidedByAccountId    String? @db.Char(36)
+  voidedByAccount      Account? @relation("TeamFeeEntryVoiderAccount", fields: [voidedByAccountId], references: [id], onDelete: Restrict)
+  voidedReason         String? @db.VarChar(240)
+  previousSnapshot     Json?
+  revision             Int @default(0)
+  @@index([showId, voidedAt])
+  @@index([debtorTeamId])
+}
+
+model ShowFinancialClosure {
+  id                      String @id @default(uuid()) @db.Char(36)
+  requestId               String? @unique @db.VarChar(80)
+  showId                  String @db.Char(36)
+  show                    Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  teamId                  String @db.Char(36)
+  team                    Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  version                 Int
+  grossCents              BigInt
+  baseFeeCents            BigInt
+  logisticsBudgetCents    BigInt?
+  costCents               BigInt
+  feeCents                BigInt
+  commissionCents         BigInt
+  teamFeeCents            BigInt @default(0)
+  resultCents             BigInt
+  receivedCents           BigInt
+  externalPaidCents       BigInt
+  ownSettledCents         BigInt @default(0)
+  artistPayeePersonId     String? @db.Char(36)
+  artistPayeePerson       Person? @relation("ClosureArtistPayeePerson", fields: [artistPayeePersonId], references: [id], onDelete: Restrict)
+  artistShareCents        BigInt @default(0)
+  artistShareUnits        BigInt?
+  snapshot                Json
+  artistDocumentId        String? @db.Char(36)
+  artistDocument          PrivateDocument? @relation("ClosureArtistDocument", fields: [artistDocumentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedByAccountId       String @db.Char(36)
+  closedByAccount         Account @relation("ClosureCloserAccount", fields: [closedByAccountId], references: [id], onDelete: Restrict)
+  closedByPersonId        String @db.Char(36)
+  closedByPerson          Person @relation("ClosureCloserPerson", fields: [closedByPersonId], references: [id], onDelete: Restrict)
+  closedAt                DateTime @default(now()) @db.DateTime(3)
+  reviewOpen              Boolean @default(false)
+  reviewReason            String? @db.VarChar(300)
+  reviewOpenedAt          DateTime? @db.DateTime(3)
+  reviewOpenedByAccountId String? @db.Char(36)
+  reviewOpenedByAccount   Account? @relation("ClosureReviewerAccount", fields: [reviewOpenedByAccountId], references: [id], onDelete: Restrict)
+  reviewOpenedByPersonId  String? @db.Char(36)
+  reviewOpenedByPerson    Person? @relation("ClosureReviewerPerson", fields: [reviewOpenedByPersonId], references: [id], onDelete: Restrict)
+  @@unique([showId, teamId, version])
+  @@index([showId, teamId, closedAt])
+  @@index([artistDocumentId])
 }

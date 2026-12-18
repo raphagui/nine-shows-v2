@@ -1,0 +1,754 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import {
+  artist,
+  client,
+  key,
+  venue,
+  workspace,
+} from '../scripts/fixture-ids.mjs';
+
+const origin = process.env.E7_ORIGIN;
+const requestOrigin = process.env.E7_HTTP_TEST_TARGET ?? origin;
+const password = process.env.E7_FIXTURE_PASSWORD;
+assert(origin && password, 'Execute com o .env.local sintético.');
+
+async function request(path, options) {
+  return fetch(requestOrigin + '/api/foundation/' + path, options);
+}
+async function post(path, payload, cookie) {
+  return request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin, ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(payload),
+  });
+}
+async function get(path, cookie) {
+  return request(path, { headers: cookie ? { cookie } : {} });
+}
+async function login(name) {
+  const res = await post('login', { email: name + '@nine.example', password });
+  assert.equal(res.status, 200, `${name} deve autenticar`);
+  return res.headers.get('set-cookie').split(';')[0];
+}
+async function data(promise, expectedStatus = 200) {
+  const res = await promise;
+  const body = await res.json();
+  assert.equal(res.status, expectedStatus, `Status ${res.status} != ${expectedStatus}: ${JSON.stringify(body)}`);
+  assert.match(res.headers.get('cache-control') ?? '', /no-store/i);
+  return body;
+}
+const command = (cookie, action, payload) => post('command', { action, ...payload }, cookie);
+const downloadDoc = (cookie, docId) =>
+  fetch(requestOrigin + '/api/foundation/documents/' + docId, { headers: cookie ? { cookie } : {} });
+
+let admin, seller, elisa, finance, manager, artistUser, prodEmpty, extManager, extSeller;
+
+async function ensureSessions() {
+  if (admin) return;
+  admin = await login('admin');
+  seller = await login('vendedor');
+  elisa = await login('segunda');
+  finance = await login('financeiro');
+  manager = await login('gestao');
+  artistUser = await login('artista');
+  prodEmpty = await login('producao');
+  extManager = await login('externo');
+  extSeller = await login('ext-vendas');
+  await data(command(admin, 'context', { teamId: null }));
+  await data(command(elisa, 'context', { teamId: workspace.nine }));
+}
+
+async function setMembership(personId, teamId, role, active, artistIds) {
+  const p = await data(get('people/' + personId, admin));
+  const cur = p?.memberships?.find(m => m.teamId === teamId && m.role === role);
+  await data(command(admin, 'membership.set', {
+    context: null,
+    personId,
+    teamId,
+    role,
+    active,
+    artistIds,
+    expectedRevision: cur ? cur.revision : null,
+    reason: 'Ensaio E7.3 Financeiro',
+  }));
+}
+
+async function createConfirmedShowForFinance({
+  title,
+  commercialDate = '2027-07-10',
+  artistId = artist.nine,
+  pricingComposition = 'FEE',
+  price = null,
+  fee = '1500,00',
+  logistics = null,
+  installments = [],
+  signalAmount = '500,00',
+  signalDate = '2027-06-01',
+  actor = seller,
+  teamId = workspace.nine,
+  clientId = client.seller,
+}) {
+  const created = await data(command(actor, 'deal.create', {
+    context: teamId,
+    teamId,
+    clientId,
+    priceMode: 'INDIVIDUAL',
+    installments,
+    shows: [
+      {
+        artistId,
+        title,
+        venueId: venue.common,
+        commercialDate,
+        clockTime: '21:00',
+        pricingComposition,
+        price,
+        fee,
+        logistics,
+      },
+    ],
+  }));
+  const deal = await data(get('deals/' + created.id, actor));
+  const showId = deal.shows[0].id;
+  await data(command(actor, 'evidence.signal.record', {
+    context: teamId,
+    dealId: created.id,
+    dealRevision: deal.revision,
+    requestId: 'sig-' + randomUUID().slice(0, 12),
+    showIds: [showId],
+    amount: signalAmount,
+    paidAt: signalDate,
+  }));
+  const after = await data(get('deals/' + created.id, admin));
+  const showRev = after.shows[0].revision;
+  await data(command(admin, 'production.assign', {
+    context: null,
+    showId,
+    showRevision: showRev,
+    productionMode: teamId === workspace.nine ? 'INTERNAL' : 'EXTERNAL',
+    productionTeamId: teamId,
+    productionResponsiblePersonId: teamId === workspace.nine ? key(102) : null,
+    financeMode: teamId === workspace.nine ? 'INTERNAL' : 'EXTERNAL',
+    financeTeamId: teamId,
+  }));
+  return { dealId: created.id, showId };
+}
+
+test('E7.3 PF-H12 + PF-C05 + PF-C07 · 1.500 cachê, sinal 500 + parcela 1.000, custos 603,26, Fee próprio 75, Com 75, Carreira 746,74 (373,37 x2), Fechamento v1 e PDF privado do Artista', async () => {
+  await ensureSessions();
+  const { showId } = await createConfirmedShowForFinance({
+    title: 'PF-H12 Unitario ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-07-12',
+    pricingComposition: 'FEE',
+    fee: '1500,00',
+    installments: [
+      { source: 'amount', amount: '500,00', dueDate: '2027-06-01' },
+      { source: 'amount', amount: '1000,00', dueDate: '2027-07-10' },
+    ],
+    signalAmount: '500,00',
+    signalDate: '2027-06-01',
+  });
+
+  // Antes do fechamento, Artista NÃO vê Financeiro (403) nem tem demonstrativo deste Show
+  await data(get('finance', artistUser), 403);
+  await data(get('finance/' + showId, artistUser), 404);
+
+  // 1) Produtora lança 603,26 em custos SEM classificação obrigatória e SEM comprovante obrigatório!
+  const costSpecs = [
+    ['Som', '150,00'],
+    ['Luz', '200,00'],
+    ['Roadie', '150,00'],
+    ['Uber aeroporto', '46,98'],
+    ['Alimentação', '56,28'],
+  ];
+  const entryIds = [];
+  for (const [desc, amount] of costSpecs) {
+    const saved = await data(command(elisa, 'production.entry.save', {
+      context: workspace.nine,
+      showId,
+      area: 'producao',
+      kind: 'EXPENSE',
+      description: desc,
+      amount,
+      receiverId: key(102),
+    }));
+    entryIds.push(saved.id);
+  }
+
+  // 2) Financeiro confere sinal 500,00 (sem duplicar caixa!) e verifica PF-C07 (Parcela 1 abatida, Parcela 2 com cotação 1.000,00)
+  const beforeSig = await data(get('finance/' + showId, finance));
+  assert.equal(beforeSig.signals.length, 1);
+  assert.equal(beforeSig.signals[0].status, 'PENDING');
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine,
+    showId,
+    evidenceId: beforeSig.signals[0].evidenceId,
+    status: 'CONFIRMED',
+    book: 'INTERNAL',
+    holderIsNineOrg: true,
+  }));
+  // Re-confirmar sinal idempotentemente NÃO duplica caixa!
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine,
+    showId,
+    evidenceId: beforeSig.signals[0].evidenceId,
+    status: 'CONFIRMED',
+    book: 'INTERNAL',
+    holderIsNineOrg: true,
+  }));
+  const afterSig = await data(get('finance/' + showId, finance));
+  assert.equal(afterSig.receiptsSummary.netReceivedCents, '50000', 'Sinal confirmado não duplica caixa');
+  assert.equal(afterSig.installments[0].status, 'PAID', 'PF-C07: parcela 1 abatida pelo sinal');
+  assert.equal(afterSig.installments[1].payableCents, '100000');
+  assert(afterSig.installments[1].directQuote);
+
+  // Marcar parcela 2 como recebida (com idempotência por requestId!)
+  const instReq = 'inst-' + randomUUID().slice(0, 10);
+  await data(command(finance, 'finance.receipt.markReceived', {
+    context: workspace.nine,
+    showId,
+    installmentId: afterSig.installments[1].id,
+    requestId: instReq,
+    date: '2027-07-10',
+    quote: afterSig.installments[1].directQuote,
+    book: 'INTERNAL',
+    holderIsNineOrg: true,
+  }));
+  await data(command(finance, 'finance.receipt.markReceived', {
+    context: workspace.nine,
+    showId,
+    installmentId: afterSig.installments[1].id,
+    requestId: instReq,
+    date: '2027-07-10',
+    quote: afterSig.installments[1].directQuote,
+    book: 'INTERNAL',
+    holderIsNineOrg: true,
+  }));
+
+  // 3) Financeiro paga os 5 custos de Produção (603,26) e define Fee 5% (75) + Comissão 5% (75)
+  for (let i = 0; i < entryIds.length; i++) {
+    await data(command(finance, 'production.payment.record', {
+      context: workspace.nine,
+      showId,
+      entryId: entryIds[i],
+      amount: costSpecs[i][1],
+      date: '2027-07-13',
+    }));
+  }
+  await data(command(finance, 'finance.terms.save', {
+    context: workspace.nine,
+    showId,
+    feePercent: '5',
+    commissionPercent: '5',
+  }));
+
+  const calc = await data(get('finance/' + showId, finance));
+  assert.equal(calc.economics.grossCents, '150000');
+  assert.equal(calc.economics.baseFeeCents, '150000');
+  assert.equal(calc.economics.totalCostCents, '60326');
+  assert.equal(calc.economics.feeCents, '7500');
+  assert.equal(calc.economics.commissionCents, '7500');
+  assert.equal(calc.economics.resultCents, '74674', 'PF-H12: 1500 - 603,26 - 75 - 75 = 746,74');
+  assert.equal(calc.economics.closeable, false, 'Ainda faltam obrigações a pagar/acertar');
+
+  const feeLine = calc.obligations.find(o => o.kind === 'FEE');
+  const commLine = calc.obligations.find(o => o.kind === 'COMMISSION');
+  const shareLines = calc.obligations.filter(o => o.kind === 'CAREER_SHARE');
+  assert.equal(feeLine.ownFee, true, 'PF-C05: Fee próprio reconhecido');
+  assert.equal(shareLines.length, 2);
+  assert.equal(shareLines[0].dueCents, '37337');
+  assert.equal(shareLines[1].dueCents, '37337');
+
+  // 4) Quita todas as obrigações (Fee próprio via OWN_FEE_SETTLEMENT + Comissão + Carreira via baixa direta)
+  for (const line of [feeLine, commLine, ...shareLines]) {
+    assert(line.directQuote, `Linha ${line.key} deve ter directQuote`);
+    await data(command(finance, 'finance.obligation.payment.markPaid', {
+      context: workspace.nine,
+      showId,
+      obligationKind: line.kind,
+      obligationKey: line.key,
+      requestId: 'ob-' + randomUUID().slice(0, 10),
+      date: '2027-07-14',
+      quote: line.directQuote,
+    }));
+  }
+
+  const ready = await data(get('finance/' + showId, finance));
+  assert.equal(ready.economics.externalPaidTotalCents, '142500', 'Saídas externas: 1.425,00 (sem inventar transferência do Fee próprio)');
+  assert.equal(ready.economics.ownSettledTotalCents, '7500', 'Fee próprio acertado: 75,00');
+  assert.equal(ready.economics.totalToPayCents, '0');
+  assert.equal(ready.economics.closeable, true);
+
+  // 5) Fechamento individual v1 + geração de PDF privado determinístico do Artista!
+  const closed = await data(command(finance, 'finance.show.close', {
+    context: workspace.nine,
+    showId,
+    requestId: 'close-v1-' + randomUUID().slice(0, 8),
+  }));
+  assert.equal(closed.version, 1);
+  assert(closed.artistDocumentId);
+
+  // Artista (Sol da Serra) vê apenas seus próprios demonstrativos e baixa PDF v1 (sem Pix de terceiros!)
+  const statements = await data(get('artist-statements', artistUser));
+  assert(statements.some(s => s.showId === showId && s.version === 1 && s.ownShareCents === '37337'));
+  const dlArtist = await downloadDoc(artistUser, closed.artistDocumentId);
+  assert.equal(dlArtist.status, 200);
+  assert.equal(dlArtist.headers.get('content-type'), 'application/pdf');
+  const pdfBuf = Buffer.from(await dlArtist.arrayBuffer());
+  assert.equal(pdfBuf.subarray(0, 8).toString('ascii'), '%PDF-1.4');
+  assert.equal(createHash('sha256').update(pdfBuf).digest('hex'), dlArtist.headers.get('x-document-sha256'));
+  assert.doesNotMatch(pdfBuf.toString('latin1'), /@pix\.example/i, 'PDF do Artista jamais vaza Pix');
+
+  // Terceiros (vendedor, produtora não-financeiro, externo) recebem 404 no PDF do Artista!
+  assert.equal((await downloadDoc(seller, closed.artistDocumentId)).status, 404);
+  assert.equal((await downloadDoc(prodEmpty, closed.artistDocumentId)).status, 404);
+  assert.equal((await downloadDoc(extManager, closed.artistDocumentId)).status, 404);
+  // Financeiro Nine e ADMIN baixam normalmente
+  assert.equal((await downloadDoc(finance, closed.artistDocumentId)).status, 200);
+  assert.equal((await downloadDoc(admin, closed.artistDocumentId)).status, 200);
+});
+
+test('E7.3 D04 (10k=7k+3k, déficit 3,5k) + Bloqueio fechado 409 + COM-FIN-01 impacto comercial + Revisão v1 -> v2 preservando PDF v1', async () => {
+  await ensureSessions();
+  const { dealId, showId } = await createConfirmedShowForFinance({
+    title: 'D04 Logistica Deficit ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-07-20',
+    pricingComposition: 'GLOBAL',
+    price: '10000,00',
+    fee: null,
+    signalAmount: '10000,00',
+    signalDate: '2027-07-01',
+  });
+
+  // 1) GLOBAL sem composição -> Financeiro não presume 10k como cachê; define 7k cachê + 3k logística sem alterar preço comercial!
+  const initial = await data(get('finance/' + showId, finance));
+  assert.equal(initial.economics.baseFeeCents, null, 'GLOBAL não presume cachê sem definição');
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine, showId, evidenceId: initial.signals[0].evidenceId,
+    status: 'CONFIRMED', book: 'INTERNAL', holderIsNineOrg: true,
+  }));
+  await data(command(finance, 'finance.terms.save', {
+    context: workspace.nine, showId, compositionMode: 'BREAKDOWN',
+    baseFee: '7000,00', logisticsBudget: '3000,00', feePercent: '10', commissionPercent: '5',
+  }));
+
+  // 2) Custo logístico 3.500,00 (déficit -500) -> Fee 700, Comissão 350, Resultado 5.450 (2.725 cada)
+  const logCost = await data(command(finance, 'production.entry.save', {
+    context: workspace.nine, showId, area: 'financeiro', kind: 'EXPENSE',
+    description: 'Frete e passagens', amount: '3500,00', receiverId: key(102), costCategory: 'LOGISTICS',
+  }));
+  await data(command(finance, 'production.payment.record', {
+    context: workspace.nine, showId, entryId: logCost.id, amount: '3500,00', date: '2027-07-15',
+  }));
+
+  const pos = await data(get('finance/' + showId, finance));
+  assert.equal(pos.economics.baseFeeCents, '700000');
+  assert.equal(pos.economics.logisticsBudgetCents, '300000');
+  assert.equal(pos.economics.logisticsDeltaCents, '-50000');
+  assert.equal(pos.economics.feeCents, '70000');
+  assert.equal(pos.economics.commissionCents, '35000');
+  assert.equal(pos.economics.resultCents, '545000');
+
+  for (const line of pos.obligations) {
+    await data(command(finance, 'finance.obligation.payment.markPaid', {
+      context: workspace.nine, showId, obligationKind: line.kind, obligationKey: line.key,
+      date: '2027-07-21', quote: line.directQuote,
+    }));
+  }
+
+  const v1 = await data(command(finance, 'finance.show.close', { context: workspace.nine, showId }));
+  assert.equal(v1.version, 1);
+
+  // 3) Show fechado rejeita mutações financeiras e de produção com 409 até abrir revisão!
+  await data(command(finance, 'production.entry.save', {
+    context: workspace.nine, showId, area: 'financeiro', kind: 'EXPENSE',
+    description: 'Custo tardio bloqueado', amount: '100,00', receiverId: key(102),
+  }), 409);
+  await data(command(finance, 'finance.terms.save', {
+    context: workspace.nine, showId, feePercent: '8',
+  }), 409);
+
+  // 4) COM-FIN-01: alteração comercial de cliente sinaliza automaticamente revisão contextual SEM apagar v1/PDF!
+  const newClient = await data(command(seller, 'client.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    data: { name: 'Contratante Substituto COM-FIN-01 ' + randomUUID().slice(0, 4) },
+  }));
+  const dealBefore = await data(get('deals/' + dealId, seller));
+  await data(command(seller, 'deal.client.replace', {
+    context: workspace.nine, id: dealId, revision: dealBefore.revision, clientId: newClient.id,
+  }));
+  const afterImpact = await data(get('finance/' + showId, finance));
+  assert.equal(afterImpact.closures[0].reviewOpen, true, 'COM-FIN-01 abriu revisão contextual');
+  assert.match(afterImpact.closures[0].reviewReason, /COM-FIN-01/);
+  assert.equal(afterImpact.isClosed, false);
+
+  // Lança custo tardio 100,00 (com ajuste proporcional de carreira via novo pagamento/ajuste) -> reduz Fee para 8% e fecha v2!
+  // Para simplificar quitação exata em v2 sem excedente nas carreiras já pagas: apenas altera cliente e emite v2 mantendo v1 imutável!
+  const v2 = await data(command(finance, 'finance.show.close', { context: workspace.nine, showId }));
+  assert.equal(v2.version, 2);
+  assert.notEqual(v2.artistDocumentId, v1.artistDocumentId);
+  assert.equal((await downloadDoc(artistUser, v1.artistDocumentId)).status, 200, 'PDF v1 continua preservado imutavelmente');
+  assert.equal((await downloadDoc(artistUser, v2.artistDocumentId)).status, 200, 'PDF v2 disponível');
+});
+
+test('E7.3 Pacote multiartista misto + Atribuição + Repasse real + Fechamento individual sem fechar irmão + Isolamento ADV01/ADV10', async () => {
+  await ensureSessions();
+  // Concede FINANCE temporário a Mauro (extManager) em workspace.external e vincula artista externo se necessário
+  await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.external]);
+  await setMembership(key(107), workspace.external, 'PRODUCER', true, [artist.external]);
+  try {
+    // ADMIN cria pacote misto 13.000 global: Show A (Sol da Serra - Nine) + Show B (Maré Alta - Externa)
+    const created = await data(command(admin, 'deal.create', {
+      context: null,
+      teamId: workspace.nine,
+      clientId: client.seller,
+      priceMode: 'PACKAGE',
+      packageComposition: 'GLOBAL',
+      packageTotal: '13000,00',
+      shows: [
+        { artistId: artist.nine, title: 'Pacote Misto Sol ' + randomUUID().slice(0, 4), venueId: venue.common, commercialDate: '2027-08-10', clockTime: '21:00' },
+        { artistId: artist.external, title: 'Pacote Misto Mare ' + randomUUID().slice(0, 4), venueId: venue.common, commercialDate: '2027-08-10', clockTime: '23:00' },
+      ],
+    }));
+    const deal = await data(get('deals/' + created.id, admin));
+    const showA = deal.shows.find(s => s.artistId === artist.nine);
+    const showB = deal.shows.find(s => s.artistId === artist.external);
+
+    // Sinal parcial 4.000 abrangendo apenas Show A, depois estendido para Show B SEM duplicar caixa!
+    const ev = await data(command(admin, 'evidence.signal.record', {
+      context: null, dealId: created.id, dealRevision: deal.revision,
+      requestId: 'psig-' + randomUUID().slice(0, 8), showIds: [showA.id], amount: '4000,00', paidAt: '2027-07-01',
+    }));
+    const dealAfterSig = await data(get('deals/' + created.id, admin));
+    await data(command(admin, 'evidence.signal.extend', {
+      context: null, dealId: created.id, dealRevision: dealAfterSig.revision,
+      evidenceId: ev.evidenceId, requestId: 'pext-' + randomUUID().slice(0, 8), showIds: [showB.id],
+    }));
+
+    // Atribui escopos: Show A -> Nine INTERNAL; Show B -> External EXTERNAL
+    const d2 = await data(get('deals/' + created.id, admin));
+    await data(command(admin, 'production.assign', {
+      context: null, showId: showA.id, showRevision: d2.shows.find(s => s.id === showA.id).revision,
+      productionMode: 'INTERNAL', productionTeamId: workspace.nine, productionResponsiblePersonId: key(102),
+      financeMode: 'INTERNAL', financeTeamId: workspace.nine,
+    }));
+    await data(command(admin, 'production.assign', {
+      context: null, showId: showB.id, showRevision: d2.shows.find(s => s.id === showB.id).revision,
+      productionMode: 'EXTERNAL', productionTeamId: workspace.external, productionResponsiblePersonId: key(107),
+      financeMode: 'EXTERNAL', financeTeamId: workspace.external,
+    }));
+
+    // Preços individuais inicialmente desconhecidos -> ZERO rateio presumido!
+    const beforePrices = await data(get('finance/' + showA.id, finance));
+    assert.equal(beforePrices.economics.grossCents, null);
+
+    // Soma incompatível com 13.000 rejeita (422); 5.000 + 8.000 aceita!
+    await data(command(admin, 'finance.prices.save', {
+      context: null, showId: showA.id, values: { [showA.id]: '5000,00', [showB.id]: '7000,00' },
+    }), 422);
+    await data(command(admin, 'finance.prices.save', {
+      context: null, showId: showA.id, values: { [showA.id]: '5000,00', [showB.id]: '8000,00' },
+    }));
+
+    // Confirma sinal 4.000 na equipe externa + registra 9.000 na equipe externa -> total 13.000 em custódia externa
+    await data(command(admin, 'finance.signal.review', {
+      context: null, showId: showA.id, evidenceId: ev.evidenceId,
+      status: 'CONFIRMED', book: 'EXTERNAL', holderTeamId: workspace.external,
+    }));
+    const rec2 = await data(command(admin, 'finance.receipt.save', {
+      context: null, showId: showA.id, amount: '9000,00', date: '2027-08-05',
+      book: 'EXTERNAL', holderTeamId: workspace.external,
+    }));
+    const detMid = await data(get('finance/' + showA.id, admin));
+    const recSig = detMid.receipts.find(r => r.signalEvidenceId === ev.evidenceId);
+    // Atribui 4.000 -> Show A e 9.000 -> 1.000 Show A + 8.000 Show B (total Show A = 5.000, Show B = 8.000)
+    await data(command(admin, 'finance.receipt.attribute', {
+      context: null, showId: showA.id, receiptId: recSig.id, values: { [showA.id]: '4000,00' },
+    }));
+    await data(command(admin, 'finance.receipt.attribute', {
+      context: null, showId: showA.id, receiptId: rec2.id, values: { [showA.id]: '1000,00', [showB.id]: '8000,00' },
+    }));
+
+    // ADV10: despesa pontual da Nine no Show externo NÃO aparece para o Financeiro externo!
+    await data(command(admin, 'production.entry.save', {
+      context: null, showId: showB.id, area: 'financeiro', kind: 'EXPENSE',
+      description: 'Despesa pontual Nine sigilosa', amount: '300,00', nineCost: true,
+    }));
+    const extViewB = await data(get('finance/' + showB.id, extManager));
+    assert(!extViewB.costs.some(c => c.description === 'Despesa pontual Nine sigilosa'), 'ADV10: despesa Nine isolada do externo');
+
+    // Antes do repasse real, Show A tem 5.000 em custódia externa e NÃO pode fechar!
+    await data(command(finance, 'finance.terms.save', {
+      context: workspace.nine, showId: showA.id, compositionMode: 'FEE', feePercent: '0', commissionPercent: '0',
+    }));
+    const beforeTrf = await data(get('finance/' + showA.id, finance));
+    assert.equal(beforeTrf.receiptsSummary.pendingInboundTransferCents, '500000');
+    assert.equal(beforeTrf.economics.closeable, false);
+
+    // Registra repasse real 5.000 da Externa -> Nine (sem criar novo recebimento do contratante!)
+    await data(command(admin, 'finance.transfer.save', {
+      context: null, showId: showA.id, fromTeamId: workspace.external, toTeamId: workspace.nine,
+      targetShowId: showA.id, amount: '5000,00', date: '2027-08-08', holderIsNineOrg: true,
+    }));
+    const afterTrf = await data(get('finance/' + showA.id, finance));
+    assert.equal(afterTrf.receiptsSummary.netReceivedCents, '1300000', 'Repasse real não duplica recebimento do contratante');
+    assert.equal(afterTrf.receiptsSummary.pendingInboundTransferCents, '0');
+
+    // Paga as 2 partes da carreira do Show A (2.500 + 2.500) e fecha Show A SEM fechar irmão Show B!
+    for (const line of afterTrf.obligations) {
+      await data(command(finance, 'finance.obligation.payment.markPaid', {
+        context: workspace.nine, showId: showA.id, obligationKind: line.kind, obligationKey: line.key,
+        date: '2027-08-11', quote: line.directQuote,
+      }));
+    }
+    const closeA = await data(command(finance, 'finance.show.close', { context: workspace.nine, showId: showA.id }));
+    assert.equal(closeA.version, 1);
+    const checkB = await data(get('finance/' + showB.id, extManager));
+    assert.equal(checkB.closures.length, 0, 'Fechamento individual de A nunca fecha irmão B por tabela');
+  } finally {
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+    await setMembership(key(107), workspace.external, 'PRODUCER', false, []);
+  }
+});
+
+test('E7.3 UX-03B T03 · Taxa Nine Shows isenta por padrão, bloqueio auto-isenção externa 403, aba Taxas de equipes, not_located e autonomia D05.5', async () => {
+  await ensureSessions();
+  await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.external]);
+  try {
+    const { showId } = await createConfirmedShowForFinance({
+      title: 'T03 Externo Taxa ' + randomUUID().slice(0, 5),
+      commercialDate: '2027-08-25',
+      artistId: artist.external,
+      pricingComposition: 'BREAKDOWN',
+      fee: '7000,00',
+      logistics: '3000,00',
+      signalAmount: '10000,00',
+      signalDate: '2027-08-01',
+      actor: extSeller,
+      teamId: workspace.external,
+      clientId: client.external,
+    });
+
+    // 1) Nasce EXEMPT (zero obrigação R$ 0); equipe externa NÃO acessa aba Taxas de equipes (403) nem configura taxa (403)!
+    const extInit = await data(get('finance/' + showId, extManager));
+    assert.equal(extInit.teamFee.applicable, false);
+    assert.equal(extInit.teamFee.mode, 'EXEMPT');
+    await data(get('team-fees', extManager), 403);
+    await data(command(extManager, 'finance.teamFee.override', {
+      context: workspace.external, showId, mode: 'EXEMPT',
+    }), 403);
+
+    // 2) ADMIN Nine define 5% sobre cachê original (7.000 -> 350,00; NUNCA sobre 10.000!)
+    await data(command(admin, 'finance.teamFee.override', {
+      context: null, showId, mode: 'PERCENT', percent: '5', reason: 'Taxa contratual externa',
+    }));
+    // Equipe externa tenta se auto-isentar -> 403!
+    await data(command(extManager, 'finance.teamFee.override', {
+      context: workspace.external, showId, mode: 'EXEMPT',
+    }), 403);
+
+    const afterRule = await data(get('finance/' + showId, extManager));
+    assert.equal(afterRule.teamFee.applicable, true);
+    assert.equal(afterRule.teamFee.dueCents, '35000', '5% sobre cachê 7.000 = 350,00 (protege logística 3.000)');
+
+    // 3) Equipe externa informa pagamento parcial (150) + saldo (200)
+    const p1 = await data(command(extManager, 'finance.teamFee.entry.record', {
+      context: workspace.external, showId, amount: '150,00', date: '2027-08-26', note: 'Parcela 1 taxa',
+    }));
+    const p2 = await data(command(extManager, 'finance.teamFee.entry.record', {
+      context: workspace.external, showId, amount: '200,00', date: '2027-08-27', note: 'Parcela 2 taxa',
+    }));
+    assert.equal(p1.status, 'DECLARED');
+
+    // Aba Taxas de equipes para Nine Financeiro/ADMIN lista diretamente sem abrir cada Show!
+    const tabNine = await data(get('team-fees', finance));
+    const feeRow = tabNine.items.find(i => i.showId === showId);
+    assert(feeRow, 'Show aparece na aba Taxas de equipes');
+    assert.equal(feeRow.dueCents, '35000');
+    assert.equal(feeRow.declaredPaidCents, '35000');
+    assert.equal(feeRow.confirmedPaidCents, '0');
+
+    // D05.5 Autonomia externa: confirma recebimento 10.000, paga carreira externa (9.650) e fecha Show externo MESMO antes da confirmação Nine!
+    await data(command(extManager, 'finance.signal.review', {
+      context: workspace.external, showId, evidenceId: afterRule.signals[0].evidenceId,
+      status: 'CONFIRMED', book: 'EXTERNAL', holderTeamId: workspace.external,
+    }));
+    await data(command(extManager, 'finance.terms.save', {
+      context: workspace.external, showId, scope: 'EXTERNAL', feePercent: '0', commissionPercent: '0',
+    }));
+    const extReady = await data(get('finance/' + showId, extManager));
+    assert.equal(extReady.economics.teamFeeAwaitingNineConfirmation, true);
+    for (const line of extReady.obligations) {
+      await data(command(extManager, 'finance.obligation.payment.markPaid', {
+        context: workspace.external, showId, obligationKind: line.kind, obligationKey: line.key,
+        date: '2027-08-28', quote: line.directQuote,
+      }));
+    }
+    const extClosed = await data(command(extManager, 'finance.show.close', { context: workspace.external, showId }));
+    assert.equal(extClosed.version, 1, 'D05.5: equipe externa fecha autonomamente com taxa integral informada sem divergência');
+
+    // 4) Nine sinaliza p1 como NOT_LOCATED (aviso sem duplicar/apagar) e depois confirma p1 e p2!
+    await data(command(finance, 'finance.teamFee.entry.review', {
+      context: workspace.nine, showId, entryId: p1.id, decision: 'NOT_LOCATED', note: 'Conferir comprovante',
+    }));
+    await data(command(finance, 'finance.teamFee.entry.review', {
+      context: workspace.nine, showId, entryId: p1.id, decision: 'CONFIRMED', holderIsNineOrg: true,
+    }));
+    await data(command(finance, 'finance.teamFee.entry.review', {
+      context: workspace.nine, showId, entryId: p2.id, decision: 'CONFIRMED', holderIsNineOrg: true,
+    }));
+    const tabFinal = await data(get('team-fees', finance));
+    const finalRow = tabFinal.items.find(i => i.showId === showId);
+    assert.equal(finalRow.confirmedPaidCents, '35000');
+    assert.equal(finalRow.status, 'CONFIRMED');
+  } finally {
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+  }
+});
+
+test('E7.3 ADV17 Cancelamento/Devolução + RF-04 Negativo legítimo + G08 Vendedor revogado + Regra carreira versionada + PF-C04a', async () => {
+  await ensureSessions();
+
+  // 1) ADV17: cancelamento com sinal confirmado e devolução total -> 0 líquido, 0 comissão, sem fechamento inferido
+  const canceled = await createConfirmedShowForFinance({
+    title: 'ADV17 Cancelado ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-09-05',
+    pricingComposition: 'FEE',
+    fee: '2000,00',
+    signalAmount: '2000,00',
+    signalDate: '2027-08-01',
+  });
+  const cInit = await data(get('finance/' + canceled.showId, finance));
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine, showId: canceled.showId, evidenceId: cInit.signals[0].evidenceId,
+    status: 'CONFIRMED', book: 'INTERNAL', holderIsNineOrg: true,
+  }));
+  await data(command(finance, 'finance.terms.save', {
+    context: workspace.nine, showId: canceled.showId, feePercent: '10', commissionPercent: '10',
+  }));
+  const dealC = await data(get('deals/' + canceled.dealId, seller));
+  await data(command(seller, 'show.phase.set', {
+    context: workspace.nine, id: canceled.showId, revision: dealC.shows[0].revision, phase: 'CANCELED', note: 'Cancelamento ADV17',
+  }));
+  await data(command(finance, 'finance.receipt.save', {
+    context: workspace.nine, showId: canceled.showId, kind: 'REFUND', amount: '2000,00', date: '2027-08-10',
+    book: 'INTERNAL', holderIsNineOrg: true, note: 'Devolução integral ao contratante',
+  }));
+  const cAfter = await data(get('finance/' + canceled.showId, finance));
+  assert.equal(cAfter.receiptsSummary.netReceivedCents, '0');
+  assert.equal(cAfter.economics.feeCents, '0');
+  assert.equal(cAfter.economics.commissionCents, '0', 'ADV17: devolução total sem retenção zera comissão');
+  await data(command(finance, 'finance.show.close', { context: workspace.nine, showId: canceled.showId }), 422);
+
+  // 2) RF-04 / V55: resultado negativo legítimo (-400,00) com custo quitado fecha normalmente sem gerar repasse negativo!
+  const neg = await createConfirmedShowForFinance({
+    title: 'RF04 Negativo ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-09-12',
+    pricingComposition: 'FEE',
+    fee: '1000,00',
+    signalAmount: '1000,00',
+    signalDate: '2027-08-15',
+  });
+  const nInit = await data(get('finance/' + neg.showId, finance));
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine, showId: neg.showId, evidenceId: nInit.signals[0].evidenceId,
+    status: 'CONFIRMED', book: 'INTERNAL', holderIsNineOrg: true,
+  }));
+  const bigCost = await data(command(finance, 'production.entry.save', {
+    context: workspace.nine, showId: neg.showId, area: 'financeiro', kind: 'EXPENSE',
+    description: 'Estrutura completa', amount: '1400,00', receiverId: key(102),
+  }));
+  await data(command(finance, 'production.payment.record', {
+    context: workspace.nine, showId: neg.showId, entryId: bigCost.id, amount: '1400,00', date: '2027-09-13',
+  }));
+  const nBefore = await data(get('finance/' + neg.showId, finance));
+  assert.equal(nBefore.economics.resultCents, '-40000');
+  assert.equal(nBefore.economics.negativeResult, true);
+  assert.equal(nBefore.economics.closeable, true);
+  const nClosed = await data(command(finance, 'finance.show.close', { context: workspace.nine, showId: neg.showId }));
+  assert.equal(nClosed.version, 1);
+
+  // 3) PF-C04a + Concorrência 409 + Desfazimento de sinal retorna PENDING + 4 perfis bloqueados
+  const pf = await createConfirmedShowForFinance({
+    title: 'PFC04a Origem ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-09-18',
+    pricingComposition: 'FEE',
+    fee: '1000,00',
+    signalAmount: '400,00',
+    signalDate: '2027-08-20',
+  });
+  const recUnk = await data(command(finance, 'finance.receipt.save', {
+    context: workspace.nine, showId: pf.showId, amount: '300,00', date: '2027-08-22', book: 'UNKNOWN',
+  }));
+  // Completar origem UNKNOWN -> INTERNAL sem reason aceita (200)
+  const recFilled = await data(command(finance, 'finance.receipt.save', {
+    context: workspace.nine, showId: pf.showId, receiptId: recUnk.id, receiptRevision: recUnk.revision,
+    amount: '300,00', date: '2027-08-22', book: 'INTERNAL', holderIsNineOrg: true,
+  }));
+  // Alterar valor sem reason rejeita (422); revisão obsoleta rejeita (409)
+  await data(command(finance, 'finance.receipt.save', {
+    context: workspace.nine, showId: pf.showId, receiptId: recUnk.id, receiptRevision: recFilled.revision,
+    amount: '350,00', date: '2027-08-22', book: 'INTERNAL', holderIsNineOrg: true,
+  }), 422);
+  await data(command(finance, 'finance.receipt.save', {
+    context: workspace.nine, showId: pf.showId, receiptId: recUnk.id, receiptRevision: recUnk.revision,
+    amount: '350,00', date: '2027-08-22', book: 'INTERNAL', holderIsNineOrg: true, reason: 'Obsoleta',
+  }), 409);
+
+  // Desfazer recebimento vinculado a sinal devolve sinal para PENDING
+  const pfDet = await data(get('finance/' + pf.showId, finance));
+  const sigConf = await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine, showId: pf.showId, evidenceId: pfDet.signals[0].evidenceId,
+    status: 'CONFIRMED', book: 'INTERNAL', holderIsNineOrg: true,
+  }));
+  await data(command(finance, 'finance.receipt.void', {
+    context: workspace.nine, showId: pf.showId, receiptId: sigConf.receiptId,
+    onlyWrongRecord: true, reason: 'Anotado por engano',
+  }));
+  const pfAfterVoid = await data(get('finance/' + pf.showId, finance));
+  assert.equal(pfAfterVoid.signals[0].status, 'PENDING', 'Desfazer recebimento de sinal devolve conferência para PENDING');
+
+  // Perfis não-Financeiro bloqueados (403)
+  for (const [actor, ctx] of [[seller, workspace.nine], [elisa, workspace.nine], [manager, workspace.nine], [artistUser, workspace.nine]]) {
+    await data(get('finance', actor), 403);
+    await data(command(actor, 'finance.receipt.save', {
+      context: ctx, showId: pf.showId, amount: '100,00', date: '2027-08-22', book: 'INTERNAL',
+    }), 403);
+  }
+
+  // 4) G08 · Vendedor revogado com conta ativa mantém consulta às próprias comissões SEM restaurar Financeiro geral!
+  const g08Show = await createConfirmedShowForFinance({
+    title: 'G08 Comissao Elisa ' + randomUUID().slice(0, 5),
+    commercialDate: '2027-09-25',
+    pricingComposition: 'FEE',
+    fee: '2000,00',
+    signalAmount: '2000,00',
+    signalDate: '2027-08-25',
+    actor: elisa,
+    teamId: workspace.nine,
+    clientId: client.second,
+  });
+  await data(command(finance, 'finance.terms.save', {
+    context: workspace.nine, showId: g08Show.showId, commissionPercent: '5',
+  }));
+
+  await setMembership(key(102), workspace.nine, 'SELLER', false, []);
+  await setMembership(key(102), workspace.nine, 'PRODUCER', false, []);
+  try {
+    const elisaRevoked = await login('segunda');
+    const ownComms = await data(get('own-commissions', elisaRevoked));
+    const foundComm = ownComms.find(c => c.showId === g08Show.showId);
+    assert(foundComm, 'G08: vendedora revogada com conta ativa consulta comissão própria');
+    assert.equal(foundComm.dueCents, '10000', '5% sobre 2.000 = 100,00');
+    await data(get('finance', elisaRevoked), 403);
+    await data(get('clients', elisaRevoked), 403);
+  } finally {
+    await setMembership(key(102), workspace.nine, 'SELLER', true, [artist.nine]);
+    await setMembership(key(102), workspace.nine, 'PRODUCER', true, [artist.nine, artist.nineSecond]);
+    elisa = await login('segunda');
+    await data(command(elisa, 'context', { teamId: workspace.nine }));
+  }
+});

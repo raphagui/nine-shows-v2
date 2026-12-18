@@ -3,6 +3,7 @@ import { canAct } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { getHomeDashboard, getOwnCommercialHistory } from '@/server/commercial';
+import { getOwnCommissionHistory } from '@/server/finance';
 import { formatDateBr, formatMoney, formatShowTiming, statusMeta } from './format';
 import { AddLink, Empty, Heading } from './shared';
 
@@ -10,16 +11,19 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
   const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
   const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
   const canProduction = canAct(session.identity, session.teamId, 'production.read');
+  const canFinance = canAct(session.identity, session.teamId, 'finance.read');
   const canSell = canAct(session.identity, session.teamId, 'commercial.sell');
-  const [dashboard, ownHistory] = await Promise.all([
-    canAgenda || canCommercial || canProduction ? getHomeDashboard(tx, session) : Promise.resolve(null),
+  const [dashboard, ownHistory, ownCommissions] = await Promise.all([
+    canAgenda || canCommercial || canProduction || canFinance ? getHomeDashboard(tx, session) : Promise.resolve(null),
     !session.teams.length && session.identity.active ? getOwnCommercialHistory(tx, session) : Promise.resolve([]),
+    !session.teams.length && session.identity.active ? getOwnCommissionHistory(tx, session) : Promise.resolve([]),
   ]);
 
   const shortcuts = [
     { show: canAgenda, href: '/agenda', title: 'Agenda', detail: 'Veja shows confirmados, negociações e indisponibilidades por data.' },
     { show: canCommercial, href: '/comercial', title: 'Comercial', detail: 'Acompanhe negociações, sinal, contrato assinado e parcelas.' },
     { show: canProduction, href: '/producao', title: 'Produção', detail: 'Organize equipe, despesas e prestação de contas dos shows confirmados.' },
+    { show: canFinance, href: '/financeiro', title: 'Financeiro', detail: 'Recebimentos, conferência de sinal, pagamentos, taxas e fechamento por Show.' },
     { show: can(session, 'contractTemplates'), href: '/modelos-contrato', title: 'Modelos de contrato', detail: 'Gerencie os modelos reutilizáveis de contrato da organização.' },
     { show: can(session, 'clients'), href: '/clientes', title: 'Clientes', detail: 'Encontre um cadastro na sua carteira.' },
     { show: can(session, 'venues'), href: '/locais', title: 'Locais', detail: 'Consulte endereços e contatos dos locais de shows.' },
@@ -59,6 +63,13 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
             <small>Shows em Produção</small>
             <strong>{dashboard.counts.productionOpen}</strong>
             <small>{dashboard.counts.productionDelivered} entregue(s) · {dashboard.counts.productionTotal} no escopo</small>
+          </div>
+        )}
+        {canFinance && (
+          <div className="metric">
+            <small>Financeiro · Falta pagar</small>
+            <strong>{formatMoney(dashboard.counts.financeToPayCents)}</strong>
+            <small>Recebido: {formatMoney(dashboard.counts.financeReceivedCents)}</small>
           </div>
         )}
         <div className="metric">
@@ -137,7 +148,45 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
             )}
           </section>
         )}
+        {ownCommissions.length > 0 && (
+          <section className="panel inset stack" aria-label="Suas comissões preservadas">
+            <h2>Suas comissões preservadas (G08)</h2>
+            <p className="muted">Seus direitos e pagamentos próprios de comissão permanecem disponíveis para consulta.</p>
+            {ownCommissions.map(item => (
+              <div className="sub-card" key={item.showId}>
+                <strong>{item.artistName} · {item.title}</strong>
+                <small className="muted">
+                  {formatDateBr(item.commercialDate)} · Devido: {formatMoney(item.dueCents)} · Pago: {formatMoney(item.paidCents)}
+                </small>
+              </div>
+            ))}
+          </section>
+        )}
       </div>
+    )}
+
+    {dashboard && dashboard.artistStatements && dashboard.artistStatements.length > 0 && !canFinance && (
+      <section className="panel inset stack" aria-label="Demonstrativos fechados do Artista">
+        <h2>Meus demonstrativos fechados</h2>
+        <p className="muted">Acesse o PDF individual de cada apresentação já concluída no Financeiro.</p>
+        <div className="stack">
+          {dashboard.artistStatements.map(st => (
+            <div className="sub-card fin-line-row" key={st.closureId}>
+              <div>
+                <strong>{st.showTitle} · Fechamento v{st.version}</strong>
+                <small className="muted">
+                  {st.artistName} · {formatDateBr(st.commercialDate)} · Sua participação: {formatMoney(st.ownShareCents)}
+                </small>
+              </div>
+              {st.document && (
+                <a href={`/api/foundation/documents/${st.document.id}`} className="button small">
+                  Baixar PDF v{st.version}
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
     )}
 
     {shortcuts.length ? (
@@ -161,6 +210,20 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
                 <strong>{item.shows.map(s => `${s.artistName} · ${s.title}`).join(' / ')}</strong>
                 <small className="muted">
                   {item.shows.map(s => `${formatDateBr(s.commercialDate)} (${s.confirmed ? 'Confirmado' : 'Em negociação'})`).join(' · ')}
+                </small>
+              </div>
+            ))}
+          </section>
+        )}
+        {ownCommissions.length > 0 && (
+          <section className="panel inset stack" aria-label="Suas comissões preservadas">
+            <h2>Suas comissões preservadas (G08)</h2>
+            <p className="muted">Seus direitos e pagamentos próprios de comissão permanecem disponíveis para consulta.</p>
+            {ownCommissions.map(item => (
+              <div className="sub-card" key={item.showId}>
+                <strong>{item.artistName} · {item.title}</strong>
+                <small className="muted">
+                  {formatDateBr(item.commercialDate)} · Devido: {formatMoney(item.dueCents)} · Pago: {formatMoney(item.paidCents)}
                 </small>
               </div>
             ))}

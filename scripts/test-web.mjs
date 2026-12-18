@@ -64,11 +64,15 @@ try {
   await run('tests/http.test.mjs');
   await clearLoginWindow();
   await run('tests/e72-http.test.mjs');
+  await clearLoginWindow();
+  await run('tests/e73-http.test.mjs');
   if (!process.argv.includes('--http-only')) {
     await clearLoginWindow();
     await run('tests/browser.test.mjs');
     await clearLoginWindow();
     await run('tests/e72-browser.test.mjs');
+    await clearLoginWindow();
+    await run('tests/e73-browser.test.mjs');
   }
   await clearLoginWindow();
   const auth = await request('login', {
@@ -90,15 +94,19 @@ try {
   const dbBefore = await mariadb.createConnection(config);
   let contractDocId = null;
   let proofDocId = null;
+  let artistPdfDocId = null;
   try {
     await assertSynthetic(dbBefore);
     const [cDoc] = await dbBefore.query("SELECT id FROM PrivateDocument WHERE kind = 'CONTRACT_DRAFT_PDF' ORDER BY uploadedAt DESC LIMIT 1");
     const [pDoc] = await dbBefore.query("SELECT id FROM PrivateDocument WHERE kind = 'PRODUCTION_PROOF' ORDER BY uploadedAt DESC LIMIT 1");
+    const [aDoc] = await dbBefore.query("SELECT id FROM PrivateDocument WHERE kind = 'ARTIST_STATEMENT_PDF' ORDER BY uploadedAt DESC LIMIT 1");
     contractDocId = cDoc?.id ?? null;
     proofDocId = pDoc?.id ?? null;
+    artistPdfDocId = aDoc?.id ?? null;
   } finally { await dbBefore.end(); }
   assert(contractDocId, 'Deve existir PDF privado de contrato emitido');
   assert(proofDocId, 'Deve existir comprovante privado de Produção');
+  assert(artistPdfDocId, 'Deve existir PDF privado de demonstrativo do Artista emitido');
   await stop(app);
   app = await start();
   assert.equal((await request('me', { headers })).status, 200);
@@ -115,5 +123,9 @@ try {
   assert.equal(Buffer.from(await pdfAfter.arrayBuffer()).subarray(0, 8).toString('ascii'), '%PDF-1.4');
   const proofAfter = await request('documents/' + proofDocId, { headers });
   assert.equal(proofAfter.status, 200);
-  console.log('Smoke após reinício: sessão opaca, cadastros, Produção, comprovante privado e PDF de contrato continuaram disponíveis no MariaDB local.');
+  const artistPdfAfter = await request('documents/' + artistPdfDocId, { headers });
+  assert.equal(artistPdfAfter.status, 200);
+  assert.equal(artistPdfAfter.headers.get('content-type'), 'application/pdf');
+  assert.equal(Buffer.from(await artistPdfAfter.arrayBuffer()).subarray(0, 8).toString('ascii'), '%PDF-1.4');
+  console.log('Smoke após reinício: sessão opaca, cadastros, Produção, Financeiro, comprovante privado, PDF de contrato e PDF do Artista continuaram disponíveis no MariaDB local.');
 } finally { await stop(app); }

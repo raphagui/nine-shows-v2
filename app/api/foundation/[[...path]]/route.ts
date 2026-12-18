@@ -18,6 +18,14 @@ import {
   listContractTemplates,
 } from '@/server/contracts';
 import { getProductionShowDetail, listProductionShows } from '@/server/production';
+import {
+  getArtistCareerRules,
+  getOwnCommissionHistory,
+  getShowFinanceDetail,
+  listArtistStatements,
+  listFinanceShows,
+  listTeamFees,
+} from '@/server/finance';
 import { apply } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -52,6 +60,8 @@ export async function GET(req: NextRequest, context: Context) {
       if (area === 'audit' && !record) return json(await audit(tx, session));
       if (area === 'own-history' && !record) return json(await historical(tx, session));
       if (area === 'own-deals' && !record) return json(await getOwnCommercialHistory(tx, session));
+      if (area === 'own-commissions' && !record) return json(await getOwnCommissionHistory(tx, session));
+      if (area === 'artist-statements' && !record) return json(await listArtistStatements(tx, session));
       if (area === 'home' && !record) return json(await getHomeDashboard(tx, session));
       if (area === 'form-options' && !record) return json(await listCommercialFormOptions(tx, session));
       if (area === 'agenda' && !record) {
@@ -103,6 +113,33 @@ export async function GET(req: NextRequest, context: Context) {
         const detail = await getContractTemplateDetail(tx, session, record);
         if (!detail) throw missing();
         return json(detail);
+      }
+      if (area === 'finance') {
+        if (!record) {
+          return json(
+            await listFinanceShows(tx, session, {
+              q: (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160),
+              status: req.nextUrl.searchParams.get('status') ?? undefined,
+              artistId: req.nextUrl.searchParams.get('artistId') ?? undefined,
+            }),
+          );
+        }
+        const detail = await getShowFinanceDetail(tx, session, record);
+        if (!detail) throw missing();
+        return json(detail);
+      }
+      if (area === 'team-fees' && !record) {
+        return json(
+          await listTeamFees(tx, session, {
+            q: (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160),
+            status: req.nextUrl.searchParams.get('status') ?? undefined,
+          }),
+        );
+      }
+      if (area === 'career-rules' && record) {
+        const rules = await getArtistCareerRules(tx, session, record);
+        if (!rules) throw missing();
+        return json(rules);
       }
       const reader = Object.hasOwn(readers, area) ? readers[area as keyof typeof readers] : null;
       if (!reader) throw missing();

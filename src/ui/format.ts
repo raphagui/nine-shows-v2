@@ -177,6 +177,18 @@ export async function postCommand<T = Record<string, unknown>>(payload: Record<s
   return body;
 }
 
+export async function sendCommand<T = Record<string, unknown>>(
+  action: string,
+  payload: Record<string, unknown>,
+): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
+  try {
+    const data = await postCommand<T>({ action, ...payload });
+    return { ok: true, data };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Não foi possível concluir a ação.' };
+  }
+}
+
 export async function uploadPrivateDocument(
   dealId: string,
   kind: 'CONTRACT_SIGNED' | 'SIGNAL_PROOF',

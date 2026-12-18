@@ -32,6 +32,7 @@ import {
   artistsForAction,
   canAct,
   canActOnArtist,
+  canDownloadArtistStatement,
   canEditShowLocal,
   canManageAgreementScope,
   canManageContractForDeal,
@@ -50,6 +51,7 @@ import type { Session } from './access';
 import { participant } from './catalog';
 import { changed, forbidden, missing, Problem } from './problems';
 import { listProductionShows, toProductionAuthShow } from './production';
+import { flagCommercialImpactOnClosures, listArtistStatements, listFinanceShows } from './finance';
 
 type Tx = Prisma.TransactionClient;
 
@@ -706,6 +708,14 @@ export async function updateDealPricing(tx: Tx, session: Session, cmd: Extract<C
     after: { totalCents: serializeBigInt(nextResolved.total), priceMode },
   });
 
+  // COM-FIN-01: alteração comercial de preço em Shows fechados sinaliza revisão contextual sem apagar v1/PDF!
+  await flagCommercialImpactOnClosures(
+    tx,
+    session,
+    deal.shows.map(s => s.id),
+    summary,
+  );
+
   return { id: deal.id };
 }
 
@@ -834,6 +844,12 @@ export async function updateDealPacts(tx: Tx, session: Session, cmd: Extract<Com
     entityId: deal.id,
     after: { values: diffs },
   });
+  await flagCommercialImpactOnClosures(
+    tx,
+    session,
+    [...nextMap.keys()],
+    'Valores individuais pactuados atualizados no Comercial',
+  );
   return { id: deal.id };
 }
 
@@ -964,6 +980,12 @@ export async function replaceDealClient(tx: Tx, session: Session, cmd: Extract<C
     before: { clientId: deal.client.id, name: deal.client.name },
     after: { clientId: nextClient.id, name: nextClient.name },
   });
+  await flagCommercialImpactOnClosures(
+    tx,
+    session,
+    deal.shows.map(s => s.id),
+    `Contratante alterado: ${deal.client.name} → ${nextClient.name}`,
+  );
   return { id: deal.id };
 }
 
@@ -1253,6 +1275,12 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
       `Apresentação cancelada · ${show.artist.name} (evidências e histórico preservados)`,
       { commercialDate: show.commercialDate, confirmed: Boolean(show.confirmedEvidenceId), priorPhase: effectivePhase, note: cmd.note ?? null },
       show.id,
+    );
+    await flagCommercialImpactOnClosures(
+      tx,
+      session,
+      [show.id],
+      `Situação comercial alterada para Cancelado (${show.artist.name})`,
     );
   } else {
     const next = parseSchedule(cmd);
@@ -2545,9 +2573,12 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
   const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
   const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
   const canProduction = canAct(session.identity, session.teamId, 'production.read');
+  const canFinance = canAct(session.identity, session.teamId, 'finance.read');
   const agendaData = canAgenda ? await listAgenda(tx, session) : { items: [], unavailabilities: [], artists: [] };
   const dealsData = canCommercial ? await listDeals(tx, session) : null;
   const productionData = canProduction ? await listProductionShows(tx, session) : null;
+  const financeData = canFinance ? await listFinanceShows(tx, session) : null;
+  const artistStatements = await listArtistStatements(tx, session);
   const today = todaySaoPaulo();
 
   const upcoming = agendaData.items
@@ -2569,10 +2600,15 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
       productionTotal: productionData?.summary.total ?? 0,
       productionOpen: productionData?.summary.inProduction ?? 0,
       productionDelivered: productionData?.summary.delivered ?? 0,
+      financeReceivedCents: financeData?.metrics.receivedCents ?? null,
+      financeToPayCents: financeData?.metrics.toPayCents ?? null,
+      financeShowsCount: financeData?.items.length ?? 0,
     },
     upcoming,
     pendingConfirmations,
     productionShows,
+    financeShows: financeData ? financeData.items.slice(0, 5) : [],
+    artistStatements: artistStatements.slice(0, 5),
   };
 }
 
@@ -2652,6 +2688,30 @@ export async function authorizeDocumentDownload(tx: Tx, session: Session, docume
     },
   });
   if (!doc) return null;
+
+  if (doc.kind === 'ARTIST_STATEMENT_PDF') {
+    if (!doc.show || !doc.show.deal.team.organization.participates) return null;
+    const closure = await tx.showFinancialClosure.findFirst({
+      where: { artistDocumentId: doc.id },
+      select: { teamId: true, artistPayeePersonId: true },
+    });
+    if (!closure) return null;
+    const allowed = canDownloadArtistStatement(session.identity, session.teamId, {
+      artistId: doc.show.artistId,
+      artistPersonId: doc.show.artist.personId,
+      closureTeamId: closure.teamId,
+      artistPayeePersonId: closure.artistPayeePersonId,
+    });
+    if (!allowed) return null;
+    return {
+      id: doc.id,
+      originalName: doc.originalName,
+      mimeType: doc.mimeType,
+      byteSize: doc.byteSize,
+      sha256: doc.sha256,
+      storageKey: doc.storageKey,
+    };
+  }
 
   if (doc.kind === 'PRODUCTION_PROOF') {
     if (!doc.show || !doc.show.deal.team.organization.participates) return null;

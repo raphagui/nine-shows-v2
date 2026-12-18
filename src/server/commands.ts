@@ -49,6 +49,27 @@ import {
   saveProductionEntry,
   voidProductionPayment,
 } from './production';
+import {
+  attributeDealReceipt,
+  closeShowFinancial,
+  markInstallmentReceived,
+  markObligationPaid,
+  openShowFinancialReview,
+  overrideShowTeamFeeRule,
+  recordObligationPayment,
+  recordShowTeamFeeEntry,
+  reviewShowTeamFeeEntry,
+  reviewSignalConference,
+  saveArtistCareerRule,
+  saveDealReceipt,
+  saveDealShowPrices,
+  saveDealTeamTransfer,
+  saveShowEconomicTerms,
+  voidDealReceipt,
+  voidDealTeamTransfer,
+  voidObligationPayment,
+  voidShowTeamFeeEntry,
+} from './finance';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -363,6 +384,44 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       return saveDraftAsContractTemplate(tx, session, cmd);
     case 'contract.template.archive':
       return archiveContractTemplate(tx, session, cmd);
+    case 'finance.careerRule.save':
+      return saveArtistCareerRule(tx, session, cmd);
+    case 'finance.prices.save':
+      return saveDealShowPrices(tx, session, cmd);
+    case 'finance.terms.save':
+      return saveShowEconomicTerms(tx, session, cmd);
+    case 'finance.receipt.save':
+      return saveDealReceipt(tx, session, cmd);
+    case 'finance.receipt.markReceived':
+      return markInstallmentReceived(tx, session, cmd);
+    case 'finance.receipt.void':
+      return voidDealReceipt(tx, session, cmd);
+    case 'finance.receipt.attribute':
+      return attributeDealReceipt(tx, session, cmd);
+    case 'finance.signal.review':
+      return reviewSignalConference(tx, session, cmd);
+    case 'finance.transfer.save':
+      return saveDealTeamTransfer(tx, session, cmd);
+    case 'finance.transfer.void':
+      return voidDealTeamTransfer(tx, session, cmd);
+    case 'finance.obligation.payment.record':
+      return recordObligationPayment(tx, session, cmd);
+    case 'finance.obligation.payment.markPaid':
+      return markObligationPaid(tx, session, cmd);
+    case 'finance.obligation.payment.void':
+      return voidObligationPayment(tx, session, cmd);
+    case 'finance.teamFee.override':
+      return overrideShowTeamFeeRule(tx, session, cmd);
+    case 'finance.teamFee.entry.record':
+      return recordShowTeamFeeEntry(tx, session, cmd);
+    case 'finance.teamFee.entry.review':
+      return reviewShowTeamFeeEntry(tx, session, cmd);
+    case 'finance.teamFee.entry.void':
+      return voidShowTeamFeeEntry(tx, session, cmd);
+    case 'finance.show.close':
+      return closeShowFinancial(tx, session, cmd);
+    case 'finance.show.review.open':
+      return openShowFinancialReview(tx, session, cmd);
   }
 }
 

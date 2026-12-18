@@ -1,10 +1,12 @@
-import { canActOnArtist, roleLabels, type Role } from '@/domain/policy';
+import { canActOnArtist, canManageArtistCareerRule, roleLabels, type Role } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { artistOptions, audit, organizations, readers } from '@/server/catalog';
+import { getArtistCareerRules } from '@/server/finance';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
 import { ArtistCommercialSection } from './artist-commercial-form';
+import { CareerRulePanel } from './career-rule-panel';
 import { MembershipForm } from './membership-form';
 import { AddLink, Back, Empty, Heading, Monogram, Panel, Row, TextField } from './shared';
 import { Search } from './search';
@@ -190,6 +192,18 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
   if (!item) throw missing();
   const editable = can(session, 'teams');
   const canEditCommercial = canActOnArtist(session.identity, session.teamId, 'artist.commercial.edit', item.id);
+  const canManageCareer = canManageArtistCareerRule(session.identity, session.teamId, item.id);
+  const [careerData, careerPeople] = canManageCareer
+    ? await Promise.all([
+        getArtistCareerRules(tx, session, item.id),
+        tx.person.findMany({
+          where: { inEnvironment: true },
+          select: { id: true, name: true },
+          orderBy: [{ name: 'asc' }],
+          take: 200,
+        }),
+      ])
+    : [null, []];
   const link = '/artistas/' + item.id;
   return <>
     <Back href="/artistas">Artistas</Back>
@@ -211,6 +225,16 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
         defaultRiderRevision={item.defaultRiderRevision}
         canEdit={canEditCommercial}
       />
+      {canManageCareer && careerData && (
+        <CareerRulePanel
+          artistId={item.id}
+          context={session.teamId}
+          canEdit={canManageCareer}
+          canManageExternalFeeDefault={careerData.canManageExternalFeeDefault}
+          rules={careerData.rules}
+          people={careerPeople}
+        />
+      )}
     </div>
   </>;
 }
@@ -232,6 +256,23 @@ const eventLabels: Record<string, string> = {
   'unavailability.create': 'Indisponibilidade registrada', 'unavailability.remove': 'Indisponibilidade removida',
   'artist.commercial.update': 'Parâmetros comerciais do artista atualizados',
   'negotiations.expire': 'Negociação encerrada por data passada',
+  'finance.careerRule.save': 'Regra de carreira atualizada',
+  'finance.prices.save': 'Valores individuais do pacote definidos',
+  'finance.terms.save': 'Condições econômicas do Show atualizadas',
+  'finance.receipt.save': 'Movimento financeiro registrado',
+  'finance.receipt.void': 'Anotação de recebimento desfeita',
+  'finance.receipt.attribute': 'Recebimento distribuído no pacote',
+  'finance.signal.review': 'Sinal conferido no Financeiro',
+  'finance.transfer.save': 'Repasse entre equipes registrado',
+  'finance.transfer.void': 'Anotação de repasse desfeita',
+  'finance.obligation.payment.record': 'Pagamento/acerto de obrigação registrado',
+  'finance.obligation.payment.void': 'Anotação de pagamento desfeita',
+  'finance.teamFee.override': 'Regra de Taxa Nine Shows configurada',
+  'finance.teamFee.entry.record': 'Pagamento de Taxa Nine Shows registrado',
+  'finance.teamFee.entry.review': 'Conferência de Taxa Nine Shows registrada',
+  'finance.teamFee.entry.void': 'Registro de Taxa Nine Shows desfeito',
+  'finance.show.close': 'Apresentação fechada no Financeiro',
+  'finance.show.review.open': 'Revisão pós-fechamento aberta',
 };
 const detailLabels: Record<string, string> = {
   name: 'Nome', reference: 'Referência', active: 'Acesso', email: 'E-mail', phone: 'Telefone', city: 'Cidade',

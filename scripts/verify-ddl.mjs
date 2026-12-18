@@ -12,6 +12,7 @@ const expected = [
   '202612170004_e7_1_commercial_agenda',
   '202612180005_e7_2_production_contracts',
   '202612180006_e7_2_bfix_document_owner_team',
+  '202612180007_e7_3_financeiro',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -125,6 +126,31 @@ try {
     ), { errno: 4025 });
     await assert.rejects(db.query(
       "INSERT INTO ProductionResource (id,showId,teamId,amountCents,providedAt,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000024','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010',0,'2027-02-10','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    // E7.3 CHECK constraints (errno 4025)
+    assert.match(privDocTable['Create Table'], /PrivateDocument_artist_statement_check/);
+    const [recTable] = await db.query('SHOW CREATE TABLE DealReceipt');
+    assert.match(recTable['Create Table'], /DealReceipt_positive_check/);
+    const [trfTable] = await db.query('SHOW CREATE TABLE DealTeamTransfer');
+    assert.match(trfTable['Create Table'], /DealTeamTransfer_valid_check/);
+    const [obPayTable] = await db.query('SHOW CREATE TABLE ShowObligationPayment');
+    assert.match(obPayTable['Create Table'], /ShowObligationPayment_positive_check/);
+    const [closureTable] = await db.query('SHOW CREATE TABLE ShowFinancialClosure');
+    assert.match(closureTable['Create Table'], /ShowFinancialClosure_version_check/);
+    await assert.rejects(db.query(
+      "INSERT INTO PrivateDocument (id,dealId,showId,kind,originalName,mimeType,byteSize,sha256,storageKey,uploadedByAccountId,uploadedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000025','e7000000-0000-4000-8000-000000000013',NULL,'ARTIST_STATEMENT_PDF','demo.pdf','application/pdf',10,REPEAT('e',64),'ee/e7000000-0000-4000-8000-000000000025.pdf','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO DealReceipt (id,dealId,amountCents,receivedAt,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000026','e7000000-0000-4000-8000-000000000013',0,'2027-02-10','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO DealTeamTransfer (id,dealId,fromTeamId,toTeamId,amountCents,transferredAt,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000027','e7000000-0000-4000-8000-000000000013','e7000000-0000-4000-8000-000000000010','e7000000-0000-4000-8000-000000000010',5000,'2027-02-10','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO ShowObligationPayment (id,showId,teamId,obligationKind,obligationKey,amountCents,paidAt,recipientName,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000028','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010','FEE','FEE:nine',0,'2027-02-10','Nine','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO ShowFinancialClosure (id,showId,teamId,version,grossCents,baseFeeCents,costCents,feeCents,commissionCents,resultCents,receivedCents,externalPaidCents,snapshot,closedByAccountId,closedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000029','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010',0,1000,1000,0,0,0,1000,1000,0,'{}','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
     ), { errno: 4025 });
   }
   console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).');
