@@ -13,6 +13,7 @@ import { FinancePage } from '@/ui/finance-page';
 import { Home } from '@/ui/home';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
 import { ProductionPage } from '@/ui/production-page';
+import { ReportsPage } from '@/ui/reports-page';
 import { Shell } from '@/ui/shell';
 import { Heading } from '@/ui/shared';
 
@@ -22,6 +23,7 @@ const pages = {
   comercial: 'commercial',
   producao: 'production',
   financeiro: 'finance',
+  relatorios: null,
   'modelos-contrato': 'contractTemplates',
   clientes: 'clients',
   locais: 'venues',
@@ -35,7 +37,12 @@ const messages: Record<string, string> = {
   negociacao: 'Negociação comercial registrada.', sinal: 'Sinal comercial registrado.',
   contrato: 'Contrato assinado registrado.',
 };
-type Query = Partial<Record<'q' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data', string | string[]>>;
+type Query = Partial<Record<
+  'q' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
+  'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
+  'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
+  string | string[]
+>>;
 
 function scalar(value: string | string[] | undefined) {
   return typeof value === 'string' ? value : undefined;
@@ -53,7 +60,7 @@ export default async function Workspace({ params, searchParams }: {
     !Object.hasOwn(pages, section) ||
     (!isDealContractRoute && parts.length > 1) ||
     (record && record !== 'novo' && !id.safeParse(record).success) ||
-    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato')) ||
+    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios')) ||
     (record === 'novo' && (section === 'producao' || section === 'financeiro'))
   ) {
     notFound();
@@ -84,6 +91,31 @@ export default async function Workspace({ params, searchParams }: {
               break;
             case 'producao': content = await ProductionPage({ tx, session, record }); break;
             case 'financeiro': content = await FinancePage({ tx, session, record }); break;
+            case 'relatorios':
+              content = await ReportsPage({
+                tx,
+                session,
+                params: {
+                  view: scalar(search.view),
+                  scope: scalar(search.scope),
+                  period: scalar(search.period),
+                  from: scalar(search.from),
+                  to: scalar(search.to),
+                  compare: scalar(search.compare),
+                  tab: scalar(search.tab),
+                  metric: scalar(search.metric),
+                  artistId: scalar(search.artistId),
+                  sellerId: scalar(search.sellerId),
+                  teamId: scalar(search.teamId),
+                  uf: scalar(search.uf),
+                  city: scalar(search.city),
+                  venueId: scalar(search.venueId),
+                  q,
+                  groupBy: scalar(search.groupBy),
+                  rankMetric: scalar(search.rankMetric),
+                },
+              });
+              break;
             case 'modelos-contrato': content = await ContractTemplatesPage({ tx, session }); break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;

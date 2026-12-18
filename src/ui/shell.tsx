@@ -22,6 +22,7 @@ export function Shell({ session, section, children }: { session: Session; sectio
     },
     { slug: 'producao', href: '/producao', name: 'Produção', show: canProduction },
     { slug: 'financeiro', href: '/financeiro', name: 'Financeiro', show: canFinance },
+    { slug: 'relatorios', href: '/relatorios', name: 'Relatórios', show: session.identity.active },
     { slug: 'modelos-contrato', href: '/modelos-contrato', name: 'Modelos', show: can(session, 'contractTemplates') },
     { slug: 'artistas', href: '/artistas', name: 'Artistas', show: can(session, 'artists') },
     { slug: 'equipes', href: '/equipes', name: 'Equipes', show: can(session, 'teams') },

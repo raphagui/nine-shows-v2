@@ -26,6 +26,7 @@ import {
   listFinanceShows,
   listTeamFees,
 } from '@/server/finance';
+import { buildReportsCsv, getReportsPayload } from '@/server/reports';
 import { apply } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -53,8 +54,45 @@ export async function GET(req: NextRequest, context: Context) {
   const { path = [] } = await context.params;
   const [area, record] = path;
   try {
-    if (path.length > 2 || (record && !id.safeParse(record).success)) throw missing();
+    const isReportsExport = path.length === 2 && area === 'reports' && record === 'export';
+    if (path.length > 2 || (record && !isReportsExport && !id.safeParse(record).success)) throw missing();
     const token = req.cookies.get(cookieName)?.value;
+    if (isReportsExport) {
+      return await readAs(token, async (tx, session) => {
+        const sp = req.nextUrl.searchParams;
+        const { filename, csv } = await buildReportsCsv(tx, session, {
+          view: sp.get('view') ?? undefined,
+          scope: sp.get('scope') ?? undefined,
+          period: sp.get('period') ?? undefined,
+          from: sp.get('from') ?? undefined,
+          to: sp.get('to') ?? undefined,
+          compare: sp.get('compare') ?? undefined,
+          tab: sp.get('tab') ?? undefined,
+          metric: sp.get('metric') ?? undefined,
+          artistId: sp.get('artistId') ?? undefined,
+          sellerId: sp.get('sellerId') ?? undefined,
+          teamId: sp.get('teamId') ?? undefined,
+          uf: sp.get('uf') ?? undefined,
+          city: sp.get('city') ?? undefined,
+          venueId: sp.get('venueId') ?? undefined,
+          q: sp.get('q') ?? undefined,
+          groupBy: sp.get('groupBy') ?? undefined,
+          rankMetric: sp.get('rankMetric') ?? undefined,
+          drillMetric: sp.get('drillMetric') ?? undefined,
+          drillMonth: sp.get('drillMonth') ?? undefined,
+          drillGroup: sp.get('drillGroup') ?? undefined,
+        });
+        return new NextResponse(csv, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': `attachment; filename="${filename}"`,
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      });
+    }
     return await readAs(token, async (tx, session) => {
       if (area === 'me' && !record) return json(profile(session));
       if (area === 'audit' && !record) return json(await audit(tx, session));
@@ -127,6 +165,30 @@ export async function GET(req: NextRequest, context: Context) {
         const detail = await getShowFinanceDetail(tx, session, record);
         if (!detail) throw missing();
         return json(detail);
+      }
+      if (area === 'reports' && !record) {
+        const sp = req.nextUrl.searchParams;
+        return json(
+          await getReportsPayload(tx, session, {
+            view: sp.get('view') ?? undefined,
+            scope: sp.get('scope') ?? undefined,
+            period: sp.get('period') ?? undefined,
+            from: sp.get('from') ?? undefined,
+            to: sp.get('to') ?? undefined,
+            compare: sp.get('compare') ?? undefined,
+            tab: sp.get('tab') ?? undefined,
+            metric: sp.get('metric') ?? undefined,
+            artistId: sp.get('artistId') ?? undefined,
+            sellerId: sp.get('sellerId') ?? undefined,
+            teamId: sp.get('teamId') ?? undefined,
+            uf: sp.get('uf') ?? undefined,
+            city: sp.get('city') ?? undefined,
+            venueId: sp.get('venueId') ?? undefined,
+            q: sp.get('q') ?? undefined,
+            groupBy: sp.get('groupBy') ?? undefined,
+            rankMetric: sp.get('rankMetric') ?? undefined,
+          }),
+        );
       }
       if (area === 'team-fees' && !record) {
         return json(
