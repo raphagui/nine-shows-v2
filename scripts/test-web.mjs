@@ -6,11 +6,14 @@ import mariadb from 'mariadb';
 import { assertSynthetic, dbConfig } from '../src/server/synthetic-db.mjs';
 
 const config = dbConfig();
-const connection = await mariadb.createConnection(config);
-try {
-  await assertSynthetic(connection);
-  await connection.query('DELETE FROM LoginWindow');
-} finally { await connection.end(); }
+async function clearLoginWindow() {
+  const connection = await mariadb.createConnection(config);
+  try {
+    await assertSynthetic(connection);
+    await connection.query('DELETE FROM LoginWindow');
+  } finally { await connection.end(); }
+}
+await clearLoginWindow();
 
 const origin = process.env.E7_TEST_ORIGIN ?? 'http://127.0.0.1:3108';
 const url = new URL(origin);
@@ -59,7 +62,15 @@ async function request(path, options) {
 let app = await start();
 try {
   await run('tests/http.test.mjs');
-  if (!process.argv.includes('--http-only')) await run('tests/browser.test.mjs');
+  await clearLoginWindow();
+  await run('tests/e72-http.test.mjs');
+  if (!process.argv.includes('--http-only')) {
+    await clearLoginWindow();
+    await run('tests/browser.test.mjs');
+    await clearLoginWindow();
+    await run('tests/e72-browser.test.mjs');
+  }
+  await clearLoginWindow();
   const auth = await request('login', {
     method: 'POST', headers: { origin: env.E7_ORIGIN, 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'admin@nine.example', password: process.env.E7_FIXTURE_PASSWORD }),
@@ -70,11 +81,39 @@ try {
   assert.equal(stored.status, 200);
   const saved = await stored.json();
   if (!process.argv.includes('--http-only')) assert(saved.length > 0);
+  // Verifica também dados E7.2 (Produção + Modelos de contrato + PDFs/comprovantes privados) antes e após reinício
+  const prodBefore = await (await request('production', { headers })).json();
+  const tplBefore = await (await request('contract-templates', { headers })).json();
+  assert(prodBefore.items.length > 0, 'Deve haver shows de Produção antes do reinício');
+  assert(tplBefore.items.length >= 6, 'Deve haver modelos de contrato antes do reinício');
+  // Localiza um PDF de contrato emitido e um comprovante de Produção para validar armazenamento privado pós-reinício
+  const dbBefore = await mariadb.createConnection(config);
+  let contractDocId = null;
+  let proofDocId = null;
+  try {
+    await assertSynthetic(dbBefore);
+    const [cDoc] = await dbBefore.query("SELECT id FROM PrivateDocument WHERE kind = 'CONTRACT_DRAFT_PDF' ORDER BY uploadedAt DESC LIMIT 1");
+    const [pDoc] = await dbBefore.query("SELECT id FROM PrivateDocument WHERE kind = 'PRODUCTION_PROOF' ORDER BY uploadedAt DESC LIMIT 1");
+    contractDocId = cDoc?.id ?? null;
+    proofDocId = pDoc?.id ?? null;
+  } finally { await dbBefore.end(); }
+  assert(contractDocId, 'Deve existir PDF privado de contrato emitido');
+  assert(proofDocId, 'Deve existir comprovante privado de Produção');
   await stop(app);
   app = await start();
   assert.equal((await request('me', { headers })).status, 200);
   const restored = await request('clients?q=Cliente%20m%C3%B3vel%20E7', { headers });
   assert.equal(restored.status, 200);
   assert.deepEqual(await restored.json(), saved);
-  console.log('Smoke após reinício: sessão opaca e cadastros continuaram disponíveis no MariaDB local.');
+  const prodAfter = await (await request('production', { headers })).json();
+  const tplAfter = await (await request('contract-templates', { headers })).json();
+  assert.equal(prodAfter.items.length, prodBefore.items.length);
+  assert.equal(tplAfter.items.length, tplBefore.items.length);
+  const pdfAfter = await request('documents/' + contractDocId, { headers });
+  assert.equal(pdfAfter.status, 200);
+  assert.equal(pdfAfter.headers.get('content-type'), 'application/pdf');
+  assert.equal(Buffer.from(await pdfAfter.arrayBuffer()).subarray(0, 8).toString('ascii'), '%PDF-1.4');
+  const proofAfter = await request('documents/' + proofDocId, { headers });
+  assert.equal(proofAfter.status, 200);
+  console.log('Smoke após reinício: sessão opaca, cadastros, Produção, comprovante privado e PDF de contrato continuaram disponíveis no MariaDB local.');
 } finally { await stop(app); }

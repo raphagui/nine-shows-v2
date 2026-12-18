@@ -928,7 +928,7 @@ export function ContractEditor({ initialData, context }: Props) {
             )}
           </div>
 
-          <article className="con-sheet">
+          <article className="con-sheet" tabIndex={0} aria-label="Folha da prévia do contrato">
             <div className="con-watermark">
               MINUTA SINTÉTICA DE ENSAIO · SEM VALIDADE CONTRATUAL · REVISÃO JURÍDICA PENDENTE
             </div>

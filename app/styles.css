@@ -485,6 +485,8 @@ dialog.n-dialog::backdrop {
    E7.2 · Produção (UX-02B R2 / R2.1 / UX-03B R1) e Contratos R4 (D01-CON-01)
    ========================================================================== */
 
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.filters-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .prod-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
 .prod-main, .prod-side { display: grid; gap: 16px; min-width: 0; }
 .prod-side { position: sticky; top: 76px; }
@@ -635,6 +637,7 @@ dialog.n-dialog::backdrop {
   .con-mobile-jump { display: inline-flex; }
 }
 @media (max-width: 740px) {
+  .filters-row { grid-template-columns: minmax(0, 1fr); }
   .prod-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .con-sig-grid { grid-template-columns: minmax(0, 1fr); }
   .con-sheet { padding: 14px; }

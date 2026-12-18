@@ -782,14 +782,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
             <div className="view-switch" role="group" aria-label="Alternar área da ficha">
               <button
                 type="button"
-                className={effectiveArea === 'producao' ? 'active' : ''}
+                aria-pressed={effectiveArea === 'producao'}
                 onClick={() => setViewArea('producao')}
               >
                 Produção
               </button>
               <button
                 type="button"
-                className={effectiveArea === 'financeiro' ? 'active' : ''}
+                aria-pressed={effectiveArea === 'financeiro'}
                 onClick={() => setViewArea('financeiro')}
               >
                 Passagem ao Financeiro
