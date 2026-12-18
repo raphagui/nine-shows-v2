@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   addCivilDays,
   calculateInstallmentPlan,
+  classifyDealProgress,
   evaluateInstallmentDelta,
   formatCentsInput,
   formatPercentUnits,
@@ -1013,21 +1014,7 @@ export function DealDetail({
 
   const activeShows = deal.shows.filter(s => s.phase === 'ACTIVE');
   const expiredUnconfirmedShows = deal.shows.filter(s => s.phase === 'EXPIRED' && !s.confirmed);
-  const confirmedCount = activeShows.filter(s => s.confirmed).length;
-  const overallStatus =
-    deal.shows.every(s => s.phase === 'CANCELED')
-      ? 'CANCELED'
-      : deal.shows.every(s => s.phase === 'POSTPONED')
-        ? 'POSTPONED'
-        : deal.shows.every(s => s.phase === 'EXPIRED')
-          ? 'EXPIRED'
-          : deal.shows.every(s => s.phase === 'HISTORICAL')
-            ? 'HISTORICAL'
-            : confirmedCount > 0 && confirmedCount === activeShows.length
-              ? 'CONFIRMED'
-              : confirmedCount > 0
-                ? 'PARTIAL'
-                : 'NEGOTIATION';
+  const { statusKey: overallStatus } = classifyDealProgress(deal.shows);
   const overallMeta = statusMeta(overallStatus);
 
   const canPartialPackage = deal.shows.length > 1 && deal.priceMode === 'PACKAGE' && deal.packageComposition === 'GLOBAL';

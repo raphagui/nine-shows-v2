@@ -18,6 +18,8 @@ export type CommercialDealSummary = {
   knownSubtotalCents: string | null;
   statusKey: string;
   confirmedCount: number;
+  confirmedVolumeCents: string | null;
+  confirmedVolumeIncomplete: boolean;
   totalShows: number;
   hasSignal: boolean;
   hasContract: boolean;
@@ -47,6 +49,7 @@ type Props = {
     confirmed: number;
     expired: number;
     confirmedValueCents: string | null;
+    confirmedValueIncomplete: boolean;
   };
   items: CommercialDealSummary[];
 };
@@ -116,8 +119,9 @@ export function CommercialList({ summary, items }: Props) {
           <strong>{summary.confirmed}</strong>
         </div>
         <div className="metric">
-          <small>Volume confirmado</small>
+          <small>Volume confirmado ativo</small>
           <strong>{formatMoney(summary.confirmedValueCents)}</strong>
+          {summary.confirmedValueIncomplete && <small>Parcial: há valores a definir ou restritos.</small>}
         </div>
       </section>
 

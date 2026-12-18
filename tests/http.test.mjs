@@ -828,6 +828,11 @@ test('E71-R01 HTTP: D+7 ativo, D+8 expirado automaticamente sem write em leitura
   assert.equal(afterHist.shows.find(s => s.id === showB.id).phase, 'HISTORICAL');
   assert.equal(afterHist.shows.find(s => s.id === showB.id).confirmed, true);
   assert.equal(afterHist.id, dealD8.id);
+  const afterHistList = await data(get('deals', seller));
+  assert.equal(afterHistList.items.find(d => d.id === dealD8.id).statusKey, 'PARTIAL');
+  assert.equal(afterHistList.items.find(d => d.id === dealD8.id).confirmedVolumeCents, '0');
+  const afterHistHome = await data(get('home', seller));
+  assert(afterHistHome.pendingConfirmations.some(d => d.id === dealD8.id), 'Irmão futuro deve permanecer nas pendências');
 });
 
 test('E71-R02 HTTP (V54): bloqueio pela data comercial em sexta D+1/sábado, criação de bloqueio no sábado, sinal/contrato/remarcação e concorrência', async () => {
@@ -1063,4 +1068,52 @@ test('E71-R03 HTTP: escopo de documento comum e projeção mínima de pacote mis
       context: null, teamId: workspace.nine, personId: key(101), role: 'SELLER', active: true, artistIds: origArtists, expectedRevision: linkNow.revision,
     }));
   }
+});
+
+test('E71-R01b HTTP: pacote misto encerrado, valor individual confirmado e preço global sem atribuição', async () => {
+  const today = (await data(get('home', seller))).today;
+  const oldDate = shiftIsoDate(today, -8);
+  const futureDate = shiftIsoDate(today, 60);
+  const make = async (name, priceMode, priced) => data(command(seller, 'deal.create', {
+    context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode,
+    ...(priceMode === 'PACKAGE' ? { packageComposition: 'GLOBAL', packageTotal: '5000,00' } : {}),
+    shows: [
+      { artistId: artist.nine, title: name + ' A', commercialDate: futureDate, ...(priced ? { pricingComposition: 'GLOBAL', price: '2000,00' } : {}) },
+      { artistId: artist.nineSecond, title: name + ' B', commercialDate: oldDate, ...(priced ? { pricingComposition: 'GLOBAL', price: '3000,00' } : {}) },
+    ],
+  }));
+  const individual = await make('R01b individual', 'INDIVIDUAL', true);
+  let detail = await data(get('deals/' + individual.id, seller));
+  const a = detail.shows.find(s => s.artistId === artist.nine);
+  const b = detail.shows.find(s => s.artistId === artist.nineSecond);
+  assert.equal(b.phase, 'EXPIRED');
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine, dealId: individual.id, dealRevision: detail.revision,
+    requestId: 'r01b-' + randomUUID(), showIds: [a.id], amount: '500,00', paidAt: today,
+  }));
+  let row = (await data(get('deals', seller))).items.find(d => d.id === individual.id);
+  assert.equal(row.statusKey, 'CONFIRMED');
+  assert.equal(row.totalCents, '500000');
+  assert.equal(row.confirmedVolumeCents, '200000');
+  assert.equal(row.confirmedVolumeIncomplete, false);
+  detail = await data(get('deals/' + individual.id, seller));
+  const currentA = detail.shows.find(s => s.id === a.id);
+  await data(command(seller, 'show.phase.set', { context: workspace.nine, id: a.id, revision: currentA.revision, phase: 'CANCELED' }));
+  row = (await data(get('deals', seller))).items.find(d => d.id === individual.id);
+  assert.equal(row.statusKey, 'EXPIRED');
+  assert.equal(row.confirmedVolumeCents, '0');
+  const global = await make('R01b global', 'PACKAGE', false);
+  detail = await data(get('deals/' + global.id, seller));
+  const globalA = detail.shows.find(s => s.artistId === artist.nine);
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine, dealId: global.id, dealRevision: detail.revision,
+    requestId: 'r01b-' + randomUUID(), showIds: [globalA.id], amount: '500,00', paidAt: today,
+  }));
+  const final = await data(get('deals', seller));
+  row = final.items.find(d => d.id === global.id);
+  assert.equal(row.totalCents, '500000');
+  assert.equal(row.confirmedVolumeCents, null);
+  assert.equal(row.confirmedVolumeIncomplete, true);
+  assert.equal(final.summary.confirmedValueIncomplete, true);
+  assert.equal((await data(get('home', seller))).counts.dealsConfirmedValueIncomplete, true);
 });

@@ -5,6 +5,7 @@ import {
   allowsInstallmentRevision,
   amountFromPercent,
   calculateInstallmentPlan,
+  classifyDealProgress,
   checkMinimumFee,
   computeScheduleRadar,
   deserializeCents,
@@ -24,6 +25,7 @@ import {
   parseCivilDate,
   parsePercentUnits,
   resolveDealTotal,
+  resolveConfirmedDealVolume,
   resolveEffectiveShowPhase,
   serializeBigInt,
   shareOfTotal,
@@ -336,4 +338,41 @@ test('E71-R02 (S82 V54): bloqueio governado pela data comercial independe da ord
 
   // 4. Sábado comercial bloqueado -> show comercial de sábado BLOQUEADO
   assert.equal(evaluateUnavailability(saturdayShow, [blockSat])?.definite, true);
+});
+
+test('E71-R01b: histórico não confirma irmão aberto e terminal misto não volta às ativas', () => {
+  const active = { phase: 'ACTIVE', confirmed: false };
+  const sold = { phase: 'ACTIVE', confirmed: true };
+  const historic = { phase: 'HISTORICAL', confirmed: true };
+  const expired = { phase: 'EXPIRED', confirmed: false };
+  const canceled = { phase: 'CANCELED', confirmed: true };
+  const postponed = { phase: 'POSTPONED', confirmed: true };
+  assert.equal(classifyDealProgress([historic, active]).statusKey, 'PARTIAL');
+  assert.equal(classifyDealProgress([expired, canceled]).statusKey, 'EXPIRED');
+  assert.equal(classifyDealProgress([sold, expired]).statusKey, 'CONFIRMED');
+  assert.equal(classifyDealProgress([sold, active]).statusKey, 'PARTIAL');
+  assert.equal(classifyDealProgress([sold, sold]).statusKey, 'CONFIRMED');
+  assert.equal(classifyDealProgress([historic]).statusKey, 'HISTORICAL');
+  assert.equal(classifyDealProgress([postponed, expired]).statusKey, 'POSTPONED');
+  assert.equal(classifyDealProgress([canceled, active]).statusKey, 'NEGOTIATION');
+  assert.equal(classifyDealProgress([historic, canceled]).statusKey, 'HISTORICAL');
+});
+
+test('E71-R01b: volume confirmado ativo sem rateio, dupla contagem ou zero presumido', () => {
+  const item = (phase: string, confirmed: boolean, priceCents: bigint | null) =>
+    ({ phase, confirmed, priceCents, pricingComposition: 'GLOBAL' as const, feeCents: null, logisticsCents: null });
+  const confirmed = item('ACTIVE', true, 200000n);
+  const unknown = item('ACTIVE', true, null);
+  const expired = item('EXPIRED', false, 300000n);
+  const historical = item('HISTORICAL', true, 300000n);
+  const packet = { priceMode: 'PACKAGE' as const, packageComposition: 'GLOBAL' as const, packageTotalCents: 500000n, packageFeeCents: null, packageLogisticsCents: null };
+  const individual = { ...packet, priceMode: 'INDIVIDUAL' as const, packageTotalCents: null };
+  assert.deepEqual(resolveConfirmedDealVolume({ ...individual, shows: [confirmed, expired] }), { knownCents: 200000n, incomplete: false });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...packet, shows: [unknown, expired] }), { knownCents: null, incomplete: true });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...packet, shows: [confirmed, expired] }), { knownCents: 200000n, incomplete: false });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...packet, shows: [confirmed, unknown] }), { knownCents: 500000n, incomplete: false });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...individual, shows: [confirmed, unknown] }), { knownCents: 200000n, incomplete: true });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...individual, shows: [historical, expired] }), { knownCents: 0n, incomplete: false });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...packet, packageTotalCents: null, shows: [confirmed, unknown] }), { knownCents: 200000n, incomplete: true });
+  assert.deepEqual(resolveConfirmedDealVolume({ ...individual, shows: [item('ACTIVE', true, 0n), unknown] }), { knownCents: 0n, incomplete: true });
 });

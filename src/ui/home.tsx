@@ -46,8 +46,9 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         </div>
         {canCommercial && (
           <div className="metric">
-            <small>Volume confirmado</small>
+            <small>Volume confirmado ativo</small>
             <strong>{formatMoney(dashboard.counts.dealsConfirmedValueCents)}</strong>
+            {dashboard.counts.dealsConfirmedValueIncomplete && <small>Parcial: há valores a definir ou restritos.</small>}
           </div>
         )}
         <div className="metric">

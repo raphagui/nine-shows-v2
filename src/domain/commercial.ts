@@ -715,3 +715,43 @@ export function findExpiredShowIds(
   }
   return expired;
 }
+
+// E71-R01b: estado do acordo e fase individual são projeções distintas.
+export type DealProgressShow = Readonly<{ phase: string; confirmed: boolean }>;
+
+export function classifyDealProgress(shows: readonly DealProgressShow[]) {
+  const activeConfirmed = shows.filter(s => s.phase === 'ACTIVE' && s.confirmed).length;
+  const activePending = shows.filter(s => s.phase === 'ACTIVE' && !s.confirmed).length;
+  const historicalConfirmed = shows.filter(s => s.phase === 'HISTORICAL' && s.confirmed).length;
+  const postponedConfirmed = shows.filter(s => s.phase === 'POSTPONED' && s.confirmed).length;
+  const confirmedCount = activeConfirmed + historicalConfirmed + postponedConfirmed;
+  const statusKey = activePending > 0
+    ? confirmedCount > 0 ? 'PARTIAL' : 'NEGOTIATION'
+    : activeConfirmed > 0 ? 'CONFIRMED'
+    : shows.some(s => s.phase === 'POSTPONED') ? 'POSTPONED'
+    : shows.some(s => s.phase === 'HISTORICAL') ? 'HISTORICAL'
+    : shows.some(s => s.phase === 'EXPIRED') ? 'EXPIRED'
+    : 'CANCELED';
+  return { statusKey, confirmedCount, activeConfirmed, activePending };
+}
+
+// Indicador provisório de volume ativo: não é caixa, direito, receita histórica ou fechamento.
+// O total global só conta integralmente quando todas as apresentações estão ativas e confirmadas.
+// Parcialidade usa exclusivamente valores individuais pactuados; ausência de atribuição não é zero.
+export function resolveConfirmedDealVolume(
+  deal: Omit<DealPricingFields, 'shows'> & { shows: readonly (ShowPricingFields & DealProgressShow)[] },
+): { knownCents: bigint | null; incomplete: boolean } {
+  const confirmed = deal.shows.filter(s => s.phase === 'ACTIVE' && s.confirmed);
+  if (!confirmed.length) return { knownCents: 0n, incomplete: false };
+  const completePackage = deal.priceMode === 'PACKAGE' && deal.shows.length > 1 && confirmed.length === deal.shows.length;
+  if (completePackage) {
+    const total = resolveDealTotal(deal).total;
+    if (total !== null) return { knownCents: total, incomplete: false };
+  }
+  const values = confirmed.map(resolveShowValue);
+  const known = values.filter((v): v is bigint => v !== null);
+  return {
+    knownCents: known.length ? known.reduce((sum, value) => sum + value, 0n) : null,
+    incomplete: completePackage || known.length !== values.length,
+  };
+}

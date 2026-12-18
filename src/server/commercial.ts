@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client';
 import type { Command } from '@/domain/input';
 import {
   calculateInstallmentPlan,
+  classifyDealProgress,
   checkMinimumFee,
   computeScheduleRadar,
   effectiveCivilDate,
@@ -17,6 +18,7 @@ import {
   parseCivilDate,
   parsePercentUnits,
   resolveDealTotal,
+  resolveConfirmedDealVolume,
   resolveEffectiveShowPhase,
   resolveShowValue,
   serializeBigInt,
@@ -2008,25 +2010,11 @@ export async function listDeals(
       const fullDealVisible = visibleShows.length === deal.shows.length;
       const totals = fullDealVisible ? resolveDealTotal(deal) : { total: null, knownSubtotal: null, complete: false };
       const phasedShows = visibleShows.map(s => ({ ...s, effectivePhase: resolveEffectiveShowPhase(s, today) }));
-      const confirmedCount = phasedShows.filter(s => s.confirmedEvidenceId !== null && (s.effectivePhase === 'ACTIVE' || s.effectivePhase === 'HISTORICAL')).length;
-      const activeCount = phasedShows.filter(s => s.effectivePhase === 'ACTIVE').length;
-      const allCanceled = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'CANCELED');
-      const allPostponed = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'POSTPONED');
-      const allExpired = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'EXPIRED');
-      const allHistorical = phasedShows.length > 0 && phasedShows.every(s => s.effectivePhase === 'HISTORICAL');
-      const statusKey = allCanceled
-        ? 'CANCELED'
-        : allPostponed
-          ? 'POSTPONED'
-          : allExpired
-            ? 'EXPIRED'
-            : allHistorical
-              ? 'HISTORICAL'
-              : confirmedCount > 0 && (activeCount === 0 || confirmedCount >= activeCount)
-                ? 'CONFIRMED'
-                : confirmedCount > 0
-                  ? 'PARTIAL'
-                  : 'NEGOTIATION';
+      const progressShows = phasedShows.map(s => ({ ...s, phase: s.effectivePhase, confirmed: s.confirmedEvidenceId !== null }));
+      const { statusKey, confirmedCount, activeConfirmed } = classifyDealProgress(progressShows);
+      const confirmedVolume = fullDealVisible
+        ? resolveConfirmedDealVolume({ ...deal, shows: progressShows })
+        : { knownCents: activeConfirmed > 0 ? null : 0n, incomplete: activeConfirmed > 0 };
       const firstShow = phasedShows[0];
       const relevantEvidences = fullDealVisible
         ? deal.evidences
@@ -2049,6 +2037,8 @@ export async function listDeals(
         knownSubtotalCents: serializeBigInt(totals.knownSubtotal),
         statusKey,
         confirmedCount,
+        confirmedVolumeCents: serializeBigInt(confirmedVolume.knownCents),
+        confirmedVolumeIncomplete: confirmedVolume.incomplete,
         totalShows: phasedShows.length,
         hasSignal,
         hasContract,
@@ -2073,15 +2063,18 @@ export async function listDeals(
       };
     });
 
+  const confirmedVolumes = visible.filter(d => d.confirmedVolumeCents !== null && d.shows.some(s => s.phase === 'ACTIVE' && s.confirmed));
+  const confirmedValueIncomplete = visible.some(d => d.confirmedVolumeIncomplete);
   const summary = {
     negotiating: visible.filter(d => d.statusKey === 'NEGOTIATION' || d.statusKey === 'PARTIAL').length,
     confirmed: visible.filter(d => d.statusKey === 'CONFIRMED').length,
     expired: visible.filter(d => d.statusKey === 'EXPIRED').length,
     confirmedValueCents: serializeBigInt(
-      visible
-        .filter(d => d.statusKey === 'CONFIRMED' && d.totalCents !== null)
-        .reduce((acc, d) => acc + BigInt(d.totalCents!), 0n),
+      confirmedValueIncomplete && !confirmedVolumes.length
+        ? null
+        : confirmedVolumes.reduce((acc, d) => acc + BigInt(d.confirmedVolumeCents!), 0n),
     ),
+    confirmedValueIncomplete,
   };
 
   const filtered = visible.filter(d => {
@@ -2508,6 +2501,7 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
       negotiatingShows: agendaData.items.filter(i => i.statusKey === 'NEGOTIATION').length,
       unavailabilities: agendaData.unavailabilities.length,
       dealsConfirmedValueCents: dealsData?.summary.confirmedValueCents ?? null,
+      dealsConfirmedValueIncomplete: dealsData?.summary.confirmedValueIncomplete ?? false,
     },
     upcoming,
     pendingConfirmations,
