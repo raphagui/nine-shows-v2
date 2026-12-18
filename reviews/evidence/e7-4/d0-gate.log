@@ -1,0 +1,15 @@
+✔ E7.3 PF-H12 + PF-C05 + PF-C07 · 1.500 cachê, sinal 500 + parcela 1.000, custos 603,26, Fee próprio 75, Com 75, Carreira 746,74 (373,37 x2), Fechamento v1 e PDF privado do Artista (3799.3564ms)
+✔ E7.3 D04 (10k=7k+3k, déficit 3,5k) + Bloqueio fechado 409 + COM-FIN-01 impacto comercial + Revisão v1 -> v2 preservando PDF v1 (1008.8128ms)
+✔ E7.3 Pacote multiartista misto + Atribuição + Repasse real + Fechamento individual sem fechar irmão + Isolamento ADV01/ADV10 (986.0429ms)
+✔ E7.3 UX-03B T03 · Taxa Nine Shows isenta por padrão, bloqueio auto-isenção externa 403, aba Taxas de equipes, not_located e autonomia D05.5 (677.3227ms)
+✔ E7.3 ADV17 Cancelamento/Devolução + RF-04 Negativo legítimo + G08 Vendedor revogado + Regra carreira versionada + PF-C04a (1782.5677ms)
+✔ V67 C-fix CF01..CF05 · privacidade mista, devoluções/sinal, ADV17/RF-04, revisão unificada/parcelas, T03 e G08/BigInt (3432.9243ms)
+✔ V68 D0 · mapa parcial preserva irmão fechado, atribuição implícita→explícita e pertencimento de IDs (inclusive ADMIN) (1251.4245ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13108.1318

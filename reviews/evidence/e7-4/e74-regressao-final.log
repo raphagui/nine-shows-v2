@@ -1,0 +1,315 @@
+=== reset-db ===
+RESET DB nine_e7_synthetic OK
+=== db:migrate ===
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+Loaded Prisma config from prisma.config.ts.
+System.Management.Automation.RemoteException
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+8 migrations found in prisma/migrations
+
+Applying migration `202612170001_initial`
+Applying migration `202612170002_person_reference`
+Applying migration `202612170003_access_revision`
+Applying migration `202612170004_e7_1_commercial_agenda`
+Applying migration `202612180005_e7_2_production_contracts`
+Applying migration `202612180006_e7_2_bfix_document_owner_team`
+Applying migration `202612180007_e7_3_financeiro`
+Applying migration `202612180008_e7_3_cfix`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 202612170001_initial/
+    └─ migration.sql
+  └─ 202612170002_person_reference/
+    └─ migration.sql
+  └─ 202612170003_access_revision/
+    └─ migration.sql
+  └─ 202612170004_e7_1_commercial_agenda/
+    └─ migration.sql
+  └─ 202612180005_e7_2_production_contracts/
+    └─ migration.sql
+  └─ 202612180006_e7_2_bfix_document_owner_team/
+    └─ migration.sql
+  └─ 202612180007_e7_3_financeiro/
+    └─ migration.sql
+  └─ 202612180008_e7_3_cfix/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+=== db:status ===
+
+> nine-shows-v2@0.1.0 db:status
+> node --env-file=.env.local scripts/migrate.mjs status
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+Loaded Prisma config from prisma.config.ts.
+System.Management.Automation.RemoteException
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+8 migrations found in prisma/migrations
+
+Database schema is up to date!
+=== db:diff ===
+
+> nine-shows-v2@0.1.0 db:diff
+> node --env-file=.env.local scripts/migrate.mjs diff
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+Loaded Prisma config from prisma.config.ts.
+System.Management.Automation.RemoteException
+No difference detected.
+
+=== db:seed (1/2) ===
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+=== db:seed (2/2) ===
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+=== lint ===
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+
+=== typecheck ===
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+
+=== test:unit ===
+
+> nine-shows-v2@0.1.0 test:unit
+> node --import tsx --test tests/policy.test.ts tests/commercial.test.ts tests/production.test.ts tests/contracts.test.ts tests/finance.test.ts tests/reports.test.ts
+
+✔ S97: teto exato, diferença de um centavo, plano parcial e total desconhecido (2.7231ms)
+✔ HARM-H01: diferença contextual de preço sem alterar parcelas (6.1979ms)
+✔ S97: divergência antiga não piora e não impede reparo (1.1713ms)
+✔ S97: percentual exato, arredondamento e desconhecido distinto de zero (0.3288ms)
+✔ S80: madrugada é explícita, não altera data comercial e não inventa horário (2.276ms)
+✔ S80/S89: datas e horários inválidos não viram datas válidas por normalização (1.1058ms)
+✔ S97/S98: parsing exato em centavos, serialização BigInt e resíduo de 100% nas parcelas (1.8523ms)
+✔ S99 / HARM-C01 / HARM-C02-G1: composições, total ativo, parcial, pactos e guarda contra payload contraditório (1.1467ms)
+✔ S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponibilidade, mínimo e expiração (3.1766ms)
+✔ E71-R01 (S27): carência D+7/D+8, virada de mês/bissexto/ano, D+1, confirmados/adiados/sem data e pacote parcial (1.871ms)
+✔ E71-R02 (S82 V54): bloqueio governado pela data comercial independe da ordem dos registros e preserva radar efetivo (0.5307ms)
+✔ E71-R01b: histórico não confirma irmão aberto e terminal misto não volta às ativas (0.5873ms)
+✔ E71-R01b: volume confirmado ativo sem rateio, dupla contagem ou zero presumido (0.9103ms)
+✔ Contratos R4 · 6 modelos contextuais distintos, 9 assuntos semânticos e biblioteca de 21 cláusulas (7.0289ms)
+✔ Contratos R4 · ordenação semântica, anexo A (Rider) separado e prevenção de duplicidade (2.936ms)
+✔ Contratos R4 · sugestão contextual e enriquecimento com condições do Show (1.2504ms)
+✔ Contratos R4 · buildContractPdf gera PDF 1.4 determinístico, válido, com WinAnsi pt-BR e Anexo A (21.1187ms)
+✔ D04 / S41-S44 · 10k = 7k cachê + 3k logística: déficit logístico 3,5k (-500) não duplica dedução e protege base 7k; sobra fica na carreira (10.5763ms)
+✔ PF-H12 · 1.500 cachê, custos 603,26 sem classificação obrigatória, Fee/Com 75 cada => carreira 746,74 (373,37 + 373,37) (3.7371ms)
+✔ S50 · exactShares maior resto, 1 centavo, estabilidade por permutação e RF-04 zero repasse negativo (1.5453ms)
+✔ PF-C07 / D05.2 · sinal confirmado abate parcela elegível sem duplicar caixa e preserva cotação da parcela seguinte (2.19ms)
+✔ UX-03B T03 · Taxa Nine Shows isenta sem dívida R$ 0, % sobre cachê original (nunca logística) e autonomia externa (0.9643ms)
+✔ ADV17 + RF-04/V55 · cancelamento com devolução total zera comissão; negativo legítimo fecha sem lembrete anterior (1.3044ms)
+✔ V67 CF02 + CF03 + CF05 · devolução por parcela, OTHER_PAID fora do caixa titular e precisão BigInt (1.3363ms)
+✔ D05.5 · buildArtistStatementPdf gera PDF 1.4 determinístico com WinAnsi pt-BR e sem Pix de terceiros (30.5024ms)
+✔ papéis acumulam no ambiente e lista artística vazia permanece vazia (3.6118ms)
+✔ ADMIN institucional precisa de identidade ativa e ambiente participante (1.7365ms)
+✔ G08 preserva autoria e benefício próprios após revogação, com conta ativa (1.2609ms)
+✔ R03: autorização por papel+artista+ação não mistura escopo de Produtor com Comercial (0.8754ms)
+✔ R03/D03: pacote misto, vendedor alheio e gestor externo respeitam limites por apresentação (1.0847ms)
+✔ D01-DISPONIBILIDADE/S82: somente próprio Artista ou ADMIN Nine gerem indisponibilidade (0.5521ms)
+✔ E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, financeiro e gestão separados (1.3538ms)
+✔ E7.2 Contratos R4 (D01-CON-01 / R03): modelos exclusivos ADMIN Nine e minuta exige escopo integral do acordo (0.7343ms)
+✔ UX-02B R2 B-H06: estados de busca de profissional sem mensagens contraditórias (43.4708ms)
+✔ S56/S57 · equipe 1.050 + despesas 150 = custo 1.200 sem duplicação (1.2064ms)
+✔ S59 · custo 2.380, pendência 380 e recurso disponibilizado (100) nunca infla o custo (0.6803ms)
+✔ PF-C01 / G07 · divergência entre Pix do lançamento e cadastro atual bloqueia baixa direta (0.9971ms)
+✔ UX-02B R2.1 B-H09 · conferência pré-entrega informativa e resolução de status (0.7031ms)
+Escala sintética Relatórios: 1.200 apresentações processadas em 84.6 ms (ambiente local, não certificação de carga).
+✔ S60 · 300k acompanhado / 270k vendido Nine / 180k full / 90k intermediação / 30k externo + 12k Fee / 1k taxa (14.417ms)
+✔ S61 · venda outubro 30k, previsão futura 10k x3 e caixa real out 10k / dez 20k (1.475ms)
+✔ S62 + S63 + S64 · cancelamento/devolução, tickets separados sem rateio e conversão 18/27 = 66,7% (5.4189ms)
+✔ V55 ranking por cachê, ordem invariante, beneficiários homônimos, CSV escape e BigInt (3.0535ms)
+✔ Escala sintética isolada · 1.200 apresentações reconciliadas em centavos BigInt (90.4512ms)
+ℹ tests 43
+ℹ suites 0
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1152.3978
+=== build ===
+
+> nine-shows-v2@0.1.0 build
+> npm run generate && next build
+
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+Prisma schema loaded from prisma\schema.prisma.
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+▲ Next.js 16.5.3 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 68ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1915ms
+  Running TypeScript ...
+  Finished TypeScript in 6.0s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4) 
+  Generating static pages using 3 workers (2/4) 
+  Generating static pages using 3 workers (3/4) 
+✓ Generating static pages using 3 workers (4/4) in 194ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /[section]/[[...record]]
+├ ƒ /api/foundation/[[...path]]
+├ ƒ /api/foundation/documents
+├ ƒ /api/foundation/documents/[id]
+└ ƒ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+=== test:web ===
+
+> nine-shows-v2@0.1.0 test:web
+> node --env-file=.env.local scripts/test-web.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 319ms
+✓ Running next.config.ts took 190ms
+✔ sessão real, expiração, logout, origem e respostas sem enumeração (2815.3466ms)
+✔ busca, detalhe, payload, carteiras e contexto de duas equipes (450.9949ms)
+✔ Gestão Nine e externa, Produção, Financeiro e Artista usam alçadas equivalentes (2363.9688ms)
+✔ criação e correção conservam ID e trilha e versões não se sobrescrevem (134.725ms)
+✔ G08 e revogação entre leitura prévia e escrita, com duas sessões (268.9963ms)
+✔ R01: dois ADMINs não sobrescrevem vínculos ou carteiras obsoletos (418.4617ms)
+✔ desativação real descarta as duas sessões e preserva os fatos e a auditoria (329.1994ms)
+✔ limitação persistida por identificador desconhecido (1881.2826ms)
+✔ E7.1 R03: papel+artista+ação, venda própria de ADMIN sem transferir carteira e vendedor atribuído (813.411ms)
+✔ E7.1 HARM-C01/C02-G1, S97 parcelas 100%/0,01, S29 sinal parcial/extensão, S86/S87 troca de cliente e 409 (544.6055ms)
+✔ E7.1 S24/S25: upload real de PDF privado, rejeições negativas, contrato assinado e download autorizado (493.7019ms)
+✔ E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/cancelar e G08 own-deals (847.9156ms)
+✔ E71-R01 HTTP: D+7 ativo, D+8 expirado automaticamente sem write em leitura, fato tardio, recuperação e concorrência (467.1539ms)
+✔ E71-R02 HTTP (V54): bloqueio pela data comercial em sexta D+1/sábado, criação de bloqueio no sábado, sinal/contrato/remarcação e concorrência (819.5201ms)
+✔ E71-R03 HTTP: escopo de documento comum e projeção mínima de pacote misto (A visível, B oculto) (586.1429ms)
+✔ E71-R01b HTTP: pacote misto encerrado, valor individual confirmado e preço global sem atribuição (279.1355ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13832.7191
+✔ E7.2 S67/S96 · sinal e contrato liberam mesmo Show em Produção; ajustes comerciais preservam lançamentos (2954.6907ms)
+✔ E7.2 S56/S57 · equipe 1.050 + despesas 150 = 1.200, comprovante privado opcional, entrega idempotente e bloqueio pós-entrega (606.1828ms)
+✔ E7.2 S58 · reaproveitar equipe parcial, valores nulos por padrão, copyAmounts preserva zero e origem intocada (621.1973ms)
+✔ E7.2 S59 + S35/S53/S46/PF-C01 · custo 2.380/380, recurso fora do custo, complemento pós-entrega, Pix divergente e bloqueios (651.1299ms)
+✔ E7.2 A2/A4/B10/S32/S33 · atomicidade sem órfãos, homônimos, isolamento multi-equipe, show externo/cancelado e 409 (533.1716ms)
+✔ E7.2 Contratos R4 · 6 modelos, rascunho, emissão PDF imutável + dedup, stale 409 e emissão/envio NUNCA confirmam Show (359.4728ms)
+✔ E7.2 Contratos R4 · biblioteca de modelos exclusiva ADMIN Nine, versões imutáveis e proteção R03 em pacote misto (321.184ms)
+✔ E72-R01 · isolamento de comprovante por ownerTeamId com duas equipes no mesmo Show, troca de responsabilidade e órfão NULL (786.3102ms)
+✔ E72-R02 · autoridade server-side sobre funding/costCategory, bloqueio de quitação fictícia pela Produção e coerência de saldo (970.7395ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8030.7686
+✔ E7.3 PF-H12 + PF-C05 + PF-C07 · 1.500 cachê, sinal 500 + parcela 1.000, custos 603,26, Fee próprio 75, Com 75, Carreira 746,74 (373,37 x2), Fechamento v1 e PDF privado do Artista (4184.1961ms)
+✔ E7.3 D04 (10k=7k+3k, déficit 3,5k) + Bloqueio fechado 409 + COM-FIN-01 impacto comercial + Revisão v1 -> v2 preservando PDF v1 (783.1456ms)
+✔ E7.3 Pacote multiartista misto + Atribuição + Repasse real + Fechamento individual sem fechar irmão + Isolamento ADV01/ADV10 (798.5439ms)
+✔ E7.3 UX-03B T03 · Taxa Nine Shows isenta por padrão, bloqueio auto-isenção externa 403, aba Taxas de equipes, not_located e autonomia D05.5 (682.998ms)
+✔ E7.3 ADV17 Cancelamento/Devolução + RF-04 Negativo legítimo + G08 Vendedor revogado + Regra carreira versionada + PF-C04a (2059.6873ms)
+✔ V67 C-fix CF01..CF05 · privacidade mista, devoluções/sinal, ADV17/RF-04, revisão unificada/parcelas, T03 e G08/BigInt (3700.2029ms)
+✔ V68 D0 · mapa parcial preserva irmão fechado, atribuição implícita→explícita e pertencimento de IDs (inclusive ADMIN) (2113.77ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14501.3572
+✔ E7.4 Relatórios HTTP · privacidade V55, Financeiro sem extrato geral, G08 revogado, Artista/Produtor e CSV seguro (2984.2239ms)
+✔ E7.4 Relatórios HTTP · devolução pendente de atribuição em pacote misto aparece uma única vez (CF02/D0) (451.2007ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3610.5186
+✔ E70-H01: menu da conta fecha fora e com Escape, preserva ações internas (5197.459ms)
+✔ ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revoga sessão em uso (10915.1827ms)
+✔ Comercial em 390 px reutiliza local e cliente, protege rascunho e salva cadastro internacional (5178.8134ms)
+✔ externo tem menu equivalente, isolamento de carteiras e layout em 1024×640 e 320 px (4586.2733ms)
+✔ E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha Harmonia, HARM-H01, sinal/contrato e adiar sem F5 (11007.7645ms)
+✔ E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem ficha e Artista UX-01-A (14375.4467ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 51846.0767
+✔ E7.2 Produção E2E · lista, ficha R2, profissional atômico, despesa com comprovante privado, entrega, handoff Financeiro e Artista restrito (12924.7761ms)
+✔ E7.2 Contratos R4 E2E · Ficha Comercial -> editor, cláusula + PDF privado, aviso stale, ADMIN salvar modelo e biblioteca (9762.5545ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23415.4111
+✔ E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baixa de Obrigações, Fechamento v1, PDF do Artista, Taxas de equipes, Axe 0 e Mobile 390/320/1024 (27477.96ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28154.2767
+✔ E7.4 Relatórios Browser E2E · UX-04 R3, gráficos sincronizados, modal, V55, Minhas comissões, Axe 0 e responsividade 1440/1024/390/320 (17271.259ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18037.5746
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 325ms
+✓ Running next.config.ts took 76ms
+Smoke após reinício: sessão opaca, cadastros, Produção, Financeiro, comprovante privado, PDF de contrato e PDF do Artista continuaram disponíveis no MariaDB local.
+=== npm audit --omit=dev ===
+found 0 vulnerabilities
+=== REG_FINAL_OK ===
