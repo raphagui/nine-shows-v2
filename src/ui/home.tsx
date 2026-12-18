@@ -9,15 +9,18 @@ import { AddLink, Empty, Heading } from './shared';
 export async function Home({ tx, session }: { tx: Prisma.TransactionClient; session: Session }) {
   const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
   const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
+  const canProduction = canAct(session.identity, session.teamId, 'production.read');
   const canSell = canAct(session.identity, session.teamId, 'commercial.sell');
   const [dashboard, ownHistory] = await Promise.all([
-    canAgenda || canCommercial ? getHomeDashboard(tx, session) : Promise.resolve(null),
+    canAgenda || canCommercial || canProduction ? getHomeDashboard(tx, session) : Promise.resolve(null),
     !session.teams.length && session.identity.active ? getOwnCommercialHistory(tx, session) : Promise.resolve([]),
   ]);
 
   const shortcuts = [
     { show: canAgenda, href: '/agenda', title: 'Agenda', detail: 'Veja shows confirmados, negociações e indisponibilidades por data.' },
     { show: canCommercial, href: '/comercial', title: 'Comercial', detail: 'Acompanhe negociações, sinal, contrato assinado e parcelas.' },
+    { show: canProduction, href: '/producao', title: 'Produção', detail: 'Organize equipe, despesas e prestação de contas dos shows confirmados.' },
+    { show: can(session, 'contractTemplates'), href: '/modelos-contrato', title: 'Modelos de contrato', detail: 'Gerencie os modelos reutilizáveis de contrato da organização.' },
     { show: can(session, 'clients'), href: '/clientes', title: 'Clientes', detail: 'Encontre um cadastro na sua carteira.' },
     { show: can(session, 'venues'), href: '/locais', title: 'Locais', detail: 'Consulte endereços e contatos dos locais de shows.' },
     { show: can(session, 'artists'), href: '/artistas', title: 'Artistas', detail: 'Consulte artistas, valores mínimos de referência e riders padrão.' },
@@ -49,6 +52,13 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
             <small>Volume confirmado ativo</small>
             <strong>{formatMoney(dashboard.counts.dealsConfirmedValueCents)}</strong>
             {dashboard.counts.dealsConfirmedValueIncomplete && <small>Parcial: há valores a definir ou restritos.</small>}
+          </div>
+        )}
+        {canProduction && (
+          <div className="metric">
+            <small>Shows em Produção</small>
+            <strong>{dashboard.counts.productionOpen}</strong>
+            <small>{dashboard.counts.productionDelivered} entregue(s) · {dashboard.counts.productionTotal} no escopo</small>
           </div>
         )}
         <div className="metric">

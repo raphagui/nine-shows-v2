@@ -24,6 +24,7 @@ export type AgendaShowItem = {
   statusKey: string;
   ownerName: string;
   canOpenCommercial: boolean;
+  canOpenProduction?: boolean;
   ownFeeCents: string | null;
   radarCount: number;
   radarAlerts: Array<{
@@ -671,6 +672,11 @@ export function AgendaWorkspace({
               <button type="button" className="button" onClick={() => setActiveShow(null)}>
                 Fechar
               </button>
+              {activeShow.confirmed && activeShow.canOpenProduction && (
+                <Link href={`/producao/${activeShow.id}`} prefetch={false} className="button">
+                  Abrir Produção ›
+                </Link>
+              )}
               {activeShow.canOpenCommercial && (
                 <Link href={`/comercial/${activeShow.dealId}`} prefetch={false} className="button primary">
                   Abrir ficha comercial

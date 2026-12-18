@@ -7,14 +7,26 @@ import { Problem } from '@/server/problems';
 import { AgendaPage } from '@/ui/agenda-page';
 import { CatalogPage } from '@/ui/catalog-page';
 import { CommercialPage } from '@/ui/commercial-page';
+import { ContractPage } from '@/ui/contract-page';
+import { ContractTemplatesPage } from '@/ui/contract-templates-page';
 import { Home } from '@/ui/home';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
+import { ProductionPage } from '@/ui/production-page';
 import { Shell } from '@/ui/shell';
 import { Heading } from '@/ui/shared';
 
 const pages = {
-  inicio: null, agenda: 'agenda', comercial: 'commercial', clientes: 'clients', locais: 'venues', pessoas: 'people',
-  equipes: 'teams', artistas: 'artists', historico: 'audit',
+  inicio: null,
+  agenda: 'agenda',
+  comercial: 'commercial',
+  producao: 'production',
+  'modelos-contrato': 'contractTemplates',
+  clientes: 'clients',
+  locais: 'venues',
+  pessoas: 'people',
+  equipes: 'teams',
+  artistas: 'artists',
+  historico: 'audit',
 } as const satisfies Record<string, Area | null>;
 const messages: Record<string, string> = {
   cadastro: 'Cadastro salvo.', vinculo: 'Vínculo salvo.', acesso: 'Acesso atualizado.',
@@ -32,8 +44,18 @@ export default async function Workspace({ params, searchParams }: {
 }) {
   const [{ section, record: parts = [] }, search, jar] = await Promise.all([params, searchParams, cookies()]);
   const record = parts[0];
-  if (!Object.hasOwn(pages, section) || parts.length > 1 || (record && record !== 'novo' && !id.safeParse(record).success) ||
-      (record && (section === 'inicio' || section === 'historico' || section === 'agenda'))) notFound();
+  const subRecord = parts[1];
+  const isDealContractRoute =
+    section === 'comercial' && parts.length === 2 && Boolean(record && id.safeParse(record).success) && subRecord === 'contrato';
+  if (
+    !Object.hasOwn(pages, section) ||
+    (!isDealContractRoute && parts.length > 1) ||
+    (record && record !== 'novo' && !id.safeParse(record).success) ||
+    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato')) ||
+    (record === 'novo' && section === 'producao')
+  ) {
+    notFound();
+  }
   const token = jar.get(cookieName)?.value;
   if (!token) redirect('/login');
   try {
@@ -53,7 +75,13 @@ export default async function Workspace({ params, searchParams }: {
         try {
           switch (section) {
             case 'agenda': content = await AgendaPage({ tx, session, date: scalar(search.data) }); break;
-            case 'comercial': content = await CommercialPage({ tx, session, record }); break;
+            case 'comercial':
+              content = isDealContractRoute && record
+                ? await ContractPage({ tx, session, dealId: record })
+                : await CommercialPage({ tx, session, record });
+              break;
+            case 'producao': content = await ProductionPage({ tx, session, record }); break;
+            case 'modelos-contrato': content = await ContractTemplatesPage({ tx, session }); break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
             case 'pessoas': content = await PeoplePage(props); break;

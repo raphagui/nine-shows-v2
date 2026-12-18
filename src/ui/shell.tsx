@@ -8,6 +8,7 @@ import { Brand, Monogram } from './shared';
 export function Shell({ session, section, children }: { session: Session; section: string; children: React.ReactNode }) {
   const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
   const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
+  const canProduction = canAct(session.identity, session.teamId, 'production.read');
   const canClients = can(session, 'clients');
   const nav: Array<{ slug: string; href: string; name: string; show: boolean }> = [
     { slug: 'inicio', href: '/inicio', name: 'Início', show: true },
@@ -18,6 +19,8 @@ export function Shell({ session, section, children }: { session: Session; sectio
       name: 'Comercial',
       show: canCommercial || canClients,
     },
+    { slug: 'producao', href: '/producao', name: 'Produção', show: canProduction },
+    { slug: 'modelos-contrato', href: '/modelos-contrato', name: 'Modelos', show: can(session, 'contractTemplates') },
     { slug: 'artistas', href: '/artistas', name: 'Artistas', show: can(session, 'artists') },
     { slug: 'equipes', href: '/equipes', name: 'Equipes', show: can(session, 'teams') },
     { slug: 'pessoas', href: '/pessoas', name: 'Pessoas', show: can(session, 'people') },

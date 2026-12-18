@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   addCivilDays,
@@ -46,6 +47,19 @@ export type DealDetailData = {
   createdByName: string;
   fullDealVisible: boolean;
   canEditAgreement: boolean;
+  canManageContract?: boolean;
+  contractSummary?: {
+    hasDraft: boolean;
+    draftUpdatedAt: string | null;
+    versionCount: number;
+    latestVersion: {
+      id: string;
+      versionNumber: number;
+      issuedAt: string;
+      sentAt: string | null;
+      document: { id: string; originalName: string; byteSize: number; sha256: string };
+    } | null;
+  } | null;
   priceMode: 'PACKAGE' | 'INDIVIDUAL';
   packageComposition: CompositionValue;
   packageTotalCents: string | null;
@@ -82,6 +96,9 @@ export type DealDetailData = {
     effectiveDate: string | null;
     durationMinutes: number | null;
     priorCommercialDate: string | null;
+    canOpenProduction?: boolean;
+    productionMode?: string;
+    productionStatusLabel?: string;
     venue: {
       id: string;
       name: string;
@@ -1146,7 +1163,7 @@ export function DealDetail({
                     </div>
                   )}
 
-                  {(showValueVisible || show.canEditLocal) && (
+                  {(showValueVisible || show.canEditLocal || show.canOpenProduction) && (
                     <div className="show-card-foot">
                       <div>
                         {showValueVisible && (
@@ -1157,8 +1174,14 @@ export function DealDetail({
                           </small>
                         )}
                       </div>
-                      {show.canEditLocal && (
-                        <div className="actions">
+                      <div className="actions">
+                        {show.confirmed && show.canOpenProduction && (
+                          <Link href={`/producao/${show.id}`} prefetch={false} className="button small">
+                            Abrir Produção ›
+                          </Link>
+                        )}
+                        {show.canEditLocal && (
+                          <>
                           {show.phase === 'ACTIVE' && (
                             <button type="button" className="button small" onClick={() => openSchedule(show)}>
                               Editar data e horário
@@ -1209,8 +1232,9 @@ export function DealDetail({
                               </>
                             )}
                           </ContextMenu>
-                        </div>
-                      )}
+                          </>
+                        )}
+                      </div>
                     </div>
                   )}
                 </article>
@@ -1478,6 +1502,35 @@ export function DealDetail({
                 <button type="button" className="button" onClick={() => openContractModal(false)}>
                   Anexar contrato assinado
                 </button>
+              </div>
+            )}
+
+            {deal.canManageContract && (
+              <div className="sub-card" style={{ padding: '11px 12px' }}>
+                <div className="section-head">
+                  <strong>Minuta de contrato (opcional)</strong>
+                  {deal.contractSummary && deal.contractSummary.versionCount > 0 && (
+                    <span className="pill">v{deal.contractSummary.latestVersion?.versionNumber}</span>
+                  )}
+                </div>
+                <small className="muted">
+                  Prepare uma minuta em PDF com os dados desta negociação. A emissão de um documento não confirma o show.
+                </small>
+                <div className="actions">
+                  <Link href={`/comercial/${deal.id}/contrato`} prefetch={false} className="button small">
+                    {deal.contractSummary?.hasDraft || (deal.contractSummary?.versionCount ?? 0) > 0
+                      ? 'Continuar contrato'
+                      : 'Gerar contrato'}
+                  </Link>
+                  {deal.contractSummary?.latestVersion && (
+                    <a
+                      href={`/api/foundation/documents/${deal.contractSummary.latestVersion.document.id}`}
+                      className="button small"
+                    >
+                      Baixar PDF v{deal.contractSummary.latestVersion.versionNumber}
+                    </a>
+                  )}
+                </div>
               </div>
             )}
 

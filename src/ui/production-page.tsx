@@ -1,0 +1,51 @@
+import { todaySaoPaulo } from '@/domain/commercial';
+import type { Prisma } from '@/generated/prisma/client';
+import type { Session } from '@/server/access';
+import { getProductionShowDetail, listProductionShows } from '@/server/production';
+import { missing } from '@/server/problems';
+import { ProductionDetail, type ProductionDetailData } from './production-detail';
+import { ProductionList, type ProductionListItem } from './production-list';
+import { Back, Heading } from './shared';
+
+export async function ProductionPage({
+  tx,
+  session,
+  record,
+}: {
+  tx: Prisma.TransactionClient;
+  session: Session;
+  record?: string;
+}) {
+  if (!record) {
+    const data = await listProductionShows(tx, session);
+    return (
+      <>
+        <Heading
+          title="Produção"
+          detail="Organize equipe, despesas e prestação de contas dos shows confirmados no seu escopo."
+          category="Produção"
+        />
+        <ProductionList
+          summary={data.summary}
+          artists={data.artists}
+          items={data.items as ProductionListItem[]}
+        />
+      </>
+    );
+  }
+
+  const detail = await getProductionShowDetail(tx, session, record);
+  if (!detail) throw missing();
+
+  return (
+    <>
+      <Back href="/producao">Produção</Back>
+      <ProductionDetail
+        initialDetail={detail as ProductionDetailData}
+        context={session.teamId}
+        isAdmin={session.identity.nineAdmin}
+        today={todaySaoPaulo()}
+      />
+    </>
+  );
+}

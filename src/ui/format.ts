@@ -211,3 +211,63 @@ export async function uploadPrivateDocument(
     version: body.version ?? 1,
   };
 }
+
+export async function uploadProductionProof(
+  showId: string,
+  file: File,
+  context: string | null,
+): Promise<{ id: string; originalName: string; byteSize: number; sha256: string; version: number }> {
+  const form = new FormData();
+  form.set('showId', showId);
+  form.set('kind', 'PRODUCTION_PROOF');
+  if (context) form.set('context', context);
+  form.set('file', file);
+  const res = await fetch('/api/foundation/documents', {
+    method: 'POST',
+    body: form,
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    originalName?: string;
+    byteSize?: number;
+    sha256?: string;
+    version?: number;
+    message?: string;
+  };
+  if (!res.ok || !body.id) {
+    throw new Error(body.message ?? 'Não foi possível enviar o comprovante de despesa.');
+  }
+  return {
+    id: body.id,
+    originalName: body.originalName ?? file.name,
+    byteSize: body.byteSize ?? file.size,
+    sha256: body.sha256 ?? '',
+    version: body.version ?? 1,
+  };
+}
+
+export async function copyTextSafe(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.setAttribute('readonly', 'true');
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
