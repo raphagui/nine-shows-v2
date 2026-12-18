@@ -622,6 +622,7 @@ test('E7.3 UX-03B T03 · Taxa Nine Shows isenta por padrão, bloqueio auto-isen�
     assert.equal(finalRow.status, 'CONFIRMED');
   } finally {
     await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+    await setMembership(key(107), workspace.external, 'PRODUCER', false, []);
   }
 });
 
@@ -1147,6 +1148,160 @@ test('V67 C-fix CF01..CF05 · privacidade mista, devoluções/sinal, ADV17/RF-04
       await setMembership(key(108), workspace.external, 'SELLER', true, [artist.external]);
       extSeller = await login('ext-vendas');
     }
+  } finally {
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+    await setMembership(key(107), workspace.external, 'PRODUCER', false, []);
+  }
+});
+
+test('V68 D0 · mapa parcial preserva irmão fechado, atribuição implícita→explícita e pertencimento de IDs (inclusive ADMIN)', async () => {
+  await ensureSessions();
+  await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.external]);
+  await setMembership(key(107), workspace.external, 'PRODUCER', true, [artist.external]);
+  try {
+    // Acordo separado apenas para fornecer IDs válidos pertencentes a OUTRO acordo
+    const otherShow = await createConfirmedShowForFinance({
+      title: 'D0 Outro Acordo ' + randomUUID().slice(0, 4),
+      commercialDate: '2027-12-10',
+      pricingComposition: 'FEE',
+      fee: '1000,00',
+      installments: [{ source: 'amount', amount: '1000,00', dueDate: '2027-12-01' }],
+      signalAmount: '500,00',
+      signalDate: '2027-11-20',
+    });
+    const otherDetail = await data(get('finance/' + otherShow.showId, admin));
+    const foreignShowId = otherShow.showId;
+    const foreignInstId = otherDetail.installments[0].id;
+
+    // Pacote misto GLOBAL 13k: Show A (Nine, 5k) + Show B (Externa, 8k)
+    const pkg = await data(command(admin, 'deal.create', {
+      context: null,
+      teamId: workspace.nine,
+      clientId: client.seller,
+      priceMode: 'PACKAGE',
+      packageComposition: 'GLOBAL',
+      packageTotal: '13000,00',
+      shows: [
+        { artistId: artist.nine, title: 'D0 Nine A ' + randomUUID().slice(0, 4), venueId: venue.common, commercialDate: '2027-12-15', clockTime: '21:00', pricingComposition: 'GLOBAL' },
+        { artistId: artist.external, title: 'D0 Ext B ' + randomUUID().slice(0, 4), venueId: venue.common, commercialDate: '2027-12-16', clockTime: '21:00', pricingComposition: 'GLOBAL' },
+      ],
+    }));
+    const deal = await data(get('deals/' + pkg.id, admin));
+    const showA = deal.shows.find(s => s.artistId === artist.nine);
+    const showB = deal.shows.find(s => s.artistId === artist.external);
+
+    await data(command(admin, 'evidence.signal.record', {
+      context: null, dealId: deal.id, dealRevision: deal.revision, requestId: 'd0-sig-' + randomUUID().slice(0, 8),
+      showIds: [showA.id, showB.id], amount: '5000,00', paidAt: '2027-11-10',
+    }));
+    const d2 = await data(get('deals/' + pkg.id, admin));
+    await data(command(admin, 'production.assign', {
+      context: null, showId: showA.id, showRevision: d2.shows.find(s => s.id === showA.id).revision,
+      productionMode: 'INTERNAL', productionTeamId: workspace.nine, productionResponsiblePersonId: key(102),
+      financeMode: 'INTERNAL', financeTeamId: workspace.nine,
+    }));
+    await data(command(admin, 'production.assign', {
+      context: null, showId: showB.id, showRevision: d2.shows.find(s => s.id === showB.id).revision,
+      productionMode: 'EXTERNAL', productionTeamId: workspace.external, productionResponsiblePersonId: key(107),
+      financeMode: 'EXTERNAL', financeTeamId: workspace.external,
+    }));
+
+    // Atribuição inicial de preços: A=5k, B=8k (v1)
+    const pricesV1 = await data(command(admin, 'finance.prices.save', {
+      context: null, showId: showA.id, values: { [showA.id]: '5000,00', [showB.id]: '8000,00' },
+    }));
+    assert.equal(pricesV1.version, 1);
+
+    // Recibo com origem IMPLÍCITA em Show A (5k, livro Nine) + fecha Show A!
+    const recA = await data(command(finance, 'finance.receipt.save', {
+      context: workspace.nine, showId: showA.id, amount: '5000,00', date: '2027-11-15',
+      book: 'INTERNAL', holderIsNineOrg: true, originShowId: showA.id,
+    }));
+    await data(command(finance, 'finance.terms.save', {
+      context: workspace.nine, showId: showA.id, compositionMode: 'FEE', feePercent: '0', commissionPercent: '0',
+    }));
+    // Sinal precisa ser vinculado ao recibo para fechar A sem duplicar caixa; primeiro valida pertencimento de installmentId (inclusive ADMIN)!
+    const viewA0 = await data(get('finance/' + showA.id, admin));
+    await data(command(admin, 'finance.signal.review', {
+      context: null, showId: showA.id, evidenceId: viewA0.signals[0].evidenceId,
+      status: 'CONFIRMED', book: 'INTERNAL', holderIsNineOrg: true, installmentId: foreignInstId,
+    }), 404);
+    await data(command(admin, 'finance.signal.review', {
+      context: null, showId: showA.id, evidenceId: viewA0.signals[0].evidenceId,
+      status: 'CONFIRMED', existingReceiptId: recA.id,
+    }));
+    const viewA1 = await data(get('finance/' + showA.id, finance));
+    for (const l of viewA1.obligations) {
+      await data(command(finance, 'finance.obligation.payment.markPaid', {
+        context: workspace.nine, showId: showA.id, obligationKind: l.kind, obligationKey: l.key,
+        date: '2027-12-16', quote: l.directQuote,
+      }));
+    }
+    const closeA = await data(command(finance, 'finance.show.close', { context: workspace.nine, showId: showA.id }));
+    assert.equal(closeA.version, 1);
+
+    // 1. D0 saveDealShowPrices: mapa parcial da equipe B NÃO apaga irmão fechado A nem contorna soma 13k!
+    await data(command(extManager, 'finance.prices.save', {
+      context: workspace.external, showId: showB.id, values: { [showB.id]: '9000,00' },
+    }), 422);
+    // No-op parcial de B retorna v1 sem criar revisão redundante e preservando A!
+    const noopB = await data(command(extManager, 'finance.prices.save', {
+      context: workspace.external, showId: showB.id, values: { [showB.id]: '8000,00' },
+    }));
+    assert.equal(noopB.version, 1, 'D0: no-op parcial não cria revisão histórica');
+    // Tentar excluir A explicitamente -> 403!
+    await data(command(extManager, 'finance.prices.save', {
+      context: workspace.external, showId: showB.id, values: { [showA.id]: null, [showB.id]: '8000,00' },
+    }), 403);
+    // ADMIN também é impedido de alterar/excluir preço de A fechado sem abrir revisão (409)!
+    await data(command(admin, 'finance.prices.save', {
+      context: null, showId: showB.id, values: { [showA.id]: null, [showB.id]: '8000,00' },
+    }), 409);
+    const checkAAfter = await data(get('finance/' + showA.id, admin));
+    assert.equal(checkAAfter.economics.grossCents, '500000', 'D0: valor individual de A preservado integralmente');
+
+    // 2. D0 pertencimento de IDs inclusive ADMIN institucional -> 404 sem mutação!
+    await data(command(admin, 'finance.prices.save', {
+      context: null, showId: showB.id, values: { [foreignShowId]: '1000,00' },
+    }), 404);
+    await data(command(admin, 'finance.receipt.save', {
+      context: null, showId: showB.id, amount: '500,00', date: '2027-12-01',
+      book: 'EXTERNAL', holderTeamId: workspace.external, originShowId: foreignShowId,
+    }), 404);
+    await data(command(admin, 'finance.receipt.attribute', {
+      context: null, showId: showB.id, receiptId: recA.id, values: { [foreignShowId]: '500,00' },
+    }), 404);
+
+    // 3. D0 atribuição implícita -> explícita (recA tem originShowId = A, A está fechado!)
+    // Omitir A ao atribuir B excede valor do recibo (A preservado: 5k + 5k > 5k) -> 422!
+    await data(command(admin, 'finance.receipt.attribute', {
+      context: null, showId: showB.id, receiptId: recA.id, values: { [showB.id]: '5000,00' },
+    }), 422);
+    // Zerar A explicitamente para mover para B -> 403 para equipe B, 409 para ADMIN (A fechado!)
+    await data(command(extManager, 'finance.receipt.attribute', {
+      context: workspace.external, showId: showB.id, receiptId: recA.id, values: { [showA.id]: '0', [showB.id]: '5000,00' },
+    }), 403);
+    await data(command(admin, 'finance.receipt.attribute', {
+      context: null, showId: showB.id, receiptId: recA.id, values: { [showA.id]: '0', [showB.id]: '5000,00' },
+    }), 409);
+
+    // 4. D0 repasse real por participante autorizado não concede poder sobre preço/caixa alheio
+    const recB = await data(command(extManager, 'finance.receipt.save', {
+      context: workspace.external, showId: showB.id, amount: '8000,00', date: '2027-11-25',
+      book: 'EXTERNAL', holderTeamId: workspace.external, originShowId: showB.id,
+    }));
+    assert(recB.id);
+    // Nine não pode alterar preço de B nem anular recB só por participar do mesmo acordo
+    await data(command(finance, 'finance.receipt.void', {
+      context: workspace.nine, showId: showB.id, receiptId: recB.id, onlyWrongRecord: true, reason: 'Indevido Nine',
+    }), 403);
+    // Conferência de repasse autorizado por ADMIN B->Nine para B aberto funciona sem alterar A fechado
+    const trf = await data(command(admin, 'finance.transfer.save', {
+      context: null, showId: showB.id, fromTeamId: workspace.external, toTeamId: workspace.nine,
+      targetShowId: showB.id, amount: '1000,00', date: '2027-12-02', holderIsNineOrg: true,
+    }));
+    assert(trf.id);
+    assert.equal((await data(get('finance/' + showA.id, admin))).closures[0].reviewOpen, false, 'D0: Show A fechado permanece intacto');
   } finally {
     await setMembership(key(107), workspace.external, 'FINANCE', false, []);
     await setMembership(key(107), workspace.external, 'PRODUCER', false, []);

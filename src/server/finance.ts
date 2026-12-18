@@ -314,12 +314,38 @@ function canEditAllDealShowsFinance(session: Session, full: FullFinanceShow, tod
 }
 
 function assertShowFinanceEditScope(session: Session, full: FullFinanceShow, showId: string, today: string) {
-  if (session.identity.nineAdmin && session.teamId === null) return;
+  // D0: validar pertencimento ao acordo ANTES de qualquer curto-circuito ADMIN (integridade nunca é contornada)
   const s = full.deal.shows.find(item => item.id === showId);
   if (!s) throw new Problem(404, 'Apresentação informada não pertence a este acordo.');
+  if (session.identity.nineAdmin && session.teamId === null) return;
   if (!canEditShowFinance(session.identity, session.teamId, dealShowAuthSubject(full.deal, s, today))) {
     throw new Problem(403, 'Apresentação fora do seu escopo financeiro.');
   }
+}
+
+function resolveEffectiveReceiptAttribution(
+  deal: FullFinanceShow['deal'],
+  receipt: FullFinanceShow['deal']['receipts'][number],
+  linkedSignalScopeIds: readonly string[],
+): Record<string, bigint> {
+  if (deal.shows.length <= 1) {
+    return deal.shows[0] ? { [deal.shows[0].id]: receipt.amountCents } : {};
+  }
+  const explicit = parseMoneyMapJson(receipt.attributions[0]?.values);
+  if (explicit && Object.keys(explicit).length > 0) {
+    const cleaned: Record<string, bigint> = {};
+    for (const [sid, amt] of Object.entries(explicit)) {
+      if (amt > 0n) cleaned[sid] = amt;
+    }
+    return cleaned;
+  }
+  if (receipt.kind === 'RECEIPT' && linkedSignalScopeIds.length === 1) {
+    return { [linkedSignalScopeIds[0]]: receipt.amountCents };
+  }
+  if (receipt.originShowId) {
+    return { [receipt.originShowId]: receipt.amountCents };
+  }
+  return {};
 }
 
 function assertReceiptAuthority(
@@ -2075,63 +2101,100 @@ export async function saveDealShowPrices(
     full.deal.shows.map(s => s.id),
   );
 
-  const parsed: Record<string, bigint> = {};
+  // D0: preservar entradas omitidas e origens da versão vigente (nunca apagar irmão omitido!)
+  const latestAttr = full.deal.priceAttributions[0] ?? null;
+  const priorAttrMap = parseMoneyMapJson(latestAttr?.values) ?? {};
+  const priorSourcesRaw =
+    latestAttr?.sources && typeof latestAttr.sources === 'object' && !Array.isArray(latestAttr.sources)
+      ? (latestAttr.sources as Record<string, unknown>)
+      : {};
+  const nextValues: Record<string, bigint> = { ...priorAttrMap };
+  const nextSources: Record<string, string> = {};
+  for (const [k, v] of Object.entries(priorSourcesRaw)) {
+    if (typeof v === 'string' && priorAttrMap[k] !== undefined) nextSources[k] = v;
+  }
   const knownIds = new Set(full.deal.shows.map(s => s.id));
+  const changedShowIds = new Set<string>();
   try {
     for (const [sid, raw] of Object.entries(cmd.values)) {
       if (!knownIds.has(sid)) throw new Problem(404, 'Apresentação informada não pertence a este acordo.');
+      if (raw === undefined) continue;
       const c = parseCents(raw ?? null, 'Valor individual');
-      if (c === null) continue;
+      if (c === null) {
+        if (nextValues[sid] !== undefined) {
+          changedShowIds.add(sid);
+          delete nextValues[sid];
+          delete nextSources[sid];
+        }
+        continue;
+      }
       if (c < 0n) throw new RangeError('O valor individual não pode ser negativo.');
-      parsed[sid] = c;
+      const targetShow = full.deal.shows.find(s => s.id === sid)!;
+      const priorEffective = priorAttrMap[sid] !== undefined ? priorAttrMap[sid] : resolveShowIndividualGross(full.deal, targetShow);
+      if (priorAttrMap[sid] !== c) {
+        if (priorEffective !== c) changedShowIds.add(sid);
+        nextValues[sid] = c;
+        nextSources[sid] = 'financial';
+      }
     }
   } catch (error) {
     domainError(error);
   }
 
-  if (Object.keys(parsed).length === 0) {
+  if (Object.keys(nextValues).length === 0) {
     throw new Problem(422, 'Informe ao menos um valor individual para salvar a atribuição.');
   }
 
-  // CF01: validar escopo em cada apresentação alterada (e impedir alteração de preço de irmão fechado/alheio)
-  for (const [sid, nextVal] of Object.entries(parsed)) {
-    const targetShow = full.deal.shows.find(s => s.id === sid)!;
-    const oldVal = resolveShowIndividualGross(full.deal, targetShow);
-    if (nextVal !== oldVal) {
-      assertShowFinanceEditScope(session, full, sid, today);
-      const closedForShow = latestClosures.find(c => c.showId === sid && !c.reviewOpen);
-      if (closedForShow) {
-        throw new Problem(
-          409,
-          'Uma apresentação deste pacote já está fechada. Abra a revisão desse Show antes de alterar seu valor individual.',
-        );
-      }
-    }
-  }
-
-  const dealTotal = resolveDealTotal(full.deal).total;
-  const activeShows = full.deal.shows.filter(s => resolveEffectiveShowPhase(s, today) !== 'CANCELED');
-  const sumParsed = Object.values(parsed).reduce((a, b) => a + b, 0n);
-  if (dealTotal !== null) {
-    if (sumParsed > dealTotal) {
-      throw new Problem(422, `A soma dos valores individuais (${formatCents(sumParsed)}) excede o total do pacote (${formatCents(dealTotal)}).`);
-    }
-    const allActiveCovered = activeShows.every(s => parsed[s.id] !== undefined);
-    if (allActiveCovered && sumParsed !== dealTotal) {
+  // D0 + CF01: validar escopo e fechamento apenas nos Shows efetivamente alterados ou removidos!
+  for (const sid of changedShowIds) {
+    assertShowFinanceEditScope(session, full, sid, today);
+    const closedForShow = latestClosures.find(c => c.showId === sid && !c.reviewOpen);
+    if (closedForShow) {
       throw new Problem(
-        422,
-        `Quando todos os Shows do pacote são informados, a soma (${formatCents(sumParsed)}) deve coincidir exatamente com o total negociado (${formatCents(dealTotal)}).`,
+        409,
+        'Uma apresentação deste pacote já está fechada. Abra a revisão desse Show antes de alterar seu valor individual.',
       );
     }
   }
 
-  const nextVersion = (full.deal.priceAttributions[0]?.version ?? 0) + 1;
+  // D0: no-op exato não cria revisão histórica desnecessária
+  const priorKeys = Object.keys(priorAttrMap).sort();
+  const nextKeys = Object.keys(nextValues).sort();
+  const isNoOp =
+    latestAttr !== null &&
+    priorKeys.length === nextKeys.length &&
+    priorKeys.every((k, idx) => k === nextKeys[idx] && priorAttrMap[k] === nextValues[k]);
+  if (isNoOp) {
+    return { id: latestAttr.id, version: latestAttr.version };
+  }
+
+  // D0: validar soma sobre o MAPA EFETIVO COMPLETO (preservando irmãos omitidos!)
+  const dealTotal = resolveDealTotal(full.deal).total;
+  const activeShows = full.deal.shows.filter(s => resolveEffectiveShowPhase(s, today) !== 'CANCELED');
+  const sumEffective = Object.values(nextValues).reduce((a, b) => a + b, 0n);
+  if (dealTotal !== null) {
+    if (sumEffective > dealTotal) {
+      throw new Problem(
+        422,
+        `A soma dos valores individuais vigentes (${formatCents(sumEffective)}) excede o total do pacote (${formatCents(dealTotal)}). Ajuste os valores de forma autorizada sem remover apresentações já atribuídas.`,
+      );
+    }
+    const allActiveCovered = activeShows.every(s => nextValues[s.id] !== undefined);
+    if (allActiveCovered && sumEffective !== dealTotal) {
+      throw new Problem(
+        422,
+        `Quando todos os Shows ativos do pacote possuem atribuição, a soma (${formatCents(sumEffective)}) deve coincidir exatamente com o total negociado (${formatCents(dealTotal)}). Ajuste os valores de forma autorizada.`,
+      );
+    }
+  }
+
+  const nextVersion = (latestAttr?.version ?? 0) + 1;
   const created = await tx.dealShowPriceAttribution.create({
     data: {
       dealId: full.dealId,
       version: nextVersion,
-      values: Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, v.toString()])),
-      sources: Object.fromEntries(Object.keys(parsed).map(k => [k, 'financial'])),
+      values: Object.fromEntries(Object.entries(nextValues).map(([k, v]) => [k, v.toString()])),
+      sources: nextSources,
       reason: cmd.reason ?? null,
       createdByAccountId: session.accountId,
       createdByPersonId: session.identity.personId,
@@ -2145,7 +2208,7 @@ export async function saveDealShowPrices(
     entity: 'deal-prices',
     entityId: created.id,
     label: full.deal.client.name,
-    after: { dealId: full.dealId, version: created.version, count: Object.keys(parsed).length },
+    after: { dealId: full.dealId, version: created.version, count: Object.keys(nextValues).length },
   });
   return created;
 }
@@ -2668,36 +2731,49 @@ export async function attributeDealReceipt(
   const linkedSignal = receipt.signalEvidenceId
     ? st.receiptAccount.signals.find(s => s.evidenceId === receipt.signalEvidenceId) ?? null
     : null;
+  const dealShowIds = new Set(full.deal.shows.map(s => s.id));
   const allowedShowIds = new Set(linkedSignal ? linkedSignal.scopeShowIds : full.deal.shows.map(s => s.id));
 
-  const parsed: Record<string, bigint> = {};
+  // D0: calcular atribuição efetiva ANTERIOR (incluindo origem/sinal implícito!) e preservar entradas omitidas
+  const priorEffective = resolveEffectiveReceiptAttribution(
+    full.deal,
+    receipt,
+    linkedSignal ? linkedSignal.scopeShowIds : [],
+  );
+  const nextValues: Record<string, bigint> = { ...priorEffective };
   try {
     for (const [sid, raw] of Object.entries(cmd.values)) {
+      if (!dealShowIds.has(sid)) {
+        throw new Problem(404, 'Apresentação informada não pertence a este acordo.');
+      }
+      if (raw === undefined) continue;
       const amt = parseCents(raw ?? null, 'Valor atribuído');
-      if (amt === null || amt === 0n) continue;
+      if (amt === null || amt === 0n) {
+        delete nextValues[sid];
+        continue;
+      }
       if (amt < 0n) throw new RangeError('O valor atribuído não pode ser negativo.');
       if (!allowedShowIds.has(sid)) {
         throw new Problem(422, 'Atribuição fora do escopo confirmado deste movimento/sinal.');
       }
-      parsed[sid] = amt;
+      nextValues[sid] = amt;
     }
   } catch (error) {
     domainError(error);
   }
 
-  const totalAttr = Object.values(parsed).reduce((a, b) => a + b, 0n);
+  const totalAttr = Object.values(nextValues).reduce((a, b) => a + b, 0n);
   if (totalAttr > receipt.amountCents) {
     throw new Problem(
       422,
-      `A soma atribuída (${formatCents(totalAttr)}) excede o valor do movimento (${formatCents(receipt.amountCents)}).`,
+      `A soma atribuída (${formatCents(totalAttr)}) excede o valor do movimento (${formatCents(receipt.amountCents)}). Se quiser redistribuir, ajuste explicitamente as apresentações já atribuídas.`,
     );
   }
 
-  // CF01 + CF04: verificar autoridade e fechamento apenas nos Shows cuja atribuição efetivamente mudou!
-  const priorAttr = parseMoneyMapJson(receipt.attributions[0]?.values) ?? {};
+  // D0 + CF01 + CF04: comparar posição efetivamente atribuída (anterior implícita/explícita -> nova)!
   const changedShowIds = full.deal.shows
     .map(s => s.id)
-    .filter(sid => (priorAttr[sid] ?? 0n) !== (parsed[sid] ?? 0n));
+    .filter(sid => (priorEffective[sid] ?? 0n) !== (nextValues[sid] ?? 0n));
   for (const sid of changedShowIds) {
     assertShowFinanceEditScope(session, full, sid, today);
   }
@@ -2708,12 +2784,17 @@ export async function attributeDealReceipt(
     'Uma apresentação afetada por esta atribuição já está fechada. Abra a revisão contextual antes de alterá-la.',
   );
 
+  // No-op quando já existe versão explícita idêntica (permite gravar v1 explícita pela primeira vez)
+  if (receipt.attributions.length > 0 && changedShowIds.length === 0) {
+    return { id: receipt.attributions[0].id, version: receipt.attributions[0].version };
+  }
+
   const nextVersion = (receipt.attributions[0]?.version ?? 0) + 1;
   const created = await tx.dealReceiptAttribution.create({
     data: {
       receiptId: receipt.id,
       version: nextVersion,
-      values: Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, v.toString()])),
+      values: Object.fromEntries(Object.entries(nextValues).map(([k, v]) => [k, v.toString()])),
       auto: false,
       reason: cmd.reason ?? null,
       createdByAccountId: session.accountId,
@@ -2764,13 +2845,12 @@ export async function reviewSignalConference(
   }
 
   if (cmd.status === 'CONFIRMED') {
+    // D0: validar pertencimento de parcela ao acordo ANTES de qualquer escrita (inclusive ADMIN!)
+    if (cmd.installmentId && !full.deal.installments.some(i => i.id === cmd.installmentId)) {
+      throw new Problem(404, 'Parcela selecionada indisponível neste acordo.');
+    }
     // CF01: verificar escopo de livro/equipe e impacto em irmãos fechados abrangidos pelo sinal
-    await assertNoAffectedClosedShows(
-      tx,
-      computedSig.scopeShowIds,
-      undefined,
-      'Uma apresentação abrangida por este sinal já está fechada. Abra a revisão contextual antes de conferi-lo.',
-    );
+    const affectedForSignal = new Set<string>(computedSig.scopeShowIds);
     let linkedReceiptId: string;
     if (cmd.existingReceiptId) {
       const existingRec = full.deal.receipts.find(
@@ -2778,14 +2858,24 @@ export async function reviewSignalConference(
       );
       if (!existingRec) throw new Problem(404, 'Recebimento selecionado indisponível para vínculo ao sinal.');
       assertReceiptAuthority(session, full, existingRec, operatingTeamId, nineTeamId, today);
+      if (existingRec.originShowId) affectedForSignal.add(existingRec.originShowId);
       const attr = parseMoneyMapJson(existingRec.attributions[0]?.values);
       if (attr) {
         for (const [sid, amt] of Object.entries(attr)) {
-          if (amt > 0n && !computedSig.scopeShowIds.includes(sid)) {
-            throw new Problem(422, 'O recebimento selecionado possui atribuição fora do escopo deste sinal.');
+          if (amt > 0n) {
+            affectedForSignal.add(sid);
+            if (!computedSig.scopeShowIds.includes(sid)) {
+              throw new Problem(422, 'O recebimento selecionado possui atribuição fora do escopo deste sinal.');
+            }
           }
         }
       }
+      await assertNoAffectedClosedShows(
+        tx,
+        [...affectedForSignal],
+        undefined,
+        'Uma apresentação abrangida por este sinal já está fechada. Abra a revisão contextual antes de conferi-lo.',
+      );
       await tx.dealReceipt.update({
         where: { id: existingRec.id },
         data: {
@@ -2796,6 +2886,12 @@ export async function reviewSignalConference(
       });
       linkedReceiptId = existingRec.id;
     } else {
+      await assertNoAffectedClosedShows(
+        tx,
+        [...affectedForSignal],
+        undefined,
+        'Uma apresentação abrangida por este sinal já está fechada. Abra a revisão contextual antes de conferi-lo.',
+      );
       const book = cmd.book ?? (st.isNineContext ? 'INTERNAL' : 'EXTERNAL');
       const holderIsNineOrg = book === 'INTERNAL' ? (cmd.holderIsNineOrg ?? !cmd.holderPersonId) : false;
       const holderPersonId = book === 'INTERNAL' && !holderIsNineOrg ? (cmd.holderPersonId ?? null) : null;
@@ -2805,6 +2901,10 @@ export async function reviewSignalConference(
           : book === 'EXTERNAL'
             ? (cmd.holderTeamId ?? (!st.isNineContext ? operatingTeamId : null))
             : null;
+      if (holderTeamId) {
+        const tExists = await tx.team.findFirst({ where: { id: holderTeamId, ...participant }, select: { id: true } });
+        if (!tExists) throw new Problem(404, 'Equipe recebedora indisponível.');
+      }
       if (!session.identity.nineAdmin || session.teamId !== null) {
         const hasFull = canEditAllDealShowsFinance(session, full, today);
         if (book === 'INTERNAL' && !st.isNineContext && !hasFull) {
