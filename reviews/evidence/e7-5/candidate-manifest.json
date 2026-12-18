@@ -1,0 +1,38 @@
+{
+  "candidate": "nine-shows-v2-e7-5",
+  "gitCommit": "1bcd4c4745ec70444481cd9a50b247c6abefddc1",
+  "nodeEngine": ">=24.22.3 <25",
+  "dependencies": {
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "mariadb": "3.5.4",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
+  },
+  "includedFileCount": 262,
+  "excludedPrefixes": [
+    ".env",
+    ".git/",
+    "node_modules/",
+    ".next/",
+    ".private-storage/",
+    ".candidate-out/",
+    ".backup-check-tmp/",
+    ".d08-prep-output/",
+    "reviews/evidence/",
+    "tests/",
+    "src/generated/"
+  ],
+  "archiveFile": "nine-shows-v2-e7-5-candidate.zip",
+  "archiveBytes": 1774264,
+  "archiveSha256": "21acfbd0181587f2f6cee4ce1c5616223e6e67537197f60f37e2a8890dbb53b9",
+  "contentTreeSha256": "ce1dda2c93c75dccb43944957ac6637384511ac3e7638823064efa7eb4564612",
+  "limits": [
+    "Candidato exclusivamente local e sintético — NÃO implantado na Hostinger.",
+    "Exige build (npm run generate && npm run build), migrations 0001..0009 e variáveis seguras fora do repositório.",
+    "Não inclui .env, segredos, storage privado, node_modules, .next, evidências pesadas ou dados reais."
+  ]
+}

@@ -1,0 +1,36 @@
+[srv] ▲ Next.js 16.5.3
+[srv] - Local:         http://127.0.0.1:3109
+- Network:       http://127.0.0.1:3109
+[srv] ✓ Ready in 319ms
+[srv] ✓ Running next.config.ts took 69ms
+
+=== C:\Users\rapha\AppData\Local\fnm_multishells\13628_1797635188550\node.exe --test tests/e73-http.test.mjs ===
+✔ E7.3 PF-H12 + PF-C05 + PF-C07 · 1.500 cachê, sinal 500 + parcela 1.000, custos 603,26, Fee próprio 75, Com 75, Carreira 746,74 (373,37 x2), Fechamento v1 e PDF privado do Artista (3905.3804ms)
+✔ E7.3 D04 (10k=7k+3k, déficit 3,5k) + Bloqueio fechado 409 + COM-FIN-01 impacto comercial + Revisão v1 -> v2 preservando PDF v1 (864.3618ms)
+✔ E7.3 Pacote multiartista misto + Atribuição + Repasse real + Fechamento individual sem fechar irmão + Isolamento ADV01/ADV10 (968.8053ms)
+✔ E7.3 UX-03B T03 · Taxa Nine Shows isenta por padrão, bloqueio auto-isenção externa 403, aba Taxas de equipes, not_located e autonomia D05.5 (633.977ms)
+✔ E7.3 ADV17 Cancelamento/Devolução + RF-04 Negativo legítimo + G08 Vendedor revogado + Regra carreira versionada + PF-C04a (1764.6525ms)
+✔ V67 C-fix CF01..CF05 · privacidade mista, devoluções/sinal, ADV17/RF-04, revisão unificada/parcelas, T03 e G08/BigInt (3787.3215ms)
+✔ V68 D0 · mapa parcial preserva irmão fechado, atribuição implícita→explícita e pertencimento de IDs (inclusive ADMIN) (1127.3231ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13195.097
+
+=== C:\Users\rapha\AppData\Local\fnm_multishells\13628_1797635188550\node.exe --test tests/e74-http.test.mjs ===
+✔ E7.4 Relatórios HTTP · privacidade V55, Financeiro sem extrato geral, G08 revogado, Artista/Produtor e CSV seguro (2339.1181ms)
+✔ E7.4 Relatórios HTTP · devolução pendente de atribuição em pacote misto aparece uma única vez (CF02/D0) (409.5759ms)
+✔ E0 (E74-R01) · paridade Financeiro <-> Relatórios <-> CSV: retenção 1500, regra por data de venda e zero Pix (1683.0793ms)
+✔ E0 (E74-R02/R03) · pacote misto 600/400, parcela global não imputada e escopo restrito por equipe (1174.5446ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5724.3253

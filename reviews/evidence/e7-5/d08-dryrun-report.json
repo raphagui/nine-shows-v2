@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "d08-prep-v1",
+  "checksumSha256": "311a770d7eb20beea5098df8198fb257c5fdbaa139b13f4b2b349cd4ad8c50e5",
+  "checksumValid": true,
+  "dryRunNonMutating": true,
+  "dbWritesPerformed": 0,
+  "counts": {
+    "users": 4,
+    "teams": 2,
+    "artists": 2,
+    "clients": 3,
+    "wallets": 2,
+    "venues": 1,
+    "links": 2,
+    "futureShows": 2
+  },
+  "forbiddenHits": [],
+  "blockers": [
+    "DUPLICATE_EMAIL: carlos.syn@example.invalid (leg-u-1 e leg-u-4)"
+  ],
+  "warnings": [
+    "AMBIGUOUS_ROLE: leg-u-2 (USER_MIXED)"
+  ],
+  "homonyms": [
+    {
+      "entity": "CLIENT",
+      "normalizedName": "produtora alfa",
+      "sourceIds": [
+        "leg-c-1",
+        "leg-c-2"
+      ],
+      "resolution": "DO_NOT_AUTO_MERGE_ADMIN_REVIEW"
+    }
+  ],
+  "missingLinks": [
+    "CLIENT_WITHOUT_WALLET_OWNER: leg-c-3 (Festival Órfão)",
+    "SHOW_UNKNOWN_VENUE: leg-s-2027-02 -> leg-v-999"
+  ],
+  "blockedAccountsPreserved": [
+    {
+      "sourceId": "leg-u-3",
+      "email": "bloqueada.syn@example.invalid",
+      "action": "KEEP_INACTIVE_NO_INVITE"
+    }
+  ],
+  "roleMappingReview": [
+    {
+      "sourceId": "leg-u-1",
+      "legacyRole": "COMMERCIAL",
+      "suggestedRoles": [
+        "SELLER"
+      ],
+      "status": "CLEAR_EQUIVALENCE",
+      "note": "Preserva carteira própria; confirmar artistas permitidos.",
+      "inviteAllowedAfterAdminApproval": false
+    },
+    {
+      "sourceId": "leg-u-2",
+      "legacyRole": "USER_MIXED",
+      "suggestedRoles": [
+        "SELLER",
+        "PRODUCER"
+      ],
+      "status": "AMBIGUOUS",
+      "note": "Papel legado amplo: ADMIN deve decidir escopos explícitos.",
+      "inviteAllowedAfterAdminApproval": false
+    },
+    {
+      "sourceId": "leg-u-3",
+      "legacyRole": "COMMERCIAL",
+      "suggestedRoles": [
+        "SELLER"
+      ],
+      "status": "BLOCKED_ACCOUNT",
+      "note": "Preserva carteira própria; confirmar artistas permitidos.",
+      "inviteAllowedAfterAdminApproval": false
+    },
+    {
+      "sourceId": "leg-u-4",
+      "legacyRole": "FINANCE",
+      "suggestedRoles": [
+        "FINANCE"
+      ],
+      "status": "CLEAR_EQUIVALENCE",
+      "note": "Confirmar escopo de equipes e artistas.",
+      "inviteAllowedAfterAdminApproval": false
+    }
+  ],
+  "futureShowsReport": [
+    {
+      "sourceId": "leg-s-2027-01",
+      "agreementSourceId": "leg-ag-2027-01",
+      "commercialDate": "2027-03-14",
+      "unitComplexity": "AGREEMENT_AND_SHARED_DEPENDENCIES",
+      "hasOpenReceivables": true,
+      "hasLinkedDocuments": 2,
+      "issues": [],
+      "policyStatus": "PENDING_MANAGEMENT_CUTOFF_DECISION"
+    },
+    {
+      "sourceId": "leg-s-2027-02",
+      "agreementSourceId": "leg-ag-2027-02",
+      "commercialDate": "2027-05-02",
+      "unitComplexity": "ISOLATED_CANDIDATE",
+      "hasOpenReceivables": false,
+      "hasLinkedDocuments": 0,
+      "issues": [
+        "MISSING_VENUE:leg-v-999"
+      ],
+      "policyStatus": "PENDING_MANAGEMENT_CUTOFF_DECISION"
+    }
+  ],
+  "pendingContractDecisions": [
+    "Política de corte (piloto gradual vs corte único) e seleção eventual de Shows 2027 com gestão.",
+    "Compatibilidade segura de hash de senha vs convite/redefinição segura pós-aprovação ADMIN.",
+    "Reconciliação de obrigações históricas, acervo read-only e domínio shows.ninemusic.com.br.",
+    "Autorização específica para exportador somente leitura na 1.x (nenhum acesso real realizado).",
+    "Mapeamento de integrações externas (R2/Google Agenda/SMTP) fora do pacote lógico."
+  ],
+  "readyForAutomatedActivation": false
+}
