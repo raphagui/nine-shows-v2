@@ -1,0 +1,370 @@
+========================================
+=== node -v ===
+========================================
+v24.22.3
+
+EXIT=0
+========================================
+=== DB reset limpo (para verify-ddl) ===
+========================================
+
+EXIT=0
+========================================
+=== db:verify-ddl #1 ===
+========================================
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+APLICADA (ensaio SQL) 202612170001_initial 969a238d82141ae036e831653b382a3edb8678c814fd1b3f23e80e1734180e2d
+APLICADA (ensaio SQL) 202612170002_person_reference dca80f0dcbda5526721c6552cb61a5a84f7def37a3adde897275de5d645394e6
+APLICADA (ensaio SQL) 202612170003_access_revision 770f89f9f7c1e9b29c7a9e50ec3b883558833757f7d9cd58753905a357466edc
+APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+APLICADA (ensaio SQL) 202612180005_e7_2_production_contracts b9300c2dc6f5aa50ccf52adb4c81ff6b6e30b482965ef5ac57160b16895563ac
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+
+EXIT=0
+========================================
+=== db:verify-ddl #2 (idempotente) ===
+========================================
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+JÁ APLICADA (ensaio SQL) 202612170001_initial 969a238d82141ae036e831653b382a3edb8678c814fd1b3f23e80e1734180e2d
+JÁ APLICADA (ensaio SQL) 202612170002_person_reference dca80f0dcbda5526721c6552cb61a5a84f7def37a3adde897275de5d645394e6
+JÁ APLICADA (ensaio SQL) 202612170003_access_revision 770f89f9f7c1e9b29c7a9e50ec3b883558833757f7d9cd58753905a357466edc
+JÁ APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+JÁ APLICADA (ensaio SQL) 202612180005_e7_2_production_contracts b9300c2dc6f5aa50ccf52adb4c81ff6b6e30b482965ef5ac57160b16895563ac
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+
+EXIT=0
+========================================
+=== DB reset limpo (para db:migrate) ===
+========================================
+
+EXIT=0
+========================================
+=== db:migrate (0001..0005) ===
+========================================
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16040_1797612869526/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+5 migrations found in prisma/migrations
+
+Applying migration `202612170001_initial`
+Applying migration `202612170002_person_reference`
+Applying migration `202612170003_access_revision`
+Applying migration `202612170004_e7_1_commercial_agenda`
+Applying migration `202612180005_e7_2_production_contracts`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 202612170001_initial/
+    └─ migration.sql
+  └─ 202612170002_person_reference/
+    └─ migration.sql
+  └─ 202612170003_access_revision/
+    └─ migration.sql
+  └─ 202612170004_e7_1_commercial_agenda/
+    └─ migration.sql
+  └─ 202612180005_e7_2_production_contracts/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+
+EXIT=0
+========================================
+=== db:status ===
+========================================
+
+> nine-shows-v2@0.1.0 db:status
+> node --env-file=.env.local scripts/migrate.mjs status
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16040_1797612869526/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+5 migrations found in prisma/migrations
+
+Database schema is up to date!
+
+EXIT=0
+========================================
+=== db:diff ===
+========================================
+
+> nine-shows-v2@0.1.0 db:diff
+> node --env-file=.env.local scripts/migrate.mjs diff
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16040_1797612869526/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+No difference detected.
+
+
+EXIT=0
+========================================
+=== db:seed #1 ===
+========================================
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+EXIT=0
+========================================
+=== db:seed #2 (idempotente) ===
+========================================
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+EXIT=0
+========================================
+=== lint ===
+========================================
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+
+
+C:\Users\rapha\NineShowsV2-Discovery\nine-shows-v2\tests\e72-browser.test.mjs
+  7:34  warning  'fixtureDeal' is defined but never used  @typescript-eslint/no-unused-vars
+  7:60  warning  'fixtureShow' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (0 errors, 2 warnings)
+
+
+EXIT=0
+========================================
+=== typecheck ===
+========================================
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+
+
+EXIT=0
+========================================
+=== test:unit ===
+========================================
+
+> nine-shows-v2@0.1.0 test:unit
+> node --import tsx --test tests/policy.test.ts tests/commercial.test.ts tests/production.test.ts tests/contracts.test.ts
+
+✔ S97: teto exato, diferença de um centavo, plano parcial e total desconhecido (2.6069ms)
+✔ HARM-H01: diferença contextual de preço sem alterar parcelas (7.3891ms)
+✔ S97: divergência antiga não piora e não impede reparo (2.5205ms)
+✔ S97: percentual exato, arredondamento e desconhecido distinto de zero (0.9925ms)
+✔ S80: madrugada é explícita, não altera data comercial e não inventa horário (3.1028ms)
+✔ S80/S89: datas e horários inválidos não viram datas válidas por normalização (1.0834ms)
+✔ S97/S98: parsing exato em centavos, serialização BigInt e resíduo de 100% nas parcelas (2.0294ms)
+✔ S99 / HARM-C01 / HARM-C02-G1: composições, total ativo, parcial, pactos e guarda contra payload contraditório (1.1819ms)
+✔ S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponibilidade, mínimo e expiração (2.2514ms)
+✔ E71-R01 (S27): carência D+7/D+8, virada de mês/bissexto/ano, D+1, confirmados/adiados/sem data e pacote parcial (1.144ms)
+✔ E71-R02 (S82 V54): bloqueio governado pela data comercial independe da ordem dos registros e preserva radar efetivo (0.536ms)
+✔ E71-R01b: histórico não confirma irmão aberto e terminal misto não volta às ativas (0.6133ms)
+✔ E71-R01b: volume confirmado ativo sem rateio, dupla contagem ou zero presumido (0.8288ms)
+✔ Contratos R4 · 6 modelos contextuais distintos, 9 assuntos semânticos e biblioteca de 21 cláusulas (5.9277ms)
+✔ Contratos R4 · ordenação semântica, anexo A (Rider) separado e prevenção de duplicidade (3.6317ms)
+✔ Contratos R4 · sugestão contextual e enriquecimento com condições do Show (1.5864ms)
+✔ Contratos R4 · buildContractPdf gera PDF 1.4 determinístico, válido, com WinAnsi pt-BR e Anexo A (19.0933ms)
+✔ papéis acumulam no ambiente e lista artística vazia permanece vazia (3.6571ms)
+✔ ADMIN institucional precisa de identidade ativa e ambiente participante (0.3781ms)
+✔ G08 preserva autoria e benefício próprios após revogação, com conta ativa (0.5295ms)
+✔ R03: autorização por papel+artista+ação não mistura escopo de Produtor com Comercial (0.5849ms)
+✔ R03/D03: pacote misto, vendedor alheio e gestor externo respeitam limites por apresentação (2.646ms)
+✔ D01-DISPONIBILIDADE/S82: somente próprio Artista ou ADMIN Nine gerem indisponibilidade (0.4942ms)
+✔ E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, financeiro e gestão separados (1.2582ms)
+✔ E7.2 Contratos R4 (D01-CON-01 / R03): modelos exclusivos ADMIN Nine e minuta exige escopo integral do acordo (0.5879ms)
+✔ UX-02B R2 B-H06: estados de busca de profissional sem mensagens contraditórias (18.355ms)
+✔ S56/S57 · equipe 1.050 + despesas 150 = custo 1.200 sem duplicação (0.6569ms)
+✔ S59 · custo 2.380, pendência 380 e recurso disponibilizado (100) nunca infla o custo (0.3457ms)
+✔ PF-C01 / G07 · divergência entre Pix do lançamento e cadastro atual bloqueia baixa direta (0.5918ms)
+✔ UX-02B R2.1 B-H09 · conferência pré-entrega informativa e resolução de status (0.3994ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 652.2108
+
+EXIT=0
+========================================
+=== build ===
+========================================
+
+> nine-shows-v2@0.1.0 build
+> npm run generate && next build
+
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+node.exe : Prisma schema loaded from prisma\schema.prisma.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\16040_1797612869526/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Prisma schema l...\schema.prisma.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+▲ Next.js 16.5.3 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 59ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1122ms
+  Running TypeScript ...
+  Finished TypeScript in 6.0s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4) 
+  Generating static pages using 3 workers (2/4) 
+  Generating static pages using 3 workers (3/4) 
+✓ Generating static pages using 3 workers (4/4) in 203ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /[section]/[[...record]]
+├ ƒ /api/foundation/[[...path]]
+├ ƒ /api/foundation/documents
+├ ƒ /api/foundation/documents/[id]
+└ ƒ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+EXIT=0
+========================================
+=== test:web (HTTP + E7.2 HTTP + Browser + E7.2 Browser + Restart Smoke) ===
+========================================
+
+> nine-shows-v2@0.1.0 test:web
+> node --env-file=.env.local scripts/test-web.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 294ms
+✓ Running next.config.ts took 65ms
+✔ sessão real, expiração, logout, origem e respostas sem enumeração (2751.863ms)
+✔ busca, detalhe, payload, carteiras e contexto de duas equipes (371.5762ms)
+✔ Gestão Nine e externa, Produção, Financeiro e Artista usam alçadas equivalentes (2191.8038ms)
+✔ criação e correção conservam ID e trilha e versões não se sobrescrevem (161.205ms)
+✔ G08 e revogação entre leitura prévia e escrita, com duas sessões (276.3968ms)
+✔ R01: dois ADMINs não sobrescrevem vínculos ou carteiras obsoletos (488.5028ms)
+✔ desativação real descarta as duas sessões e preserva os fatos e a auditoria (376.9171ms)
+✔ limitação persistida por identificador desconhecido (2009.1615ms)
+✔ E7.1 R03: papel+artista+ação, venda própria de ADMIN sem transferir carteira e vendedor atribuído (790.3955ms)
+✔ E7.1 HARM-C01/C02-G1, S97 parcelas 100%/0,01, S29 sinal parcial/extensão, S86/S87 troca de cliente e 409 (306.2993ms)
+✔ E7.1 S24/S25: upload real de PDF privado, rejeições negativas, contrato assinado e download autorizado (414.1165ms)
+✔ E7.1 S82 indisponibilidade, S27 expiração/recuperação, S30/S93 adiar/cancelar e G08 own-deals (739.1278ms)
+✔ E71-R01 HTTP: D+7 ativo, D+8 expirado automaticamente sem write em leitura, fato tardio, recuperação e concorrência (422.6447ms)
+✔ E71-R02 HTTP (V54): bloqueio pela data comercial em sexta D+1/sábado, criação de bloqueio no sábado, sinal/contrato/remarcação e concorrência (787.5339ms)
+✔ E71-R03 HTTP: escopo de documento comum e projeção mínima de pacote misto (A visível, B oculto) (721.7582ms)
+✔ E71-R01b HTTP: pacote misto encerrado, valor individual confirmado e preço global sem atribuição (300.7992ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13420.7619
+✔ E7.2 S67/S96 · sinal e contrato liberam mesmo Show em Produção; ajustes comerciais preservam lançamentos (2464.8894ms)
+✔ E7.2 S56/S57 · equipe 1.050 + despesas 150 = 1.200, comprovante privado opcional, entrega idempotente e bloqueio pós-entrega (434.3659ms)
+✔ E7.2 S58 · reaproveitar equipe parcial, valores nulos por padrão, copyAmounts preserva zero e origem intocada (594.1349ms)
+✔ E7.2 S59 + S35/S53/S46/PF-C01 · custo 2.380/380, recurso fora do custo, complemento pós-entrega, Pix divergente e bloqueios (628.7941ms)
+✔ E7.2 A2/A4/B10/S32/S33 · atomicidade sem órfãos, homônimos, isolamento multi-equipe, show externo/cancelado e 409 (488.5995ms)
+✔ E7.2 Contratos R4 · 6 modelos, rascunho, emissão PDF imutável + dedup, stale 409 e emissão/envio NUNCA confirmam Show (356.6617ms)
+✔ E7.2 Contratos R4 · biblioteca de modelos exclusiva ADMIN Nine, versões imutáveis e proteção R03 em pacote misto (289.7292ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5379.1482
+✔ E70-H01: menu da conta fecha fora e com Escape, preserva ações internas (4404.0149ms)
+✔ ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revoga sessão em uso (9049.9337ms)
+✔ Comercial em 390 px reutiliza local e cliente, protege rascunho e salva cadastro internacional (5166.5492ms)
+✔ externo tem menu equivalente, isolamento de carteiras e layout em 1024×640 e 320 px (4212.8469ms)
+✔ E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha Harmonia, HARM-H01, sinal/contrato e adiar sem F5 (10269.8041ms)
+✔ E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem ficha e Artista UX-01-A (13415.2641ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47117.2414
+✔ E7.2 Produção E2E · lista, ficha R2, profissional atômico, despesa com comprovante privado, entrega, handoff Financeiro e Artista restrito (11424.4558ms)
+✔ E7.2 Contratos R4 E2E · Ficha Comercial -> editor, cláusula + PDF privado, aviso stale, ADMIN salvar modelo e biblioteca (9153.4861ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21183.8461
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3108
+- Network:       http://127.0.0.1:3108
+✓ Ready in 242ms
+✓ Running next.config.ts took 54ms
+Smoke após reinício: sessão opaca, cadastros, Produção, comprovante privado e PDF de contrato continuaram disponíveis no MariaDB local.
+
+EXIT=0
+========================================
+=== npm audit ===
+========================================
+found 0 vulnerabilities
+
+EXIT=0
+
