@@ -1,0 +1,2321 @@
+import 'server-only';
+import { Prisma, type ShowPhase } from '../generated/prisma/client';
+import type { Command } from '@/domain/input';
+import {
+  formatCents,
+  parseCents,
+  parseCivilDate,
+  resolveEffectiveShowPhase,
+  serializeBigInt,
+  todaySaoPaulo,
+} from '@/domain/commercial';
+import {
+  canAct,
+  canAssignProduction,
+  canDeliverShowProduction,
+  canEditShowFinanceHandoff,
+  canEditShowProduction,
+  canOpenShowFinanceHandoff,
+  canOpenShowProduction,
+  isArtistOnlyProductionView,
+  type ProductionShowAuthSubject,
+} from '@/domain/policy';
+import {
+  computeDeliveryReview,
+  computeEntryBalance,
+  computeProductionTotals,
+  directPaymentQuoteForEntry,
+  hasPaymentDivergence,
+  isExternalDue,
+  isNineOrgName,
+  normalizeSearchText,
+  PRODUCTION_MODE_LABELS,
+  resolveEntryPaymentDetails,
+  resolveProductionStatus,
+  searchCatalogPeople,
+  type CatalogPersonCandidate,
+  type EntryCalculationInput,
+  type EntryDestinationSnapshotInput,
+  type PaymentDestinationType,
+  type ProductionMode,
+} from '@/domain/production';
+import type { Session } from './access';
+import { participant } from './catalog';
+import { changed, forbidden, missing, Problem } from './problems';
+
+type Tx = Prisma.TransactionClient;
+
+function domainError(error: unknown): never {
+  if (error instanceof Problem) throw error;
+  if (error instanceof RangeError) throw new Problem(422, error.message);
+  throw error;
+}
+
+async function auditLog(
+  tx: Tx,
+  session: Session,
+  event: {
+    teamId?: string | null;
+    action: string;
+    entity: string;
+    entityId: string;
+    before?: Prisma.InputJsonObject;
+    after?: Prisma.InputJsonObject;
+    reason?: string | null;
+    label?: string;
+  },
+) {
+  const { label, after, ...fields } = event;
+  await tx.auditEvent.create({
+    data: {
+      teamId: session.teamId,
+      actorId: session.accountId,
+      ...fields,
+      after: label ? { ...after, label } : after,
+    },
+  });
+}
+
+async function recordProductionHistory(
+  tx: Tx,
+  session: Session,
+  input: {
+    showId: string;
+    teamId: string | null;
+    entryId?: string | null;
+    label: string;
+    detail?: string | null;
+  },
+) {
+  await tx.productionHistoryEvent.create({
+    data: {
+      showId: input.showId,
+      teamId: input.teamId,
+      entryId: input.entryId ?? null,
+      actorAccountId: session.accountId,
+      actorPersonId: session.identity.personId,
+      label: input.label.slice(0, 160),
+      detail: input.detail ? input.detail.slice(0, 300) : null,
+    },
+  });
+}
+
+export type ShowAuthInput = {
+  id: string;
+  artistId: string;
+  artistTeamId: string;
+  confirmedEvidenceId: string | null;
+  phase: ShowPhase;
+  commercialDate: string | null;
+  productionMode: ProductionMode;
+  productionTeamId: string | null;
+  productionResponsiblePersonId: string | null;
+  financeMode: ProductionMode;
+  financeTeamId: string | null;
+  deal: { teamId: string };
+  artist: { personId: string | null };
+};
+
+export function toProductionAuthShow(show: ShowAuthInput, today: string): ProductionShowAuthSubject {
+  return {
+    id: show.id,
+    dealTeamId: show.deal.teamId,
+    artistId: show.artistId,
+    artistPersonId: show.artist.personId,
+    artistTeamId: show.artistTeamId,
+    confirmed: show.confirmedEvidenceId !== null,
+    phase: resolveEffectiveShowPhase(show, today),
+    productionMode: show.productionMode,
+    productionTeamId: show.productionTeamId,
+    productionResponsiblePersonId: show.productionResponsiblePersonId,
+    financeMode: show.financeMode,
+    financeTeamId: show.financeTeamId,
+  };
+}
+
+function resolveOperatingTeamId(
+  session: Session,
+  show: { productionTeamId: string | null; financeTeamId: string | null; artistTeamId: string; deal: { teamId: string } },
+): string {
+  if (session.teamId) return session.teamId;
+  return show.productionTeamId ?? show.financeTeamId ?? show.artistTeamId ?? show.deal.teamId;
+}
+
+function cleanDestination(
+  value: string | null | undefined,
+  type: PaymentDestinationType | null | undefined,
+): { destination: string | null; destinationType: PaymentDestinationType | null } {
+  const trimmed = String(value ?? '').trim();
+  if (!trimmed) return { destination: null, destinationType: null };
+  return { destination: trimmed, destinationType: type === 'OTHER' ? 'OTHER' : 'PIX' };
+}
+
+// Isolamento multi-equipe para pessoas de produção (S32/G07):
+// Pessoas registradas contextualmente pertencem ao ownerTeamId; cadastros globais (ownerTeamId=null)
+// sem vínculo exclusivo com outra organização permanecem reutilizáveis.
+async function loadAuthorizedPeopleCatalog(tx: Tx, operatingTeamId: string): Promise<CatalogPersonCandidate[]> {
+  const team = await tx.team.findUnique({
+    where: { id: operatingTeamId },
+    select: { id: true, organizationId: true },
+  });
+  if (!team) return [];
+  return tx.person.findMany({
+    where: {
+      inEnvironment: true,
+      OR: [
+        { ownerTeamId: operatingTeamId },
+        {
+          ownerTeamId: null,
+          OR: [
+            { memberships: { none: {} } },
+            { memberships: { some: { team: { organizationId: team.organizationId }, active: true } } },
+          ],
+        },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      reference: true,
+      paymentDestination: true,
+      paymentDestinationType: true,
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    take: 400,
+  });
+}
+
+async function findAuthorizedPerson(tx: Tx, operatingTeamId: string, personId: string) {
+  const catalog = await loadAuthorizedPeopleCatalog(tx, operatingTeamId);
+  return catalog.find(p => p.id === personId) ?? null;
+}
+
+async function loadShowForProduction(tx: Tx, showId: string) {
+  return tx.show.findFirst({
+    where: { id: showId, deal: { team: participant } },
+    include: {
+      artist: { select: { id: true, name: true, personId: true } },
+      artistTeam: { select: { id: true, name: true, organizationId: true, organization: { select: { name: true } } } },
+      venue: {
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          region: true,
+          country: true,
+          street: true,
+          addressNumber: true,
+          contactName: true,
+          contactPhone: true,
+        },
+      },
+      deal: {
+        select: {
+          id: true,
+          teamId: true,
+          team: { select: { id: true, name: true, organizationId: true, organization: { select: { name: true } } } },
+        },
+      },
+      productionTeam: { select: { id: true, name: true, organizationId: true, organization: { select: { name: true } } } },
+      productionResponsiblePerson: { select: { id: true, name: true } },
+      financeTeam: { select: { id: true, name: true, organizationId: true } },
+      productionDeliveries: {
+        include: { deliveredByPerson: { select: { id: true, name: true } } },
+      },
+      productionEntries: {
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: {
+          person: {
+            select: { id: true, name: true, reference: true, paymentDestination: true, paymentDestinationType: true },
+          },
+          receiverPerson: {
+            select: { id: true, name: true, reference: true, paymentDestination: true, paymentDestinationType: true },
+          },
+          proofDocument: {
+            select: { id: true, originalName: true, mimeType: true, byteSize: true, sha256: true },
+          },
+          payments: {
+            orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+            include: { recordedByPerson: { select: { name: true } } },
+          },
+        },
+      },
+      productionResources: {
+        orderBy: [{ providedAt: 'desc' }, { recordedAt: 'desc' }],
+        include: { recordedByPerson: { select: { name: true } } },
+      },
+      productionHistoryEvents: {
+        orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        take: 100,
+        include: { actorPerson: { select: { name: true } } },
+      },
+    },
+  });
+}
+
+type LoadedShow = NonNullable<Awaited<ReturnType<typeof loadShowForProduction>>>;
+type FullEntryRow = LoadedShow['productionEntries'][number];
+
+function toCalcInput(entry: FullEntryRow): EntryCalculationInput {
+  const hasPayee = Boolean(
+    entry.payeeIsNineOrg ||
+      entry.receiverPersonId ||
+      entry.payeeNameFree ||
+      entry.personId ||
+      entry.payeeNameSnapshot,
+  );
+  return {
+    kind: entry.kind,
+    amountCents: entry.amountCents,
+    funding: entry.funding,
+    costCategory: entry.costCategory,
+    hasPayee,
+    removed: entry.removedAt !== null,
+    payments: entry.payments.map(p => ({
+      amountCents: p.amountCents,
+      divergence: p.divergence,
+      voided: p.voidedAt !== null,
+    })),
+  };
+}
+
+function toDestSnapshotInput(entry: FullEntryRow): EntryDestinationSnapshotInput {
+  const linked = entry.receiverPerson ?? (!entry.payeeNameFree ? entry.person : null);
+  return {
+    payeeIsNineOrg: entry.payeeIsNineOrg,
+    linkedPersonName: linked?.name ?? null,
+    linkedPersonDestination: linked?.paymentDestination ?? null,
+    linkedPersonDestinationType: linked?.paymentDestinationType ?? null,
+    payeeNameFree: entry.payeeNameFree,
+    destinationOverride: entry.destinationOverride,
+    destinationValue: entry.destinationValue,
+    destinationType: entry.destinationType,
+    payeeNameSnapshot: entry.payeeNameSnapshot,
+    payeeDestinationSnapshot: entry.payeeDestinationSnapshot,
+    payeeDestinationTypeSnapshot: entry.payeeDestinationTypeSnapshot,
+  };
+}
+
+function entryDisplayName(entry: FullEntryRow): string {
+  if (entry.kind === 'TEAM') {
+    return entry.person?.name ?? entry.payeeNameFree ?? entry.payeeNameSnapshot ?? 'Profissional';
+  }
+  return entry.description || 'Despesa';
+}
+
+function activePaymentsOf(entry: Pick<FullEntryRow, 'payments'>) {
+  return entry.payments.filter(p => p.voidedAt === null);
+}
+
+// ============================================================================
+// Leitores de Produção (UX-02B R2 / R2.1 / UX-03B R1)
+// ============================================================================
+
+export async function listProductionShows(
+  tx: Tx,
+  session: Session,
+  filters: { q?: string; artistId?: string; status?: string } = {},
+) {
+  if (!canAct(session.identity, session.teamId, 'production.read')) throw forbidden();
+  const today = todaySaoPaulo();
+
+  const rawShows = await tx.show.findMany({
+    where: {
+      deal: { team: participant },
+      ...(filters.artistId ? { artistId: filters.artistId } : {}),
+    },
+    include: {
+      artist: { select: { id: true, name: true, personId: true } },
+      venue: { select: { id: true, name: true, city: true, region: true } },
+      deal: { select: { id: true, teamId: true } },
+      productionTeam: { select: { id: true, name: true } },
+      productionResponsiblePerson: { select: { id: true, name: true } },
+      financeTeam: { select: { id: true, name: true } },
+      productionDeliveries: { select: { teamId: true, deliveredAt: true } },
+      productionEntries: {
+        where: { removedAt: null },
+        select: {
+          ownerTeamId: true,
+          kind: true,
+          amountCents: true,
+          funding: true,
+          costCategory: true,
+          payeeIsNineOrg: true,
+          receiverPersonId: true,
+          payeeNameFree: true,
+          personId: true,
+          payeeNameSnapshot: true,
+          removedAt: true,
+          payments: { select: { amountCents: true, divergence: true, voidedAt: true } },
+        },
+      },
+    },
+    orderBy: [{ commercialDate: 'asc' }, { overnight: 'asc' }, { clockTime: 'asc' }, { id: 'asc' }],
+    take: 300,
+  });
+
+  const visible = rawShows
+    .map(show => {
+      const authShow = toProductionAuthShow(show, today);
+      if (!canOpenShowProduction(session.identity, session.teamId, authShow)) return null;
+      const operatingTeamId = resolveOperatingTeamId(session, show);
+      const artistOnly = isArtistOnlyProductionView(session.identity, session.teamId, authShow);
+      const delivery = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
+      const status = resolveProductionStatus(show.productionMode, Boolean(delivery));
+      const teamEntries = show.productionEntries.filter(e => e.ownerTeamId === operatingTeamId);
+      const calcInputs: EntryCalculationInput[] = teamEntries.map(e => ({
+        kind: e.kind,
+        amountCents: e.amountCents,
+        funding: e.funding,
+        costCategory: e.costCategory,
+        hasPayee: Boolean(e.payeeIsNineOrg || e.receiverPersonId || e.payeeNameFree || e.personId || e.payeeNameSnapshot),
+        removed: e.removedAt !== null,
+        payments: e.payments.map(p => ({
+          amountCents: p.amountCents,
+          divergence: p.divergence,
+          voided: p.voidedAt !== null,
+        })),
+      }));
+      const totals = computeProductionTotals(calcInputs);
+      const responsibleLabel =
+        show.productionMode === 'INTERNAL'
+          ? show.productionResponsiblePerson?.name ?? 'Produção interna · sem responsável'
+          : show.productionMode === 'EXTERNAL' && show.productionTeam
+            ? `Produção · ${show.productionTeam.name}`
+            : PRODUCTION_MODE_LABELS[show.productionMode];
+
+      return {
+        id: show.id,
+        dealId: show.dealId,
+        artistId: show.artistId,
+        artistName: show.artist.name,
+        title: show.title,
+        commercialDate: show.commercialDate,
+        clockTime: show.clockTime,
+        overnight: show.overnight,
+        effectiveDate: show.effectiveDate,
+        durationMinutes: show.durationMinutes,
+        venueName: show.venue?.name ?? null,
+        city: show.city ?? show.venue?.city ?? null,
+        region: show.region ?? show.venue?.region ?? null,
+        phase: authShow.phase,
+        confirmed: authShow.confirmed,
+        productionMode: show.productionMode,
+        productionTeamId: show.productionTeamId,
+        productionTeamName: show.productionTeam?.name ?? null,
+        productionResponsiblePersonId: show.productionResponsiblePersonId,
+        productionResponsibleName: responsibleLabel,
+        statusKey: status.key,
+        statusLabel: status.label,
+        statusTone: status.tone,
+        deliveredAt: delivery?.deliveredAt.toISOString() ?? null,
+        isArtistOnly: artistOnly,
+        teamCount: totals.teamCount,
+        expenseCount: artistOnly ? 0 : totals.expenseCount,
+        knownCostCents: artistOnly ? null : serializeBigInt(totals.costCents),
+        dueCents: artistOnly ? null : serializeBigInt(totals.dueCents),
+        paidCents: artistOnly ? null : serializeBigInt(totals.paidCents),
+        unknownCount: artistOnly ? 0 : totals.unknownCount,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const summary = {
+    total: visible.length,
+    inProduction: visible.filter(i => i.statusKey === 'OPEN').length,
+    delivered: visible.filter(i => i.statusKey === 'DELIVERED').length,
+  };
+
+  const needle = normalizeSearchText(filters.q);
+  const filtered = visible.filter(item => {
+    if (filters.status && item.statusKey !== filters.status) return false;
+    if (needle) {
+      const hay = normalizeSearchText(
+        [item.artistName, item.title, item.city, item.venueName, item.productionResponsibleName].filter(Boolean).join(' '),
+      );
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+
+  const artistOptionsMap = new Map<string, string>();
+  for (const item of visible) artistOptionsMap.set(item.artistId, item.artistName);
+  const artists = [...artistOptionsMap.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+  return { summary, artists, items: filtered };
+}
+
+export async function getProductionShowDetail(tx: Tx, session: Session, showId: string) {
+  if (!canAct(session.identity, session.teamId, 'production.read')) throw forbidden();
+  const show = await loadShowForProduction(tx, showId);
+  if (!show) return null;
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  if (!canOpenShowProduction(session.identity, session.teamId, authShow)) return null;
+
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const artistOnly = isArtistOnlyProductionView(session.identity, session.teamId, authShow);
+  const delivery = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
+  const hasTeamDelivery = Boolean(delivery);
+
+  const canAssign = canAssignProduction(session.identity, session.teamId, authShow);
+  const canEditProd = canEditShowProduction(session.identity, session.teamId, authShow, hasTeamDelivery);
+  const effectiveDeliverTeamId =
+    session.teamId !== null
+      ? session.teamId
+      : show.productionMode === 'INTERNAL'
+        ? show.productionTeamId
+        : null;
+  const canDeliver = canDeliverShowProduction(
+    session.identity,
+    session.teamId,
+    authShow,
+    hasTeamDelivery,
+    effectiveDeliverTeamId,
+  );
+  const canOpenFinance = !artistOnly && canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
+  const canEditFinance = !artistOnly && canEditShowFinanceHandoff(session.identity, session.teamId, authShow);
+
+  const isOwnActiveProductionTeam =
+    (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
+    show.productionTeamId === operatingTeamId;
+  const requiresNineCostAck =
+    !isOwnActiveProductionTeam || show.financeMode === 'EXTERNAL' || show.financeMode === 'NONE';
+
+  const status = resolveProductionStatus(show.productionMode, hasTeamDelivery);
+  const scopedActiveEntries = show.productionEntries.filter(
+    e => e.ownerTeamId === operatingTeamId && e.removedAt === null,
+  );
+
+  const responsibleLabel =
+    show.productionMode === 'INTERNAL'
+      ? show.productionResponsiblePerson?.name ?? 'Produção interna · sem responsável'
+      : show.productionMode === 'EXTERNAL' && show.productionTeam
+        ? `Produção · ${show.productionTeam.name}`
+        : PRODUCTION_MODE_LABELS[show.productionMode];
+
+  // Visão estritamente restrita do Artista: apenas nomes e funções da equipe + dados do evento.
+  if (artistOnly) {
+    const teamEntries = scopedActiveEntries
+      .filter(e => e.kind === 'TEAM')
+      .map(e => ({
+        id: e.id,
+        revision: e.revision,
+        kind: 'TEAM' as const,
+        displayName: entryDisplayName(e),
+        description: e.description || null,
+      }));
+    return {
+      id: show.id,
+      revision: show.revision,
+      dealId: show.dealId,
+      artistId: show.artistId,
+      artistName: show.artist.name,
+      title: show.title,
+      commercialDate: show.commercialDate,
+      clockTime: show.clockTime,
+      overnight: show.overnight,
+      effectiveDate: show.effectiveDate,
+      durationMinutes: show.durationMinutes,
+      venue: show.venue
+        ? {
+            id: show.venue.id,
+            name: show.venue.name,
+            city: show.venue.city,
+            region: show.venue.region,
+            street: show.venue.street,
+            addressNumber: show.venue.addressNumber,
+            contactName: show.venue.contactName,
+            contactPhone: show.venue.contactPhone,
+          }
+        : null,
+      city: show.city ?? show.venue?.city ?? null,
+      region: show.region ?? show.venue?.region ?? null,
+      country: show.country ?? show.venue?.country ?? null,
+      phase: authShow.phase,
+      confirmed: authShow.confirmed,
+      productionMode: show.productionMode,
+      productionTeamId: show.productionTeamId,
+      productionTeamName: show.productionTeam?.name ?? null,
+      productionResponsiblePersonId: show.productionResponsiblePersonId,
+      productionResponsibleName: responsibleLabel,
+      financeMode: show.financeMode,
+      financeTeamId: show.financeTeamId,
+      financeTeamName: show.financeTeam?.name ?? null,
+      statusKey: status.key,
+      statusLabel: status.label,
+      statusTone: status.tone,
+      isArtistOnly: true,
+      canAssign: false,
+      canEditProduction: false,
+      canDeliver: false,
+      canOpenFinance: false,
+      canEditFinance: false,
+      requiresNineCostAck: false,
+      operatingTeamId,
+      totals: {
+        teamCount: teamEntries.length,
+        expenseCount: 0,
+        costCents: null,
+        teamCents: null,
+        expensesCents: null,
+        paidCents: null,
+        previouslyPaidCents: null,
+        dueCents: null,
+        resourcesTotalCents: null,
+        unknownCount: 0,
+        pendingCount: 0,
+      },
+      delivery: null,
+      deliveryReview: null,
+      entries: teamEntries,
+      resources: [],
+      history: [],
+      peopleCatalog: [],
+      priorShows: [],
+      assignableProducers: [],
+      assignableTeams: [],
+    };
+  }
+
+  const scopedResources = show.productionResources.filter(r => r.teamId === operatingTeamId);
+  const totals = computeProductionTotals(
+    scopedActiveEntries.map(toCalcInput),
+    scopedResources.map(r => r.amountCents),
+  );
+
+  const mappedEntries = scopedActiveEntries.map(e => {
+    const calc = toCalcInput(e);
+    const details = resolveEntryPaymentDetails(toDestSnapshotInput(e));
+    const bal = computeEntryBalance(calc);
+    const quote = directPaymentQuoteForEntry({ ...calc, ...toDestSnapshotInput(e) });
+    const activePays = activePaymentsOf(e);
+    const lockedPayee = activePays.length > 0 || !isExternalDue(calc);
+    const canRemove = activePays.length === 0 && isExternalDue(calc) && e.funding !== 'REFUND';
+    return {
+      id: e.id,
+      revision: e.revision,
+      kind: e.kind,
+      displayName: entryDisplayName(e),
+      personId: e.personId,
+      personName: e.person?.name ?? null,
+      personReference: e.person?.reference ?? null,
+      receiverId: e.receiverPersonId,
+      receiverName: e.receiverPerson?.name ?? null,
+      payeeIsNineOrg: e.payeeIsNineOrg,
+      payeeNameFree: e.payeeNameFree,
+      description: e.description || null,
+      amountCents: serializeBigInt(e.amountCents),
+      funding: e.funding,
+      costCategory: e.costCategory,
+      nineCost: e.nineResponsibilityConfirmed,
+      note: e.note,
+      proofDocument: e.proofDocument,
+      destinationOverride: e.destinationOverride,
+      paymentDetails: details,
+      balanceCents: serializeBigInt(bal),
+      hasDivergence: hasPaymentDivergence(calc),
+      lockedPayee,
+      canRemove,
+      directPaymentQuote: quote
+        ? {
+            amountCents: quote.amountCents.toString(),
+            recipientName: quote.recipientName,
+            destination: quote.destination,
+            destinationType: quote.destinationType,
+            serialized: JSON.stringify({
+              amountCents: quote.amountCents.toString(),
+              recipientName: quote.recipientName,
+              destination: quote.destination,
+              destinationType: quote.destinationType,
+            }),
+          }
+        : null,
+      payments: e.payments.map(p => ({
+        id: p.id,
+        amountCents: p.amountCents.toString(),
+        paidAt: p.paidAt,
+        recipientName: p.recipientName,
+        destination: p.destinationSnapshot,
+        destinationType: p.destinationTypeSnapshot,
+        alreadyPaid: p.alreadyPaid,
+        divergence: p.divergence,
+        note: p.note,
+        voided: p.voidedAt !== null,
+        voidedNote: p.voidedReason,
+        recordedByName: p.recordedByPerson.name,
+        createdAt: p.recordedAt.toISOString(),
+      })),
+    };
+  });
+
+  const deliveryReview = computeDeliveryReview(
+    mappedEntries.map(e => ({
+      kind: e.kind,
+      removed: false,
+      recipientName: e.paymentDetails.recipientName,
+      destination: e.paymentDetails.recorded.destination,
+      hasProof: Boolean(e.proofDocument),
+    })),
+  );
+
+  const peopleCatalog = canEditProd || canEditFinance ? await loadAuthorizedPeopleCatalog(tx, operatingTeamId) : [];
+
+  let priorShows: Array<{
+    id: string;
+    title: string;
+    commercialDate: string | null;
+    effectiveDate: string | null;
+    clockTime: string | null;
+    teamEntries: Array<{
+      id: string;
+      personId: string | null;
+      name: string;
+      description: string | null;
+      amountCents: string | null;
+      alreadyInShow: boolean;
+    }>;
+  }> = [];
+
+  if (canEditProd && show.productionMode === 'INTERNAL' && show.effectiveDate) {
+    const occupied = new Set(
+      scopedActiveEntries
+        .filter(e => e.kind === 'TEAM')
+        .map(e => e.personId ?? normalizeSearchText(e.payeeNameFree)),
+    );
+    const candidates = await tx.show.findMany({
+      where: {
+        id: { not: show.id },
+        artistId: show.artistId,
+        confirmedEvidenceId: { not: null },
+        deal: { team: participant },
+        effectiveDate: { not: null, lte: show.effectiveDate },
+        productionEntries: { some: { ownerTeamId: operatingTeamId, kind: 'TEAM', removedAt: null } },
+      },
+      include: {
+        artist: { select: { personId: true } },
+        deal: { select: { teamId: true } },
+        productionEntries: {
+          where: { ownerTeamId: operatingTeamId, kind: 'TEAM', removedAt: null },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          include: { person: { select: { name: true } } },
+        },
+      },
+      orderBy: [{ effectiveDate: 'desc' }, { clockTime: 'desc' }, { id: 'asc' }],
+      take: 25,
+    });
+    priorShows = candidates
+      .filter(cand => {
+        const candAuth = toProductionAuthShow(cand, today);
+        if (!canOpenShowProduction(session.identity, session.teamId, candAuth)) return false;
+        if (!cand.effectiveDate || !show.effectiveDate) return false;
+        if (cand.effectiveDate < show.effectiveDate) return true;
+        return Boolean(cand.effectiveDate === show.effectiveDate && cand.clockTime && show.clockTime && cand.clockTime < show.clockTime);
+      })
+      .map(cand => ({
+        id: cand.id,
+        title: cand.title,
+        commercialDate: cand.commercialDate,
+        effectiveDate: cand.effectiveDate,
+        clockTime: cand.clockTime,
+        teamEntries: cand.productionEntries.map(pe => {
+          const name = pe.person?.name ?? pe.payeeNameFree ?? pe.payeeNameSnapshot ?? 'Profissional';
+          const key = pe.personId ?? normalizeSearchText(pe.payeeNameFree);
+          return {
+            id: pe.id,
+            personId: pe.personId,
+            name,
+            description: pe.description || null,
+            amountCents: serializeBigInt(pe.amountCents),
+            alreadyInShow: occupied.has(key),
+          };
+        }),
+      }));
+  }
+
+  let assignableProducers: Array<{ personId: string; name: string; teamId: string; teamName: string }> = [];
+  let assignableTeams: Array<{ id: string; name: string; organizationName: string }> = [];
+  if (canAssign) {
+    const teamWhere = session.identity.nineAdmin
+      ? { ...participant }
+      : { ...participant, id: session.teamId ?? '__none__' };
+    const [teams, memberships] = await Promise.all([
+      tx.team.findMany({
+        where: teamWhere,
+        select: { id: true, name: true, organization: { select: { name: true } } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      tx.membership.findMany({
+        where: {
+          role: 'PRODUCER',
+          active: true,
+          team: teamWhere,
+          person: { inEnvironment: true },
+          artists: { some: { artistId: show.artistId } },
+        },
+        select: {
+          personId: true,
+          teamId: true,
+          person: { select: { name: true } },
+          team: { select: { name: true } },
+        },
+        orderBy: [{ person: { name: 'asc' } }],
+      }),
+    ]);
+    assignableTeams = teams.map(t => ({ id: t.id, name: t.name, organizationName: t.organization.name }));
+    assignableProducers = memberships.map(m => ({
+      personId: m.personId,
+      name: m.person.name,
+      teamId: m.teamId,
+      teamName: m.team.name,
+    }));
+  }
+
+  return {
+    id: show.id,
+    revision: show.revision,
+    dealId: show.dealId,
+    artistId: show.artistId,
+    artistName: show.artist.name,
+    title: show.title,
+    commercialDate: show.commercialDate,
+    clockTime: show.clockTime,
+    overnight: show.overnight,
+    effectiveDate: show.effectiveDate,
+    durationMinutes: show.durationMinutes,
+    venue: show.venue
+      ? {
+          id: show.venue.id,
+          name: show.venue.name,
+          city: show.venue.city,
+          region: show.venue.region,
+          street: show.venue.street,
+          addressNumber: show.venue.addressNumber,
+          contactName: show.venue.contactName,
+          contactPhone: show.venue.contactPhone,
+        }
+      : null,
+    city: show.city ?? show.venue?.city ?? null,
+    region: show.region ?? show.venue?.region ?? null,
+    country: show.country ?? show.venue?.country ?? null,
+    phase: authShow.phase,
+    confirmed: authShow.confirmed,
+    productionMode: show.productionMode,
+    productionTeamId: show.productionTeamId,
+    productionTeamName: show.productionTeam?.name ?? null,
+    productionResponsiblePersonId: show.productionResponsiblePersonId,
+    productionResponsibleName: responsibleLabel,
+    financeMode: show.financeMode,
+    financeTeamId: show.financeTeamId,
+    financeTeamName: show.financeTeam?.name ?? null,
+    statusKey: status.key,
+    statusLabel: status.label,
+    statusTone: status.tone,
+    isArtistOnly: false,
+    canAssign,
+    canEditProduction: canEditProd,
+    canDeliver,
+    canOpenFinance,
+    canEditFinance,
+    requiresNineCostAck,
+    operatingTeamId,
+    totals: {
+      teamCount: totals.teamCount,
+      expenseCount: totals.expenseCount,
+      costCents: totals.costCents.toString(),
+      teamCents: totals.teamCents.toString(),
+      expensesCents: totals.expensesCents.toString(),
+      paidCents: totals.paidCents.toString(),
+      previouslyPaidCents: totals.previouslyPaidCents.toString(),
+      dueCents: totals.dueCents.toString(),
+      resourcesTotalCents: totals.resourcesTotalCents.toString(),
+      unknownCount: totals.unknownCount,
+      pendingCount: totals.pendingCount,
+    },
+    delivery: delivery
+      ? {
+          id: delivery.id,
+          teamId: delivery.teamId,
+          deliveredByName: delivery.deliveredByPerson.name,
+          deliveredAt: delivery.deliveredAt.toISOString(),
+          costCents: delivery.knownCostCents.toString(),
+          unknownCount: delivery.unknownCount,
+          entryCount: delivery.entryCount,
+          snapshot: delivery.snapshot,
+        }
+      : null,
+    deliveryReview,
+    entries: mappedEntries,
+    resources: scopedResources.map(r => ({
+      id: r.id,
+      amountCents: r.amountCents.toString(),
+      occurredAt: r.providedAt,
+      recipientName: r.recipientName,
+      note: r.note,
+      recordedByName: r.recordedByPerson.name,
+      createdAt: r.recordedAt.toISOString(),
+    })),
+    history: show.productionHistoryEvents
+      .filter(h => !h.teamId || h.teamId === operatingTeamId)
+      .map(h => ({
+        id: h.id,
+        label: h.label,
+        detail: h.detail,
+        actorName: h.actorPerson.name,
+        at: h.at.toISOString(),
+      })),
+    peopleCatalog,
+    priorShows,
+    assignableProducers,
+    assignableTeams,
+  };
+}
+
+// ============================================================================
+// Mutações de Produção (executadas dentro de withAuthority)
+// ============================================================================
+
+export async function assignProduction(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.assign' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  if (!canAssignProduction(session.identity, session.teamId, authShow)) {
+    throw forbidden();
+  }
+  if (show.revision !== cmd.showRevision) throw changed();
+
+  const nextMode: ProductionMode = cmd.productionMode;
+  let nextTeamId: string | null = cmd.productionTeamId ?? null;
+  let nextResponsibleId: string | null = cmd.productionResponsiblePersonId ?? null;
+
+  if (!session.identity.nineAdmin) {
+    if (nextTeamId && nextTeamId !== session.teamId) {
+      throw new Problem(403, 'Mudança de responsabilidade para outra equipe exige ADMIN Nine.');
+    }
+    if (nextMode === 'INTERNAL') {
+      nextTeamId = session.teamId;
+    } else if (nextMode === 'EXTERNAL') {
+      nextTeamId = show.productionTeamId ?? session.teamId;
+    }
+  }
+
+  if (nextMode === 'INTERNAL') {
+    nextTeamId = nextTeamId ?? session.teamId ?? show.artistTeamId;
+    const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true, name: true } });
+    if (!team) throw new Problem(404, 'Selecione uma equipe participante válida.');
+    if (nextResponsibleId) {
+      const producer = await tx.membership.findFirst({
+        where: {
+          personId: nextResponsibleId,
+          teamId: team.id,
+          role: 'PRODUCER',
+          active: true,
+          person: { inEnvironment: true },
+          artists: { some: { artistId: show.artistId } },
+        },
+        select: { personId: true },
+      });
+      if (!producer) {
+        throw new Problem(422, 'Selecione um produtor ativo nesta equipe com escopo para o artista do show.');
+      }
+    }
+  } else if (nextMode === 'EXTERNAL') {
+    if (nextTeamId) {
+      const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true } });
+      if (!team) throw new Problem(404, 'Selecione uma equipe externa participante válida.');
+      if (nextResponsibleId) {
+        const producer = await tx.membership.findFirst({
+          where: {
+            personId: nextResponsibleId,
+            teamId: team.id,
+            role: 'PRODUCER',
+            active: true,
+            person: { inEnvironment: true },
+            artists: { some: { artistId: show.artistId } },
+          },
+          select: { personId: true },
+        });
+        if (!producer) {
+          throw new Problem(422, 'O produtor selecionado não pertence ao escopo desta equipe e artista.');
+        }
+      }
+    } else {
+      nextResponsibleId = null;
+    }
+  } else {
+    nextTeamId = null;
+    nextResponsibleId = null;
+  }
+
+  const nextFinanceMode: ProductionMode = cmd.financeMode ?? show.financeMode;
+  let nextFinanceTeamId: string | null =
+    cmd.financeTeamId !== undefined ? cmd.financeTeamId : show.financeTeamId;
+  if (cmd.financeMode !== undefined) {
+    if (!session.identity.nineAdmin && nextFinanceTeamId && nextFinanceTeamId !== session.teamId) {
+      throw new Problem(403, 'Mudança de escopo financeiro para outra equipe exige ADMIN Nine.');
+    }
+    if (nextFinanceMode === 'UNASSIGNED' || nextFinanceMode === 'NONE') {
+      nextFinanceTeamId = null;
+    } else if (nextFinanceTeamId) {
+      const fTeam = await tx.team.findFirst({ where: { id: nextFinanceTeamId, ...participant }, select: { id: true } });
+      if (!fTeam) throw new Problem(404, 'Selecione uma equipe financeira participante válida.');
+    }
+  }
+
+  const unchanged =
+    show.productionMode === nextMode &&
+    show.productionTeamId === nextTeamId &&
+    show.productionResponsiblePersonId === nextResponsibleId &&
+    show.financeMode === nextFinanceMode &&
+    show.financeTeamId === nextFinanceTeamId;
+  if (unchanged) return { id: show.id, revision: show.revision };
+
+  const updated = await tx.show.update({
+    where: { id: show.id },
+    data: {
+      productionMode: nextMode,
+      productionTeamId: nextTeamId,
+      productionResponsiblePersonId: nextResponsibleId,
+      financeMode: nextFinanceMode,
+      financeTeamId: nextFinanceTeamId,
+      revision: { increment: 1 },
+    },
+    select: {
+      id: true,
+      revision: true,
+      productionResponsiblePerson: { select: { name: true } },
+      productionTeam: { select: { name: true } },
+    },
+  });
+
+  const beforeDesc = show.productionResponsiblePerson?.name ?? PRODUCTION_MODE_LABELS[show.productionMode];
+  const afterDesc =
+    updated.productionResponsiblePerson?.name ??
+    (nextMode === 'EXTERNAL' && updated.productionTeam
+      ? `Produção · ${updated.productionTeam.name}`
+      : PRODUCTION_MODE_LABELS[nextMode]);
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: nextTeamId ?? show.productionTeamId ?? session.teamId,
+    label: 'Responsabilidade de Produção alterada',
+    detail: `${beforeDesc} → ${afterDesc}`,
+  });
+
+  await auditLog(tx, session, {
+    teamId: nextTeamId ?? show.deal.teamId,
+    action: 'production.assign',
+    entity: 'show',
+    entityId: show.id,
+    label: show.title,
+    before: {
+      productionMode: show.productionMode,
+      productionTeamId: show.productionTeamId,
+      productionResponsiblePersonId: show.productionResponsiblePersonId,
+      financeMode: show.financeMode,
+      financeTeamId: show.financeTeamId,
+    },
+    after: {
+      productionMode: nextMode,
+      productionTeamId: nextTeamId,
+      productionResponsiblePersonId: nextResponsibleId,
+      financeMode: nextFinanceMode,
+      financeTeamId: nextFinanceTeamId,
+    },
+  });
+
+  return { id: updated.id, revision: updated.revision };
+}
+
+function requireCostEditor(
+  session: Session,
+  authShow: ProductionShowAuthSubject,
+  area: 'producao' | 'financeiro',
+  hasTeamDelivery: boolean,
+) {
+  if (area === 'financeiro') {
+    if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+      throw new Problem(403, 'Show fora do seu escopo financeiro de edição ou encerrado.');
+    }
+    return;
+  }
+  if (!canEditShowProduction(session.identity, session.teamId, authShow, hasTeamDelivery)) {
+    throw new Problem(
+      403,
+      hasTeamDelivery
+        ? 'A prestação já foi entregue ao Financeiro. Alterações posteriores exigem o Financeiro ou ADMIN Nine.'
+        : 'A edição de Produção está fora do seu escopo para este show.',
+    );
+  }
+}
+
+export async function saveProductionEntry(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.entry.save' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const delivery = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
+  const hasTeamDelivery = Boolean(delivery);
+
+  requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+
+  if (!cmd.entryId && cmd.requestId) {
+    const existingByReq = await tx.productionEntry.findUnique({
+      where: { requestId: cmd.requestId },
+      select: { id: true, showId: true, ownerTeamId: true, revision: true },
+    });
+    if (existingByReq) {
+      if (existingByReq.showId !== show.id || existingByReq.ownerTeamId !== operatingTeamId) throw forbidden();
+      return { id: existingByReq.id, revision: existingByReq.revision };
+    }
+  }
+
+  const existing = cmd.entryId
+    ? show.productionEntries.find(e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null) ?? null
+    : null;
+  if (cmd.entryId && !existing) throw new Problem(404, 'Lançamento indisponível neste escopo.');
+  if (existing && cmd.entryRevision !== undefined && cmd.entryRevision !== null && existing.revision !== cmd.entryRevision) {
+    throw changed();
+  }
+
+  const isOwnActiveProductionTeam =
+    (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
+    show.productionTeamId === operatingTeamId;
+  const needsNineAck =
+    !isOwnActiveProductionTeam || show.financeMode === 'EXTERNAL' || show.financeMode === 'NONE';
+  if (!existing && needsNineAck && cmd.nineCost !== true) {
+    throw new Problem(422, 'Confirme a responsabilidade da Nine por este custo específico.');
+  }
+
+  const kind = existing?.kind ?? cmd.kind;
+  const description = (cmd.description ?? '').trim().slice(0, 160);
+  if (kind === 'EXPENSE' && !description) {
+    throw new Problem(422, 'Descreva a despesa.');
+  }
+
+  let amountCents: bigint | null = null;
+  try {
+    amountCents = parseCents(cmd.amount ?? null, 'Valor');
+  } catch (error) {
+    domainError(error);
+  }
+  if (amountCents !== null && amountCents < 0n) {
+    throw new Problem(422, 'Informe um valor maior ou igual a zero.');
+  }
+
+  let nextProofDocId = existing?.proofDocumentId ?? null;
+  if (cmd.clearProof) {
+    nextProofDocId = null;
+  } else if (cmd.proofDocumentId !== undefined && cmd.proofDocumentId !== null) {
+    const proof = await tx.privateDocument.findFirst({
+      where: { id: cmd.proofDocumentId, showId: show.id, kind: 'PRODUCTION_PROOF' },
+      select: { id: true },
+    });
+    if (!proof) throw new Problem(404, 'Comprovante de despesa indisponível para este show.');
+    nextProofDocId = proof.id;
+  }
+
+  const nextCostCategory = cmd.costCategory ?? existing?.costCategory ?? 'UNCLASSIFIED';
+  if (nextCostCategory === 'EXTERNAL_CLIENT' && existing?.costCategory !== 'EXTERNAL_CLIENT') {
+    throw new Problem(422, 'Custos pagos diretamente pelo contratante não devem ser lançados como despesa da equipe.');
+  }
+  if (cmd.area !== 'financeiro' && cmd.costCategory === 'EXTERNAL_CLIENT') {
+    throw new Problem(403, 'Finalidade financeira fora do escopo da Produção.');
+  }
+  const nextFunding = cmd.funding ?? existing?.funding ?? 'DUE';
+  if (
+    nextCostCategory === 'EXTERNAL_CLIENT' &&
+    ((existing && activePaymentsOf(existing).length > 0) || nextFunding === 'NINE_PAID' || nextFunding === 'REFUND')
+  ) {
+    throw new Problem(409, 'Confira o pagamento registrado antes de alterar a finalidade.');
+  }
+
+  const catalog = await loadAuthorizedPeopleCatalog(tx, operatingTeamId);
+  const catalogMap = new Map(catalog.map(p => [p.id, p]));
+
+  // --- Fase de validação pura (ZERO gravações antes de todas as regras passarem!) ---
+  const personIdInput = cmd.personId ?? null;
+  if (personIdInput && !catalogMap.has(personIdInput)) {
+    throw new Problem(404, 'Selecione um profissional disponível no cadastro deste ambiente.');
+  }
+  if (kind === 'TEAM' && cmd.receiverIsNineOrg && !cmd.otherReceiver) {
+    throw new Problem(422, 'Selecione a pessoa que participou da equipe.');
+  }
+
+  const personQuery = (cmd.personQuery ?? '').trim();
+  const previousFreeName = kind === 'TEAM' && !existing?.personId && personIdInput ? '' : (existing?.payeeNameFree ?? '');
+  let pendingNewPerson: { name: string; destination: string | null; destinationType: PaymentDestinationType | null } | null = null;
+
+  if (kind === 'TEAM' && !personIdInput) {
+    if (personQuery && (cmd.createPerson === true || cmd.confirmNewPerson === true)) {
+      if (personQuery.length > 100) throw new Problem(422, 'O nome deve ter até 100 caracteres.');
+      if (isNineOrgName(personQuery)) throw new Problem(422, 'Selecione a pessoa que participou da equipe.');
+      const found = searchCatalogPeople(catalog, personQuery);
+      if (found.ordered.length > 0 && cmd.confirmNewPerson !== true) {
+        throw new Problem(
+          422,
+          'Selecione o cadastro encontrado, complete o nome ou indique que deseja usar o nome digitado como novo.',
+        );
+      }
+      pendingNewPerson = { name: personQuery, destination: null, destinationType: null };
+    } else if (personQuery && personQuery !== previousFreeName) {
+      throw new Problem(422, 'Selecione o nome encontrado ou confirme o cadastro da nova pessoa antes de salvar.');
+    }
+  }
+  if (kind === 'TEAM' && !personIdInput && !pendingNewPerson && !previousFreeName) {
+    throw new Problem(422, 'Informe o profissional da equipe.');
+  }
+
+  const otherExplicit = cmd.otherReceiver === true;
+  const otherUnchecked = cmd.otherReceiver === false;
+  let receiverIdInput = otherUnchecked ? null : (cmd.receiverId ?? null);
+  const receiverIsNineOrg = otherUnchecked ? false : Boolean(cmd.receiverIsNineOrg);
+  if (receiverIsNineOrg) receiverIdInput = null;
+  if (receiverIdInput && !catalogMap.has(receiverIdInput)) {
+    throw new Problem(404, 'Selecione um destinatário disponível neste ambiente.');
+  }
+
+  const receiverQuery = cmd.receiverQuery === undefined ? null : (cmd.receiverQuery ?? '').trim();
+  if (kind === 'EXPENSE' && receiverIdInput && receiverQuery && catalogMap.get(receiverIdInput)?.name !== receiverQuery) {
+    receiverIdInput = null;
+  }
+
+  let payeeNameFree: string | null = null;
+  if (kind === 'TEAM') {
+    if (otherExplicit) {
+      payeeNameFree = receiverIdInput || receiverIsNineOrg ? null : (receiverQuery || null);
+    } else if (otherUnchecked || receiverIdInput || receiverIsNineOrg) {
+      payeeNameFree = null;
+    } else {
+      payeeNameFree = receiverQuery === null || !personIdInput ? (previousFreeName || null) : (receiverQuery || null);
+    }
+  } else {
+    payeeNameFree = receiverIdInput || receiverIsNineOrg ? null : (receiverQuery === null ? (previousFreeName || null) : (receiverQuery || null));
+  }
+
+  const destProvided = cmd.destinationProvided === true || cmd.destination !== undefined;
+  const destDetails = destProvided
+    ? cleanDestination(cmd.destination, cmd.destinationType)
+    : existing?.destinationOverride
+      ? cleanDestination(existing.destinationValue, existing.destinationType as PaymentDestinationType | null)
+      : { destination: null, destinationType: null };
+
+  if (kind === 'TEAM' && otherExplicit && destDetails.destination && !receiverIdInput && !receiverIsNineOrg && !payeeNameFree) {
+    throw new Problem(422, 'Identifique quem recebe este Pix.');
+  }
+
+  let pendingNewReceiver: { name: string; destination: string | null; destinationType: PaymentDestinationType | null } | null = null;
+  if (kind === 'EXPENSE' && cmd.saveReceiver === true && !receiverIdInput && !receiverIsNineOrg && payeeNameFree) {
+    if (isNineOrgName(payeeNameFree)) throw new Problem(422, 'Selecione Nine Shows como recebedor institucional.');
+    if (payeeNameFree.length > 100) throw new Problem(422, 'O nome do destinatário deve ter até 100 caracteres.');
+    pendingNewReceiver = { name: payeeNameFree, ...destDetails };
+  }
+
+  if (pendingNewPerson && !otherExplicit) {
+    pendingNewPerson.destination = destDetails.destination;
+    pendingNewPerson.destinationType = destDetails.destinationType;
+  }
+
+  const linkedTargetId = receiverIsNineOrg
+    ? null
+    : receiverIdInput || (kind === 'TEAM' && !otherExplicit && !payeeNameFree ? personIdInput : null);
+  const linkedTarget = linkedTargetId ? catalogMap.get(linkedTargetId) ?? null : null;
+
+  let pendingPixUpdate: { personId: string; personName: string; destination: string | null; destinationType: PaymentDestinationType | null } | null = null;
+  let destinationOverride = false;
+  let destinationValue: string | null = null;
+  let destinationType: PaymentDestinationType | null = null;
+
+  if (pendingNewPerson && !otherExplicit) {
+    destinationOverride = false;
+  } else if (pendingNewReceiver) {
+    destinationOverride = false;
+  } else if (linkedTarget) {
+    if (destProvided) {
+      const existingCatalogDest = (linkedTarget.paymentDestination ?? '').trim();
+      const existingCatalogType = existingCatalogDest ? (linkedTarget.paymentDestinationType || 'PIX') : '';
+      const sameAsCatalog =
+        existingCatalogDest === (destDetails.destination ?? '') &&
+        (!destDetails.destination || existingCatalogType === destDetails.destinationType);
+      if (cmd.updatePix === true && !sameAsCatalog) {
+        pendingPixUpdate = {
+          personId: linkedTarget.id,
+          personName: linkedTarget.name,
+          destination: destDetails.destination,
+          destinationType: destDetails.destinationType,
+        };
+      } else if (!sameAsCatalog) {
+        destinationOverride = true;
+        destinationValue = destDetails.destination;
+        destinationType = destDetails.destinationType;
+      }
+    } else if (existing?.destinationOverride && linkedTargetId === (existing.receiverPersonId ?? existing.personId)) {
+      destinationOverride = true;
+      destinationValue = existing.destinationValue;
+      destinationType = (existing.destinationType as PaymentDestinationType | null) ?? null;
+    }
+  } else if (!receiverIsNineOrg) {
+    destinationValue = destDetails.destination;
+    destinationType = destDetails.destinationType;
+    destinationOverride = Boolean(destDetails.destination);
+  }
+
+  if (existing && (activePaymentsOf(existing).length > 0 || !isExternalDue(toCalcInput(existing)))) {
+    const oldDetails = resolveEntryPaymentDetails(toDestSnapshotInput(existing));
+    const nextPayeeName = receiverIsNineOrg
+      ? 'Nine Shows'
+      : pendingNewReceiver
+        ? pendingNewReceiver.name
+        : receiverIdInput
+          ? catalogMap.get(receiverIdInput)?.name ?? ''
+          : payeeNameFree || (pendingNewPerson ? pendingNewPerson.name : (personIdInput ? catalogMap.get(personIdInput)?.name ?? '' : ''));
+    if (
+      nextPayeeName !== oldDetails.recipientName ||
+      (personIdInput ?? null) !== (existing.personId ?? null) ||
+      (receiverIdInput ?? null) !== (existing.receiverPersonId ?? null) ||
+      receiverIsNineOrg !== existing.payeeIsNineOrg
+    ) {
+      throw new Problem(409, 'Há pagamento registrado. Confira o pagamento no Financeiro antes de mudar quem recebe.');
+    }
+  }
+
+  // --- Fase de commit atômico (após 100% das validações passarem!) ---
+  let resolvedPersonId = personIdInput;
+  if (pendingNewPerson) {
+    const createdPerson = await tx.person.create({
+      data: {
+        name: pendingNewPerson.name,
+        ownerTeamId: operatingTeamId,
+        inEnvironment: true,
+        paymentDestination: pendingNewPerson.destination,
+        paymentDestinationType: pendingNewPerson.destinationType,
+        paymentUpdatedAt: pendingNewPerson.destination ? new Date() : null,
+        paymentUpdatedByAccountId: pendingNewPerson.destination ? session.accountId : null,
+      },
+      select: { id: true, name: true },
+    });
+    resolvedPersonId = createdPerson.id;
+    await recordProductionHistory(tx, session, {
+      showId: show.id,
+      teamId: operatingTeamId,
+      label: 'Profissional cadastrado no lançamento',
+      detail: createdPerson.name,
+    });
+  }
+
+  let resolvedReceiverId = receiverIdInput;
+  let resolvedPayeeFree = payeeNameFree;
+  if (pendingNewReceiver) {
+    const createdReceiver = await tx.person.create({
+      data: {
+        name: pendingNewReceiver.name,
+        ownerTeamId: operatingTeamId,
+        inEnvironment: true,
+        paymentDestination: pendingNewReceiver.destination,
+        paymentDestinationType: pendingNewReceiver.destinationType,
+        paymentUpdatedAt: pendingNewReceiver.destination ? new Date() : null,
+        paymentUpdatedByAccountId: pendingNewReceiver.destination ? session.accountId : null,
+      },
+      select: { id: true, name: true },
+    });
+    resolvedReceiverId = createdReceiver.id;
+    resolvedPayeeFree = null;
+    await recordProductionHistory(tx, session, {
+      showId: show.id,
+      teamId: operatingTeamId,
+      label: 'Destinatário cadastrado no lançamento',
+      detail: createdReceiver.name,
+    });
+  }
+
+  if (pendingPixUpdate) {
+    await tx.person.update({
+      where: { id: pendingPixUpdate.personId },
+      data: {
+        paymentDestination: pendingPixUpdate.destination,
+        paymentDestinationType: pendingPixUpdate.destinationType,
+        paymentRevision: { increment: 1 },
+        paymentUpdatedAt: new Date(),
+        paymentUpdatedByAccountId: session.accountId,
+      },
+    });
+    await recordProductionHistory(tx, session, {
+      showId: show.id,
+      teamId: operatingTeamId,
+      label: 'Dados de recebimento atualizados',
+      detail: pendingPixUpdate.personName,
+    });
+  }
+
+  let payeeNameSnapshot: string | null = null;
+  let payeeDestSnapshot: string | null = null;
+  let payeeDestTypeSnapshot: string | null = null;
+  if (receiverIsNineOrg) {
+    payeeNameSnapshot = 'Nine Shows';
+  } else if (pendingNewReceiver) {
+    payeeNameSnapshot = pendingNewReceiver.name;
+    payeeDestSnapshot = pendingNewReceiver.destination;
+    payeeDestTypeSnapshot = pendingNewReceiver.destinationType;
+  } else if (resolvedReceiverId) {
+    const rec = catalogMap.get(resolvedReceiverId);
+    payeeNameSnapshot = rec?.name ?? null;
+    payeeDestSnapshot = destinationOverride
+      ? destinationValue
+      : (pendingPixUpdate?.personId === resolvedReceiverId ? pendingPixUpdate.destination : rec?.paymentDestination ?? null);
+    payeeDestTypeSnapshot = destinationOverride
+      ? destinationType
+      : (pendingPixUpdate?.personId === resolvedReceiverId ? pendingPixUpdate.destinationType : rec?.paymentDestinationType ?? null);
+  } else if (resolvedPayeeFree) {
+    payeeNameSnapshot = resolvedPayeeFree;
+    payeeDestSnapshot = destinationValue;
+    payeeDestTypeSnapshot = destinationType;
+  } else if (pendingNewPerson) {
+    payeeNameSnapshot = pendingNewPerson.name;
+    payeeDestSnapshot = pendingNewPerson.destination;
+    payeeDestTypeSnapshot = pendingNewPerson.destinationType;
+  } else if (resolvedPersonId) {
+    const per = catalogMap.get(resolvedPersonId);
+    payeeNameSnapshot = per?.name ?? null;
+    payeeDestSnapshot = destinationOverride
+      ? destinationValue
+      : (pendingPixUpdate?.personId === resolvedPersonId ? pendingPixUpdate.destination : per?.paymentDestination ?? null);
+    payeeDestTypeSnapshot = destinationOverride
+      ? destinationType
+      : (pendingPixUpdate?.personId === resolvedPersonId ? pendingPixUpdate.destinationType : per?.paymentDestinationType ?? null);
+  }
+
+  const label =
+    (session.identity.nineAdmin || cmd.area === 'financeiro') && hasTeamDelivery
+      ? existing
+        ? 'Custo corrigido após a entrega'
+        : 'Complemento após a entrega'
+      : existing
+        ? 'Custo corrigido'
+        : 'Custo registrado';
+
+  const displayLabel =
+    kind === 'TEAM'
+      ? pendingNewPerson?.name ?? (resolvedPersonId ? catalogMap.get(resolvedPersonId)?.name : null) ?? resolvedPayeeFree ?? 'Profissional'
+      : description || 'Despesa';
+
+  if (existing) {
+    const latestRev = await tx.productionEntryRevision.findFirst({
+      where: { entryId: existing.id },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    });
+    await tx.productionEntryRevision.create({
+      data: {
+        entryId: existing.id,
+        version: (latestRev?.version ?? 0) + 1,
+        area: cmd.area,
+        actorAccountId: session.accountId,
+        actorPersonId: session.identity.personId,
+        previousSnapshot: {
+          kind: existing.kind,
+          personId: existing.personId,
+          receiverPersonId: existing.receiverPersonId,
+          payeeIsNineOrg: existing.payeeIsNineOrg,
+          payeeNameFree: existing.payeeNameFree,
+          destinationOverride: existing.destinationOverride,
+          destinationValue: existing.destinationValue,
+          destinationType: existing.destinationType,
+          payeeNameSnapshot: existing.payeeNameSnapshot,
+          payeeDestinationSnapshot: existing.payeeDestinationSnapshot,
+          description: existing.description,
+          amountCents: serializeBigInt(existing.amountCents),
+          funding: existing.funding,
+          costCategory: existing.costCategory,
+          note: existing.note,
+          proofDocumentId: existing.proofDocumentId,
+        },
+      },
+    });
+    const updated = await tx.productionEntry.update({
+      where: { id: existing.id },
+      data: {
+        personId: resolvedPersonId,
+        receiverPersonId: resolvedReceiverId,
+        payeeIsNineOrg: receiverIsNineOrg,
+        payeeNameFree: resolvedPayeeFree,
+        destinationOverride,
+        destinationValue,
+        destinationType,
+        payeeNameSnapshot,
+        payeeDestinationSnapshot: payeeDestSnapshot,
+        payeeDestinationTypeSnapshot: payeeDestTypeSnapshot,
+        description,
+        amountCents,
+        funding: nextFunding,
+        costCategory: nextCostCategory,
+        note: cmd.note ? cmd.note.slice(0, 500) : null,
+        proofDocumentId: nextProofDocId,
+        revision: { increment: 1 },
+      },
+      select: { id: true, revision: true },
+    });
+    await recordProductionHistory(tx, session, {
+      showId: show.id,
+      teamId: operatingTeamId,
+      entryId: updated.id,
+      label,
+      detail: displayLabel,
+    });
+    await auditLog(tx, session, {
+      teamId: operatingTeamId,
+      action: 'production.entry.save',
+      entity: 'production-entry',
+      entityId: updated.id,
+      label: displayLabel,
+      after: { showId: show.id, kind, amountCents: serializeBigInt(amountCents), area: cmd.area },
+    });
+    return updated;
+  }
+
+  const created = await tx.productionEntry.create({
+    data: {
+      showId: show.id,
+      ownerTeamId: operatingTeamId,
+      requestId: cmd.requestId ?? null,
+      kind,
+      personId: resolvedPersonId,
+      receiverPersonId: resolvedReceiverId,
+      payeeIsNineOrg: receiverIsNineOrg,
+      payeeNameFree: resolvedPayeeFree,
+      destinationOverride,
+      destinationValue,
+      destinationType,
+      payeeNameSnapshot,
+      payeeDestinationSnapshot: payeeDestSnapshot,
+      payeeDestinationTypeSnapshot: payeeDestTypeSnapshot,
+      description,
+      amountCents,
+      funding: nextFunding,
+      costCategory: nextCostCategory,
+      nineResponsibilityConfirmed: Boolean(cmd.nineCost),
+      originArea: cmd.area,
+      note: cmd.note ? cmd.note.slice(0, 500) : null,
+      proofDocumentId: nextProofDocId,
+      createdByAccountId: session.accountId,
+      createdByPersonId: session.identity.personId,
+    },
+    select: { id: true, revision: true },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    entryId: created.id,
+    label,
+    detail: displayLabel,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.entry.save',
+    entity: 'production-entry',
+    entityId: created.id,
+    label: displayLabel,
+    after: { showId: show.id, kind, amountCents: serializeBigInt(amountCents), area: cmd.area },
+  });
+
+  return created;
+}
+
+export async function removeProductionEntry(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.entry.remove' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
+
+  requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+
+  const entry = show.productionEntries.find(
+    e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
+  );
+  if (!entry) throw new Problem(404, 'Lançamento indisponível.');
+  if (entry.revision !== cmd.entryRevision) throw changed();
+  if (activePaymentsOf(entry).length > 0 || !isExternalDue(toCalcInput(entry)) || entry.funding === 'REFUND') {
+    throw new Problem(409, 'Há um fato de pagamento informado ou o custo já foi retirado. Use a correção contextual.');
+  }
+
+  const trimmedNote = cmd.note.slice(0, 240);
+  await tx.productionEntry.update({
+    where: { id: entry.id },
+    data: {
+      removedAt: new Date(),
+      removedByAccountId: session.accountId,
+      removedNote: trimmedNote,
+      revision: { increment: 1 },
+    },
+  });
+
+  const label =
+    (session.identity.nineAdmin || cmd.area === 'financeiro') && hasTeamDelivery
+      ? 'Custo retirado após a entrega'
+      : 'Custo retirado da apuração';
+  const name = entryDisplayName(entry);
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    entryId: entry.id,
+    label,
+    detail: `${name} · ${trimmedNote}`,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.entry.remove',
+    entity: 'production-entry',
+    entityId: entry.id,
+    label: name,
+    reason: trimmedNote,
+  });
+
+  return { id: entry.id };
+}
+
+export async function deliverProduction(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.deliver' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const existing = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
+
+  if (existing && canOpenShowProduction(session.identity, session.teamId, authShow)) {
+    return { id: existing.id, alreadyDelivered: true };
+  }
+
+  const effectiveDeliverTeamId =
+    session.teamId !== null
+      ? session.teamId
+      : show.productionMode === 'INTERNAL'
+        ? show.productionTeamId
+        : null;
+
+  if (!canDeliverShowProduction(session.identity, session.teamId, authShow, false, effectiveDeliverTeamId)) {
+    throw new Problem(403, 'A entrega exige Produção atribuída à equipe, Show confirmado e perfil habilitado.');
+  }
+
+  const scopedEntries = show.productionEntries.filter(
+    e => e.ownerTeamId === operatingTeamId && e.removedAt === null,
+  );
+  const totals = computeProductionTotals(scopedEntries.map(toCalcInput));
+
+  const snapshotEntries = scopedEntries.map(e => {
+    const details = resolveEntryPaymentDetails(toDestSnapshotInput(e));
+    return {
+      id: e.id,
+      kind: e.kind,
+      nameAtDelivery: entryDisplayName(e),
+      receiverAtDelivery: details.recipientName || null,
+      destinationAtDelivery: details.recorded.destination || null,
+      description: e.description,
+      amountCents: serializeBigInt(e.amountCents),
+      funding: e.funding,
+      costCategory: e.costCategory,
+      note: e.note,
+      proofDocumentId: e.proofDocumentId,
+      proofName: e.proofDocument?.originalName ?? null,
+    };
+  });
+
+  const created = await tx.productionDelivery.create({
+    data: {
+      showId: show.id,
+      teamId: operatingTeamId,
+      deliveredByAccountId: session.accountId,
+      deliveredByPersonId: session.identity.personId,
+      knownCostCents: totals.costCents,
+      unknownCount: totals.unknownCount,
+      entryCount: scopedEntries.length,
+      snapshot: {
+        costCents: totals.costCents.toString(),
+        teamCents: totals.teamCents.toString(),
+        expensesCents: totals.expensesCents.toString(),
+        unknownCount: totals.unknownCount,
+        entries: snapshotEntries,
+      },
+    },
+    select: { id: true, deliveredAt: true },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    label: 'Prestação entregue ao Financeiro',
+    detail: `Custo conhecido: ${formatCents(totals.costCents)} (${scopedEntries.length} lançamento(s))`,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.deliver',
+    entity: 'production-delivery',
+    entityId: created.id,
+    label: show.title,
+    after: { showId: show.id, costCents: totals.costCents.toString(), entryCount: scopedEntries.length },
+  });
+
+  return { id: created.id, deliveredAt: created.deliveredAt.toISOString(), alreadyDelivered: false };
+}
+
+export async function importProductionTeam(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.team.import' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
+
+  requireCostEditor(session, authShow, 'producao', hasTeamDelivery);
+  if (show.productionMode !== 'INTERNAL' || show.productionTeamId !== operatingTeamId) {
+    throw new Problem(422, 'Registre individualmente o custo de responsabilidade da Nine.');
+  }
+  if (!show.effectiveDate) {
+    throw new Problem(422, 'Defina a data do show antes de reaproveitar equipe de um show anterior.');
+  }
+
+  const source = await loadShowForProduction(tx, cmd.sourceShowId);
+  if (!source || source.id === show.id || source.artistId !== show.artistId) {
+    throw new Problem(404, 'Equipe anterior indisponível neste escopo.');
+  }
+  const sourceAuth = toProductionAuthShow(source, today);
+  if (!canOpenShowProduction(session.identity, session.teamId, sourceAuth)) {
+    throw new Problem(404, 'Equipe anterior indisponível neste escopo.');
+  }
+  const isPrior =
+    Boolean(source.effectiveDate) &&
+    (source.effectiveDate! < show.effectiveDate ||
+      (source.effectiveDate === show.effectiveDate &&
+        Boolean(source.clockTime && show.clockTime && source.clockTime < show.clockTime)));
+  if (!isPrior) {
+    throw new Problem(422, 'Selecione um show anterior do mesmo artista.');
+  }
+
+  const requestedIds = [...new Set(cmd.entryIds)];
+  const sourceEntries = source.productionEntries.filter(
+    e => e.ownerTeamId === operatingTeamId && e.removedAt === null && e.kind === 'TEAM' && requestedIds.includes(e.id),
+  );
+  if (sourceEntries.length !== requestedIds.length) {
+    throw new Problem(422, 'Seleção de equipe indisponível (apenas integrantes da equipe podem ser reaproveitados).');
+  }
+
+  const occupied = new Set(
+    show.productionEntries
+      .filter(e => e.ownerTeamId === operatingTeamId && e.removedAt === null && e.kind === 'TEAM')
+      .map(e => e.personId ?? normalizeSearchText(e.payeeNameFree)),
+  );
+
+  const toAdd = sourceEntries.filter(e => !occupied.has(e.personId ?? normalizeSearchText(e.payeeNameFree)));
+  if (toAdd.length === 0) {
+    throw new Problem(422, 'As pessoas selecionadas já estão nesta equipe.');
+  }
+
+  const createdIds: string[] = [];
+  for (const item of toAdd) {
+    const created = await tx.productionEntry.create({
+      data: {
+        showId: show.id,
+        ownerTeamId: operatingTeamId,
+        kind: 'TEAM',
+        personId: item.personId,
+        payeeNameFree: item.personId ? null : item.payeeNameFree,
+        payeeNameSnapshot: item.person?.name ?? item.payeeNameFree ?? item.payeeNameSnapshot,
+        payeeDestinationSnapshot: item.person?.paymentDestination ?? null,
+        payeeDestinationTypeSnapshot: item.person?.paymentDestinationType ?? null,
+        description: item.description,
+        amountCents: cmd.copyAmounts ? item.amountCents : null,
+        funding: 'DUE',
+        costCategory: 'UNCLASSIFIED',
+        originArea: 'producao',
+        importedFromShowId: source.id,
+        importedFromEntryId: item.id,
+        createdByAccountId: session.accountId,
+        createdByPersonId: session.identity.personId,
+      },
+      select: { id: true },
+    });
+    createdIds.push(created.id);
+  }
+
+  const label =
+    session.identity.nineAdmin && hasTeamDelivery
+      ? 'Equipe complementada após a entrega'
+      : 'Pessoas reaproveitadas da equipe anterior';
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    label,
+    detail: `${createdIds.length} integrante(s) de ${source.title}`,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.team.import',
+    entity: 'show',
+    entityId: show.id,
+    label: show.title,
+    after: { sourceShowId: source.id, importedCount: createdIds.length, copyAmounts: cmd.copyAmounts },
+  });
+
+  return { importedIds: createdIds };
+}
+
+export async function registerProductionPerson(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.person.register' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
+
+  requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+
+  const dest = cleanDestination(cmd.destination, cmd.destinationType);
+
+  if (cmd.personId) {
+    const existing = await findAuthorizedPerson(tx, operatingTeamId, cmd.personId);
+    if (!existing) throw new Problem(404, 'Pessoa indisponível neste ambiente.');
+    await tx.person.update({
+      where: { id: existing.id },
+      data: {
+        paymentDestination: dest.destination,
+        paymentDestinationType: dest.destinationType,
+        paymentRevision: { increment: 1 },
+        paymentUpdatedAt: new Date(),
+        paymentUpdatedByAccountId: session.accountId,
+      },
+    });
+    await recordProductionHistory(tx, session, {
+      showId: show.id,
+      teamId: operatingTeamId,
+      label: 'Dados de recebimento atualizados',
+      detail: existing.name,
+    });
+    return { id: existing.id, name: existing.name };
+  }
+
+  const name = (cmd.name ?? '').trim();
+  if (!name) throw new Problem(422, 'Informe o nome da pessoa ou empresa.');
+  if (isNineOrgName(name)) throw new Problem(422, 'Selecione Nine Shows no cadastro institucional.');
+
+  const created = await tx.person.create({
+    data: {
+      name,
+      reference: cmd.reference ?? null,
+      ownerTeamId: operatingTeamId,
+      inEnvironment: true,
+      paymentDestination: dest.destination,
+      paymentDestinationType: dest.destinationType,
+      paymentUpdatedAt: dest.destination ? new Date() : null,
+      paymentUpdatedByAccountId: dest.destination ? session.accountId : null,
+    },
+    select: { id: true, name: true },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    label: 'Pessoa cadastrada em Produção',
+    detail: created.name,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.person.register',
+    entity: 'person',
+    entityId: created.id,
+    label: created.name,
+    after: { name: created.name, ownerTeamId: operatingTeamId },
+  });
+
+  return created;
+}
+
+export async function savePersonDestination(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.person.destination.save' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
+
+  requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
+
+  const existing = await findAuthorizedPerson(tx, operatingTeamId, cmd.personId);
+  if (!existing) throw new Problem(404, 'Destinatário indisponível para edição neste ambiente.');
+
+  const dest = cleanDestination(cmd.destination, cmd.destinationType);
+  if (
+    (existing.paymentDestination ?? null) === dest.destination &&
+    (existing.paymentDestinationType ?? null) === dest.destinationType
+  ) {
+    return { id: existing.id };
+  }
+
+  // G07 / PF-C01: altera APENAS o cadastro vigente de Person; nunca sobrescreve snapshots de lançamentos nem pagamentos históricos.
+  await tx.person.update({
+    where: { id: existing.id },
+    data: {
+      paymentDestination: dest.destination,
+      paymentDestinationType: dest.destinationType,
+      paymentRevision: { increment: 1 },
+      paymentUpdatedAt: new Date(),
+      paymentUpdatedByAccountId: session.accountId,
+    },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    label: 'Dados de recebimento atualizados',
+    detail: existing.name,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.person.destination.save',
+    entity: 'person',
+    entityId: existing.id,
+    label: existing.name,
+    before: {
+      paymentDestination: existing.paymentDestination,
+      paymentDestinationType: existing.paymentDestinationType,
+    },
+    after: {
+      paymentDestination: dest.destination,
+      paymentDestinationType: dest.destinationType,
+    },
+  });
+
+  return { id: existing.id };
+}
+
+export async function recordProductionResource(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.resource.record' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+    throw new Problem(403, 'Apenas Financeiro autorizado ou ADMIN Nine pode registrar recursos disponibilizados.');
+  }
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+
+  if (cmd.requestId) {
+    const existing = await tx.productionResource.findUnique({
+      where: { requestId: cmd.requestId },
+      select: { id: true, showId: true, teamId: true },
+    });
+    if (existing) {
+      if (existing.showId !== show.id || existing.teamId !== operatingTeamId) throw forbidden();
+      return { id: existing.id };
+    }
+  }
+
+  let amountCents: bigint | null = null;
+  let providedAt: string | null = null;
+  try {
+    amountCents = parseCents(cmd.amount, 'Valor do recurso');
+    providedAt = parseCivilDate(cmd.date, 'Data do recurso');
+  } catch (error) {
+    domainError(error);
+  }
+  if (!amountCents || amountCents <= 0n) {
+    throw new Problem(422, 'Informe um valor de recurso maior que zero.');
+  }
+  if (!providedAt) {
+    throw new Problem(422, 'Informe a data do recurso disponibilizado.');
+  }
+
+  const created = await tx.productionResource.create({
+    data: {
+      showId: show.id,
+      teamId: operatingTeamId,
+      requestId: cmd.requestId ?? null,
+      amountCents,
+      providedAt,
+      recipientName: cmd.recipientName ?? null,
+      note: cmd.note ? cmd.note.slice(0, 300) : null,
+      recordedByAccountId: session.accountId,
+      recordedByPersonId: session.identity.personId,
+    },
+    select: { id: true },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    label: 'Recurso disponibilizado registrado',
+    detail: `${formatCents(amountCents)}${cmd.recipientName ? ` · ${cmd.recipientName}` : ''}`,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.resource.record',
+    entity: 'production-resource',
+    entityId: created.id,
+    label: show.title,
+    after: { showId: show.id, amountCents: amountCents.toString(), providedAt },
+  });
+
+  return created;
+}
+
+// ============================================================================
+// Mutações de pagamento no Handoff Financeiro (estritamente FINANCE / ADMIN Nine)
+// ============================================================================
+
+async function recordPaymentInternal(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.payment.record' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+    throw new Problem(403, 'Registro de pagamentos é exclusivo do Financeiro autorizado ou ADMIN Nine.');
+  }
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const entry = show.productionEntries.find(
+    e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
+  );
+  if (!entry || !isExternalDue(toCalcInput(entry))) {
+    throw new Problem(422, 'Selecione um custo com pagamento ou reembolso a registrar.');
+  }
+
+  if (!cmd.paymentId && cmd.requestId) {
+    const existingByReq = await tx.productionPayment.findUnique({
+      where: { requestId: cmd.requestId },
+      select: { id: true, entryId: true },
+    });
+    if (existingByReq) {
+      if (existingByReq.entryId !== entry.id) throw forbidden();
+      return { id: existingByReq.id };
+    }
+  }
+
+  const prior = cmd.paymentId ? activePaymentsOf(entry).find(p => p.id === cmd.paymentId) ?? null : null;
+  if (cmd.paymentId && !prior) throw new Problem(404, 'Pagamento indisponível para correção.');
+
+  let amountCents: bigint | null = null;
+  let paidAt: string | null = null;
+  try {
+    amountCents = parseCents(cmd.amount, 'Valor pago');
+    paidAt = parseCivilDate(cmd.date, 'Data do pagamento');
+  } catch (error) {
+    domainError(error);
+  }
+  if (!amountCents || amountCents <= 0n) {
+    throw new Problem(422, 'Informe um valor pago maior que zero.');
+  }
+  if (!paidAt) {
+    throw new Problem(422, 'Informe a data em que o pagamento ocorreu.');
+  }
+  const currentBal = computeEntryBalance(toCalcInput(entry));
+  if (cmd.partial && (currentBal === null || amountCents >= currentBal)) {
+    throw new Problem(422, 'Para pagamento parcial, informe um valor menor que o saldo.');
+  }
+  if (prior && !cmd.note) {
+    throw new Problem(422, 'Informe o motivo da correção do registro.');
+  }
+
+  const payDetails = resolveEntryPaymentDetails(toDestSnapshotInput(entry));
+  const expectedName = payDetails.recipientName;
+  const recipientName = (cmd.recipientName ?? '').trim() || prior?.recipientName || expectedName;
+  const alreadyPaid = prior ? prior.alreadyPaid : cmd.alreadyPaid === true;
+
+  if (!recipientName || isNineOrgName(recipientName)) {
+    throw new Problem(422, 'Identifique quem recebeu efetivamente. A Nine não paga a si mesma.');
+  }
+  if (!prior && (entry.payeeIsNineOrg || isNineOrgName(expectedName)) && !alreadyPaid) {
+    throw new Problem(
+      422,
+      'Para um custo bancado pela Nine, registre apenas o pagamento já realizado ao destinatário externo.',
+    );
+  }
+
+  const divergence = Boolean(
+    expectedName &&
+      !entry.payeeIsNineOrg &&
+      !isNineOrgName(expectedName) &&
+      normalizeSearchText(recipientName) !== normalizeSearchText(expectedName),
+  );
+
+  let destinationSnapshot: string | null =
+    cmd.destination === undefined
+      ? (prior?.destinationSnapshot ?? (payDetails.recorded.destination || null))
+      : cmd.destination;
+  let destinationTypeSnapshot: string | null =
+    cmd.destinationType === undefined
+      ? (prior?.destinationTypeSnapshot ?? (destinationSnapshot ? (payDetails.recorded.destinationType || 'PIX') : null))
+      : cmd.destinationType;
+
+  if (!prior && payDetails.divergent) {
+    const choice = cmd.destinationChoice;
+    if (!choice || !['recorded', 'current', 'other'].includes(choice)) {
+      throw new Problem(422, 'Selecione ou informe o destino efetivo utilizado no pagamento.');
+    }
+    if (!cmd.destinationVersion || cmd.destinationVersion !== payDetails.version) {
+      throw new Problem(
+        409,
+        'Os dados de recebimento mudaram. Recarregue e confira o destino efetivo antes de registrar.',
+      );
+    }
+    if (choice === 'recorded' || choice === 'current') {
+      const picked = payDetails[choice];
+      if (cmd.destination !== undefined && (cmd.destination ?? '') !== picked.destination) {
+        throw new Problem(
+          422,
+          'O destino informado não corresponde à opção selecionada. Escolha "Outro destino efetivo" se pagou em outro dado.',
+        );
+      }
+      if (
+        picked.destination &&
+        cmd.destinationType !== undefined &&
+        cmd.destinationType &&
+        cmd.destinationType !== picked.destinationType
+      ) {
+        throw new Problem(
+          422,
+          'O meio informado não corresponde à opção selecionada. Escolha "Outro destino efetivo" se pagou por outro meio.',
+        );
+      }
+      destinationSnapshot = picked.destination || null;
+      destinationTypeSnapshot = picked.destination ? picked.destinationType || 'PIX' : null;
+    } else {
+      destinationSnapshot = (cmd.destination ?? '').trim() || null;
+      destinationTypeSnapshot = destinationSnapshot ? (cmd.destinationType || 'OTHER') : null;
+    }
+  }
+
+  if (prior) {
+    const updated = await tx.productionPayment.update({
+      where: { id: prior.id },
+      data: {
+        amountCents,
+        paidAt,
+        recipientName,
+        destinationSnapshot,
+        destinationTypeSnapshot,
+        divergence,
+        note: (cmd.note ?? prior.note)?.slice(0, 300) ?? null,
+        previousSnapshot: {
+          amountCents: prior.amountCents.toString(),
+          paidAt: prior.paidAt,
+          recipientName: prior.recipientName,
+          destination: prior.destinationSnapshot,
+          destinationType: prior.destinationTypeSnapshot,
+          note: prior.note,
+        },
+        revision: { increment: 1 },
+      },
+      select: { id: true },
+    });
+    await recordProductionHistory(tx, session, {
+      showId: show.id,
+      teamId: operatingTeamId,
+      entryId: entry.id,
+      label: 'Registro de pagamento corrigido',
+      detail: `${recipientName} · ${formatCents(amountCents)}`,
+    });
+    await auditLog(tx, session, {
+      teamId: operatingTeamId,
+      action: 'production.payment.record',
+      entity: 'production-payment',
+      entityId: updated.id,
+      label: recipientName,
+      after: { entryId: entry.id, amountCents: amountCents.toString(), corrected: true },
+    });
+    return updated;
+  }
+
+  const created = await tx.productionPayment.create({
+    data: {
+      entryId: entry.id,
+      requestId: cmd.requestId ?? null,
+      amountCents,
+      paidAt,
+      recipientName,
+      destinationSnapshot,
+      destinationTypeSnapshot,
+      alreadyPaid,
+      divergence,
+      note: cmd.note ? cmd.note.slice(0, 300) : null,
+      recordedByAccountId: session.accountId,
+      recordedByPersonId: session.identity.personId,
+    },
+    select: { id: true },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    entryId: entry.id,
+    label: divergence ? 'Pagamento registrado com divergência' : 'Pagamento registrado',
+    detail: `${recipientName} · ${formatCents(amountCents)}`,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.payment.record',
+    entity: 'production-payment',
+    entityId: created.id,
+    label: recipientName,
+    after: { entryId: entry.id, amountCents: amountCents.toString(), divergence, alreadyPaid },
+  });
+
+  return created;
+}
+
+export async function recordProductionPayment(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.payment.record' }>,
+) {
+  return recordPaymentInternal(tx, session, cmd);
+}
+
+export async function markProductionEntryPaid(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.payment.markPaid' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+    throw new Problem(403, 'Baixa de pagamento é exclusiva do Financeiro autorizado ou ADMIN Nine.');
+  }
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const entry = show.productionEntries.find(
+    e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
+  );
+  if (!entry || !isExternalDue(toCalcInput(entry))) {
+    throw new Problem(422, 'Selecione um custo com pagamento pendente.');
+  }
+  if (cmd.requestId) {
+    const existingByReq = await tx.productionPayment.findUnique({
+      where: { requestId: cmd.requestId },
+      select: { id: true, entryId: true },
+    });
+    if (existingByReq) {
+      if (existingByReq.entryId !== entry.id) throw forbidden();
+      return { id: existingByReq.id };
+    }
+  }
+
+  const quote = directPaymentQuoteForEntry({ ...toCalcInput(entry), ...toDestSnapshotInput(entry) });
+  const serialized = quote
+    ? JSON.stringify({
+        amountCents: quote.amountCents.toString(),
+        recipientName: quote.recipientName,
+        destination: quote.destination,
+        destinationType: quote.destinationType,
+      })
+    : null;
+  if (!quote || !serialized || serialized !== cmd.quote) {
+    throw new Problem(409, 'Confira o saldo, o destinatário e o destino atual antes de registrar.');
+  }
+
+  const amountStr = (Number(quote.amountCents) / 100).toFixed(2).replace('.', ',');
+  return recordPaymentInternal(tx, session, {
+    action: 'production.payment.record',
+    context: cmd.context,
+    showId: cmd.showId,
+    entryId: cmd.entryId,
+    requestId: cmd.requestId,
+    amount: amountStr,
+    date: cmd.date,
+    recipientName: quote.recipientName,
+    destination: quote.destination,
+    destinationType: quote.destinationType,
+    note: cmd.note ?? null,
+  });
+}
+
+export async function voidProductionPayment(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.payment.void' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  if (!show) throw missing();
+  const today = todaySaoPaulo();
+  const authShow = toProductionAuthShow(show, today);
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+    throw new Problem(403, 'Apenas Financeiro autorizado ou ADMIN Nine pode desfazer anotação de pagamento.');
+  }
+  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const entry = show.productionEntries.find(
+    e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
+  );
+  if (!entry) throw new Problem(404, 'Lançamento indisponível.');
+
+  const payment = activePaymentsOf(entry).find(p => p.id === cmd.paymentId);
+  if (!payment || payment.divergence) {
+    throw new Problem(409, 'Preserve pagamentos ocorridos com divergência para conciliação.');
+  }
+
+  const trimmedReason = cmd.note.slice(0, 240);
+  await tx.productionPayment.update({
+    where: { id: payment.id },
+    data: {
+      voidedAt: new Date(),
+      voidedByAccountId: session.accountId,
+      voidedReason: trimmedReason,
+      revision: { increment: 1 },
+    },
+  });
+
+  await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: operatingTeamId,
+    entryId: entry.id,
+    label: 'Anotação de pagamento desfeita',
+    detail: `${payment.recipientName} · ${trimmedReason}`,
+  });
+  await auditLog(tx, session, {
+    teamId: operatingTeamId,
+    action: 'production.payment.void',
+    entity: 'production-payment',
+    entityId: payment.id,
+    label: payment.recipientName,
+    reason: trimmedReason,
+  });
+
+  return { id: payment.id };
+}

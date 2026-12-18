@@ -30,6 +30,21 @@ const dateText = nullableText(16);
 const timeText = nullableText(10);
 const requestKey = z.string().trim().min(4).max(80);
 
+export const productionMode = z.enum(['UNASSIGNED', 'INTERNAL', 'EXTERNAL', 'NONE']);
+export const productionEntryKind = z.enum(['TEAM', 'EXPENSE']);
+export const productionCostFunding = z.enum(['DUE', 'NINE_PAID', 'REFUND', 'OTHER_PAID']);
+export const productionCostCategory = z.enum(['UNCLASSIFIED', 'OWN', 'LOGISTICS', 'EXTERNAL_CLIENT']);
+export const paymentDestinationType = z.enum(['PIX', 'OTHER']);
+export const contractEventKind = z.enum(['COMERCIAL', 'PRIVADO', 'FORMATURA', 'FESTIVAL', 'CORPORATIVO', 'CASAMENTO']);
+export const contractTopicKey = z.enum(['OBJECT', 'PRICE', 'BUYER', 'ARTIST', 'TECH', 'RIGHTS', 'CANCEL', 'FINAL', 'RIDER']);
+
+const contractClauseInput = z.strictObject({
+  key: z.string().trim().max(120).optional(),
+  group: contractTopicKey,
+  title: z.string().trim().min(1).max(160),
+  body: z.string().trim().min(1).max(4000),
+});
+
 const installmentRow = z.strictObject({
   source: z.enum(['amount', 'percent', 'saved']).default('amount'),
   amount: moneyText,
@@ -239,6 +254,193 @@ export const command = z.discriminatedUnion('action', [
   z.strictObject({
     ...action('unavailability.remove'), ...context, ...target,
     reason: nullableText(240),
+  }),
+
+  // E7.2 · Produção (UX-02B R2/R2.1, D06, PF01-PF04)
+  z.strictObject({
+    ...action('production.assign'), ...context,
+    showId: id,
+    showRevision: z.number().int().nonnegative(),
+    productionMode,
+    productionTeamId: id.nullable().optional(),
+    productionResponsiblePersonId: id.nullable().optional(),
+    financeMode: productionMode.optional(),
+    financeTeamId: id.nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('production.entry.save'), ...context,
+    showId: id,
+    area: z.enum(['producao', 'financeiro']).default('producao'),
+    entryId: id.nullable().optional(),
+    entryRevision: z.number().int().nonnegative().nullable().optional(),
+    requestId: requestKey.optional(),
+    kind: productionEntryKind,
+    personId: id.nullable().optional(),
+    personQuery: nullableText(160),
+    createPerson: z.boolean().optional(),
+    confirmNewPerson: z.boolean().optional(),
+    otherReceiver: z.boolean().optional(),
+    receiverId: id.nullable().optional(),
+    receiverIsNineOrg: z.boolean().optional(),
+    receiverQuery: nullableText(160),
+    saveReceiver: z.boolean().optional(),
+    destination: nullableText(240),
+    destinationType: paymentDestinationType.nullable().optional(),
+    destinationProvided: z.boolean().optional(),
+    updatePix: z.boolean().optional(),
+    description: nullableText(240),
+    amount: moneyText,
+    funding: productionCostFunding.optional(),
+    costCategory: productionCostCategory.optional(),
+    note: nullableText(1000),
+    proofDocumentId: id.nullable().optional(),
+    clearProof: z.boolean().optional(),
+    nineCost: z.boolean().optional(),
+  }),
+  z.strictObject({
+    ...action('production.entry.remove'), ...context,
+    showId: id,
+    area: z.enum(['producao', 'financeiro']).default('producao'),
+    entryId: id,
+    entryRevision: z.number().int().nonnegative(),
+    note: z.string().trim().min(1).max(500),
+  }),
+  z.strictObject({
+    ...action('production.deliver'), ...context,
+    showId: id,
+  }),
+  z.strictObject({
+    ...action('production.team.import'), ...context,
+    showId: id,
+    sourceShowId: id,
+    entryIds: z.array(id).min(1).max(60),
+    copyAmounts: z.boolean().default(false),
+  }),
+  z.strictObject({
+    ...action('production.person.register'), ...context,
+    showId: id,
+    area: z.enum(['producao', 'financeiro']).default('producao'),
+    requestId: requestKey.optional(),
+    personId: id.nullable().optional(),
+    name: nullableText(160),
+    reference: nullableText(160),
+    destination: nullableText(240),
+    destinationType: paymentDestinationType.nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('production.person.destination.save'), ...context,
+    showId: id,
+    area: z.enum(['producao', 'financeiro']).default('producao'),
+    personId: id,
+    destination: nullableText(240),
+    destinationType: paymentDestinationType.nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('production.resource.record'), ...context,
+    showId: id,
+    requestId: requestKey.optional(),
+    amount: z.string().trim().min(1).max(30),
+    date: z.string().trim().min(8).max(16),
+    recipientName: nullableText(160),
+    note: nullableText(500),
+  }),
+  z.strictObject({
+    ...action('production.payment.record'), ...context,
+    showId: id,
+    entryId: id,
+    paymentId: id.nullable().optional(),
+    requestId: requestKey.optional(),
+    amount: z.string().trim().min(1).max(30),
+    date: z.string().trim().min(8).max(16),
+    recipientName: nullableText(160),
+    destination: nullableText(240),
+    destinationType: paymentDestinationType.nullable().optional(),
+    destinationChoice: z.enum(['recorded', 'current', 'other']).nullable().optional(),
+    destinationVersion: nullableText(600),
+    partial: z.boolean().optional(),
+    alreadyPaid: z.boolean().optional(),
+    note: nullableText(500),
+  }),
+  z.strictObject({
+    ...action('production.payment.markPaid'), ...context,
+    showId: id,
+    entryId: id,
+    requestId: requestKey.optional(),
+    date: z.string().trim().min(8).max(16),
+    quote: z.string().trim().min(2).max(1000),
+    note: nullableText(500),
+  }),
+  z.strictObject({
+    ...action('production.payment.void'), ...context,
+    showId: id,
+    entryId: id,
+    paymentId: id,
+    onlyWrongRecord: z.literal(true),
+    note: z.string().trim().min(1).max(500),
+  }),
+
+  // E7.2 · Contratos R4 (D01-CON-01 V54–V59)
+  z.strictObject({
+    ...action('contract.draft.init'), ...context,
+    dealId: id,
+    templateId: id.nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('contract.draft.save'), ...context,
+    dealId: id,
+    revision: z.number().int().nonnegative(),
+    templateId: id.nullable().optional(),
+    templateVersionId: id.nullable().optional(),
+    syncCommercial: z.boolean().optional(),
+    applyTemplateClauses: z.boolean().optional(),
+    clauses: z.array(contractClauseInput).min(1).max(60),
+  }),
+  z.strictObject({
+    ...action('contract.version.issue'), ...context,
+    dealId: id,
+    revision: z.number().int().nonnegative(),
+    requestId: requestKey.optional(),
+  }),
+  z.strictObject({
+    ...action('contract.version.markSent'), ...context,
+    dealId: id,
+    versionId: id,
+    note: nullableText(240),
+  }),
+  z.strictObject({
+    ...action('contract.template.create'), ...context,
+    name: title,
+    eventKind: contractEventKind,
+    hint: nullableText(300),
+    clauses: z.array(contractClauseInput).min(1).max(60),
+  }),
+  z.strictObject({
+    ...action('contract.template.update'), ...context,
+    templateId: id,
+    revision: z.number().int().nonnegative(),
+    name: title,
+    eventKind: contractEventKind,
+    hint: nullableText(300),
+    clauses: z.array(contractClauseInput).min(1).max(60),
+  }),
+  z.strictObject({
+    ...action('contract.template.duplicate'), ...context,
+    templateId: id,
+    name: nullableText(160),
+  }),
+  z.strictObject({
+    ...action('contract.template.saveFromDraft'), ...context,
+    dealId: id,
+    name: title,
+    eventKind: contractEventKind,
+    hint: nullableText(300),
+    reviewedConfirmed: z.literal(true),
+  }),
+  z.strictObject({
+    ...action('contract.template.archive'), ...context,
+    templateId: id,
+    revision: z.number().int().nonnegative(),
+    active: z.boolean(),
   }),
 ]);
 

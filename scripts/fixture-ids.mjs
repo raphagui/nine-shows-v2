@@ -12,3 +12,11 @@ export const show = {
 };
 export const evidence = { confirmedSignal: key(95) };
 export const unavailability = { nineArtist: key(96) };
+export const contractTemplate = {
+  comercial: key(301),
+  privado: key(302),
+  formatura: key(303),
+  festival: key(304),
+  corporativo: key(305),
+  casamento: key(306),
+};

@@ -12,6 +12,12 @@ import {
   listCommercialFormOptions,
   listDeals,
 } from '@/server/commercial';
+import {
+  getContractTemplateDetail,
+  getDealContractWorkspace,
+  listContractTemplates,
+} from '@/server/contracts';
+import { getProductionShowDetail, listProductionShows } from '@/server/production';
 import { apply } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -73,6 +79,31 @@ export async function GET(req: NextRequest, context: Context) {
         if (!detail) throw missing();
         return json(detail);
       }
+      if (area === 'production') {
+        if (!record) {
+          return json(
+            await listProductionShows(tx, session, {
+              q: (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160),
+              artistId: req.nextUrl.searchParams.get('artistId') ?? undefined,
+              status: req.nextUrl.searchParams.get('status') ?? undefined,
+            }),
+          );
+        }
+        const detail = await getProductionShowDetail(tx, session, record);
+        if (!detail) throw missing();
+        return json(detail);
+      }
+      if (area === 'contracts' && record) {
+        const detail = await getDealContractWorkspace(tx, session, record);
+        if (!detail) throw missing();
+        return json(detail);
+      }
+      if (area === 'contract-templates') {
+        if (!record) return json(await listContractTemplates(tx, session));
+        const detail = await getContractTemplateDetail(tx, session, record);
+        if (!detail) throw missing();
+        return json(detail);
+      }
       const reader = Object.hasOwn(readers, area) ? readers[area as keyof typeof readers] : null;
       if (!reader) throw missing();
       if (!record) return json(await reader.list(tx, session, (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160)));
@@ -97,7 +128,7 @@ async function body(req: NextRequest) {
     const { done, value } = await stream.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 65536) {
+    if (size > 262144) {
       await stream.cancel();
       throw new Problem(413, 'Solicitação muito longa.');
     }

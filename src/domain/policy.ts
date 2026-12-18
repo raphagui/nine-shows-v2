@@ -28,11 +28,13 @@ export const actions = {
   artists: ['MANAGER', 'SELLER', 'PRODUCER', 'FINANCE', 'ARTIST'],
   agenda: ['MANAGER', 'SELLER', 'PRODUCER', 'FINANCE', 'ARTIST'],
   commercial: ['SELLER', 'MANAGER'],
+  production: ['MANAGER', 'PRODUCER', 'FINANCE', 'ARTIST'],
+  contractTemplates: [],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Area = keyof typeof actions;
 
-// R03 · Política papel + artista + ação (D03): cada ação comercial/agenda avalia
+// R03 · Política papel + artista + ação (D03): cada ação comercial/agenda/produção avalia
 // exclusivamente os vínculos cujo papel autoriza aquela ação específica.
 export const commercialActions = {
   'agenda.read': ['MANAGER', 'SELLER', 'PRODUCER', 'FINANCE', 'ARTIST'],
@@ -41,6 +43,10 @@ export const commercialActions = {
   'commercial.edit': ['SELLER', 'MANAGER'],
   'unavailability.manage': ['ARTIST'],
   'artist.commercial.edit': ['MANAGER'],
+  'production.read': ['MANAGER', 'PRODUCER', 'FINANCE', 'ARTIST'],
+  'production.assign': ['MANAGER'],
+  'production.operate': ['PRODUCER'],
+  'finance.handoff': ['FINANCE'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type CommercialAction = keyof typeof commercialActions;
@@ -227,4 +233,206 @@ export function contextAllowed(identity: Identity, participantTeamIds: readonly 
   if (!identity.active) return false;
   if (teamId === null) return identity.nineAdmin;
   return participantTeamIds.includes(teamId) && (identity.nineAdmin || membershipsAt(identity, teamId).length > 0);
+}
+
+// ============================================================================
+// E7.2 · Política de Produção (D03/D06/S32/S33/S70/B10) e Contratos R4 (D01-CON-01)
+// ============================================================================
+
+export type ProductionShowAuthSubject = {
+  id: string;
+  dealTeamId: string;
+  artistId: string;
+  artistPersonId: string | null;
+  artistTeamId: string;
+  confirmed: boolean;
+  phase: 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
+  productionMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';
+  productionTeamId: string | null;
+  productionResponsiblePersonId: string | null;
+  financeMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';
+  financeTeamId: string | null;
+};
+
+export function isProductionOpenPhase(phase: ProductionShowAuthSubject['phase']): boolean {
+  return phase === 'ACTIVE' || phase === 'HISTORICAL';
+}
+
+export function isShowInTeamScope(show: ProductionShowAuthSubject, teamId: string): boolean {
+  return (
+    show.artistTeamId === teamId ||
+    show.dealTeamId === teamId ||
+    show.productionTeamId === teamId ||
+    show.financeTeamId === teamId
+  );
+}
+
+export function canOpenShowProduction(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (!identity.active) return false;
+  if (identity.nineAdmin) {
+    if (teamId === null) return true;
+    return isShowInTeamScope(show, teamId);
+  }
+  if (!teamId) return false;
+  const links = membershipsAt(identity, teamId);
+  if (!links.length) return false;
+
+  // MANAGER: supervisiona shows confirmados (ou atribuíveis) de artistas sob seu papel MANAGER na equipe.
+  const managerArtists = artistsForAction(identity, teamId, 'production.assign');
+  if (managerArtists.includes(show.artistId) && isShowInTeamScope(show, teamId)) {
+    if (show.confirmed || show.productionTeamId === teamId) return true;
+  }
+
+  if (!show.confirmed) return false;
+
+  // PRODUCER: somente show confirmado cuja produção está sob sua equipe e atribuída à sua pessoa + escopo artístico PRODUCER.
+  const producerArtists = artistsForAction(identity, teamId, 'production.operate');
+  if (
+    producerArtists.includes(show.artistId) &&
+    (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
+    show.productionTeamId === teamId &&
+    show.productionResponsiblePersonId === identity.personId
+  ) {
+    return true;
+  }
+
+  // FINANCE: continuidade da prestação em shows confirmados no escopo artístico FINANCE da equipe.
+  const financeArtists = artistsForAction(identity, teamId, 'finance.handoff');
+  if (
+    financeArtists.includes(show.artistId) &&
+    (show.financeTeamId === teamId || show.productionTeamId === teamId || show.artistTeamId === teamId)
+  ) {
+    return true;
+  }
+
+  // ARTIST: consulta somente equipe própria em show confirmado com produção interna/da equipe (sem despesas, Pix ou valores).
+  const artistLinks = links.filter(l => l.role === 'ARTIST').flatMap(l => l.artists.map(a => a.artistId));
+  if (
+    show.artistPersonId === identity.personId &&
+    artistLinks.includes(show.artistId) &&
+    show.productionMode === 'INTERNAL' &&
+    show.productionTeamId === teamId
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function canAssignProduction(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (!identity.active) return false;
+  if (identity.nineAdmin) {
+    if (teamId === null) return true;
+    return isShowInTeamScope(show, teamId);
+  }
+  if (!teamId) return false;
+  const managerArtists = artistsForAction(identity, teamId, 'production.assign');
+  return managerArtists.includes(show.artistId) && isShowInTeamScope(show, teamId);
+}
+
+export function canEditShowProduction(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+  hasTeamDelivery: boolean,
+): boolean {
+  if (!identity.active || !show.confirmed || !isProductionOpenPhase(show.phase)) return false;
+  if (identity.nineAdmin) {
+    if (teamId === null) return true;
+    return isShowInTeamScope(show, teamId);
+  }
+  if (!teamId || hasTeamDelivery) return false;
+  const producerArtists = artistsForAction(identity, teamId, 'production.operate');
+  return (
+    producerArtists.includes(show.artistId) &&
+    (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
+    show.productionTeamId === teamId &&
+    show.productionResponsiblePersonId === identity.personId
+  );
+}
+
+export function canDeliverShowProduction(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+  hasTeamDelivery: boolean,
+  effectiveTeamId: string | null,
+): boolean {
+  if (hasTeamDelivery || !effectiveTeamId) return false;
+  if (!canEditShowProduction(identity, teamId, show, hasTeamDelivery)) return false;
+  if (show.productionTeamId !== effectiveTeamId) return false;
+  if (show.productionMode === 'INTERNAL') {
+    return show.productionResponsiblePersonId !== null;
+  }
+  if (show.productionMode === 'EXTERNAL') {
+    return true;
+  }
+  return false;
+}
+
+export function canOpenShowFinanceHandoff(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (!identity.active || !show.confirmed) return false;
+  if (identity.nineAdmin) {
+    if (teamId === null) return true;
+    return isShowInTeamScope(show, teamId);
+  }
+  if (!teamId) return false;
+  const financeArtists = artistsForAction(identity, teamId, 'finance.handoff');
+  return (
+    financeArtists.includes(show.artistId) &&
+    (show.financeTeamId === teamId || show.productionTeamId === teamId || show.artistTeamId === teamId)
+  );
+}
+
+export function canEditShowFinanceHandoff(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (!canOpenShowFinanceHandoff(identity, teamId, show)) return false;
+  return isProductionOpenPhase(show.phase);
+}
+
+export function isArtistOnlyProductionView(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+): boolean {
+  if (identity.nineAdmin || !teamId) return false;
+  const links = membershipsAt(identity, teamId);
+  const nonArtistCanOpen =
+    artistsForAction(identity, teamId, 'production.assign').includes(show.artistId) ||
+    (artistsForAction(identity, teamId, 'production.operate').includes(show.artistId) &&
+      show.productionTeamId === teamId &&
+      show.productionResponsiblePersonId === identity.personId) ||
+    artistsForAction(identity, teamId, 'finance.handoff').includes(show.artistId);
+  if (nonArtistCanOpen) return false;
+  return links.some(l => l.role === 'ARTIST') && show.artistPersonId === identity.personId;
+}
+
+// D01-CON-01 V57-V59: manutenção de modelos de contrato é exclusiva de ADMIN Nine (não conceder a vendedor por inferência).
+export function canManageContractTemplates(identity: Identity): boolean {
+  return identity.active && identity.nineAdmin;
+}
+
+// R03 + D01-CON-01: gerar/editar/emitir/baixar minuta contratual comum do acordo exige escopo integral do acordo.
+export function canManageContractForDeal(
+  identity: Identity,
+  teamId: string | null,
+  deal: DealAuthSubject,
+): boolean {
+  if (!identity.active) return false;
+  return canManageAgreementScope(identity, teamId, deal);
 }

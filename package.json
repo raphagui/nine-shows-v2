@@ -20,7 +20,7 @@
     "db:diff": "node --env-file=.env.local scripts/migrate.mjs diff",
     "db:verify-ddl": "node --env-file=.env.local scripts/verify-ddl.mjs",
     "db:seed": "node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts",
-    "test:unit": "node --import tsx --test tests/policy.test.ts tests/commercial.test.ts",
+    "test:unit": "node --import tsx --test tests/policy.test.ts tests/commercial.test.ts tests/production.test.ts tests/contracts.test.ts",
     "test:http": "node --env-file=.env.local --test tests/http.test.mjs",
     "test:browser": "node --env-file=.env.local --test tests/browser.test.mjs",
     "test:web": "node --env-file=.env.local scripts/test-web.mjs"

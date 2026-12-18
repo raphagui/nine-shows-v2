@@ -34,16 +34,22 @@ import {
   canActOnArtist,
   canEditShowLocal,
   canManageAgreementScope,
+  canManageContractForDeal,
   canManageUnavailability,
+  canOpenShowFinanceHandoff,
+  canOpenShowProduction,
   canReadDeal,
   canReadOwnDealHistory,
   canReadShowCommercial,
   canSeeAgendaShow,
+  isArtistOnlyProductionView,
   type DealAuthSubject,
 } from '@/domain/policy';
+import { resolveProductionStatus } from '@/domain/production';
 import type { Session } from './access';
 import { participant } from './catalog';
 import { changed, forbidden, missing, Problem } from './problems';
+import { listProductionShows, toProductionAuthShow } from './production';
 
 type Tx = Prisma.TransactionClient;
 
@@ -1912,6 +1918,18 @@ export async function listAgenda(
         (canOpenCommercial || (isOwnArtist && confirmed))
           ? serializeBigInt(show.pricingComposition === 'GLOBAL' ? show.priceCents : show.feeCents)
           : null;
+      const canOpenProduction = canOpenShowProduction(
+        session.identity,
+        session.teamId,
+        toProductionAuthShow(
+          {
+            ...show,
+            deal: { teamId: show.deal.teamId },
+            artist: { personId: show.artist.personId },
+          },
+          today,
+        ),
+      );
       return {
         id: show.id,
         dealId: show.dealId,
@@ -1931,6 +1949,7 @@ export async function listAgenda(
         statusKey,
         ownerName: show.deal.owner.name,
         canOpenCommercial,
+        canOpenProduction,
         ownFeeCents,
         radarCount: radarAlerts.length,
         radarAlerts: radarAlerts.map(a => ({
@@ -2107,12 +2126,23 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
       shows: {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
-          artist: { select: { id: true, name: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true } },
+          artist: { select: { id: true, name: true, personId: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true } },
           artistTeam: { select: { id: true, name: true } },
           venue: true,
+          productionDeliveries: { select: { teamId: true } },
         },
       },
       installments: { orderBy: { position: 'asc' } },
+      contractDraft: {
+        select: { id: true, revision: true, updatedAt: true },
+      },
+      contractVersions: {
+        orderBy: { version: 'desc' },
+        take: 6,
+        include: {
+          document: { select: { id: true, originalName: true, mimeType: true, byteSize: true, sha256: true } },
+        },
+      },
       evidences: {
         orderBy: [{ recordedAt: 'desc' }, { id: 'asc' }],
         include: {
@@ -2199,6 +2229,23 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
     createdByName: deal.createdBy.name,
     fullDealVisible,
     canEditAgreement,
+    canManageContract: fullDealVisible && canManageContractForDeal(session.identity, session.teamId, authDeal),
+    contractSummary: fullDealVisible
+      ? {
+          hasDraft: Boolean(deal.contractDraft),
+          draftUpdatedAt: deal.contractDraft?.updatedAt.toISOString() ?? null,
+          versionCount: deal.contractVersions.length,
+          latestVersion: deal.contractVersions[0]
+            ? {
+                id: deal.contractVersions[0].id,
+                versionNumber: deal.contractVersions[0].version,
+                issuedAt: deal.contractVersions[0].issuedAt.toISOString(),
+                sentAt: deal.contractVersions[0].sentDeclaredAt?.toISOString() ?? null,
+                document: deal.contractVersions[0].document,
+              }
+            : null,
+        }
+      : null,
     priceMode: deal.priceMode,
     packageComposition: deal.packageComposition,
     packageTotalCents: fullDealVisible ? serializeBigInt(deal.packageTotalCents) : null,
@@ -2245,6 +2292,17 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         radarPool,
       );
       const unavail = evaluateUnavailability(show, unavailRows);
+      const prodAuthShow = toProductionAuthShow(
+        {
+          ...show,
+          deal: { teamId: deal.teamId },
+          artist: { personId: show.artist.personId },
+        },
+        today,
+      );
+      const prodTeamKey = session.teamId ?? show.productionTeamId ?? show.artistTeamId;
+      const prodDelivered = show.productionDeliveries.some(d => d.teamId === prodTeamKey);
+      const prodStatus = resolveProductionStatus(show.productionMode, prodDelivered);
       return {
         id: show.id,
         revision: show.revision,
@@ -2259,6 +2317,9 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         effectiveDate: show.effectiveDate,
         durationMinutes: show.durationMinutes,
         priorCommercialDate: show.priorCommercialDate,
+        canOpenProduction: canOpenShowProduction(session.identity, session.teamId, prodAuthShow),
+        productionMode: show.productionMode,
+        productionStatusLabel: prodStatus.label,
         venue: show.venue
           ? {
               id: show.venue.id,
@@ -2483,8 +2544,10 @@ export async function listCommercialFormOptions(tx: Tx, session: Session) {
 export async function getHomeDashboard(tx: Tx, session: Session) {
   const canAgenda = canAct(session.identity, session.teamId, 'agenda.read');
   const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
+  const canProduction = canAct(session.identity, session.teamId, 'production.read');
   const agendaData = canAgenda ? await listAgenda(tx, session) : { items: [], unavailabilities: [], artists: [] };
   const dealsData = canCommercial ? await listDeals(tx, session) : null;
+  const productionData = canProduction ? await listProductionShows(tx, session) : null;
   const today = todaySaoPaulo();
 
   const upcoming = agendaData.items
@@ -2493,6 +2556,7 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
   const pendingConfirmations = dealsData
     ? dealsData.items.filter(d => d.statusKey === 'NEGOTIATION' || d.statusKey === 'PARTIAL').slice(0, 5)
     : [];
+  const productionShows = productionData ? productionData.items.slice(0, 5) : [];
 
   return {
     today,
@@ -2502,9 +2566,13 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
       unavailabilities: agendaData.unavailabilities.length,
       dealsConfirmedValueCents: dealsData?.summary.confirmedValueCents ?? null,
       dealsConfirmedValueIncomplete: dealsData?.summary.confirmedValueIncomplete ?? false,
+      productionTotal: productionData?.summary.total ?? 0,
+      productionOpen: productionData?.summary.inProduction ?? 0,
+      productionDelivered: productionData?.summary.delivered ?? 0,
     },
     upcoming,
     pendingConfirmations,
+    productionShows,
   };
 }
 
@@ -2547,7 +2615,7 @@ export async function getOwnCommercialHistory(tx: Tx, session: Session) {
 
 export async function authorizeDocumentDownload(tx: Tx, session: Session, documentId: string) {
   const doc = await tx.privateDocument.findFirst({
-    where: { id: documentId, deal: { team: participant } },
+    where: { id: documentId },
     include: {
       deal: {
         select: {
@@ -2555,16 +2623,61 @@ export async function authorizeDocumentDownload(tx: Tx, session: Session, docume
           commercialOrigin: true,
           ownerPersonId: true,
           createdByPersonId: true,
+          team: { select: { organization: { select: { participates: true } } } },
           shows: { select: { id: true, artistId: true, artistTeamId: true } },
+        },
+      },
+      show: {
+        select: {
+          id: true,
+          artistId: true,
+          artistTeamId: true,
+          confirmedEvidenceId: true,
+          phase: true,
+          commercialDate: true,
+          productionMode: true,
+          productionTeamId: true,
+          productionResponsiblePersonId: true,
+          financeMode: true,
+          financeTeamId: true,
+          artist: { select: { personId: true } },
+          deal: {
+            select: {
+              teamId: true,
+              team: { select: { organization: { select: { participates: true } } } },
+            },
+          },
         },
       },
     },
   });
   if (!doc) return null;
+
+  if (doc.kind === 'PRODUCTION_PROOF') {
+    if (!doc.show || !doc.show.deal.team.organization.participates) return null;
+    const today = todaySaoPaulo();
+    const authShow = toProductionAuthShow(doc.show, today);
+    // Artista nunca acessa comprovantes de despesa; exige Produção (não artista) ou Financeiro/ADMIN autorizado.
+    if (isArtistOnlyProductionView(session.identity, session.teamId, authShow)) return null;
+    const allowed =
+      canOpenShowProduction(session.identity, session.teamId, authShow) ||
+      canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
+    if (!allowed) return null;
+    return {
+      id: doc.id,
+      originalName: doc.originalName,
+      mimeType: doc.mimeType,
+      byteSize: doc.byteSize,
+      sha256: doc.sha256,
+      storageKey: doc.storageKey,
+    };
+  }
+
+  if (!doc.deal || !doc.deal.team.organization.participates) return null;
   const authDeal = toAuthDeal(doc.deal);
   if (!canReadDeal(session.identity, session.teamId, authDeal)) return null;
-  // E71-R03: documento binário comum do acordo não pode ser segmentado por apresentação.
-  // Por padrão exige escopo integral do acordo (ou ADMIN Nine), mesmo em confirmação parcial ou antes de vincular evidência.
+  // E71-R03 + D01-CON-01: documento binário comum do acordo (contrato assinado, sinal ou minuta PDF)
+  // não pode ser segmentado por apresentação — exige escopo integral do acordo (ou ADMIN Nine).
   const fullDealVisible =
     session.identity.nineAdmin ||
     (doc.deal.shows.length > 0 &&

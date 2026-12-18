@@ -5,17 +5,27 @@ import {
   allowedArtists,
   artistsForAction,
   canActOnArtist,
+  canAssignProduction,
+  canDeliverShowProduction,
+  canEditShowFinanceHandoff,
   canEditShowLocal,
+  canEditShowProduction,
   canManageAgreementScope,
+  canManageContractForDeal,
+  canManageContractTemplates,
   canManageUnavailability,
+  canOpenShowFinanceHandoff,
+  canOpenShowProduction,
   canReadDeal,
   canReadOwnDealHistory,
   canReadShowCommercial,
   canSeeAgendaShow,
   contextAllowed,
   historicalScope,
+  isArtistOnlyProductionView,
   type DealAuthSubject,
   type Identity,
+  type ProductionShowAuthSubject,
 } from '../src/domain/policy';
 
 const seller: Identity = { personId: 'p', nineAdmin: false, active: true, memberships: [
@@ -117,4 +127,87 @@ test('D01-DISPONIBILIDADE/S82: somente próprio Artista ou ADMIN Nine gerem indi
   assert.equal(canManageUnavailability(adminUser, null, 'sol', 'p-sol'), true);
   assert.equal(canSeeAgendaShow(artistUser, 'nine', 'nine', { id: 's1', artistId: 'sol', artistTeamId: 'nine' }), true);
   assert.equal(canSeeAgendaShow(artistUser, 'nine', 'nine', { id: 's2', artistId: 'lua', artistTeamId: 'nine' }), false);
+});
+
+test('E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, financeiro e gestão separados', () => {
+  const producerA: Identity = {
+    personId: 'prod-a', active: true, nineAdmin: false,
+    memberships: [{ teamId: 'nine', role: 'PRODUCER', active: true, artists: [{ artistId: 'sol' }] }],
+  };
+  const producerB: Identity = {
+    personId: 'prod-b', active: true, nineAdmin: false,
+    memberships: [{ teamId: 'nine', role: 'PRODUCER', active: true, artists: [{ artistId: 'sol' }] }],
+  };
+  const artistUser: Identity = {
+    personId: 'p-sol', active: true, nineAdmin: false,
+    memberships: [{ teamId: 'nine', role: 'ARTIST', active: true, artists: [{ artistId: 'sol' }] }],
+  };
+  const financeUser: Identity = {
+    personId: 'fin', active: true, nineAdmin: false,
+    memberships: [{ teamId: 'nine', role: 'FINANCE', active: true, artists: [{ artistId: 'sol' }] }],
+  };
+  const managerUser: Identity = {
+    personId: 'mgr', active: true, nineAdmin: false,
+    memberships: [{ teamId: 'nine', role: 'MANAGER', active: true, artists: [{ artistId: 'sol' }] }],
+  };
+  const show: ProductionShowAuthSubject = {
+    id: 'sh1', dealTeamId: 'nine', artistId: 'sol', artistPersonId: 'p-sol', artistTeamId: 'nine',
+    confirmed: true, phase: 'ACTIVE', productionMode: 'INTERNAL', productionTeamId: 'nine',
+    productionResponsiblePersonId: 'prod-a', financeMode: 'INTERNAL', financeTeamId: 'nine',
+  };
+
+  assert.equal(canOpenShowProduction(producerA, 'nine', show), true);
+  assert.equal(canEditShowProduction(producerA, 'nine', show, false), true);
+  assert.equal(canEditShowProduction(producerA, 'nine', show, true), false);
+  assert.equal(canDeliverShowProduction(producerA, 'nine', show, false, 'nine'), true);
+  assert.equal(canOpenShowFinanceHandoff(producerA, 'nine', show), false);
+
+  // Outro produtor não atribuído ao show não acessa nem edita
+  assert.equal(canOpenShowProduction(producerB, 'nine', show), false);
+  assert.equal(canEditShowProduction(producerB, 'nine', show, false), false);
+
+  // Artista abre em visão restrita (somente equipe), sem edição nem financeiro
+  assert.equal(canOpenShowProduction(artistUser, 'nine', show), true);
+  assert.equal(isArtistOnlyProductionView(artistUser, 'nine', show), true);
+  assert.equal(canEditShowProduction(artistUser, 'nine', show, false), false);
+  assert.equal(canOpenShowFinanceHandoff(artistUser, 'nine', show), false);
+
+  // Financeiro acessa handoff e continua após entrega, mas não edita na área de produção nem atribui
+  assert.equal(canOpenShowFinanceHandoff(financeUser, 'nine', show), true);
+  assert.equal(canEditShowFinanceHandoff(financeUser, 'nine', show), true);
+  assert.equal(canAssignProduction(financeUser, 'nine', show), false);
+  assert.equal(canEditShowProduction(financeUser, 'nine', show, false), false);
+
+  // Gestão atribui responsabilidade e acompanha, sem operar custos diretamente nem abrir financeiro
+  assert.equal(canAssignProduction(managerUser, 'nine', show), true);
+  assert.equal(canOpenShowProduction(managerUser, 'nine', show), true);
+  assert.equal(canEditShowProduction(managerUser, 'nine', show, false), false);
+  assert.equal(canOpenShowFinanceHandoff(managerUser, 'nine', show), false);
+
+  // Show cancelado bloqueia edição de produção e financeiro, mantendo consulta histórica
+  const canceledShow: ProductionShowAuthSubject = { ...show, phase: 'CANCELED' };
+  assert.equal(canOpenShowProduction(producerA, 'nine', canceledShow), true);
+  assert.equal(canEditShowProduction(producerA, 'nine', canceledShow, false), false);
+  assert.equal(canEditShowFinanceHandoff(financeUser, 'nine', canceledShow), false);
+});
+
+test('E7.2 Contratos R4 (D01-CON-01 / R03): modelos exclusivos ADMIN Nine e minuta exige escopo integral do acordo', () => {
+  const admin: Identity = { ...seller, nineAdmin: true };
+  assert.equal(canManageContractTemplates(admin), true);
+  assert.equal(canManageContractTemplates(seller), false);
+  assert.equal(allowed(admin, 'nine', 'contractTemplates'), true);
+  assert.equal(allowed(seller, 'nine', 'contractTemplates'), false);
+
+  const mixedDeal: DealAuthSubject = {
+    teamId: 'nine', commercialOrigin: 'NINE', ownerPersonId: 'p', createdByPersonId: 'p',
+    shows: [
+      { id: 's1', artistId: 'sol', artistTeamId: 'nine' },
+      { id: 's2', artistId: 'lua', artistTeamId: 'nine' },
+    ],
+  };
+  const singleDeal: DealAuthSubject = { ...mixedDeal, shows: [mixedDeal.shows[0]] };
+  // Vendedor 'p' só tem SELLER para 'sol': pode gerar contrato no acordo simples, mas NUNCA no pacote misto parcial
+  assert.equal(canManageContractForDeal(seller, 'nine', singleDeal), true);
+  assert.equal(canManageContractForDeal(seller, 'nine', mixedDeal), false);
+  assert.equal(canManageContractForDeal(admin, 'nine', mixedDeal), true);
 });

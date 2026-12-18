@@ -16,25 +16,49 @@ enum Role {
 }
 
 model Person {
-  id           String @id @default(uuid()) @db.Char(36)
-  name         String @db.VarChar(160)
-  inEnvironment Boolean @default(false)
-  reference    String? @db.VarChar(160)
-  account      Account?
-  memberships  Membership[]
-  artists      Artist[]
-  wallet       WalletGrant[]
-  authored     HistoricalFact[] @relation("CommercialAuthor")
-  rights       HistoricalFact[] @relation("EconomicBeneficiary")
-  origins      LegacyIdentity[]
-  ownedDeals   Deal[] @relation("DealOwner")
-  createdDeals Deal[] @relation("DealCreator")
-  termRevisions DealTermRevision[] @relation("TermRevisionActorPerson")
-  uploadedDocs PrivateDocument[] @relation("DocumentUploaderPerson")
-  recordedEvidences CommercialEvidence[] @relation("EvidenceRecorderPerson")
-  evidenceScopesAdded EvidenceScope[] @relation("EvidenceScopeAdder")
-  unavailabilitiesCreated ArtistUnavailability[] @relation("UnavailabilityCreatorPerson")
+  id                        String @id @default(uuid()) @db.Char(36)
+  name                      String @db.VarChar(160)
+  inEnvironment             Boolean @default(false)
+  reference                 String? @db.VarChar(160)
+  ownerTeamId               String? @db.Char(36)
+  ownerTeam                 Team? @relation("PersonOwnerTeam", fields: [ownerTeamId], references: [id], onDelete: Restrict)
+  paymentDestination        String? @db.VarChar(180)
+  paymentDestinationType    String? @db.VarChar(20)
+  paymentUpdatedAt          DateTime? @db.DateTime(3)
+  paymentUpdatedByAccountId String? @db.Char(36)
+  paymentUpdatedByAccount   Account? @relation("PersonPaymentUpdater", fields: [paymentUpdatedByAccountId], references: [id], onDelete: Restrict)
+  paymentRevision           Int @default(0)
+  account                   Account?
+  memberships               Membership[]
+  artists                   Artist[]
+  wallet                    WalletGrant[]
+  authored                  HistoricalFact[] @relation("CommercialAuthor")
+  rights                    HistoricalFact[] @relation("EconomicBeneficiary")
+  origins                   LegacyIdentity[]
+  ownedDeals                Deal[] @relation("DealOwner")
+  createdDeals              Deal[] @relation("DealCreator")
+  termRevisions             DealTermRevision[] @relation("TermRevisionActorPerson")
+  uploadedDocs              PrivateDocument[] @relation("DocumentUploaderPerson")
+  recordedEvidences         CommercialEvidence[] @relation("EvidenceRecorderPerson")
+  evidenceScopesAdded       EvidenceScope[] @relation("EvidenceScopeAdder")
+  unavailabilitiesCreated   ArtistUnavailability[] @relation("UnavailabilityCreatorPerson")
+  responsibleShows          Show[] @relation("ShowProductionResponsible")
+  productionTeamEntries     ProductionEntry[] @relation("ProductionEntryPerson")
+  productionReceiverEntries ProductionEntry[] @relation("ProductionEntryReceiver")
+  productionEntriesCreated  ProductionEntry[] @relation("ProductionEntryCreatorPerson")
+  productionEntryRevisions  ProductionEntryRevision[] @relation("ProductionEntryRevisionActorPerson")
+  productionDeliveries      ProductionDelivery[] @relation("ProductionDeliveryPerson")
+  productionResourcesRecipient ProductionResource[] @relation("ProductionResourceRecipient")
+  productionResourcesRecorded ProductionResource[] @relation("ProductionResourceRecorderPerson")
+  productionPaymentsRecipient ProductionPayment[] @relation("ProductionPaymentRecipient")
+  productionPaymentsRecorded ProductionPayment[] @relation("ProductionPaymentRecorderPerson")
+  productionHistoryEvents   ProductionHistoryEvent[] @relation("ProductionHistoryActorPerson")
+  contractTemplatesCreated  ContractTemplate[] @relation("ContractTemplateCreatorPerson")
+  contractTemplateVersionsCreated ContractTemplateVersion[] @relation("ContractTemplateVersionCreatorPerson")
+  dealContractDraftsUpdated DealContractDraft[] @relation("DealContractDraftUpdaterPerson")
+  contractDocVersionsIssued ContractDocumentVersion[] @relation("ContractDocVersionIssuerPerson")
   @@index([name])
+  @@index([ownerTeamId])
 }
 
 model Account {
@@ -54,13 +78,28 @@ model Account {
   recordedEvidences CommercialEvidence[] @relation("EvidenceRecorderAccount")
   unavailabilitiesCreated ArtistUnavailability[] @relation("UnavailabilityCreatorAccount")
   unavailabilitiesRemoved ArtistUnavailability[] @relation("UnavailabilityRemoverAccount")
+  personPaymentsUpdated Person[] @relation("PersonPaymentUpdater")
+  productionEntriesCreated ProductionEntry[] @relation("ProductionEntryCreatorAccount")
+  productionEntriesRemoved ProductionEntry[] @relation("ProductionEntryRemoverAccount")
+  productionEntryRevisions ProductionEntryRevision[] @relation("ProductionEntryRevisionActorAccount")
+  productionDeliveries ProductionDelivery[] @relation("ProductionDeliveryAccount")
+  productionResourcesRecorded ProductionResource[] @relation("ProductionResourceRecorderAccount")
+  productionPaymentsRecorded ProductionPayment[] @relation("ProductionPaymentRecorderAccount")
+  productionPaymentsVoided ProductionPayment[] @relation("ProductionPaymentVoiderAccount")
+  productionHistoryEvents ProductionHistoryEvent[] @relation("ProductionHistoryActorAccount")
+  contractTemplatesCreated ContractTemplate[] @relation("ContractTemplateCreatorAccount")
+  contractTemplateVersionsCreated ContractTemplateVersion[] @relation("ContractTemplateVersionCreatorAccount")
+  dealContractDraftsUpdated DealContractDraft[] @relation("DealContractDraftUpdaterAccount")
+  contractDocVersionsIssued ContractDocumentVersion[] @relation("ContractDocVersionIssuerAccount")
+  contractDocVersionsSent ContractDocumentVersion[] @relation("ContractDocVersionSenderAccount")
 }
 
 model Organization {
-  id            String @id @default(uuid()) @db.Char(36)
-  name          String @db.VarChar(160)
-  participates  Boolean @default(false)
-  teams         Team[]
+  id                String @id @default(uuid()) @db.Char(36)
+  name              String @db.VarChar(160)
+  participates      Boolean @default(false)
+  teams             Team[]
+  contractTemplates ContractTemplate[]
   @@index([participates, name])
 }
 
@@ -78,6 +117,13 @@ model Team {
   facts        HistoricalFact[]
   deals        Deal[]
   artistShows  Show[] @relation("ShowArtistTeam")
+  ownedPeople  Person[] @relation("PersonOwnerTeam")
+  productionShows Show[] @relation("ShowProductionTeam")
+  financeShows Show[] @relation("ShowFinanceTeam")
+  productionEntries ProductionEntry[]
+  productionDeliveries ProductionDelivery[]
+  productionResources ProductionResource[]
+  productionHistoryEvents ProductionHistoryEvent[]
   @@unique([organizationId, name])
 }
 
@@ -298,6 +344,8 @@ enum SignalCheckStatus {
 enum DocumentKind {
   CONTRACT_SIGNED
   SIGNAL_PROOF
+  PRODUCTION_PROOF
+  CONTRACT_DRAFT_PDF
 }
 
 model Deal {
@@ -326,6 +374,8 @@ model Deal {
   evidences             CommercialEvidence[]
   termRevisions         DealTermRevision[]
   documents             PrivateDocument[]
+  contractDraft         DealContractDraft?
+  contractVersions      ContractDocumentVersion[]
   @@index([teamId, createdAt])
   @@index([ownerPersonId, createdAt])
   @@index([createdByPersonId, createdAt])
@@ -333,64 +383,81 @@ model Deal {
 }
 
 model Show {
-  id                       String @id @default(uuid()) @db.Char(36)
-  dealId                   String @db.Char(36)
-  deal                     Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
-  artistId                 String @db.Char(36)
-  artist                   Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
-  artistTeamId             String @db.Char(36)
-  artistTeam               Team @relation("ShowArtistTeam", fields: [artistTeamId], references: [id], onDelete: Restrict)
-  venueId                  String? @db.Char(36)
-  venue                    Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict)
-  title                    String @db.VarChar(160)
-  commercialDate           String? @db.Char(10)
-  clockTime                String? @db.Char(5)
-  overnight                Boolean @default(false)
-  effectiveDate            String? @db.Char(10)
-  durationMinutes          Int?
-  city                     String? @db.VarChar(120)
-  region                   String? @db.VarChar(100)
-  country                  String? @db.VarChar(80)
-  phase                    ShowPhase @default(ACTIVE)
-  priorCommercialDate      String? @db.Char(10)
-  priorClockTime           String? @db.Char(5)
-  priorOvernight           Boolean @default(false)
-  confirmedEvidenceId      String? @db.Char(36)
-  confirmedEvidence        CommercialEvidence? @relation("ShowConfirmation", fields: [confirmedEvidenceId], references: [id], onDelete: Restrict)
-  confirmedAt              DateTime? @db.DateTime(3)
-  pricingComposition       PricingComposition @default(GLOBAL)
-  priceCents               BigInt?
-  feeCents                 BigInt?
-  logisticsCents           BigInt?
-  minimumFeeRefCents       BigInt?
-  belowMinimumAcknowledged Boolean @default(false)
-  riderTitle               String? @db.VarChar(160)
-  riderText                String? @db.Text
-  riderCustomized          Boolean @default(false)
-  exclusivityActive        Boolean @default(false)
-  exclusivityScope         String? @db.VarChar(160)
-  exclusivityStart         String? @db.Char(10)
-  exclusivityEnd           String? @db.Char(10)
-  exclusivityNote          String? @db.Text
-  soundcheckActive         Boolean @default(false)
-  soundcheckDate           String? @db.Char(10)
-  soundcheckTime           String? @db.Char(5)
-  soundcheckNote           String? @db.Text
-  rehearsalActive          Boolean @default(false)
-  rehearsalDate            String? @db.Char(10)
-  rehearsalTime            String? @db.Char(5)
-  rehearsalNote            String? @db.Text
-  revision                 Int @default(0)
-  createdAt                DateTime @default(now()) @db.DateTime(3)
-  updatedAt                DateTime @updatedAt @db.DateTime(3)
-  evidenceScopes           EvidenceScope[]
-  termRevisions            DealTermRevision[]
+  id                            String @id @default(uuid()) @db.Char(36)
+  dealId                        String @db.Char(36)
+  deal                          Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  artistId                      String @db.Char(36)
+  artist                        Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  artistTeamId                  String @db.Char(36)
+  artistTeam                    Team @relation("ShowArtistTeam", fields: [artistTeamId], references: [id], onDelete: Restrict)
+  venueId                       String? @db.Char(36)
+  venue                         Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  title                         String @db.VarChar(160)
+  commercialDate                String? @db.Char(10)
+  clockTime                     String? @db.Char(5)
+  overnight                     Boolean @default(false)
+  effectiveDate                 String? @db.Char(10)
+  durationMinutes               Int?
+  city                          String? @db.VarChar(120)
+  region                        String? @db.VarChar(100)
+  country                       String? @db.VarChar(80)
+  phase                         ShowPhase @default(ACTIVE)
+  priorCommercialDate           String? @db.Char(10)
+  priorClockTime                String? @db.Char(5)
+  priorOvernight                Boolean @default(false)
+  confirmedEvidenceId           String? @db.Char(36)
+  confirmedEvidence             CommercialEvidence? @relation("ShowConfirmation", fields: [confirmedEvidenceId], references: [id], onDelete: Restrict)
+  confirmedAt                   DateTime? @db.DateTime(3)
+  pricingComposition            PricingComposition @default(GLOBAL)
+  priceCents                    BigInt?
+  feeCents                      BigInt?
+  logisticsCents                BigInt?
+  minimumFeeRefCents            BigInt?
+  belowMinimumAcknowledged      Boolean @default(false)
+  riderTitle                    String? @db.VarChar(160)
+  riderText                     String? @db.Text
+  riderCustomized               Boolean @default(false)
+  exclusivityActive             Boolean @default(false)
+  exclusivityScope              String? @db.VarChar(160)
+  exclusivityStart              String? @db.Char(10)
+  exclusivityEnd                String? @db.Char(10)
+  exclusivityNote               String? @db.Text
+  soundcheckActive              Boolean @default(false)
+  soundcheckDate                String? @db.Char(10)
+  soundcheckTime                String? @db.Char(5)
+  soundcheckNote                String? @db.Text
+  rehearsalActive               Boolean @default(false)
+  rehearsalDate                 String? @db.Char(10)
+  rehearsalTime                 String? @db.Char(5)
+  rehearsalNote                 String? @db.Text
+  productionMode                ProductionAssignmentMode @default(UNASSIGNED)
+  productionResponsiblePersonId String? @db.Char(36)
+  productionResponsiblePerson   Person? @relation("ShowProductionResponsible", fields: [productionResponsiblePersonId], references: [id], onDelete: Restrict)
+  productionTeamId              String? @db.Char(36)
+  productionTeam                Team? @relation("ShowProductionTeam", fields: [productionTeamId], references: [id], onDelete: Restrict)
+  financeMode                   ProductionAssignmentMode @default(UNASSIGNED)
+  financeTeamId                 String? @db.Char(36)
+  financeTeam                   Team? @relation("ShowFinanceTeam", fields: [financeTeamId], references: [id], onDelete: Restrict)
+  revision                      Int @default(0)
+  createdAt                     DateTime @default(now()) @db.DateTime(3)
+  updatedAt                     DateTime @updatedAt @db.DateTime(3)
+  evidenceScopes                EvidenceScope[]
+  termRevisions                 DealTermRevision[]
+  privateDocuments              PrivateDocument[]
+  productionEntries             ProductionEntry[] @relation("ProductionEntryShow")
+  importedProductionEntries     ProductionEntry[] @relation("ProductionEntryImportSource")
+  productionDeliveries          ProductionDelivery[]
+  productionResources           ProductionResource[]
+  productionHistoryEvents       ProductionHistoryEvent[]
   @@index([dealId])
   @@index([artistId, commercialDate])
   @@index([artistId, effectiveDate])
   @@index([commercialDate])
   @@index([artistTeamId, commercialDate])
   @@index([confirmedEvidenceId])
+  @@index([productionTeamId, productionMode])
+  @@index([productionResponsiblePersonId])
+  @@index([financeTeamId])
 }
 
 model DealInstallment {
@@ -426,23 +493,28 @@ model DealTermRevision {
 }
 
 model PrivateDocument {
-  id                  String @id @default(uuid()) @db.Char(36)
-  dealId              String @db.Char(36)
-  deal                Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
-  kind                DocumentKind
-  version             Int @default(1)
-  originalName        String @db.VarChar(180)
-  mimeType            String @db.VarChar(100)
-  byteSize            Int
-  sha256              String @db.Char(64)
-  storageKey          String @unique @db.VarChar(200)
-  uploadedByAccountId String @db.Char(36)
-  uploadedByAccount   Account @relation("DocumentUploaderAccount", fields: [uploadedByAccountId], references: [id], onDelete: Restrict)
-  uploadedByPersonId  String @db.Char(36)
-  uploadedByPerson    Person @relation("DocumentUploaderPerson", fields: [uploadedByPersonId], references: [id], onDelete: Restrict)
-  uploadedAt          DateTime @default(now()) @db.DateTime(3)
-  evidences           CommercialEvidence[]
+  id                       String @id @default(uuid()) @db.Char(36)
+  dealId                   String @db.Char(36)
+  deal                     Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  showId                   String? @db.Char(36)
+  show                     Show? @relation(fields: [showId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind                     DocumentKind
+  version                  Int @default(1)
+  originalName             String @db.VarChar(180)
+  mimeType                 String @db.VarChar(100)
+  byteSize                 Int
+  sha256                   String @db.Char(64)
+  storageKey               String @unique @db.VarChar(200)
+  uploadedByAccountId      String @db.Char(36)
+  uploadedByAccount        Account @relation("DocumentUploaderAccount", fields: [uploadedByAccountId], references: [id], onDelete: Restrict)
+  uploadedByPersonId       String @db.Char(36)
+  uploadedByPerson         Person @relation("DocumentUploaderPerson", fields: [uploadedByPersonId], references: [id], onDelete: Restrict)
+  uploadedAt               DateTime @default(now()) @db.DateTime(3)
+  evidences                CommercialEvidence[]
+  productionProofEntries   ProductionEntry[] @relation("ProductionEntryProof")
+  contractDocumentVersions ContractDocumentVersion[]
   @@index([dealId, kind, version])
+  @@index([showId, kind])
 }
 
 model CommercialEvidence {
@@ -505,4 +577,299 @@ model ArtistUnavailability {
   removalReason      String? @db.VarChar(240)
   revision           Int @default(0)
   @@index([artistId, date, active])
+}
+
+// ============================================================================
+// E7.2 · Produção (UX-02B R2/R2.1 + D06/PF) e Contratos R4 (D01-CON-01 V59)
+// ============================================================================
+
+enum ProductionAssignmentMode {
+  UNASSIGNED
+  INTERNAL
+  EXTERNAL
+  NONE
+}
+
+enum ProductionEntryKind {
+  TEAM
+  EXPENSE
+}
+
+enum ProductionCostFunding {
+  DUE
+  NINE_PAID
+  REFUND
+  OTHER_PAID
+}
+
+enum ProductionCostCategory {
+  UNCLASSIFIED
+  OWN
+  LOGISTICS
+  EXTERNAL_CLIENT
+}
+
+enum ContractEventKind {
+  COMERCIAL
+  PRIVADO
+  FORMATURA
+  FESTIVAL
+  CORPORATIVO
+  CASAMENTO
+}
+
+model ProductionEntry {
+  id                           String @id @default(uuid()) @db.Char(36)
+  requestId                    String? @unique @db.VarChar(80)
+  showId                       String @db.Char(36)
+  show                         Show @relation("ProductionEntryShow", fields: [showId], references: [id], onDelete: Restrict)
+  ownerTeamId                  String @db.Char(36)
+  ownerTeam                    Team @relation(fields: [ownerTeamId], references: [id], onDelete: Restrict)
+  kind                         ProductionEntryKind
+  personId                     String? @db.Char(36)
+  person                       Person? @relation("ProductionEntryPerson", fields: [personId], references: [id], onDelete: Restrict)
+  receiverPersonId             String? @db.Char(36)
+  receiverPerson               Person? @relation("ProductionEntryReceiver", fields: [receiverPersonId], references: [id], onDelete: Restrict)
+  payeeIsNineOrg               Boolean @default(false)
+  payeeNameFree                String? @db.VarChar(160)
+  description                  String @db.VarChar(160)
+  amountCents                  BigInt?
+  funding                      ProductionCostFunding @default(DUE)
+  costCategory                 ProductionCostCategory @default(UNCLASSIFIED)
+  destinationOverride          Boolean @default(false)
+  destinationValue             String? @db.VarChar(180)
+  destinationType              String? @db.VarChar(20)
+  payeeNameSnapshot            String? @db.VarChar(160)
+  payeeDestinationSnapshot     String? @db.VarChar(180)
+  payeeDestinationTypeSnapshot String? @db.VarChar(20)
+  note                         String? @db.VarChar(500)
+  proofDocumentId              String? @db.Char(36)
+  proofDocument                PrivateDocument? @relation("ProductionEntryProof", fields: [proofDocumentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  nineResponsibilityConfirmed  Boolean @default(false)
+  originArea                   String @db.VarChar(20)
+  importedFromShowId           String? @db.Char(36)
+  importedFromShow             Show? @relation("ProductionEntryImportSource", fields: [importedFromShowId], references: [id], onDelete: Restrict)
+  importedFromEntryId          String? @db.Char(36)
+  createdByAccountId           String @db.Char(36)
+  createdByAccount             Account @relation("ProductionEntryCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId            String @db.Char(36)
+  createdByPerson              Person @relation("ProductionEntryCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt                    DateTime @default(now()) @db.DateTime(3)
+  updatedAt                    DateTime @updatedAt @db.DateTime(3)
+  removedAt                    DateTime? @db.DateTime(3)
+  removedByAccountId           String? @db.Char(36)
+  removedByAccount             Account? @relation("ProductionEntryRemoverAccount", fields: [removedByAccountId], references: [id], onDelete: Restrict)
+  removedNote                  String? @db.VarChar(240)
+  revision                     Int @default(0)
+  revisions                    ProductionEntryRevision[]
+  payments                     ProductionPayment[]
+  historyEvents                ProductionHistoryEvent[]
+  @@index([showId, ownerTeamId, removedAt])
+  @@index([personId])
+  @@index([receiverPersonId])
+  @@index([proofDocumentId])
+}
+
+model ProductionEntryRevision {
+  id               String @id @default(uuid()) @db.Char(36)
+  entryId          String @db.Char(36)
+  entry            ProductionEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  version          Int
+  area             String @db.VarChar(20)
+  actorAccountId   String @db.Char(36)
+  actorAccount     Account @relation("ProductionEntryRevisionActorAccount", fields: [actorAccountId], references: [id], onDelete: Restrict)
+  actorPersonId    String @db.Char(36)
+  actorPerson      Person @relation("ProductionEntryRevisionActorPerson", fields: [actorPersonId], references: [id], onDelete: Restrict)
+  previousSnapshot Json
+  at               DateTime @default(now()) @db.DateTime(3)
+  @@unique([entryId, version])
+  @@index([entryId, at])
+}
+
+model ProductionDelivery {
+  id                   String @id @default(uuid()) @db.Char(36)
+  showId               String @db.Char(36)
+  show                 Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  teamId               String @db.Char(36)
+  team                 Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  deliveredByAccountId String @db.Char(36)
+  deliveredByAccount   Account @relation("ProductionDeliveryAccount", fields: [deliveredByAccountId], references: [id], onDelete: Restrict)
+  deliveredByPersonId  String @db.Char(36)
+  deliveredByPerson    Person @relation("ProductionDeliveryPerson", fields: [deliveredByPersonId], references: [id], onDelete: Restrict)
+  deliveredAt          DateTime @default(now()) @db.DateTime(3)
+  knownCostCents       BigInt
+  unknownCount         Int
+  entryCount           Int
+  snapshot             Json
+  @@unique([showId, teamId])
+  @@index([teamId, deliveredAt])
+}
+
+model ProductionResource {
+  id                  String @id @default(uuid()) @db.Char(36)
+  requestId           String? @unique @db.VarChar(80)
+  showId              String @db.Char(36)
+  show                Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  teamId              String @db.Char(36)
+  team                Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  amountCents         BigInt
+  providedAt          String @db.Char(10)
+  recipientPersonId   String? @db.Char(36)
+  recipientPerson     Person? @relation("ProductionResourceRecipient", fields: [recipientPersonId], references: [id], onDelete: Restrict)
+  recipientName       String? @db.VarChar(160)
+  note                String? @db.VarChar(300)
+  recordedByAccountId String @db.Char(36)
+  recordedByAccount   Account @relation("ProductionResourceRecorderAccount", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  recordedByPersonId  String @db.Char(36)
+  recordedByPerson    Person @relation("ProductionResourceRecorderPerson", fields: [recordedByPersonId], references: [id], onDelete: Restrict)
+  recordedAt          DateTime @default(now()) @db.DateTime(3)
+  @@index([showId, teamId])
+}
+
+model ProductionPayment {
+  id                      String @id @default(uuid()) @db.Char(36)
+  requestId               String? @unique @db.VarChar(80)
+  entryId                 String @db.Char(36)
+  entry                   ProductionEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  amountCents             BigInt
+  paidAt                  String @db.Char(10)
+  alreadyPaid             Boolean @default(false)
+  recipientPersonId       String? @db.Char(36)
+  recipientPerson         Person? @relation("ProductionPaymentRecipient", fields: [recipientPersonId], references: [id], onDelete: Restrict)
+  recipientName           String @db.VarChar(160)
+  destinationSnapshot     String? @db.VarChar(180)
+  destinationTypeSnapshot String? @db.VarChar(20)
+  divergence              Boolean @default(false)
+  note                    String? @db.VarChar(300)
+  recordedByAccountId     String @db.Char(36)
+  recordedByAccount       Account @relation("ProductionPaymentRecorderAccount", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  recordedByPersonId      String @db.Char(36)
+  recordedByPerson        Person @relation("ProductionPaymentRecorderPerson", fields: [recordedByPersonId], references: [id], onDelete: Restrict)
+  recordedAt              DateTime @default(now()) @db.DateTime(3)
+  voidedAt                DateTime? @db.DateTime(3)
+  voidedByAccountId       String? @db.Char(36)
+  voidedByAccount         Account? @relation("ProductionPaymentVoiderAccount", fields: [voidedByAccountId], references: [id], onDelete: Restrict)
+  voidedReason            String? @db.VarChar(240)
+  previousSnapshot        Json?
+  revision                Int @default(0)
+  @@index([entryId, voidedAt])
+  @@index([recipientPersonId])
+}
+
+model ProductionHistoryEvent {
+  id             String @id @default(uuid()) @db.Char(36)
+  showId         String @db.Char(36)
+  show           Show @relation(fields: [showId], references: [id], onDelete: Restrict)
+  teamId         String? @db.Char(36)
+  team           Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  entryId        String? @db.Char(36)
+  entry          ProductionEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  label          String @db.VarChar(160)
+  detail         String? @db.VarChar(300)
+  actorAccountId String @db.Char(36)
+  actorAccount   Account @relation("ProductionHistoryActorAccount", fields: [actorAccountId], references: [id], onDelete: Restrict)
+  actorPersonId  String @db.Char(36)
+  actorPerson    Person @relation("ProductionHistoryActorPerson", fields: [actorPersonId], references: [id], onDelete: Restrict)
+  at             DateTime @default(now()) @db.DateTime(3)
+  @@index([showId, at])
+  @@index([entryId, at])
+}
+
+model ContractTemplate {
+  id                 String @id @default(uuid()) @db.Char(36)
+  organizationId     String @db.Char(36)
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  slug               String? @db.VarChar(80)
+  name               String @db.VarChar(120)
+  eventKind          ContractEventKind
+  hint               String? @db.VarChar(240)
+  active             Boolean @default(true)
+  currentVersion     Int @default(1)
+  revision           Int @default(0)
+  createdByAccountId String @db.Char(36)
+  createdByAccount   Account @relation("ContractTemplateCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId  String @db.Char(36)
+  createdByPerson    Person @relation("ContractTemplateCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  updatedAt          DateTime @updatedAt @db.DateTime(3)
+  versions           ContractTemplateVersion[]
+  drafts             DealContractDraft[]
+  documentVersions   ContractDocumentVersion[]
+  @@unique([organizationId, name])
+  @@unique([organizationId, slug])
+  @@index([organizationId, active, eventKind])
+}
+
+model ContractTemplateVersion {
+  id                 String @id @default(uuid()) @db.Char(36)
+  templateId         String @db.Char(36)
+  template           ContractTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  version            Int
+  nameSnapshot       String @db.VarChar(120)
+  eventKind          ContractEventKind
+  clauses            Json
+  createdByAccountId String @db.Char(36)
+  createdByAccount   Account @relation("ContractTemplateVersionCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId  String @db.Char(36)
+  createdByPerson    Person @relation("ContractTemplateVersionCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  drafts             DealContractDraft[]
+  documentVersions   ContractDocumentVersion[]
+  @@unique([templateId, version])
+  @@index([templateId, version])
+}
+
+model DealContractDraft {
+  id                    String @id @default(uuid()) @db.Char(36)
+  dealId                String @unique @db.Char(36)
+  deal                  Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  templateId            String? @db.Char(36)
+  template              ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  templateVersionId     String? @db.Char(36)
+  templateVersion       ContractTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  templateNameSnapshot  String @db.VarChar(120)
+  templateVersionNumber Int
+  eventKind             ContractEventKind
+  clauses               Json
+  commercialFingerprint String @db.Char(64)
+  commercialSnapshot    Json
+  revision              Int @default(0)
+  updatedByAccountId    String @db.Char(36)
+  updatedByAccount      Account @relation("DealContractDraftUpdaterAccount", fields: [updatedByAccountId], references: [id], onDelete: Restrict)
+  updatedByPersonId     String @db.Char(36)
+  updatedByPerson       Person @relation("DealContractDraftUpdaterPerson", fields: [updatedByPersonId], references: [id], onDelete: Restrict)
+  updatedAt             DateTime @updatedAt @db.DateTime(3)
+  @@index([templateId])
+}
+
+model ContractDocumentVersion {
+  id                      String @id @default(uuid()) @db.Char(36)
+  requestId               String @unique @db.VarChar(80)
+  dealId                  String @db.Char(36)
+  deal                    Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  version                 Int
+  templateId              String? @db.Char(36)
+  template                ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  templateVersionId       String? @db.Char(36)
+  templateVersion         ContractTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  templateNameSnapshot    String @db.VarChar(120)
+  templateVersionNumber   Int
+  eventKind               ContractEventKind
+  contentHash             String @db.Char(64)
+  commercialFingerprint   String @db.Char(64)
+  snapshot                Json
+  documentId              String @db.Char(36)
+  document                PrivateDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sentDeclaredAt          DateTime? @db.DateTime(3)
+  sentDeclaredChannel     String? @db.VarChar(80)
+  sentDeclaredByAccountId String? @db.Char(36)
+  sentDeclaredByAccount   Account? @relation("ContractDocVersionSenderAccount", fields: [sentDeclaredByAccountId], references: [id], onDelete: Restrict)
+  issuedByAccountId       String @db.Char(36)
+  issuedByAccount         Account @relation("ContractDocVersionIssuerAccount", fields: [issuedByAccountId], references: [id], onDelete: Restrict)
+  issuedByPersonId        String @db.Char(36)
+  issuedByPerson          Person @relation("ContractDocVersionIssuerPerson", fields: [issuedByPersonId], references: [id], onDelete: Restrict)
+  issuedAt                DateTime @default(now()) @db.DateTime(3)
+  @@unique([dealId, version])
+  @@index([dealId, issuedAt])
+  @@index([documentId])
 }

@@ -10,6 +10,7 @@ const expected = [
   '202612170002_person_reference',
   '202612170003_access_revision',
   '202612170004_e7_1_commercial_agenda',
+  '202612180005_e7_2_production_contracts',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -96,8 +97,35 @@ try {
     await assert.rejects(db.query(
       "INSERT INTO DealInstallment (id,dealId,position,amountCents,percentUnits) VALUES ('e7000000-0000-4000-8000-000000000018','e7000000-0000-4000-8000-000000000013',1,-100,NULL)",
     ), { errno: 4025 });
+    // E7.2 CHECK constraints (errno 4025)
+    const [prodEntryTable] = await db.query('SHOW CREATE TABLE ProductionEntry');
+    assert.match(prodEntryTable['Create Table'], /ProductionEntry_amount_check/);
+    const [prodPayTable] = await db.query('SHOW CREATE TABLE ProductionPayment');
+    assert.match(prodPayTable['Create Table'], /ProductionPayment_positive_check/);
+    const [prodResTable] = await db.query('SHOW CREATE TABLE ProductionResource');
+    assert.match(prodResTable['Create Table'], /ProductionResource_positive_check/);
+    const [privDocTable] = await db.query('SHOW CREATE TABLE PrivateDocument');
+    assert.match(privDocTable['Create Table'], /PrivateDocument_production_proof_check/);
+    await db.query(
+      "INSERT INTO `Show` (id,dealId,artistId,artistTeamId,title,commercialDate,clockTime,overnight,effectiveDate,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000013','e7000000-0000-4000-8000-000000000011','e7000000-0000-4000-8000-000000000010','Show prova E7.2','2027-02-10','21:00',0,'2027-02-10',NOW(3))",
+    );
+    await assert.rejects(db.query(
+      "INSERT INTO PrivateDocument (id,dealId,showId,kind,originalName,mimeType,byteSize,sha256,storageKey,uploadedByAccountId,uploadedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000020','e7000000-0000-4000-8000-000000000013',NULL,'PRODUCTION_PROOF','nota.pdf','application/pdf',10,REPEAT('a',64),'aa/e7000000-0000-4000-8000-000000000020.pdf','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO ProductionEntry (id,showId,ownerTeamId,kind,description,amountCents,originArea,createdByAccountId,createdByPersonId,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000021','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010','EXPENSE','Negativo',-1,'PRODUCTION','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001',NOW(3))",
+    ), { errno: 4025 });
+    await db.query(
+      "INSERT INTO ProductionEntry (id,showId,ownerTeamId,kind,description,amountCents,originArea,createdByAccountId,createdByPersonId,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000022','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010','EXPENSE','Valido',1000,'PRODUCTION','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001',NOW(3))",
+    );
+    await assert.rejects(db.query(
+      "INSERT INTO ProductionPayment (id,entryId,amountCents,paidAt,recipientName,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000023','e7000000-0000-4000-8000-000000000022',0,'2027-02-10','Pessoa', 'e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO ProductionResource (id,showId,teamId,amountCents,providedAt,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000024','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010',0,'2027-02-10','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
   }
-  console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97 exercitados (rejeições errno 4025 verificadas).');
+  console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).');
   console.log('Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.');
 } finally {
   await db.end();

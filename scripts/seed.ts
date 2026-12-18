@@ -1,7 +1,8 @@
 import { database } from '../src/server/db';
 import { passwordHash } from '../src/server/auth';
 import { withAuthority } from '../src/server/authority';
-import { key, workspace, artist, client, venue, deal, show, evidence, unavailability } from './fixture-ids.mjs';
+import { DEFAULT_CONTRACT_TEMPLATES } from '../src/domain/contracts';
+import { key, workspace, artist, client, venue, deal, show, evidence, unavailability, contractTemplate } from './fixture-ids.mjs';
 
 const password = process.env.E7_FIXTURE_PASSWORD;
 if (!/^[a-f0-9]{40}$/.test(password ?? '') || !password) throw new Error('Use a senha sintética gerada por npm run db:local.');
@@ -351,6 +352,76 @@ try {
           createdByPersonId: key(103),
         },
       });
+    }
+
+    // E7.2 fixtures sintéticos idempotentes (sem alterar contagens E7.0/E7.1 nem sobrescrever edições)
+    await tx.person.updateMany({
+      where: { id: key(150), paymentDestination: null },
+      data: { paymentDestination: 'alex.palco@pix.example', paymentDestinationType: 'PIX' },
+    });
+    await tx.person.updateMany({
+      where: { id: key(102), paymentDestination: null },
+      data: { paymentDestination: 'elisa.prod@pix.example', paymentDestinationType: 'PIX' },
+    });
+    await tx.show.updateMany({
+      where: { id: show.confirmed, productionMode: 'UNASSIGNED' },
+      data: {
+        productionMode: 'INTERNAL',
+        productionTeamId: workspace.nine,
+        productionResponsiblePersonId: key(102),
+        financeMode: 'INTERNAL',
+        financeTeamId: workspace.nine,
+      },
+    });
+    await tx.show.updateMany({
+      where: { id: show.external, productionMode: 'UNASSIGNED' },
+      data: {
+        productionMode: 'EXTERNAL',
+        productionTeamId: workspace.external,
+        financeMode: 'EXTERNAL',
+        financeTeamId: workspace.external,
+      },
+    });
+
+    // E7.2 · 6 modelos-base contextuais de Contratos R4 (escopo organizacional Nine)
+    const templateIds: Record<string, string> = {
+      COMERCIAL: contractTemplate.comercial,
+      PRIVADO: contractTemplate.privado,
+      FORMATURA: contractTemplate.formatura,
+      FESTIVAL: contractTemplate.festival,
+      CORPORATIVO: contractTemplate.corporativo,
+      CASAMENTO: contractTemplate.casamento,
+    };
+    for (const seedTpl of DEFAULT_CONTRACT_TEMPLATES) {
+      const tplId = templateIds[seedTpl.eventKind];
+      const existingTpl = await tx.contractTemplate.findUnique({ where: { id: tplId } });
+      if (!existingTpl) {
+        await tx.contractTemplate.create({
+          data: {
+            id: tplId,
+            organizationId: key(1),
+            slug: seedTpl.slug,
+            name: seedTpl.name,
+            eventKind: seedTpl.eventKind,
+            hint: seedTpl.hint,
+            active: true,
+            currentVersion: 1,
+            createdByAccountId: key(200),
+            createdByPersonId: key(100),
+          },
+        });
+        await tx.contractTemplateVersion.create({
+          data: {
+            templateId: tplId,
+            version: 1,
+            nameSnapshot: seedTpl.name,
+            eventKind: seedTpl.eventKind,
+            clauses: seedTpl.clauses as unknown as object[],
+            createdByAccountId: key(200),
+            createdByPersonId: key(100),
+          },
+        });
+      }
     }
   });
   console.log('Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.');

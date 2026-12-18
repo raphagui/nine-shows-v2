@@ -25,6 +25,30 @@ import {
   updateShowLocation,
   updateShowSchedule,
 } from './commercial';
+import {
+  archiveContractTemplate,
+  createContractTemplate,
+  duplicateContractTemplate,
+  initDealContractDraft,
+  issueContractDocumentVersion,
+  markContractVersionSent,
+  saveDealContractDraft,
+  saveDraftAsContractTemplate,
+  updateContractTemplate,
+} from './contracts';
+import {
+  assignProduction,
+  deliverProduction,
+  importProductionTeam,
+  markProductionEntryPaid,
+  recordProductionPayment,
+  recordProductionResource,
+  registerProductionPerson,
+  removeProductionEntry,
+  savePersonDestination,
+  saveProductionEntry,
+  voidProductionPayment,
+} from './production';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -299,6 +323,46 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       return createUnavailability(tx, session, cmd);
     case 'unavailability.remove':
       return removeUnavailability(tx, session, cmd);
+    case 'production.assign':
+      return assignProduction(tx, session, cmd);
+    case 'production.entry.save':
+      return saveProductionEntry(tx, session, cmd);
+    case 'production.entry.remove':
+      return removeProductionEntry(tx, session, cmd);
+    case 'production.deliver':
+      return deliverProduction(tx, session, cmd);
+    case 'production.team.import':
+      return importProductionTeam(tx, session, cmd);
+    case 'production.person.register':
+      return registerProductionPerson(tx, session, cmd);
+    case 'production.person.destination.save':
+      return savePersonDestination(tx, session, cmd);
+    case 'production.resource.record':
+      return recordProductionResource(tx, session, cmd);
+    case 'production.payment.record':
+      return recordProductionPayment(tx, session, cmd);
+    case 'production.payment.markPaid':
+      return markProductionEntryPaid(tx, session, cmd);
+    case 'production.payment.void':
+      return voidProductionPayment(tx, session, cmd);
+    case 'contract.draft.init':
+      return initDealContractDraft(tx, session, cmd);
+    case 'contract.draft.save':
+      return saveDealContractDraft(tx, session, cmd);
+    case 'contract.version.issue':
+      return issueContractDocumentVersion(tx, session, cmd);
+    case 'contract.version.markSent':
+      return markContractVersionSent(tx, session, cmd);
+    case 'contract.template.create':
+      return createContractTemplate(tx, session, cmd);
+    case 'contract.template.update':
+      return updateContractTemplate(tx, session, cmd);
+    case 'contract.template.duplicate':
+      return duplicateContractTemplate(tx, session, cmd);
+    case 'contract.template.saveFromDraft':
+      return saveDraftAsContractTemplate(tx, session, cmd);
+    case 'contract.template.archive':
+      return archiveContractTemplate(tx, session, cmd);
   }
 }
 
