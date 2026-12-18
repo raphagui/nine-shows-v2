@@ -35,3 +35,6 @@ Após R01b e provas focais, reaproveitar exclusivamente Web App V48 stormy-light
 
 ## V62 — alteração de cadência, não de requisito (17/12/2026 BRT)
 Operador prefere não testar incrementalmente cada módulo e pede aproveitar protótipos e provas existentes, com QA técnico delegado e avaliação humana integrada ao fim dos módulos principais. [ROADMAP V62](../docs/ROADMAP.md#v62--preferência-do-operador-construção-integrada-homologação-humana-agrupada-17122026-brt) e AGENTS documentam direção. R01b continua pendente de correção técnica, sem exigir publicação/homologação E7.1 isolada. HEAD 8486e3afe47e181fb0c49f7ec62c646898e3d027 confirmado, main 9b99f04 e PR #1 aberta. Proposta de autorização agrupada sintética E7.2–5, preservando portões internos e E8 separado. Nenhum código, executor, deploy ou 1.x alterado.
+
+## V64 — R01b implementado, validação integrada pendente
+Commit c1df002c788c71035c2aa8bffd99820c9ef286de na E7.1, oito arquivos sem migration. Dois grupos/17 asserções em V8 de lógica extraída com remoção controlada de tipos, sem reexecutar Node24/MariaDB/browser. Classificação compartilhada e indicador ativo conhecido implementados. [Missão integrada V64](E7_INTEGRATED_MISSION.md) autorizada A–E; validar A e seguir B em lote, sem publicação isolada. Nenhum executor acionado, Hostinger, Codex/Work ou 1.x alterado.
