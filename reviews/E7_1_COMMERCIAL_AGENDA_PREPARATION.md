@@ -73,3 +73,6 @@ Operador aceita R4 como referência UX para seguir e refinar após uso cotidiano
 
 ## V60 — retorno recebido e revisão independente (17/12/2026 BRT)
 Operador encaminha relatório de A–C. [Revisão e missão corretiva V60](E7_1_COMMERCIAL_AGENDA_REVIEW.md) registra HEAD cb1d2c5652724885e1cf8853979f2b11ee9da078, ancestralidade, logs, 9 capturas abertas, achados R01–R04 e critérios. 33/33 resultados externos, não reexecutados; sem homologação, sem alteração de código ou deploy. Próxima ação: correção agrupada no candidato e revisão antes de recomendar publicação experimental. Nenhum Codex/Work ou mudança 1.x.
+
+## V61 — retorno corretivo e portão experimental (17/12/2026 BRT)
+HEAD 8486e3afe47e181fb0c49f7ec62c646898e3d027, correções R01–04 e log externo 38/38 conferidos; revisão focal em [V61](E7_1_COMMERCIAL_AGENDA_REVIEW.md#v61--retorno-corretivo-revisão-focal-e-portão-de-homologação-17122026-brt). R01b agregado misto reproduzido em expressão exata, correção mínima/teste antes de publicação experimental. Não há nova missão ampla ou redesign; sem alteração de código, Hostinger, Codex/Work, 1.x. Autorização de publicação ainda pendente.
