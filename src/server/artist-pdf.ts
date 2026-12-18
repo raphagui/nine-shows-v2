@@ -42,6 +42,11 @@ export type ArtistStatementPdfInput = Readonly<{
   artistName: string;
   showTitle: string;
   commercialDate: string | null;
+  canceled?: boolean;
+  refundedCents?: bigint;
+  finesReceivedCents?: bigint;
+  finesPaidCents?: bigint;
+  coverageCents?: bigint;
   grossCents: bigint;
   baseFeeCents: bigint;
   logisticsBudgetCents: bigint | null;
@@ -120,17 +125,22 @@ export function buildArtistStatementPdf(doc: ArtistStatementPdfInput): Buffer {
   startPage();
   line(doc.artistName, 22, true);
   line(doc.showTitle, 16, true);
-  line(`Apresentação em ${formatCivilDate(doc.commercialDate)} · Fechamento v${doc.version}`);
+  line(
+    `Apresentação em ${formatCivilDate(doc.commercialDate)} · Fechamento v${doc.version}${doc.canceled ? ' · CANCELADO' : ''}`,
+  );
   line(`Emitido em ${formatCivilDate(doc.closedAtIso.slice(0, 10))} · Show ${doc.showId}`, 9, false, 'muted');
   line(`Fechamento ${doc.closureId}`, 9, false, 'muted');
 
   section('Recebimentos atribuídos ao Show');
   for (const r of doc.receipts) amountRow(formatCivilDate(r.date), r.amountCents);
-  amountRow('Total recebido', doc.receivedCents, true);
+  if (doc.refundedCents && doc.refundedCents > 0n) amountRow('Devoluções ao contratante', -doc.refundedCents);
+  if (doc.finesReceivedCents && doc.finesReceivedCents > 0n) amountRow('Multa recebida', doc.finesReceivedCents);
+  if (doc.finesPaidCents && doc.finesPaidCents > 0n) amountRow('Multa paga', -doc.finesPaidCents);
+  amountRow('Total líquido atribuído', doc.receivedCents, true);
 
   section('Apuração individual');
   const summaryRows: Array<[string, bigint | null]> = [
-    ['Preço do Show', doc.grossCents],
+    [doc.canceled ? 'Base líquida da resolução' : 'Preço do Show', doc.grossCents],
     ['Cachê original', doc.baseFeeCents],
     ['Verba logística acordada', doc.logisticsBudgetCents],
     ['Custos efetivos quitados', doc.costCents],
@@ -138,6 +148,7 @@ export function buildArtistStatementPdf(doc: ArtistStatementPdfInput): Buffer {
     ['Comissão', doc.commissionCents],
     ['Taxa Nine Shows', doc.teamFeeCents > 0n ? doc.teamFeeCents : null],
     ['Resultado da carreira', doc.resultCents],
+    ['Cobertura de déficit registrada', doc.coverageCents && doc.coverageCents > 0n ? doc.coverageCents : null],
   ];
   for (const [label, val] of summaryRows) {
     if (val !== null) amountRow(label, val, label === 'Resultado da carreira');

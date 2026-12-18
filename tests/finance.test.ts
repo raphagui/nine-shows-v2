@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { formatCentsInput } from '../src/domain/commercial';
 import {
   computeDealReceiptAccount,
   computeShowFinancePosition,
@@ -378,7 +379,87 @@ test('ADV17 + RF-04/V55 · cancelamento com devolução total zera comissão; ne
   });
   assert.equal(canceled.feeCents, 0n);
   assert.equal(canceled.commissionCents, 0n, 'ADV17: devolução integral sem retenção zera comissão');
-  assert.equal(canceled.closeable, false, 'Cancelado não fecha como show regular');
+  assert.equal(canceled.isCanceledFullyRefunded, true);
+  assert.equal(canceled.closeable, true, 'CF03/ADV17: cancelado com devolução integral liquidada fecha pela resolução efetiva');
+
+  // CF03: cancelado com retenção parcial (2.000 in, 500 refund = 1.500 retido, 800 custos) exige resolução explícita
+  const partialUnresolved = computeShowFinancePosition({
+    showId: 's-cancel-partial',
+    phase: 'CANCELED',
+    confirmed: true,
+    grossCents: 200_000n,
+    commercialComposition: 'FEE',
+    commercialFeeCents: 200_000n,
+    commercialLogisticsCents: null,
+    terms: {
+      scope: 'INTERNAL', payerIsNineOrg: true, payerPersonId: null, payerName: 'Nine Shows',
+      holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine Shows',
+      feeUnits: 10n * RATE_ONE_PERCENT, feeIsNineOrg: true, feePersonId: null, feeCreditorName: 'Nine Shows',
+      feeCreditorDestination: null, feeCreditorDestinationType: null, feeSpecific: false,
+      commissionUnits: 10n * RATE_ONE_PERCENT, commissionPersonId: 'p-seller', commissionCreditorName: 'Renato Vale',
+      commissionCreditorDestination: 'renato@pix.example', commissionCreditorDestinationType: 'PIX', commissionSpecific: false,
+      compositionMode: null, baseFeeCents: null, logisticsBudgetCents: null,
+      canceledTermsConfirmed: false,
+    },
+    careerRule: baseRule,
+    careerPayeeMeta: payeeMeta,
+    costs: [
+      { id: 'cp', name: 'Som', kind: 'EXPENSE', amountCents: 80_000n, funding: 'DUE', costCategory: 'OWN', hasPayee: true, removed: false, payments: [{ amountCents: 80_000n, divergence: false, voided: false }] },
+    ],
+    obligationPayments: [],
+    attributedReceipts: [{ receiptId: 'r1', amountCents: 200_000n, book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null, holderTeamId: 't-nine', receivedAt: '2026-12-01' }],
+    refundedForShowCents: 50_000n,
+    finesReceivedForShowCents: 0n,
+    finesPaidForShowCents: 0n,
+    receiptIssues: [],
+    inboundTransferToShowCents: 0n,
+    pendingInboundTransferCents: 0n,
+    divergentInboundTransferCents: 0n,
+    teamFeeSummary: computeTeamFeeSummary(null, 200_000n, [], false),
+    operatingTeamId: 't-nine',
+    isNineContext: true,
+  });
+  assert.equal(partialUnresolved.feeCents, 0n, 'Retenção parcial não aciona Fee automaticamente');
+  assert.equal(partialUnresolved.commissionCents, 0n, 'Retenção parcial não aciona comissão automaticamente');
+  assert.equal(partialUnresolved.canceledNeedsResolution, true);
+  assert.equal(partialUnresolved.closeable, false);
+
+  // Cancelado sem movimento nem obrigação -> não exige fechamento artificial
+  const noMov = computeShowFinancePosition({
+    showId: 's-cancel-empty',
+    phase: 'CANCELED',
+    confirmed: true,
+    grossCents: 200_000n,
+    commercialComposition: 'FEE',
+    commercialFeeCents: 200_000n,
+    commercialLogisticsCents: null,
+    terms: {
+      scope: 'INTERNAL', payerIsNineOrg: true, payerPersonId: null, payerName: 'Nine Shows',
+      holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine Shows',
+      feeUnits: 10n * RATE_ONE_PERCENT, feeIsNineOrg: true, feePersonId: null, feeCreditorName: 'Nine Shows',
+      feeCreditorDestination: null, feeCreditorDestinationType: null, feeSpecific: false,
+      commissionUnits: 10n * RATE_ONE_PERCENT, commissionPersonId: 'p-seller', commissionCreditorName: 'Renato Vale',
+      commissionCreditorDestination: 'renato@pix.example', commissionCreditorDestinationType: 'PIX', commissionSpecific: false,
+      compositionMode: null, baseFeeCents: null, logisticsBudgetCents: null,
+    },
+    careerRule: baseRule,
+    careerPayeeMeta: payeeMeta,
+    costs: [],
+    obligationPayments: [],
+    attributedReceipts: [],
+    refundedForShowCents: 0n,
+    finesReceivedForShowCents: 0n,
+    finesPaidForShowCents: 0n,
+    receiptIssues: [],
+    inboundTransferToShowCents: 0n,
+    pendingInboundTransferCents: 0n,
+    divergentInboundTransferCents: 0n,
+    teamFeeSummary: computeTeamFeeSummary(null, 200_000n, [], false),
+    operatingTeamId: 't-nine',
+    isNineContext: true,
+  });
+  assert.equal(noMov.canceledNoMovement, true);
+  assert.equal(noMov.closeable, false);
 
   // RF-04 negativo legítimo (-400,00) com custos quitados fecha sem lembrete V55
   const negPos = computeShowFinancePosition({
@@ -419,6 +500,110 @@ test('ADV17 + RF-04/V55 · cancelamento com devolução total zera comissão; ne
   assert.equal(negPos.resultCents, -40_000n);
   assert.equal(negPos.negativeResult, true);
   assert.equal(negPos.closeable, true);
+});
+
+test('V67 CF02 + CF03 + CF05 · devolução por parcela, OTHER_PAID fora do caixa titular e precisão BigInt', () => {
+  // CF02: devolução vinculada marca REFUNDED sem dívida fantasma após cancelamento
+  const refAcc = computeDealReceiptAccount({
+    dealTotalCents: 200_000n,
+    showIds: ['s1'],
+    installments: [{ id: 'i1', position: 1, amountCents: 200_000n, percentUnits: null, dueDate: '2027-01-10' }],
+    signals: [],
+    allCanceled: true,
+    receipts: [
+      {
+        id: 'r1', kind: 'RECEIPT', signalEvidenceId: null, installmentId: 'i1', amountCents: 200_000n,
+        receivedAt: '2027-01-01', book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null,
+        holderName: 'Nine Shows', holderTeamId: 't-nine', originShowId: 's1', splitGroupId: null, note: null, voided: false, attributions: null,
+      },
+      {
+        id: 'rf1', kind: 'REFUND', signalEvidenceId: null, installmentId: 'i1', amountCents: 200_000n,
+        receivedAt: '2027-01-05', book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null,
+        holderName: 'Nine Shows', holderTeamId: 't-nine', originShowId: 's1', splitGroupId: null, note: null, voided: false, attributions: null,
+      },
+    ],
+  });
+  assert.equal(refAcc.netReceivedCents, 0n);
+  assert.equal(refAcc.dealRemainingCents, 0n, 'Cancelamento não gera dívida comercial fantasma');
+  assert.equal(refAcc.installments[0].status, 'REFUNDED');
+  assert.equal(refAcc.installments[0].directQuote, null);
+
+  // CF02: devolução sem vínculo bloqueia directQuote para não ratear por hipótese
+  const unlinkedRef = computeDealReceiptAccount({
+    dealTotalCents: 200_000n,
+    showIds: ['s1'],
+    installments: [{ id: 'i1', position: 1, amountCents: 200_000n, percentUnits: null, dueDate: '2027-01-10' }],
+    signals: [],
+    receipts: [
+      {
+        id: 'r1', kind: 'RECEIPT', signalEvidenceId: null, installmentId: 'i1', amountCents: 150_000n,
+        receivedAt: '2027-01-01', book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null,
+        holderName: 'Nine Shows', holderTeamId: 't-nine', originShowId: 's1', splitGroupId: null, note: null, voided: false, attributions: null,
+      },
+      {
+        id: 'rf1', kind: 'REFUND', signalEvidenceId: null, installmentId: null, amountCents: 50_000n,
+        receivedAt: '2027-01-05', book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null,
+        holderName: 'Nine Shows', holderTeamId: 't-nine', originShowId: 's1', splitGroupId: null, note: null, voided: false, attributions: null,
+      },
+    ],
+  });
+  assert.equal(unlinkedRef.unlinkedRefundedCents, 50_000n);
+  assert.equal(unlinkedRef.installments[0].directQuote, null);
+
+  // CF03: RF-04 10k/9k/700/700 => -400; OTHER_PAID não consome caixa do titular Nine
+  const rf04 = computeShowFinancePosition({
+    showId: 's-rf04',
+    phase: 'ACTIVE',
+    confirmed: true,
+    grossCents: 1_000_000n,
+    commercialComposition: 'FEE',
+    commercialFeeCents: 1_000_000n,
+    commercialLogisticsCents: null,
+    terms: {
+      scope: 'INTERNAL', payerIsNineOrg: true, payerPersonId: null, payerName: 'Nine Shows',
+      holderIsNineOrg: true, holderPersonId: null, holderName: 'Nine Shows',
+      feeUnits: 7n * RATE_ONE_PERCENT, feeIsNineOrg: true, feePersonId: null, feeCreditorName: 'Nine Shows',
+      feeCreditorDestination: null, feeCreditorDestinationType: null, feeSpecific: false,
+      commissionUnits: 7n * RATE_ONE_PERCENT, commissionPersonId: 'p-seller', commissionCreditorName: 'Renato Vale',
+      commissionCreditorDestination: 'renato@pix.example', commissionCreditorDestinationType: 'PIX', commissionSpecific: false,
+      compositionMode: null, baseFeeCents: null, logisticsBudgetCents: null,
+    },
+    careerRule: baseRule,
+    careerPayeeMeta: payeeMeta,
+    costs: [
+      { id: 'c1', name: 'Som', kind: 'EXPENSE', amountCents: 860_000n, funding: 'DUE', costCategory: 'OWN', hasPayee: true, removed: false, payments: [{ amountCents: 860_000n, divergence: false, voided: false }] },
+      { id: 'c2', name: 'Hotel terceiro', kind: 'EXPENSE', amountCents: 40_000n, funding: 'OTHER_PAID', costCategory: 'OWN', hasPayee: true, removed: false, payments: [] },
+    ],
+    obligationPayments: [
+      {
+        id: 'op-c', obligationKind: 'COMMISSION', obligationKey: 'COMMISSION:p-seller',
+        settlementType: 'EXTERNAL_PAYMENT', amountCents: 70_000n, paidAt: '2027-01-11',
+        recipientPersonId: 'p-seller', recipientName: 'Renato Vale', destinationSnapshot: 'renato@pix.example',
+        destinationTypeSnapshot: 'PIX', divergence: false, voided: false,
+      },
+    ],
+    attributedReceipts: [{ receiptId: 'r1', amountCents: 1_000_000n, book: 'INTERNAL', holderIsNineOrg: true, holderPersonId: null, holderTeamId: 't-nine', receivedAt: '2027-01-01' }],
+    refundedForShowCents: 0n,
+    finesReceivedForShowCents: 0n,
+    finesPaidForShowCents: 0n,
+    receiptIssues: [],
+    inboundTransferToShowCents: 0n,
+    pendingInboundTransferCents: 0n,
+    divergentInboundTransferCents: 0n,
+    teamFeeSummary: computeTeamFeeSummary(null, 1_000_000n, [], false),
+    operatingTeamId: 't-nine',
+    isNineContext: true,
+  });
+  assert.equal(rf04.totalCostCents, 900_000n);
+  assert.equal(rf04.otherPaidCostsCents, 40_000n);
+  assert.equal(rf04.holderCashCostsCents, 860_000n, 'OTHER_PAID não consome caixa do titular');
+  assert.equal(rf04.resultCents, -40_000n);
+  assert.equal(rf04.availableOwnFeeCash, 70_000n);
+  assert.equal(rf04.lines.find(l => l.kind === 'FEE')?.directQuote, null, 'Resultado negativo bloqueia baixa direta de Fee próprio');
+
+  // CF05: formatação BigInt acima de Number.MAX_SAFE_INTEGER sem perda de precisão
+  const huge = 900719925474099312n;
+  assert.equal(formatCentsInput(huge), '9.007.199.254.740.993,12');
 });
 
 test('D05.5 · buildArtistStatementPdf gera PDF 1.4 determinístico com WinAnsi pt-BR e sem Pix de terceiros', () => {

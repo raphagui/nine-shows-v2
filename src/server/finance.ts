@@ -4,6 +4,7 @@ import { Prisma, type PricingComposition } from '../generated/prisma/client';
 import type { Command } from '@/domain/input';
 import {
   formatCents,
+  formatCentsInput,
   parseCents,
   parseCivilDate,
   resolveDealTotal,
@@ -23,10 +24,12 @@ import {
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
   type ExternalTeamFeeMode,
+  type ObligationCoverageKind,
   type ReceiptInput,
 } from '@/domain/finance';
 import {
   canAccessTeamFeesTab,
+  canDownloadArtistStatement,
   canEditShowFinance,
   canManageArtistCareerRule,
   canOpenShowFinance,
@@ -243,7 +246,7 @@ async function loadShowFullFinance(tx: Tx, showId: string) {
           shows: {
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             include: {
-              artist: { select: { id: true, name: true } },
+              artist: { select: { id: true, name: true, personId: true } },
               artistTeam: { select: { id: true, name: true } },
               financeTeam: { select: { id: true, name: true } },
               productionTeam: { select: { id: true, name: true } },
@@ -294,6 +297,75 @@ function resolveShowFinanceTeamId(show: {
   if (show.financeTeamId) return show.financeTeamId;
   if (show.productionTeamId) return show.productionTeamId;
   return show.artistTeamId;
+}
+
+function dealShowAuthSubject(deal: FullFinanceShow['deal'], s: FullFinanceShow['deal']['shows'][number], today: string) {
+  return toProductionAuthShow({ ...s, deal: { teamId: deal.teamId } }, today);
+}
+
+function canViewAllDealShowsFinance(session: Session, full: FullFinanceShow, today: string): boolean {
+  if (session.identity.nineAdmin && session.teamId === null) return true;
+  return full.deal.shows.every(s => canOpenShowFinance(session.identity, session.teamId, dealShowAuthSubject(full.deal, s, today)));
+}
+
+function canEditAllDealShowsFinance(session: Session, full: FullFinanceShow, today: string): boolean {
+  if (session.identity.nineAdmin && session.teamId === null) return true;
+  return full.deal.shows.every(s => canEditShowFinance(session.identity, session.teamId, dealShowAuthSubject(full.deal, s, today)));
+}
+
+function assertShowFinanceEditScope(session: Session, full: FullFinanceShow, showId: string, today: string) {
+  if (session.identity.nineAdmin && session.teamId === null) return;
+  const s = full.deal.shows.find(item => item.id === showId);
+  if (!s) throw new Problem(404, 'Apresentação informada não pertence a este acordo.');
+  if (!canEditShowFinance(session.identity, session.teamId, dealShowAuthSubject(full.deal, s, today))) {
+    throw new Problem(403, 'Apresentação fora do seu escopo financeiro.');
+  }
+}
+
+function assertReceiptAuthority(
+  session: Session,
+  full: FullFinanceShow,
+  receipt: FullFinanceShow['deal']['receipts'][number],
+  operatingTeamId: string,
+  nineTeamId: string,
+  today: string,
+) {
+  if (session.identity.nineAdmin && session.teamId === null) return;
+  const hasFull = canEditAllDealShowsFinance(session, full, today);
+  const isNineContext = operatingTeamId === nineTeamId;
+  // Não permitir que outra equipe altere/anule movimento do livro de terceiro!
+  if (receipt.book === 'INTERNAL' && !isNineContext && !hasFull) {
+    throw new Problem(403, 'Movimento pertence ao caixa interno da Nine Shows.');
+  }
+  if (receipt.book === 'EXTERNAL' && receipt.holderTeamId && receipt.holderTeamId !== operatingTeamId && !hasFull) {
+    throw new Problem(403, 'Movimento pertence ao caixa de outra equipe.');
+  }
+  if (receipt.originShowId) {
+    assertShowFinanceEditScope(session, full, receipt.originShowId, today);
+  }
+  const attr = parseMoneyMapJson(receipt.attributions[0]?.values);
+  if (attr && !hasFull) {
+    for (const [sid, amt] of Object.entries(attr)) {
+      if (amt > 0n) assertShowFinanceEditScope(session, full, sid, today);
+    }
+  }
+  const isMixed = full.deal.shows.length > 1 && new Set(full.deal.shows.map(resolveShowFinanceTeamId)).size > 1;
+  if (isMixed && receipt.book === 'UNKNOWN' && !receipt.originShowId && !hasFull) {
+    if (receipt.recordedByPersonId !== session.identity.personId && session.teamId !== full.deal.teamId) {
+      throw new Problem(403, 'Apenas o responsável pelo registro ou ADMIN Nine pode editar este movimento pendente do pacote.');
+    }
+  }
+}
+
+function dealTeamIdsOf(full: FullFinanceShow): string[] {
+  const ids = new Set<string>([full.deal.teamId]);
+  for (const s of full.deal.shows) ids.add(resolveShowFinanceTeamId(s));
+  for (const r of full.deal.receipts) if (r.holderTeamId) ids.add(r.holderTeamId);
+  for (const t of full.deal.teamTransfers) {
+    ids.add(t.fromTeamId);
+    ids.add(t.toTeamId);
+  }
+  return [...ids];
 }
 
 function resolveShowIndividualGross(
@@ -362,12 +434,16 @@ async function computeShowContextState(
     attributions: parseMoneyMapJson(r.attributions[0]?.values),
   }));
 
+  const allCanceled =
+    deal.shows.length > 0 && deal.shows.every(s => resolveEffectiveShowPhase(s, today) === 'CANCELED');
+
   const receiptAccount = computeDealReceiptAccount({
     dealTotalCents: dealTotal,
     showIds: deal.shows.map(s => s.id),
     installments: deal.installments,
     signals,
     receipts: receiptInputs,
+    allCanceled,
   });
 
   // Termos econômicos vigentes na equipe operadora (PF-C09: inicialização natural sem saveTerms manual!)
@@ -469,22 +545,29 @@ async function computeShowContextState(
 
   for (const r of receiptInputs) {
     if (r.voided) continue;
-    if (r.kind === 'REFUND') {
-      if (!isSharedDeal || r.originShowId === show.id || !r.originShowId) {
-        refundedForShowCents += r.amountCents;
+    // CF02: devoluções e multas em pacotes usam atribuição explícita ou originShowId; NUNCA são imputadas 100% em cada irmão!
+    if (r.kind === 'REFUND' || r.kind === 'FINE_RECEIVED' || r.kind === 'FINE_PAID') {
+      let amountForShow = 0n;
+      if (!isSharedDeal) {
+        amountForShow = r.amountCents;
+      } else if (r.attributions && Object.keys(r.attributions).length > 0) {
+        const sumAttr = Object.values(r.attributions).reduce((a, b) => a + b, 0n);
+        if (sumAttr > r.amountCents) {
+          receiptIssues.push('Atribuições da devolução/multa excedem o valor efetivo.');
+          continue;
+        }
+        amountForShow = r.attributions[show.id] ?? 0n;
+        if (sumAttr < r.amountCents && (isNineContext || amountForShow > 0n)) {
+          receiptIssues.push('Há devolução ou multa do pacote com saldo ainda não atribuído entre apresentações.');
+        }
+      } else if (r.originShowId) {
+        amountForShow = r.originShowId === show.id ? r.amountCents : 0n;
+      } else {
+        receiptIssues.push('Há devolução ou multa do pacote com atribuição pendente entre as apresentações.');
       }
-      continue;
-    }
-    if (r.kind === 'FINE_RECEIVED') {
-      if (!isSharedDeal || r.originShowId === show.id || !r.originShowId) {
-        finesReceivedForShowCents += r.amountCents;
-      }
-      continue;
-    }
-    if (r.kind === 'FINE_PAID') {
-      if (!isSharedDeal || r.originShowId === show.id || !r.originShowId) {
-        finesPaidForShowCents += r.amountCents;
-      }
+      if (r.kind === 'REFUND') refundedForShowCents += amountForShow;
+      else if (r.kind === 'FINE_RECEIVED') finesReceivedForShowCents += amountForShow;
+      else finesPaidForShowCents += amountForShow;
       continue;
     }
 
@@ -651,6 +734,7 @@ async function computeShowContextState(
       amountCents: p.amountCents,
       divergence: p.divergence,
       voided: p.voidedAt !== null,
+      alreadyPaid: p.alreadyPaid,
     })),
   }));
 
@@ -688,6 +772,9 @@ async function computeShowContextState(
       compositionMode: latestTerms?.compositionMode ?? null,
       baseFeeCents: latestTerms?.baseFeeCents ?? null,
       logisticsBudgetCents: latestTerms?.logisticsBudgetCents ?? null,
+      canceledTermsConfirmed: latestTerms?.canceledTermsConfirmed ?? false,
+      canceledFeeCents: latestTerms?.canceledFeeCents ?? null,
+      canceledCommissionCents: latestTerms?.canceledCommissionCents ?? null,
     },
     careerRule,
     careerPayeeMeta,
@@ -698,6 +785,9 @@ async function computeShowContextState(
       obligationKey: p.obligationKey,
       settlementType: p.settlementType,
       amountCents: p.amountCents,
+      coverageKind: p.coverageKind,
+      coverageCents: p.coverageCents,
+      coveragePayerName: p.coveragePayerName,
       paidAt: p.paidAt,
       recipientPersonId: p.recipientPersonId,
       recipientName: p.recipientName,
@@ -776,37 +866,131 @@ function assertNotClosed(state: { isClosed: boolean; latestClosure: { version: n
 }
 
 // ============================================================================
-// COM-FIN-01 · Gancho de impacto comercial em Shows já fechados
+// COM-FIN-01 · Fronteira unificada de revisão contextual (última versão vigente por chave)
 // ============================================================================
 
-export async function flagCommercialImpactOnClosures(
+async function getLatestClosuresByKey(
   tx: Tx,
-  session: Session,
   showIds: readonly string[],
-  reason: string,
+  teamIds?: readonly string[],
 ) {
-  if (!showIds.length) return;
-  const latestClosures = await tx.showFinancialClosure.findMany({
-    where: { showId: { in: [...showIds] }, reviewOpen: false },
+  if (!showIds.length) return [];
+  // CF04: NUNCA filtrar reviewOpen=false antes de selecionar a versão mais recente por (showId, teamId)!
+  const all = await tx.showFinancialClosure.findMany({
+    where: {
+      showId: { in: [...new Set(showIds)] },
+      ...(teamIds && teamIds.length ? { teamId: { in: [...new Set(teamIds)] } } : {}),
+    },
     orderBy: [{ version: 'desc' }],
   });
-  const seen = new Set<string>();
-  const now = new Date();
-  for (const closure of latestClosures) {
+  const latest = new Map<string, (typeof all)[number]>();
+  for (const closure of all) {
     const key = `${closure.showId}:${closure.teamId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (!latest.has(key)) latest.set(key, closure);
+  }
+  return [...latest.values()];
+}
+
+async function assertNoAffectedClosedShows(
+  tx: Tx,
+  showIds: readonly string[],
+  teamIds?: readonly string[],
+  customMessage?: string,
+) {
+  const latest = await getLatestClosuresByKey(tx, showIds, teamIds);
+  const closed = latest.find(c => !c.reviewOpen);
+  if (closed) {
+    throw new Problem(
+      409,
+      customMessage ??
+        `Uma apresentação afetada já está fechada (v${closed.version}). Abra a revisão contextual antes de alterar este fato.`,
+    );
+  }
+}
+
+export async function guardAndHandleClosureImpact(
+  tx: Tx,
+  session: Session,
+  input: {
+    showIds: readonly string[];
+    teamIds?: readonly string[];
+    reason: string;
+    materialChanged: boolean;
+    sourceLabel?: string;
+  },
+) {
+  if (!input.materialChanged || !input.showIds.length) return { openedCount: 0 };
+  const latest = await getLatestClosuresByKey(tx, input.showIds, input.teamIds);
+  const closed = latest.filter(c => !c.reviewOpen);
+  if (!closed.length) return { openedCount: 0 };
+
+  const affectedShowIds = [...new Set(closed.map(c => c.showId))];
+  const shows = await tx.show.findMany({
+    where: { id: { in: affectedShowIds } },
+    select: {
+      id: true,
+      title: true,
+      artistId: true,
+      artistTeamId: true,
+      confirmedEvidenceId: true,
+      phase: true,
+      commercialDate: true,
+      productionMode: true,
+      productionTeamId: true,
+      productionResponsiblePersonId: true,
+      financeMode: true,
+      financeTeamId: true,
+      artist: { select: { personId: true } },
+      deal: { select: { teamId: true } },
+    },
+  });
+  const showMap = new Map(shows.map(s => [s.id, s]));
+  const today = todaySaoPaulo();
+
+  // Autoridade: SOMENTE ADMIN Nine em escopo ou Financeiro autorizado da equipe daquele fechamento pode abrir revisão!
+  // Vendedor, Produtor, Gestor, Artista ou Financeiro de outra equipe recebem 409 ANTES de qualquer escrita.
+  for (const closure of closed) {
+    const s = showMap.get(closure.showId);
+    if (!s) throw missing();
+    const authShow = toProductionAuthShow(s, today);
+    const isAdminAllowed =
+      session.identity.nineAdmin && (session.teamId === null || session.teamId === closure.teamId);
+    const isFinanceAllowed =
+      session.teamId === closure.teamId &&
+      canEditShowFinance(session.identity, session.teamId, authShow);
+    if (!isAdminAllowed && !isFinanceAllowed) {
+      throw new Problem(
+        409,
+        `A apresentação "${s.title}" já está fechada no Financeiro (v${closure.version}). Alterações materiais exigem revisão contextual aberta pelo Financeiro autorizado ou ADMIN Nine antes de salvar.`,
+      );
+    }
+  }
+
+  const now = new Date();
+  const prefix = input.sourceLabel ?? 'Impacto material (COM-FIN-01)';
+  for (const closure of closed) {
+    const s = showMap.get(closure.showId)!;
     await tx.showFinancialClosure.update({
       where: { id: closure.id },
       data: {
         reviewOpen: true,
-        reviewReason: `Impacto comercial (COM-FIN-01): ${reason}`.slice(0, 300),
+        reviewReason: `${prefix}: ${input.reason}`.slice(0, 300),
         reviewOpenedAt: now,
         reviewOpenedByAccountId: session.accountId,
         reviewOpenedByPersonId: session.identity.personId,
       },
     });
+    await auditLog(tx, session, {
+      teamId: closure.teamId,
+      action: 'finance.show.review.open',
+      entity: 'financial-closure',
+      entityId: closure.id,
+      label: `${s.title} · Revisão v${closure.version}`,
+      reason: `${prefix}: ${input.reason}`.slice(0, 240),
+      after: { version: closure.version, reviewOpen: true, automaticAuthorized: true },
+    });
   }
+  return { openedCount: closed.length };
 }
 
 // ============================================================================
@@ -984,25 +1168,47 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   const canEdit = canEditShowFinance(session.identity, session.teamId, authShow);
 
-  // Isolamento ADV01: em pacote misto, equipe externa vê apenas seus próprios recebimentos/atribuições e repasses em que participa!
+  // Isolamento ADV01 / CF01: em pacote misto, filtrar estritamente valores, atribuições, irmãos e totais de terceiros!
+  const canViewAllShows = canViewAllDealShowsFinance(session, full, today);
+  const authorizedShowIds = new Set(
+    full.deal.shows
+      .filter(s => canOpenShowFinance(session.identity, session.teamId, dealShowAuthSubject(full.deal, s, today)))
+      .map(s => s.id),
+  );
+  // Para ADMIN institucional ou usuário com escopo completo, todos os shows do acordo são visíveis
+  if (canViewAllShows) {
+    for (const s of full.deal.shows) authorizedShowIds.add(s.id);
+  }
+  // Sempre incluir o show atual aberto
+  authorizedShowIds.add(full.id);
+
   const visibleReceipts = full.deal.receipts
     .filter(r => {
-      if (st.isNineContext) return true;
+      if (canViewAllShows) return true;
       const attr = parseMoneyMapJson(r.attributions[0]?.values);
-      const attributedToMyShow = Boolean(attr && attr[full.id] && attr[full.id] > 0n);
+      const attributedToAuthorized = Boolean(attr && Object.entries(attr).some(([sid, amt]) => amt > 0n && authorizedShowIds.has(sid)));
       const heldByMe = r.holderTeamId === operatingTeamId;
-      const originMine = r.originShowId === full.id;
+      const originMine = Boolean(r.originShowId && authorizedShowIds.has(r.originShowId));
       const unallocatedSingleDeal = !st.isSharedDeal;
-      return unallocatedSingleDeal || heldByMe || attributedToMyShow || originMine;
+      return unallocatedSingleDeal || heldByMe || attributedToAuthorized || originMine;
     })
     .map(r => {
       const attr = parseMoneyMapJson(r.attributions[0]?.values);
+      const filteredAttr = attr
+        ? Object.fromEntries(
+            Object.entries(attr)
+              .filter(([k]) => canViewAllShows || authorizedShowIds.has(k))
+              .map(([k, v]) => [k, v.toString()]),
+          )
+        : null;
+      const showSafeOrigin =
+        r.originShowId && (canViewAllShows || authorizedShowIds.has(r.originShowId)) ? r.originShowId : null;
       return {
         id: r.id,
         revision: r.revision,
         kind: r.kind,
         signalEvidenceId: r.signalEvidenceId,
-        installmentId: r.installmentId,
+        installmentId: canViewAllShows || !st.isMixedMultiTeamDeal ? r.installmentId : null,
         amountCents: r.amountCents.toString(),
         receivedAt: r.receivedAt,
         book: r.book,
@@ -1011,23 +1217,22 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
         holderName: r.holderIsNineOrg ? 'Nine Shows' : (r.holderPerson?.name ?? r.holderTeam?.name ?? 'A conferir'),
         holderTeamId: r.holderTeamId,
         holderTeamName: r.holderTeam?.name ?? null,
-        originShowId: r.originShowId,
+        originShowId: showSafeOrigin,
         note: r.note,
         recordedByName: r.recordedByPerson.name,
         recordedAt: r.recordedAt.toISOString(),
         voided: r.voidedAt !== null,
         voidedReason: r.voidedReason,
-        attributions: attr
-          ? Object.fromEntries(Object.entries(attr).map(([k, v]) => [k, v.toString()]))
-          : null,
+        attributions: filteredAttr && Object.keys(filteredAttr).length > 0 ? filteredAttr : null,
       };
     });
 
   const visibleTransfers = full.deal.teamTransfers
-    .filter(t => st.isNineContext || t.fromTeamId === operatingTeamId || t.toTeamId === operatingTeamId)
+    .filter(t => canViewAllShows || t.fromTeamId === operatingTeamId || t.toTeamId === operatingTeamId)
     .map(t => ({
       id: t.id,
-      showId: t.showId,
+      revision: t.revision,
+      showId: t.showId && (canViewAllShows || authorizedShowIds.has(t.showId)) ? t.showId : null,
       fromTeamId: t.fromTeamId,
       fromTeamName: t.fromTeam.name,
       toTeamId: t.toTeamId,
@@ -1067,22 +1272,29 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     take: 300,
   });
 
+  const allowedTeamIdsForUi = new Set<string>([operatingTeamId, full.deal.teamId]);
+  for (const t of visibleTransfers) {
+    allowedTeamIdsForUi.add(t.fromTeamId);
+    allowedTeamIdsForUi.add(t.toTeamId);
+  }
   const participatingTeams = await tx.team.findMany({
-    where: participant,
+    where: canViewAllShows ? participant : { ...participant, id: { in: [...allowedTeamIdsForUi] } },
     select: { id: true, name: true, organization: { select: { name: true } } },
     orderBy: [{ name: 'asc' }],
   });
 
-  const siblingShows = full.deal.shows.map(s => ({
-    id: s.id,
-    title: s.title,
-    artistId: s.artistId,
-    artistName: s.artist.name,
-    commercialDate: s.commercialDate,
-    phase: resolveEffectiveShowPhase(s, today),
-    financeTeamId: resolveShowFinanceTeamId(s),
-    individualPriceCents: serializeBigInt(resolveShowIndividualGross(full.deal, s)),
-  }));
+  const siblingShows = full.deal.shows
+    .filter(s => canViewAllShows || authorizedShowIds.has(s.id))
+    .map(s => ({
+      id: s.id,
+      title: s.title,
+      artistId: s.artistId,
+      artistName: s.artist.name,
+      commercialDate: s.commercialDate,
+      phase: resolveEffectiveShowPhase(s, today),
+      financeTeamId: resolveShowFinanceTeamId(s),
+      individualPriceCents: serializeBigInt(resolveShowIndividualGross(full.deal, s)),
+    }));
 
   return {
     id: full.id,
@@ -1103,8 +1315,9 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     confirmed: full.confirmedEvidenceId !== null,
     isSharedDeal: st.isSharedDeal,
     isMixedMultiTeamDeal: st.isMixedMultiTeamDeal,
+    canViewAllDealShows: canViewAllShows,
     dealPriceMode: full.deal.priceMode,
-    dealTotalCents: serializeBigInt(st.dealTotal),
+    dealTotalCents: canViewAllShows || !st.isMixedMultiTeamDeal ? serializeBigInt(st.dealTotal) : null,
     operatingTeamId,
     nineTeamId,
     isNineContext: st.isNineContext,
@@ -1156,6 +1369,9 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       compositionMode: st.position.effectiveComposition,
       baseFeeCents: serializeBigInt(st.position.baseFeeCents),
       logisticsBudgetCents: serializeBigInt(st.position.logisticsBudgetCents),
+      canceledTermsConfirmed: st.latestTerms?.canceledTermsConfirmed ?? false,
+      canceledFeeCents: serializeBigInt(st.latestTerms?.canceledFeeCents),
+      canceledCommissionCents: serializeBigInt(st.latestTerms?.canceledCommissionCents),
       careerRuleId: st.careerRule?.id ?? null,
       careerRuleVersion: st.careerRule?.version ?? null,
       careerRuleEffectiveDate: st.careerRule?.effectiveDate ?? null,
@@ -1175,13 +1391,14 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       sharesCount: r.shares.length,
     })),
     receiptsSummary: {
-      grossReceivedCents: st.receiptAccount.grossReceivedCents.toString(),
-      refundedCents: st.receiptAccount.refundedCents.toString(),
-      netReceivedCents: st.receiptAccount.netReceivedCents.toString(),
-      finesReceivedCents: st.receiptAccount.finesReceivedCents.toString(),
-      finesPaidCents: st.receiptAccount.finesPaidCents.toString(),
-      dealRemainingCents: serializeBigInt(st.receiptAccount.dealRemainingCents),
-      dealExcessCents: st.receiptAccount.dealExcessCents.toString(),
+      grossReceivedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.grossReceivedCents.toString() : null,
+      refundedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.refundedCents.toString() : null,
+      unlinkedRefundedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.unlinkedRefundedCents.toString() : null,
+      netReceivedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.netReceivedCents.toString() : null,
+      finesReceivedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.finesReceivedCents.toString() : null,
+      finesPaidCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.finesPaidCents.toString() : null,
+      dealRemainingCents: canViewAllShows || !st.isMixedMultiTeamDeal ? serializeBigInt(st.receiptAccount.dealRemainingCents) : null,
+      dealExcessCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.dealExcessCents.toString() : null,
       attributedToShowCents: st.position.netAttributedReceived.toString(),
       refundedForShowCents: st.refundedForShowCents.toString(),
       finesReceivedForShowCents: st.finesReceivedForShowCents.toString(),
@@ -1192,19 +1409,21 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       divergentInboundTransferCents: st.divergentInboundCents.toString(),
     },
     signals: st.receiptAccount.signals
-      .filter(s => st.isNineContext || s.scopeShowIds.includes(full.id))
+      .filter(s => canViewAllShows || s.scopeShowIds.includes(full.id))
       .map(s => ({
         evidenceId: s.evidenceId,
         amountCents: s.amountCents.toString(),
         paidAt: s.paidAt,
-        scopeShowIds: s.scopeShowIds,
+        scopeShowIds: canViewAllShows ? s.scopeShowIds : s.scopeShowIds.filter(sid => authorizedShowIds.has(sid)),
         status: s.status,
-        linkedReceiptIds: s.linkedReceiptIds,
+        linkedReceiptIds: canViewAllShows
+          ? s.linkedReceiptIds
+          : s.linkedReceiptIds.filter(rid => visibleReceipts.some(r => r.id === rid)),
         incoherent: s.incoherent,
         incoherentReason: s.incoherentReason,
         note: s.note,
       })),
-    installments: st.isNineContext || !st.isMixedMultiTeamDeal
+    installments: canViewAllShows || !st.isMixedMultiTeamDeal
       ? st.receiptAccount.installments.map(i => ({
           id: i.id,
           position: i.position,
@@ -1213,6 +1432,8 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           directPaidCents: i.directPaidCents.toString(),
           absorbedPaidCents: i.absorbedPaidCents.toString(),
           paidCents: i.paidCents.toString(),
+          refundedCents: i.refundedCents.toString(),
+          netPaidCents: i.netPaidCents.toString(),
           remainingCents: serializeBigInt(i.remainingCents),
           payableCents: serializeBigInt(i.payableCents),
           status: i.status,
@@ -1279,6 +1500,10 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       };
     }),
     economics: {
+      isCanceled: st.position.isCanceled,
+      isCanceledFullyRefunded: st.position.isCanceledFullyRefunded,
+      canceledNoMovement: st.position.canceledNoMovement,
+      canceledNeedsResolution: st.position.canceledNeedsResolution,
       grossCents: serializeBigInt(st.position.grossCents),
       baseFeeCents: serializeBigInt(st.position.baseFeeCents),
       logisticsBudgetCents: serializeBigInt(st.position.logisticsBudgetCents),
@@ -1286,6 +1511,8 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       logisticsCostCents: st.position.logisticsCostCents.toString(),
       logisticsDeltaCents: serializeBigInt(st.position.logisticsDeltaCents),
       totalCostCents: st.position.totalCostCents.toString(),
+      otherPaidCostsCents: st.position.otherPaidCostsCents.toString(),
+      holderCashCostsCents: st.position.holderCashCostsCents.toString(),
       feeCents: st.position.feeCents.toString(),
       commissionCents: st.position.commissionCents.toString(),
       externalTeamFeeDeductedCents: st.position.externalTeamFeeDeducted.toString(),
@@ -1296,8 +1523,12 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       totalToPayCents: st.position.totalToPayCents.toString(),
       externalPaidTotalCents: st.position.externalPaidTotalCents.toString(),
       ownSettledTotalCents: st.position.ownSettledTotalCents.toString(),
+      coveredTotalCents: st.position.coveredTotalCents.toString(),
+      ownCashSettledCents: st.position.ownCashSettledCents.toString(),
+      availableCashBeforeOwnFeeCents: st.position.availableCashBeforeOwnFee.toString(),
       availableOwnFeeCashCents: st.position.availableOwnFeeCash.toString(),
       teamFeeAwaitingNineConfirmation: st.position.teamFeeAwaitingNineConfirmation,
+      teamFeeNotLocatedNotice: st.position.teamFeeNotLocatedNotice,
       issues: st.position.issues,
       closeable: st.position.closeable,
     },
@@ -1315,6 +1546,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       paidCents: l.paidCents.toString(),
       externalPaidCents: l.externalPaidCents.toString(),
       ownSettledCents: l.ownSettledCents.toString(),
+      coveredCents: l.coveredCents.toString(),
       remainingCents: l.remainingCents.toString(),
       ownFee: l.ownFee,
       ownFeeOverdrawn: l.ownFeeOverdrawn,
@@ -1326,6 +1558,9 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           id: p.id,
           settlementType: p.settlementType,
           amountCents: p.amountCents.toString(),
+          coverageKind: p.coverageKind,
+          coverageCents: p.coverageCents.toString(),
+          coveragePayerName: p.coveragePayerName,
           paidAt: p.paidAt,
           recipientName: p.recipientName,
           destination: p.destinationSnapshot,
@@ -1550,10 +1785,14 @@ export async function listArtistStatements(tx: Tx, session: Session) {
   });
 
   return closures
-    .filter(c => {
-      if (session.identity.nineAdmin) return true;
-      return c.show.artist.personId === personId || c.artistPayeePersonId === personId;
-    })
+    .filter(c =>
+      canDownloadArtistStatement(session.identity, session.teamId, {
+        artistId: c.show.artistId,
+        artistPersonId: c.show.artist.personId,
+        closureTeamId: c.teamId,
+        artistPayeePersonId: c.artistPayeePersonId,
+      }),
+    )
     .map(c => ({
       closureId: c.id,
       showId: c.showId,
@@ -1614,29 +1853,41 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
       if (!s.confirmedEvidenceId) continue;
       const full = await loadShowFullFinance(tx, s.id);
       if (!full) continue;
-      const teamId = resolveShowFinanceTeamId(full) || nineTeamId;
-      const st = await computeShowContextState(tx, full, teamId, nineTeamId);
-      const commLine = st.position.lines.find(
-        l => l.kind === 'COMMISSION' && l.creditorPersonId === personId,
-      );
-      if (!commLine && s.obligationPayments.length === 0) continue;
-      rows.push({
-        showId: s.id,
-        dealId: deal.id,
-        title: s.title,
-        artistName: s.artist.name,
-        commercialDate: s.commercialDate,
-        phase: resolveEffectiveShowPhase(s, today),
-        dueCents: (commLine?.dueCents ?? 0n).toString(),
-        paidCents: (commLine?.paidCents ?? 0n).toString(),
-        remainingCents: (commLine?.remainingCents ?? 0n).toString(),
-        payments: s.obligationPayments.map(p => ({
-          id: p.id,
-          amountCents: p.amountCents.toString(),
-          paidAt: p.paidAt,
-          recipientName: p.recipientName,
-        })),
-      });
+      // CF05 / G08: identifica a equipe responsável real a partir dos termos econômicos, pagamentos históricos ou gestão financeira do Show — sem presumir Nine para toda venda!
+      const termTeam = full.economicTerms.find(t => t.commissionPersonId === personId)?.teamId ?? null;
+      const paymentTeams = [...new Set(s.obligationPayments.map(p => p.teamId))];
+      const candidateTeams = new Set<string>();
+      if (termTeam) candidateTeams.add(termTeam);
+      for (const pt of paymentTeams) candidateTeams.add(pt);
+      if (candidateTeams.size === 0) {
+        candidateTeams.add(resolveShowFinanceTeamId(full) || nineTeamId);
+      }
+
+      for (const teamId of candidateTeams) {
+        const st = await computeShowContextState(tx, full, teamId, nineTeamId);
+        const commLine = st.position.lines.find(
+          l => l.kind === 'COMMISSION' && l.creditorPersonId === personId,
+        );
+        const teamPayments = s.obligationPayments.filter(p => p.teamId === teamId);
+        if (!commLine && teamPayments.length === 0) continue;
+        rows.push({
+          showId: s.id,
+          dealId: deal.id,
+          title: s.title,
+          artistName: s.artist.name,
+          commercialDate: s.commercialDate,
+          phase: resolveEffectiveShowPhase(s, today),
+          dueCents: (commLine?.dueCents ?? 0n).toString(),
+          paidCents: (commLine?.paidCents ?? 0n).toString(),
+          remainingCents: (commLine?.remainingCents ?? 0n).toString(),
+          payments: teamPayments.map(p => ({
+            id: p.id,
+            amountCents: p.amountCents.toString(),
+            paidAt: p.paidAt,
+            recipientName: p.recipientName,
+          })),
+        });
+      }
     }
   }
   return rows;
@@ -1818,11 +2069,11 @@ export async function saveDealShowPrices(
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
-  // Checar que nenhum irmão fechado seja alterado sem revisão aberta
-  const closedSiblings = await tx.showFinancialClosure.findMany({
-    where: { showId: { in: full.deal.shows.map(s => s.id) }, reviewOpen: false },
-    select: { showId: true, version: true },
-  });
+  // CF01 + CF04: checar última versão vigente por (showId, teamId) sem filtrar reviewOpen=false antes!
+  const latestClosures = await getLatestClosuresByKey(
+    tx,
+    full.deal.shows.map(s => s.id),
+  );
 
   const parsed: Record<string, bigint> = {};
   const knownIds = new Set(full.deal.shows.map(s => s.id));
@@ -1842,13 +2093,19 @@ export async function saveDealShowPrices(
     throw new Problem(422, 'Informe ao menos um valor individual para salvar a atribuição.');
   }
 
-  for (const cs of closedSiblings) {
-    const oldVal = resolveShowIndividualGross(full.deal, full.deal.shows.find(s => s.id === cs.showId)!);
-    if (parsed[cs.showId] !== undefined && parsed[cs.showId] !== oldVal) {
-      throw new Problem(
-        409,
-        'Uma apresentação deste pacote já está fechada. Abra a revisão desse Show antes de alterar seu valor individual.',
-      );
+  // CF01: validar escopo em cada apresentação alterada (e impedir alteração de preço de irmão fechado/alheio)
+  for (const [sid, nextVal] of Object.entries(parsed)) {
+    const targetShow = full.deal.shows.find(s => s.id === sid)!;
+    const oldVal = resolveShowIndividualGross(full.deal, targetShow);
+    if (nextVal !== oldVal) {
+      assertShowFinanceEditScope(session, full, sid, today);
+      const closedForShow = latestClosures.find(c => c.showId === sid && !c.reviewOpen);
+      if (closedForShow) {
+        throw new Problem(
+          409,
+          'Uma apresentação deste pacote já está fechada. Abra a revisão desse Show antes de alterar seu valor individual.',
+        );
+      }
     }
   }
 
@@ -1914,6 +2171,9 @@ export async function saveShowEconomicTerms(
   let commissionUnits = st.position.commissionUnits;
   let baseFeeCents = st.latestTerms?.baseFeeCents ?? null;
   let logisticsBudgetCents = st.latestTerms?.logisticsBudgetCents ?? null;
+  let canceledFeeCents = st.latestTerms?.canceledFeeCents ?? null;
+  let canceledCommissionCents = st.latestTerms?.canceledCommissionCents ?? null;
+  let canceledTermsConfirmed = st.latestTerms?.canceledTermsConfirmed ?? false;
 
   try {
     if (cmd.soldDate !== undefined) soldDate = parseCivilDate(cmd.soldDate, 'Data da venda') ?? soldDate;
@@ -1921,8 +2181,30 @@ export async function saveShowEconomicTerms(
     if (cmd.commissionPercent !== undefined) commissionUnits = parseRateUnits(cmd.commissionPercent, 'Comissão') ?? 0n;
     if (cmd.baseFee !== undefined) baseFeeCents = parseCents(cmd.baseFee, 'Cachê original');
     if (cmd.logisticsBudget !== undefined) logisticsBudgetCents = parseCents(cmd.logisticsBudget, 'Verba logística');
+    if (cmd.canceledFee !== undefined) canceledFeeCents = parseCents(cmd.canceledFee, 'Fee no cancelamento');
+    if (cmd.canceledCommission !== undefined) canceledCommissionCents = parseCents(cmd.canceledCommission, 'Comissão no cancelamento');
   } catch (error) {
     domainError(error);
+  }
+  if (cmd.canceledTermsConfirmed !== undefined) {
+    canceledTermsConfirmed = cmd.canceledTermsConfirmed;
+    if (canceledTermsConfirmed) {
+      if (st.effectivePhase !== 'CANCELED') {
+        throw new Problem(422, 'A resolução de cancelamento aplica-se apenas a apresentações canceladas.');
+      }
+      if (st.position.isCanceledFullyRefunded && (canceledCommissionCents ?? 0n) > 0n) {
+        throw new Problem(
+          422,
+          'Em cancelamento com devolução integral e sem retenção/multa, não há comissão pela venda cancelada (ADV17).',
+        );
+      }
+      if (canceledFeeCents === null || canceledCommissionCents === null) {
+        throw new Problem(
+          422,
+          'Informe explicitamente o Fee e a comissão definidos para o cancelamento (use 0,00 quando não aplicável).',
+        );
+      }
+    }
   }
 
   const compositionMode: PricingComposition | null =
@@ -2000,6 +2282,9 @@ export async function saveShowEconomicTerms(
       compositionMode,
       baseFeeCents,
       logisticsBudgetCents,
+      canceledTermsConfirmed,
+      canceledFeeCents,
+      canceledCommissionCents,
       reason: cmd.reason ?? null,
       createdByAccountId: session.accountId,
       createdByPersonId: session.identity.personId,
@@ -2059,6 +2344,9 @@ export async function saveDealReceipt(
   if (cmd.installmentId && !full.deal.installments.some(i => i.id === cmd.installmentId)) {
     throw new Problem(404, 'Parcela selecionada indisponível neste acordo.');
   }
+  if (cmd.originShowId) {
+    assertShowFinanceEditScope(session, full, cmd.originShowId, today);
+  }
 
   const book = cmd.book;
   let holderIsNineOrg = book === 'INTERNAL' ? (cmd.holderIsNineOrg ?? !cmd.holderPersonId) : false;
@@ -2077,13 +2365,52 @@ export async function saveDealReceipt(
     const tExists = await tx.team.findFirst({ where: { id: holderTeamId, ...participant }, select: { id: true } });
     if (!tExists) throw new Problem(404, 'Equipe recebedora indisponível.');
   }
+  // CF01: impedir que equipe externa grave movimento no livro interno da Nine ou no caixa de outra equipe externa
+  if (!session.identity.nineAdmin || session.teamId !== null) {
+    const hasFull = canEditAllDealShowsFinance(session, full, today);
+    if (book === 'INTERNAL' && !st.isNineContext && !hasFull) {
+      throw new Problem(403, 'Apenas o Financeiro Nine ou ADMIN Nine pode lançar movimentos no caixa interno da Nine.');
+    }
+    if (book === 'EXTERNAL' && holderTeamId && holderTeamId !== operatingTeamId && !hasFull) {
+      throw new Problem(403, 'Apenas a própria equipe recebedora ou ADMIN Nine pode lançar movimentos em seu caixa.');
+    }
+  }
 
   if (cmd.receiptId) {
     const prior = full.deal.receipts.find(r => r.id === cmd.receiptId && r.voidedAt === null);
     if (!prior) throw new Problem(404, 'Recebimento indisponível para correção.');
+    assertReceiptAuthority(session, full, prior, operatingTeamId, nineTeamId, today);
     if (cmd.receiptRevision !== undefined && cmd.receiptRevision !== null && prior.revision !== cmd.receiptRevision) {
       throw changed();
     }
+    const nextOriginShowId = cmd.originShowId !== undefined ? cmd.originShowId : prior.originShowId;
+    const affectedShowIds = new Set<string>([full.id]);
+    if (prior.originShowId) affectedShowIds.add(prior.originShowId);
+    if (nextOriginShowId) affectedShowIds.add(nextOriginShowId);
+    const priorAttr = parseMoneyMapJson(prior.attributions[0]?.values);
+    if (priorAttr) {
+      for (const [sid, amt] of Object.entries(priorAttr)) if (amt > 0n) affectedShowIds.add(sid);
+    }
+    await assertNoAffectedClosedShows(
+      tx,
+      [...affectedShowIds],
+      undefined,
+      'Este movimento afeta uma apresentação já fechada. Abra a revisão contextual antes de corrigi-lo.',
+    );
+
+    // CF02: validar limite líquido de devolução TAMBÉM na correção (desconsiderando o efeito do próprio registro anterior)!
+    const priorNetContribution =
+      prior.kind === 'RECEIPT' ? prior.amountCents : prior.kind === 'REFUND' ? -prior.amountCents : 0n;
+    const nextNetContribution =
+      cmd.kind === 'RECEIPT' ? amountCents : cmd.kind === 'REFUND' ? -amountCents : 0n;
+    const projectedNetReceived = st.receiptAccount.netReceivedCents - priorNetContribution + nextNetContribution;
+    if ((cmd.kind === 'REFUND' || prior.kind === 'RECEIPT') && projectedNetReceived < 0n) {
+      throw new Problem(
+        422,
+        `A correção deixaria o saldo líquido recebido negativo (${formatCents(projectedNetReceived)}). Ajuste primeiro as devoluções vinculadas.`,
+      );
+    }
+
     // PF-C04a: complementar origem ausente (UNKNOWN -> INTERNAL/EXTERNAL) sem alterar valor/data não exige motivo;
     // qualquer alteração de valor, data ou origem já conhecida exige justificativa auditada!
     const onlyFillingMissingOrigin =
@@ -2107,7 +2434,7 @@ export async function saveDealReceipt(
         holderPersonId,
         holderTeamId,
         installmentId: cmd.installmentId !== undefined ? cmd.installmentId : prior.installmentId,
-        originShowId: cmd.originShowId !== undefined ? cmd.originShowId : prior.originShowId,
+        originShowId: nextOriginShowId,
         note: cmd.note !== undefined ? cmd.note : prior.note,
         previousSnapshot: {
           kind: prior.kind,
@@ -2117,6 +2444,7 @@ export async function saveDealReceipt(
           holderIsNineOrg: prior.holderIsNineOrg,
           holderPersonId: prior.holderPersonId,
           holderTeamId: prior.holderTeamId,
+          originShowId: prior.originShowId,
           note: prior.note,
         },
         revision: { increment: 1 },
@@ -2134,6 +2462,18 @@ export async function saveDealReceipt(
       after: { amountCents: amountCents.toString(), book, receivedAt },
     });
     return updated;
+  }
+
+  // CF01: criação com originShowId explícito protege irmão fechado afetado
+  const targetOriginShowId =
+    cmd.originShowId !== undefined ? cmd.originShowId : full.deal.shows.length === 1 ? full.id : null;
+  if (targetOriginShowId) {
+    await assertNoAffectedClosedShows(
+      tx,
+      [targetOriginShowId],
+      undefined,
+      'Esta apresentação já está fechada. Abra a revisão contextual antes de lançar um movimento vinculado a ela.',
+    );
   }
 
   // ADV17: devolução não pode exceder recebimentos líquidos disponíveis no acordo
@@ -2156,7 +2496,7 @@ export async function saveDealReceipt(
       holderPersonId,
       holderTeamId,
       installmentId: cmd.installmentId ?? null,
-      originShowId: cmd.originShowId ?? (full.deal.shows.length === 1 ? full.id : null),
+      originShowId: targetOriginShowId,
       note: cmd.note ?? null,
       recordedByAccountId: session.accountId,
       recordedByPersonId: session.identity.personId,
@@ -2204,7 +2544,7 @@ export async function markInstallmentReceived(
     throw new Problem(409, 'O saldo desta parcela mudou ou há sinal pendente. Atualize a tela antes de marcar como recebida.');
   }
 
-  const amountStr = (Number(inst.payableCents) / 100).toFixed(2).replace('.', ',');
+  const amountStr = formatCentsInput(inst.payableCents);
   return saveDealReceipt(tx, session, {
     action: 'finance.receipt.save',
     context: cmd.context,
@@ -2240,6 +2580,31 @@ export async function voidDealReceipt(
 
   const receipt = full.deal.receipts.find(r => r.id === cmd.receiptId && r.voidedAt === null);
   if (!receipt) throw new Problem(404, 'Recebimento indisponível.');
+  assertReceiptAuthority(session, full, receipt, operatingTeamId, nineTeamId, today);
+
+  // CF01 + CF02: proteger irmãos fechados afetados e impedir deixar saldo líquido negativo ao desfazer RECEIPT!
+  const affectedShowIds = new Set<string>([full.id]);
+  if (receipt.originShowId) affectedShowIds.add(receipt.originShowId);
+  const attr = parseMoneyMapJson(receipt.attributions[0]?.values);
+  if (attr) {
+    for (const [sid, amt] of Object.entries(attr)) if (amt > 0n) affectedShowIds.add(sid);
+  }
+  if (receipt.signalEvidenceId) {
+    const sig = st.receiptAccount.signals.find(s => s.evidenceId === receipt.signalEvidenceId);
+    if (sig) for (const sid of sig.scopeShowIds) affectedShowIds.add(sid);
+  }
+  await assertNoAffectedClosedShows(
+    tx,
+    [...affectedShowIds],
+    undefined,
+    'Este recebimento afeta uma apresentação já fechada. Abra a revisão contextual antes de desfazê-lo.',
+  );
+  if (receipt.kind === 'RECEIPT' && st.receiptAccount.netReceivedCents - receipt.amountCents < 0n) {
+    throw new Problem(
+      422,
+      'Não é possível desfazer este recebimento enquanto houver devoluções que dependem dele.',
+    );
+  }
 
   await tx.dealReceipt.update({
     where: { id: receipt.id },
@@ -2295,8 +2660,10 @@ export async function attributeDealReceipt(
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
-  const receipt = full.deal.receipts.find(r => r.id === cmd.receiptId && r.voidedAt === null && r.kind === 'RECEIPT');
-  if (!receipt) throw new Problem(404, 'Recebimento indisponível para atribuição.');
+  // CF02: permitir atribuir RECEIPT, REFUND, FINE_RECEIVED e FINE_PAID em pacotes (nunca ratear por hipótese!)
+  const receipt = full.deal.receipts.find(r => r.id === cmd.receiptId && r.voidedAt === null);
+  if (!receipt) throw new Problem(404, 'Movimento indisponível para atribuição.');
+  assertReceiptAuthority(session, full, receipt, operatingTeamId, nineTeamId, today);
 
   const linkedSignal = receipt.signalEvidenceId
     ? st.receiptAccount.signals.find(s => s.evidenceId === receipt.signalEvidenceId) ?? null
@@ -2310,7 +2677,7 @@ export async function attributeDealReceipt(
       if (amt === null || amt === 0n) continue;
       if (amt < 0n) throw new RangeError('O valor atribuído não pode ser negativo.');
       if (!allowedShowIds.has(sid)) {
-        throw new Problem(422, 'Atribuição fora do escopo confirmado deste recebimento/sinal.');
+        throw new Problem(422, 'Atribuição fora do escopo confirmado deste movimento/sinal.');
       }
       parsed[sid] = amt;
     }
@@ -2322,9 +2689,24 @@ export async function attributeDealReceipt(
   if (totalAttr > receipt.amountCents) {
     throw new Problem(
       422,
-      `A soma atribuída (${formatCents(totalAttr)}) excede o valor do depósito (${formatCents(receipt.amountCents)}).`,
+      `A soma atribuída (${formatCents(totalAttr)}) excede o valor do movimento (${formatCents(receipt.amountCents)}).`,
     );
   }
+
+  // CF01 + CF04: verificar autoridade e fechamento apenas nos Shows cuja atribuição efetivamente mudou!
+  const priorAttr = parseMoneyMapJson(receipt.attributions[0]?.values) ?? {};
+  const changedShowIds = full.deal.shows
+    .map(s => s.id)
+    .filter(sid => (priorAttr[sid] ?? 0n) !== (parsed[sid] ?? 0n));
+  for (const sid of changedShowIds) {
+    assertShowFinanceEditScope(session, full, sid, today);
+  }
+  await assertNoAffectedClosedShows(
+    tx,
+    changedShowIds,
+    undefined,
+    'Uma apresentação afetada por esta atribuição já está fechada. Abra a revisão contextual antes de alterá-la.',
+  );
 
   const nextVersion = (receipt.attributions[0]?.version ?? 0) + 1;
   const created = await tx.dealReceiptAttribution.create({
@@ -2382,12 +2764,20 @@ export async function reviewSignalConference(
   }
 
   if (cmd.status === 'CONFIRMED') {
+    // CF01: verificar escopo de livro/equipe e impacto em irmãos fechados abrangidos pelo sinal
+    await assertNoAffectedClosedShows(
+      tx,
+      computedSig.scopeShowIds,
+      undefined,
+      'Uma apresentação abrangida por este sinal já está fechada. Abra a revisão contextual antes de conferi-lo.',
+    );
     let linkedReceiptId: string;
     if (cmd.existingReceiptId) {
       const existingRec = full.deal.receipts.find(
         r => r.id === cmd.existingReceiptId && r.voidedAt === null && r.kind === 'RECEIPT' && !r.signalEvidenceId,
       );
       if (!existingRec) throw new Problem(404, 'Recebimento selecionado indisponível para vínculo ao sinal.');
+      assertReceiptAuthority(session, full, existingRec, operatingTeamId, nineTeamId, today);
       const attr = parseMoneyMapJson(existingRec.attributions[0]?.values);
       if (attr) {
         for (const [sid, amt] of Object.entries(attr)) {
@@ -2415,6 +2805,15 @@ export async function reviewSignalConference(
           : book === 'EXTERNAL'
             ? (cmd.holderTeamId ?? (!st.isNineContext ? operatingTeamId : null))
             : null;
+      if (!session.identity.nineAdmin || session.teamId !== null) {
+        const hasFull = canEditAllDealShowsFinance(session, full, today);
+        if (book === 'INTERNAL' && !st.isNineContext && !hasFull) {
+          throw new Problem(403, 'Apenas o Financeiro Nine ou ADMIN Nine pode confirmar sinal no caixa interno da Nine.');
+        }
+        if (book === 'EXTERNAL' && holderTeamId && holderTeamId !== operatingTeamId && !hasFull) {
+          throw new Problem(403, 'Apenas a própria equipe recebedora ou ADMIN Nine pode confirmar sinal em seu caixa.');
+        }
+      }
       let dateStr = evidence.paidAt;
       if (cmd.date) {
         try {
@@ -2423,10 +2822,21 @@ export async function reviewSignalConference(
           domainError(error);
         }
       }
+      // CF02: chave idempotente estável por tentativa (permite reconfirmar sinal após soft-void preservando trilha!)
+      const priorLinkedCount = full.deal.receipts.filter(r => r.signalEvidenceId === evidence.id).length;
+      const attemptRequestId = cmd.requestId ?? `signal-conf-${evidence.id}-v${priorLinkedCount + 1}`;
+      const dupByReq = await tx.dealReceipt.findUnique({
+        where: { requestId: attemptRequestId },
+        select: { id: true, dealId: true, voidedAt: true },
+      });
+      if (dupByReq && dupByReq.voidedAt === null) {
+        if (dupByReq.dealId !== full.dealId) throw forbidden();
+        return { evidenceId: evidence.id, status: 'CONFIRMED', receiptId: dupByReq.id };
+      }
       const createdRec = await tx.dealReceipt.create({
         data: {
           dealId: full.dealId,
-          requestId: `signal-conf-${evidence.id}`,
+          requestId: attemptRequestId,
           kind: 'RECEIPT',
           signalEvidenceId: evidence.id,
           installmentId: cmd.installmentId ?? null,
@@ -2519,6 +2929,22 @@ export async function saveDealTeamTransfer(
   if (!session.identity.nineAdmin && operatingTeamId !== cmd.fromTeamId && operatingTeamId !== cmd.toTeamId) {
     throw new Problem(403, 'Esta equipe não participa deste repasse.');
   }
+  // CF01: validar equipes participantes do acordo e pertencimento de targetShowId ao Deal!
+  const allowedDealTeams = new Set(dealTeamIdsOf(full));
+  if (!allowedDealTeams.has(cmd.fromTeamId) || !allowedDealTeams.has(cmd.toTeamId)) {
+    throw new Problem(422, 'Origem e destino do repasse devem ser equipes participantes deste acordo.');
+  }
+  const targetShowId = cmd.targetShowId ?? full.id;
+  if (!full.deal.shows.some(s => s.id === targetShowId)) {
+    throw new Problem(404, 'Apresentação de destino do repasse não pertence a este acordo.');
+  }
+  assertShowFinanceEditScope(session, full, targetShowId, today);
+  await assertNoAffectedClosedShows(
+    tx,
+    [targetShowId],
+    [cmd.fromTeamId, cmd.toTeamId],
+    'Esta transferência afeta uma apresentação já fechada. Abra a revisão contextual antes de alterá-la.',
+  );
 
   if (!cmd.transferId && cmd.requestId) {
     const dup = await tx.dealTeamTransfer.findUnique({ where: { requestId: cmd.requestId }, select: { id: true, dealId: true } });
@@ -2552,10 +2978,65 @@ export async function saveDealTeamTransfer(
     }
   }
 
+  if (cmd.transferId) {
+    const prior = full.deal.teamTransfers.find(t => t.id === cmd.transferId && t.voidedAt === null);
+    if (!prior) throw new Problem(404, 'Repasse indisponível para correção.');
+    if (!session.identity.nineAdmin && operatingTeamId !== prior.fromTeamId && operatingTeamId !== prior.toTeamId) {
+      throw new Problem(403, 'Esta equipe não participa deste repasse.');
+    }
+    if (cmd.transferRevision !== undefined && cmd.transferRevision !== null && prior.revision !== cmd.transferRevision) {
+      throw changed();
+    }
+    if (!(cmd.reason && cmd.reason.trim())) {
+      throw new Problem(422, 'Informe o motivo da correção do repasse.');
+    }
+    await assertNoAffectedClosedShows(
+      tx,
+      prior.showId ? [prior.showId] : full.deal.shows.map(s => s.id),
+      [prior.fromTeamId, prior.toTeamId],
+      'O repasse anterior afeta uma apresentação já fechada. Abra a revisão contextual antes de corrigi-lo.',
+    );
+    const updated = await tx.dealTeamTransfer.update({
+      where: { id: prior.id },
+      data: {
+        showId: targetShowId,
+        fromTeamId: cmd.fromTeamId,
+        toTeamId: cmd.toTeamId,
+        amountCents,
+        transferredAt,
+        holderIsNineOrg,
+        holderPersonId,
+        holderDivergent,
+        counterparty: cmd.counterparty ?? prior.counterparty,
+        note: cmd.note !== undefined ? cmd.note : prior.note,
+        previousSnapshot: {
+          showId: prior.showId,
+          fromTeamId: prior.fromTeamId,
+          toTeamId: prior.toTeamId,
+          amountCents: prior.amountCents.toString(),
+          transferredAt: prior.transferredAt,
+          holderDivergent: prior.holderDivergent,
+          note: prior.note,
+        },
+        revision: { increment: 1 },
+      },
+      select: { id: true, revision: true },
+    });
+    await auditLog(tx, session, {
+      teamId: operatingTeamId,
+      action: 'finance.transfer.save',
+      entity: 'deal-team-transfer',
+      entityId: updated.id,
+      reason: cmd.reason,
+      after: { fromTeamId: cmd.fromTeamId, toTeamId: cmd.toTeamId, amountCents: amountCents.toString(), corrected: true },
+    });
+    return updated;
+  }
+
   const created = await tx.dealTeamTransfer.create({
     data: {
       dealId: full.dealId,
-      showId: cmd.targetShowId ?? full.id,
+      showId: targetShowId,
       requestId: cmd.requestId ?? null,
       fromTeamId: cmd.fromTeamId,
       toTeamId: cmd.toTeamId,
@@ -2569,7 +3050,7 @@ export async function saveDealTeamTransfer(
       recordedByAccountId: session.accountId,
       recordedByPersonId: session.identity.personId,
     },
-    select: { id: true },
+    select: { id: true, revision: true },
   });
 
   await auditLog(tx, session, {
@@ -2600,6 +3081,15 @@ export async function voidDealTeamTransfer(
 
   const transfer = full.deal.teamTransfers.find(t => t.id === cmd.transferId && t.voidedAt === null);
   if (!transfer) throw new Problem(404, 'Repasse indisponível.');
+  if (!session.identity.nineAdmin && operatingTeamId !== transfer.fromTeamId && operatingTeamId !== transfer.toTeamId) {
+    throw new Problem(403, 'Esta equipe não participa deste repasse.');
+  }
+  await assertNoAffectedClosedShows(
+    tx,
+    transfer.showId ? [transfer.showId] : full.deal.shows.map(s => s.id),
+    [transfer.fromTeamId, transfer.toTeamId],
+    'Este repasse afeta uma apresentação já fechada. Abra a revisão contextual antes de desfazê-lo.',
+  );
 
   await tx.dealTeamTransfer.update({
     where: { id: transfer.id },
@@ -2662,15 +3152,57 @@ export async function recordObligationPayment(
     if (!line || !line.ownFee) {
       throw new Problem(422, 'Acerto interno de Fee próprio aplica-se apenas quando o titular do caixa é o mesmo credor do Fee.');
     }
-    if (st.position.resultCents !== null && st.position.resultCents < 0n) {
-      throw new Problem(422, 'Confira o resultado negativo do Show ou ajuste o Fee antes de acertar o Fee próprio.');
+    // CF03 / RF-04: distingue caixa efetivo do titular de cobertura/absorção explícita no resultado negativo!
+    const availableCash = st.position.availableOwnFeeCash > 0n ? st.position.availableOwnFeeCash : 0n;
+    const shortfall = amountCents > availableCash ? amountCents - availableCash : 0n;
+    const coverageKind: ObligationCoverageKind = cmd.coverageKind ?? 'NONE';
+    let coverageCents = 0n;
+    let coveragePayerPersonId: string | null = null;
+    let coveragePayerName: string | null = null;
+
+    if (cmd.coverageAmount) {
+      try {
+        coverageCents = parseCents(cmd.coverageAmount, 'Valor de cobertura') ?? 0n;
+      } catch (error) {
+        domainError(error);
+      }
     }
-    if (amountCents > st.position.availableOwnFeeCash) {
-      throw new Problem(
-        422,
-        `Recebimento disponível no titular (${formatCents(st.position.availableOwnFeeCash)}) insuficiente para acertar ${formatCents(amountCents)} de Fee próprio.`,
-      );
+    if (shortfall > 0n || (st.position.resultCents !== null && st.position.resultCents < 0n)) {
+      if (coverageKind === 'NONE') {
+        throw new Problem(
+          422,
+          'Em resultado negativo ou caixa insuficiente, reduza voluntariamente o Fee ou registre explicitamente quem absorveu/cobriu a diferença (empresa ou adiantamento de terceiro).',
+        );
+      }
+      if (coverageCents === 0n) coverageCents = shortfall > 0n ? shortfall : amountCents;
+      if (coverageCents > amountCents) {
+        throw new Problem(422, 'O valor da cobertura não pode exceder o valor acertado neste Fee.');
+      }
+      if (coverageCents < shortfall) {
+        throw new Problem(
+          422,
+          `A cobertura informada (${formatCents(coverageCents)}) não cobre a diferença descoberta no caixa (${formatCents(shortfall)}).`,
+        );
+      }
+      if (coverageKind === 'THIRD_PARTY_ADVANCE') {
+        coveragePayerPersonId = cmd.coveragePayerPersonId ?? null;
+        if (coveragePayerPersonId) {
+          const payerPerson = await tx.person.findFirst({ where: { id: coveragePayerPersonId }, select: { name: true } });
+          if (!payerPerson) throw new Problem(404, 'Responsável pela cobertura não encontrado.');
+          coveragePayerName = (cmd.coveragePayerName ?? '').trim() || payerPerson.name;
+        } else {
+          coveragePayerName = (cmd.coveragePayerName ?? '').trim() || null;
+        }
+        if (!coveragePayerName) {
+          throw new Problem(422, 'Informe quem realizou o adiantamento ou cobertura da diferença.');
+        }
+      } else {
+        coveragePayerName = (cmd.coveragePayerName ?? '').trim() || 'Nine Shows (absorção)';
+      }
+    } else if (coverageKind !== 'NONE' && coverageCents > amountCents) {
+      throw new Problem(422, 'O valor da cobertura não pode exceder o valor acertado neste Fee.');
     }
+
     const created = await tx.showObligationPayment.create({
       data: {
         requestId: cmd.requestId ?? null,
@@ -2682,13 +3214,23 @@ export async function recordObligationPayment(
         creditorIsNineOrg: line.creditorIsNineOrg,
         settlementType: 'OWN_FEE_SETTLEMENT',
         amountCents,
+        coverageKind,
+        coverageCents,
+        coveragePayerPersonId,
+        coveragePayerName,
         paidAt,
         recipientPersonId: line.creditorPersonId,
         recipientName: line.creditorName,
         destinationSnapshot: null,
         destinationTypeSnapshot: 'INTERNAL',
         divergence: false,
-        note: cmd.note ?? 'Acerto operacional de Fee próprio',
+        note:
+          cmd.note ??
+          (coverageKind === 'COMPANY_ABSORPTION'
+            ? `Acerto de Fee próprio com absorção (${coveragePayerName})`
+            : coverageKind === 'THIRD_PARTY_ADVANCE'
+              ? `Acerto de Fee próprio com cobertura de ${coveragePayerName}`
+              : 'Acerto operacional de Fee próprio'),
         recordedByAccountId: session.accountId,
         recordedByPersonId: session.identity.personId,
       },
@@ -2700,7 +3242,14 @@ export async function recordObligationPayment(
       entity: 'obligation-payment',
       entityId: created.id,
       label: `Acerto Fee próprio · ${formatCents(amountCents)}`,
-      after: { showId: full.id, settlementType: 'OWN_FEE_SETTLEMENT', amountCents: amountCents.toString() },
+      after: {
+        showId: full.id,
+        settlementType: 'OWN_FEE_SETTLEMENT',
+        amountCents: amountCents.toString(),
+        coverageKind,
+        coverageCents: coverageCents.toString(),
+        coveragePayerName,
+      },
     });
     return created;
   }
@@ -2820,7 +3369,7 @@ export async function markObligationPaid(
     throw new Problem(409, 'O saldo ou destino desta obrigação mudou. Atualize a tela antes de marcar como pago.');
   }
 
-  const amountStr = (Number(line.remainingCents) / 100).toFixed(2).replace('.', ',');
+  const amountStr = formatCentsInput(line.remainingCents);
   return recordObligationPayment(tx, session, {
     action: 'finance.obligation.payment.record',
     context: cmd.context,
@@ -2914,7 +3463,24 @@ export async function overrideShowTeamFeeRule(
   }
 
   const debtorTeamId = cmd.debtorTeamId ?? full.financeTeamId ?? full.artistTeamId;
-  const nextVersion = (full.teamFeeRules[0]?.version ?? 0) + 1;
+  const priorRule = full.teamFeeRules[0] ?? null;
+  const materialRuleChange =
+    !priorRule ||
+    priorRule.mode !== cmd.mode ||
+    (priorRule.fixedAmountCents ?? null) !== (cmd.mode === 'FIXED' ? fixedAmountCents : null) ||
+    (priorRule.percentUnits ?? null) !== (cmd.mode === 'PERCENT' ? percentUnits : null) ||
+    (priorRule.debtorTeamId ?? full.financeTeamId ?? full.artistTeamId) !== debtorTeamId;
+  // CF04 / T03: alteração material na regra de taxa de Show externo já fechado abre revisão contextual apenas na equipe devedora (v1/PDF preservados)!
+  if (materialRuleChange) {
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: [full.id],
+      teamIds: [debtorTeamId],
+      materialChanged: true,
+      sourceLabel: 'Taxa Nine Shows alterada',
+      reason: cmd.reason ?? `Regra alterada para ${cmd.mode}`,
+    });
+  }
+  const nextVersion = (priorRule?.version ?? 0) + 1;
   const created = await tx.showTeamFeeRule.create({
     data: {
       showId: full.id,
@@ -3084,6 +3650,17 @@ export async function reviewShowTeamFeeEntry(
     select: { id: true, status: true, conferenceStatus: true, holderDivergent: true },
   });
 
+  // CF04 / D05.5 / T03: confirmação exata e NOT_LOCATED NÃO reabrem fechamento externo; apenas divergência material confirmada sinaliza revisão contextual!
+  if (holderDivergent && entry.debtorTeamId) {
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: [entry.showId],
+      teamIds: [entry.debtorTeamId],
+      materialChanged: true,
+      sourceLabel: 'Divergência na Taxa Nine Shows',
+      reason: cmd.note ?? 'Recebimento confirmado em titular divergente do esperado',
+    });
+  }
+
   await auditLog(tx, session, {
     teamId: nineTeamId,
     action: 'finance.teamFee.entry.review',
@@ -3110,8 +3687,14 @@ export async function voidShowTeamFeeEntry(
 
   const entry = full.teamFeeEntries.find(e => e.id === cmd.entryId && e.voidedAt === null);
   if (!entry) throw new Problem(404, 'Registro de Taxa Nine Shows indisponível.');
-  if (isExternalActor && entry.status === 'CONFIRMED') {
-    throw new Problem(403, 'Lançamento já confirmado pela Nine não pode ser desfeito pela equipe externa.');
+  if (isExternalActor) {
+    const operatingTeamId = resolveOperatingTeamId(session, full);
+    if (entry.debtorTeamId && entry.debtorTeamId !== operatingTeamId) {
+      throw new Problem(403, 'Este registro de Taxa Nine Shows pertence a outra equipe.');
+    }
+    if (entry.status === 'CONFIRMED') {
+      throw new Problem(403, 'Lançamento já confirmado pela Nine não pode ser desfeito pela equipe externa.');
+    }
   }
 
   await tx.showTeamFeeEntry.update({
@@ -3200,6 +3783,11 @@ export async function closeShowFinancial(
       amountCents: e.amountCents ?? 0n,
     }));
 
+  const pdfGrossCents = st.position.isCanceled
+    ? (st.position.effectiveGrossForResult ?? 0n)
+    : st.position.grossCents!;
+  const pdfBaseFeeCents = st.position.baseFeeCents ?? 0n;
+
   const pdfBytes = buildArtistStatementPdf({
     closureId,
     showId: full.id,
@@ -3208,8 +3796,13 @@ export async function closeShowFinancial(
     artistName: full.artist.name,
     showTitle: full.title,
     commercialDate: full.commercialDate,
-    grossCents: st.position.grossCents!,
-    baseFeeCents: st.position.baseFeeCents!,
+    canceled: st.position.isCanceled,
+    refundedCents: st.refundedForShowCents,
+    finesReceivedCents: st.finesReceivedForShowCents,
+    finesPaidCents: st.finesPaidForShowCents,
+    coverageCents: st.position.coveredTotalCents,
+    grossCents: pdfGrossCents,
+    baseFeeCents: pdfBaseFeeCents,
     logisticsBudgetCents: st.position.logisticsBudgetCents,
     costCents: st.position.totalCostCents,
     feeCents: st.position.feeCents,
@@ -3269,8 +3862,8 @@ export async function closeShowFinancial(
         showId: full.id,
         teamId: operatingTeamId,
         version,
-        grossCents: st.position.grossCents!,
-        baseFeeCents: st.position.baseFeeCents!,
+        grossCents: pdfGrossCents,
+        baseFeeCents: pdfBaseFeeCents,
         logisticsBudgetCents: st.position.logisticsBudgetCents,
         costCents: st.position.totalCostCents,
         feeCents: st.position.feeCents,

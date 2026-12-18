@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
+import { formatCentsInput } from '@/domain/commercial';
 import type { getShowFinanceDetail } from '@/server/finance';
 import { formatDateBr, formatMoney, sendCommand } from './format';
 
@@ -39,9 +40,13 @@ const RECEIPT_KIND_LABELS: Record<string, string> = {
 
 function centsToInput(raw: string | null | undefined): string {
   if (!raw) return '';
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return '';
-  return (n / 100).toFixed(2).replace('.', ',');
+  try {
+    const v = BigInt(raw);
+    if (v < 0n) return '';
+    return formatCentsInput(v).replaceAll('.', '');
+  } catch {
+    return '';
+  }
 }
 
 function todayIso(): string {
@@ -90,6 +95,14 @@ export function FinanceDetail({
   const [tFeePct, setTFeePct] = useState(detail.terms.feePercentFormatted === '—' ? '' : detail.terms.feePercentFormatted);
   const [tCommPct, setTCommPct] = useState(detail.terms.commissionPercentFormatted === '—' ? '' : detail.terms.commissionPercentFormatted);
   const [tCareerRuleId, setTCareerRuleId] = useState(detail.terms.careerRuleId ?? '');
+  const [tCanceledConfirmed, setTCanceledConfirmed] = useState(detail.terms.canceledTermsConfirmed);
+  const [tCanceledFee, setTCanceledFee] = useState(centsToInput(detail.terms.canceledFeeCents));
+  const [tCanceledComm, setTCanceledComm] = useState(centsToInput(detail.terms.canceledCommissionCents));
+
+  // RF-04 explicit coverage state for own-fee settlement on negative result
+  const [fCovKind, setFCovKind] = useState<'NONE' | 'COMPANY_ABSORPTION' | 'THIRD_PARTY_ADVANCE'>('NONE');
+  const [fCovAmount, setFCovAmount] = useState('');
+  const [fCovPayerName, setFCovPayerName] = useState('');
 
   // Transfer form state
   const [trFromTeam, setTrFromTeam] = useState(detail.participatingTeams.find(t => t.id !== detail.nineTeamId)?.id ?? detail.operatingTeamId);
@@ -146,6 +159,9 @@ export function FinanceDetail({
       setTFeePct(detail.terms.feePercentFormatted === '—' ? '' : detail.terms.feePercentFormatted);
       setTCommPct(detail.terms.commissionPercentFormatted === '—' ? '' : detail.terms.commissionPercentFormatted);
       setTCareerRuleId(detail.terms.careerRuleId ?? '');
+      setTCanceledConfirmed(detail.terms.canceledTermsConfirmed);
+      setTCanceledFee(centsToInput(detail.terms.canceledFeeCents));
+      setTCanceledComm(centsToInput(detail.terms.canceledCommissionCents));
     } else if (next?.kind === 'costPay') {
       setFAmount(centsToInput(next.cost.balanceCents));
       setFRecipientName(next.cost.paymentDetails.recipientName);
@@ -163,6 +179,9 @@ export function FinanceDetail({
       setFRecipientName(next.line.creditorName);
       setFDestination(next.line.destination ?? '');
       setFDestType(next.line.destinationType === 'OTHER' ? 'OTHER' : 'PIX');
+      setFCovKind('NONE');
+      setFCovAmount('');
+      setFCovPayerName('');
     } else if (next?.kind === 'teamFeeRule') {
       setTfMode(detail.teamFee.mode);
       setTfFixed('');
@@ -348,21 +367,23 @@ export function FinanceDetail({
         'Valores individuais do pacote atualizados no Financeiro.',
       );
     } else if (modal.kind === 'terms') {
-      await runAction(
-        'finance.terms.save',
-        {
-          showId: detail.id,
-          scope: tScope,
-          compositionMode: tCompMode,
-          baseFee: tCompMode === 'BREAKDOWN' ? tBaseFee : null,
-          logisticsBudget: tCompMode === 'BREAKDOWN' ? tLogistics : null,
-          feePercent: tFeePct || '0',
-          commissionPercent: tCommPct || '0',
-          careerRuleId: tCareerRuleId || null,
-          reason: fReason || null,
-        },
-        'Condições econômicas do Show atualizadas.',
-      );
+      const termsPayload: Record<string, unknown> = {
+        showId: detail.id,
+        scope: tScope,
+        compositionMode: tCompMode,
+        baseFee: tCompMode === 'BREAKDOWN' ? tBaseFee : null,
+        logisticsBudget: tCompMode === 'BREAKDOWN' ? tLogistics : null,
+        feePercent: tFeePct || '0',
+        commissionPercent: tCommPct || '0',
+        careerRuleId: tCareerRuleId || null,
+        reason: fReason || null,
+      };
+      if (detail.phase === 'CANCELED') {
+        termsPayload.canceledTermsConfirmed = tCanceledConfirmed;
+        termsPayload.canceledFee = tCanceledFee || '0,00';
+        termsPayload.canceledCommission = tCanceledComm || '0,00';
+      }
+      await runAction('finance.terms.save', termsPayload, 'Condições econômicas do Show atualizadas.');
     } else if (modal.kind === 'costPay') {
       const payload: Record<string, unknown> = {
         showId: detail.id,
@@ -410,23 +431,29 @@ export function FinanceDetail({
         'Complemento de custo registrado no Financeiro.',
       );
     } else if (modal.kind === 'obligationPay') {
+      const obPayload: Record<string, unknown> = {
+        showId: detail.id,
+        requestId: makeReqId('obp'),
+        obligationKind: modal.line.kind,
+        obligationKey: modal.line.key,
+        creditorPersonId: modal.line.creditorPersonId,
+        creditorIsNineOrg: modal.line.creditorIsNineOrg,
+        ownFeeSettlement: modal.line.ownFee,
+        amount: fAmount,
+        date: fDate,
+        recipientName: fRecipientName || modal.line.creditorName,
+        destination: modal.line.ownFee ? null : (fDestination || null),
+        destinationType: modal.line.ownFee ? null : fDestType,
+        note: fNote || null,
+      };
+      if (modal.line.ownFee && fCovKind !== 'NONE') {
+        obPayload.coverageKind = fCovKind;
+        obPayload.coverageAmount = fCovAmount || null;
+        obPayload.coveragePayerName = fCovPayerName || null;
+      }
       await runAction(
         'finance.obligation.payment.record',
-        {
-          showId: detail.id,
-          requestId: makeReqId('obp'),
-          obligationKind: modal.line.kind,
-          obligationKey: modal.line.key,
-          creditorPersonId: modal.line.creditorPersonId,
-          creditorIsNineOrg: modal.line.creditorIsNineOrg,
-          ownFeeSettlement: modal.line.ownFee,
-          amount: fAmount,
-          date: fDate,
-          recipientName: fRecipientName || modal.line.creditorName,
-          destination: modal.line.ownFee ? null : (fDestination || null),
-          destinationType: modal.line.ownFee ? null : fDestType,
-          note: fNote || null,
-        },
+        obPayload,
         modal.line.ownFee ? 'Acerto de Fee próprio registrado.' : 'Pagamento registrado.',
       );
     } else if (modal.kind === 'transfer') {
@@ -702,7 +729,13 @@ export function FinanceDetail({
                     </div>
                     <div className="row-actions">
                       <span className={`pill ${inst.status === 'PAID' ? 'confirmed' : inst.status === 'PARTIAL' ? 'negotiation' : 'canceled'}`}>
-                        {inst.status === 'PAID' ? 'Recebida' : inst.status === 'PARTIAL' ? `Falta ${formatMoney(inst.remainingCents)}` : 'Em aberto'}
+                        {inst.status === 'PAID'
+                          ? 'Recebida'
+                          : inst.status === 'REFUNDED'
+                            ? 'Devolvida'
+                            : inst.status === 'PARTIAL'
+                              ? `Falta ${formatMoney(inst.remainingCents)}`
+                              : 'Em aberto'}
                       </span>
                       {editableOpen && inst.directQuote && (
                         <button type="button" className="button small" disabled={busy} onClick={() => markInstallmentDirect(inst)}>
@@ -733,7 +766,7 @@ export function FinanceDetail({
                     </div>
                     {!r.voided && editableOpen && (
                       <div className="row-actions">
-                        {detail.isSharedDeal && r.kind === 'RECEIPT' && (
+                        {detail.isSharedDeal && (
                           <button type="button" className="button quiet small" onClick={() => openModal({ kind: 'attribute', receipt: r })}>
                             Atribuir
                           </button>
@@ -1072,8 +1105,11 @@ export function FinanceDetail({
               <div className="stack">
                 <p className="notice success">
                   Todas as dependências aplicáveis deste Show estão quitadas.
-                  {detail.economics.teamFeeAwaitingNineConfirmation
+                    {detail.economics.teamFeeAwaitingNineConfirmation
                     ? ' A Taxa Nine Shows informada aguarda apenas conferência da Nine e não impede o fechamento autônomo.'
+                    : ''}
+                  {detail.economics.teamFeeNotLocatedNotice
+                    ? ' Atenção: há pagamento de Taxa Nine Shows marcado como não localizado pela Nine.'
                     : ''}
                 </p>
                 {editableOpen && (
@@ -1266,6 +1302,31 @@ export function FinanceDetail({
                     <input value={tCommPct} onChange={e => setTCommPct(e.target.value)} placeholder="5" />
                   </label>
                 </div>
+                {detail.phase === 'CANCELED' && (
+                  <div className="sub-card stack">
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={tCanceledConfirmed}
+                        onChange={e => setTCanceledConfirmed(e.target.checked)}
+                        style={{ width: 'auto' }}
+                      />
+                      Confirmar resolução econômica deste cancelamento (ADV17)
+                    </label>
+                    {tCanceledConfirmed && (
+                      <div className="grid-2">
+                        <label>
+                          Fee definido (R$)
+                          <input value={tCanceledFee} onChange={e => setTCanceledFee(e.target.value)} placeholder="0,00" required />
+                        </label>
+                        <label>
+                          Comissão definida (R$)
+                          <input value={tCanceledComm} onChange={e => setTCanceledComm(e.target.value)} placeholder="0,00" required />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {detail.availableCareerRules.length > 0 && (
                   <label>
                     Versão da regra de carreira
@@ -1367,6 +1428,32 @@ export function FinanceDetail({
                       <input value={fDestination} onChange={e => setFDestination(e.target.value)} />
                     </label>
                   </>
+                )}
+                {modal.line.ownFee && (detail.economics.negativeResult || detail.economics.availableOwnFeeCashCents.startsWith('-')) && (
+                  <div className="sub-card stack">
+                    <label>
+                      Cobertura da diferença (RF-04)
+                      <select value={fCovKind} onChange={e => setFCovKind(e.target.value as typeof fCovKind)}>
+                        <option value="NONE">Selecione se houver diferença a cobrir</option>
+                        <option value="COMPANY_ABSORPTION">Absorção pela Nine Shows</option>
+                        <option value="THIRD_PARTY_ADVANCE">Adiantamento / cobertura de terceiro</option>
+                      </select>
+                    </label>
+                    {fCovKind !== 'NONE' && (
+                      <div className="grid-2">
+                        <label>
+                          Valor coberto (R$, opcional)
+                          <input value={fCovAmount} onChange={e => setFCovAmount(e.target.value)} placeholder="Automático pela diferença" />
+                        </label>
+                        {fCovKind === 'THIRD_PARTY_ADVANCE' && (
+                          <label>
+                            Quem cobriu/adiantou
+                            <input value={fCovPayerName} onChange={e => setFCovPayerName(e.target.value)} required />
+                          </label>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
                 <label>
                   Observação (opcional)

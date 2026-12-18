@@ -9,6 +9,7 @@ import {
   effectiveCivilDate,
   evaluateUnavailability,
   formatCents,
+  formatCentsInput,
   formatCivilDate,
   installmentLimits,
   isNegotiationExpired,
@@ -51,7 +52,7 @@ import type { Session } from './access';
 import { participant } from './catalog';
 import { changed, forbidden, missing, Problem } from './problems';
 import { listProductionShows, toProductionAuthShow } from './production';
-import { flagCommercialImpactOnClosures, listArtistStatements, listFinanceShows } from './finance';
+import { guardAndHandleClosureImpact, listArtistStatements, listFinanceShows } from './finance';
 
 type Tx = Prisma.TransactionClient;
 
@@ -59,6 +60,91 @@ function domainError(error: unknown): never {
   if (error instanceof Problem) throw error;
   if (error instanceof RangeError) throw new Problem(422, error.message);
   throw error;
+}
+
+function formatPercentUnitsInput(units: bigint | null): string | null {
+  if (units === null) return null;
+  const whole = units / 10000n;
+  const frac = (units % 10000n).toString().padStart(4, '0').replace(/0+$/, '');
+  return frac ? `${whole},${frac}` : `${whole}`;
+}
+
+async function reconcileDealInstallments(
+  tx: Tx,
+  dealId: string,
+  existing: readonly { id: string; position: number; amountCents: bigint | null; percentUnits: bigint | null; dueDate: string | null }[],
+  nextItems: readonly { position: number; amountCents: bigint | null; percentUnits: bigint | null; dueDate: string | null }[],
+  applyWrites: boolean,
+): Promise<{ materialChanged: boolean }> {
+  const sortedExisting = [...existing].sort((a, b) => a.position - b.position);
+  const sortedNext = [...nextItems].sort((a, b) => a.position - b.position);
+
+  const byPosition = new Map(sortedExisting.map(item => [item.position, item]));
+  const nextPositions = new Set(sortedNext.map(item => item.position));
+  const toRemove = sortedExisting.filter(item => !nextPositions.has(item.position));
+
+  const materialChanged =
+    sortedExisting.length !== sortedNext.length ||
+    sortedNext.some(item => {
+      const prior = byPosition.get(item.position);
+      return (
+        !prior ||
+        prior.amountCents !== item.amountCents ||
+        prior.percentUnits !== item.percentUnits ||
+        prior.dueDate !== item.dueDate
+      );
+    });
+
+  if (toRemove.length > 0) {
+    const linked = await tx.dealReceipt.findFirst({
+      where: { dealId, voidedAt: null, installmentId: { in: toRemove.map(r => r.id) } },
+      select: { id: true, installmentId: true },
+    });
+    if (linked) {
+      throw new Problem(
+        409,
+        'Há recebimento registrado vinculado a uma parcela removida. Ajuste ou desvincule o recebimento no Financeiro antes de excluir esta parcela.',
+      );
+    }
+  }
+
+  if (!applyWrites) return { materialChanged };
+
+  for (const item of sortedNext) {
+    const prior = byPosition.get(item.position);
+    if (prior) {
+      if (
+        prior.amountCents !== item.amountCents ||
+        prior.percentUnits !== item.percentUnits ||
+        prior.dueDate !== item.dueDate
+      ) {
+        await tx.dealInstallment.update({
+          where: { id: prior.id },
+          data: {
+            amountCents: item.amountCents,
+            percentUnits: item.percentUnits,
+            dueDate: item.dueDate,
+          },
+        });
+      }
+    } else {
+      await tx.dealInstallment.create({
+        data: {
+          dealId,
+          position: item.position,
+          amountCents: item.amountCents,
+          percentUnits: item.percentUnits,
+          dueDate: item.dueDate,
+        },
+      });
+    }
+  }
+  if (toRemove.length > 0) {
+    await tx.dealInstallment.deleteMany({
+      where: { id: { in: toRemove.map(r => r.id) } },
+    });
+  }
+  return { materialChanged };
 }
 
 async function auditLog(
@@ -624,14 +710,46 @@ export async function updateDealPricing(tx: Tx, session: Session, cmd: Extract<C
       : parseInstallmentRows(
           deal.installments.map(item => ({
             source: 'saved' as const,
-            amount: item.amountCents !== null ? (Number(item.amountCents) / 100).toFixed(2).replace('.', ',') : null,
-            percent: item.percentUnits !== null ? String(Number(item.percentUnits) / 10000) : null,
+            amount: item.amountCents !== null ? formatCentsInput(item.amountCents) : null,
+            percent: formatPercentUnitsInput(item.percentUnits),
             dueDate: item.dueDate,
           })),
           nextResolved.total,
           deal.installments,
           priorResolved.total,
         );
+
+  // CF04 / COM-FIN-01: detectar impacto material ANTES de qualquer escrita!
+  const pkgChanged =
+    deal.priceMode !== priceMode ||
+    deal.packageComposition !== packageComposition ||
+    deal.packageTotalCents !== packageTotalCents ||
+    deal.packageFeeCents !== packageFeeCents ||
+    deal.packageLogisticsCents !== packageLogisticsCents;
+  const changedShowIds = nextShows
+    .filter(s => {
+      const orig = deal.shows.find(x => x.id === s.id)!;
+      return (
+        orig.pricingComposition !== s.pricingComposition ||
+        orig.priceCents !== s.priceCents ||
+        orig.feeCents !== s.feeCents ||
+        orig.logisticsCents !== s.logisticsCents
+      );
+    })
+    .map(s => s.id);
+  const instCheck =
+    cmd.installments !== undefined
+      ? await reconcileDealInstallments(tx, deal.id, deal.installments, plan.items, false)
+      : { materialChanged: false };
+  const affectedShowIds =
+    pkgChanged || instCheck.materialChanged ? deal.shows.map(s => s.id) : changedShowIds;
+  const summary = `Negociação atualizada · ${formatCents(priorResolved.total)} → ${formatCents(nextResolved.total)}`;
+
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: affectedShowIds,
+    materialChanged: affectedShowIds.length > 0,
+    reason: summary,
+  });
 
   await tx.deal.update({
     where: { id: deal.id },
@@ -670,21 +788,9 @@ export async function updateDealPricing(tx: Tx, session: Session, cmd: Extract<C
   }
 
   if (cmd.installments !== undefined) {
-    await tx.dealInstallment.deleteMany({ where: { dealId: deal.id } });
-    if (plan.items.length) {
-      await tx.dealInstallment.createMany({
-        data: plan.items.map(item => ({
-          dealId: deal.id,
-          position: item.position,
-          amountCents: item.amountCents,
-          percentUnits: item.percentUnits,
-          dueDate: item.dueDate,
-        })),
-      });
-    }
+    await reconcileDealInstallments(tx, deal.id, deal.installments, plan.items, true);
   }
 
-  const summary = `Negociação atualizada · ${formatCents(priorResolved.total)} → ${formatCents(nextResolved.total)}`;
   await recordRevision(tx, session, deal.id, 'deal.pricing.updated', summary, {
     before: {
       priceMode: deal.priceMode,
@@ -707,14 +813,6 @@ export async function updateDealPricing(tx: Tx, session: Session, cmd: Extract<C
     before: { totalCents: serializeBigInt(priorResolved.total), priceMode: deal.priceMode },
     after: { totalCents: serializeBigInt(nextResolved.total), priceMode },
   });
-
-  // COM-FIN-01: alteração comercial de preço em Shows fechados sinaliza revisão contextual sem apagar v1/PDF!
-  await flagCommercialImpactOnClosures(
-    tx,
-    session,
-    deal.shows.map(s => s.id),
-    summary,
-  );
 
   return { id: deal.id };
 }
@@ -741,6 +839,13 @@ export async function updateDealPartial(tx: Tx, session: Session, cmd: Extract<C
     if (deal.packageTotalCents !== null && (feeCents ?? 0n) + (logisticsCents ?? 0n) > deal.packageTotalCents) {
       throw new Problem(422, 'Os componentes conhecidos excedem o valor total combinado do pacote.');
     }
+    const pkgPartialChanged = deal.packageFeeCents !== feeCents || deal.packageLogisticsCents !== logisticsCents;
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: deal.shows.map(s => s.id),
+      materialChanged: pkgPartialChanged,
+      reason: 'Composição conhecida do pacote complementada',
+    });
+    if (!pkgPartialChanged) return { id: deal.id };
     await tx.deal.update({
       where: { id: deal.id },
       data: { packageFeeCents: feeCents, packageLogisticsCents: logisticsCents, revision: { increment: 1 } },
@@ -768,6 +873,13 @@ export async function updateDealPartial(tx: Tx, session: Session, cmd: Extract<C
   if (targetShow.priceCents !== null && (feeCents ?? 0n) + (logisticsCents ?? 0n) > targetShow.priceCents) {
     throw new Problem(422, 'Os componentes conhecidos excedem o valor negociado desta apresentação.');
   }
+  const showPartialChanged = targetShow.feeCents !== feeCents || targetShow.logisticsCents !== logisticsCents;
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: [targetShow.id],
+    materialChanged: showPartialChanged,
+    reason: `Composição conhecida complementada · ${targetShow.artist.name}`,
+  });
+  if (!showPartialChanged) return { id: deal.id };
   await tx.show.update({
     where: { id: targetShow.id },
     data: { feeCents, logisticsCents, revision: { increment: 1 } },
@@ -823,10 +935,25 @@ export async function updateDealPacts(tx: Tx, session: Session, cmd: Extract<Com
     throw new Problem(422, 'Os valores individuais pactuados excedem o total acordado do pacote.');
   }
 
+  const changedPactShowIds = deal.shows
+    .filter(s => {
+      if (!nextMap.has(s.id)) return false;
+      const nextVal = nextMap.get(s.id)!;
+      return s.pricingComposition !== 'GLOBAL' || s.priceCents !== nextVal;
+    })
+    .map(s => s.id);
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: changedPactShowIds,
+    materialChanged: changedPactShowIds.length > 0,
+    reason: 'Valores individuais pactuados atualizados no Comercial',
+  });
+  if (changedPactShowIds.length === 0) return { id: deal.id };
+
   const diffs: Record<string, string | null> = {};
   for (const s of deal.shows) {
     if (!nextMap.has(s.id)) continue;
     const priceCents = nextMap.get(s.id)!;
+    if (s.pricingComposition === 'GLOBAL' && s.priceCents === priceCents) continue;
     await tx.show.update({
       where: { id: s.id },
       data: { pricingComposition: 'GLOBAL', priceCents, revision: { increment: 1 } },
@@ -844,12 +971,6 @@ export async function updateDealPacts(tx: Tx, session: Session, cmd: Extract<Com
     entityId: deal.id,
     after: { values: diffs },
   });
-  await flagCommercialImpactOnClosures(
-    tx,
-    session,
-    [...nextMap.keys()],
-    'Valores individuais pactuados atualizados no Comercial',
-  );
   return { id: deal.id };
 }
 
@@ -862,6 +983,7 @@ export async function updateDealInstallments(tx: Tx, session: Session, cmd: Extr
   const isPacket = deal.shows.length > 1;
   let nextTotal = priorResolved.total;
 
+  let jointMutation: { kind: 'pkgTotal' | 'pkgFee' | 'showPrice' | 'showFee'; parsed: bigint | null } | null = null;
   // HARM-C02: ajuste conjunto inline só é permitido quando um único campo representa a composição ativa sem perda.
   if (cmd.jointPackageTotal !== undefined && cmd.jointPackageTotal !== null && cmd.jointPackageTotal !== '') {
     if (!isPacket || deal.priceMode !== 'PACKAGE' || deal.packageComposition === 'BREAKDOWN') {
@@ -877,10 +999,10 @@ export async function updateDealInstallments(tx: Tx, session: Session, cmd: Extr
       if (parsed !== null && (deal.packageFeeCents ?? 0n) + (deal.packageLogisticsCents ?? 0n) > parsed) {
         throw new Problem(422, 'O novo total fica abaixo dos componentes já conhecidos do pacote.');
       }
-      await tx.deal.update({ where: { id: deal.id }, data: { packageTotalCents: parsed } });
+      jointMutation = { kind: 'pkgTotal', parsed };
       nextTotal = parsed;
     } else {
-      await tx.deal.update({ where: { id: deal.id }, data: { packageFeeCents: parsed } });
+      jointMutation = { kind: 'pkgFee', parsed };
       nextTotal = parsed;
     }
   } else if (cmd.jointShowPrice !== undefined && cmd.jointShowPrice !== null && cmd.jointShowPrice !== '') {
@@ -896,7 +1018,7 @@ export async function updateDealInstallments(tx: Tx, session: Session, cmd: Extr
     if (parsed !== null && (deal.shows[0].feeCents ?? 0n) + (deal.shows[0].logisticsCents ?? 0n) > parsed) {
       throw new Problem(422, 'O novo valor fica abaixo dos componentes já conhecidos.');
     }
-    await tx.show.update({ where: { id: deal.shows[0].id }, data: { priceCents: parsed, revision: { increment: 1 } } });
+    jointMutation = { kind: 'showPrice', parsed };
     nextTotal = parsed;
   } else if (cmd.jointShowFee !== undefined && cmd.jointShowFee !== null && cmd.jointShowFee !== '') {
     if (isPacket || !['FEE', 'CLIENT_LOGISTICS'].includes(deal.shows[0].pricingComposition)) {
@@ -908,23 +1030,34 @@ export async function updateDealInstallments(tx: Tx, session: Session, cmd: Extr
     } catch (error) {
       domainError(error);
     }
-    await tx.show.update({ where: { id: deal.shows[0].id }, data: { feeCents: parsed, revision: { increment: 1 } } });
+    jointMutation = { kind: 'showFee', parsed };
     nextTotal = parsed;
   }
 
   const plan = parseInstallmentRows(cmd.installments, nextTotal, deal.installments, priorResolved.total);
-  await tx.dealInstallment.deleteMany({ where: { dealId: deal.id } });
-  if (plan.items.length) {
-    await tx.dealInstallment.createMany({
-      data: plan.items.map(item => ({
-        dealId: deal.id,
-        position: item.position,
-        amountCents: item.amountCents,
-        percentUnits: item.percentUnits,
-        dueDate: item.dueDate,
-      })),
-    });
+  const { materialChanged: instChanged } = await reconcileDealInstallments(tx, deal.id, deal.installments, plan.items, false);
+  const jointChanged = Boolean(jointMutation && nextTotal !== priorResolved.total);
+
+  // CF04 / COM-FIN-01: guarda ANTES de gravar qualquer alteração de preço conjunto ou parcelas!
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: deal.shows.map(s => s.id),
+    materialChanged: jointChanged || instChanged,
+    reason: jointChanged
+      ? `Valor e parcelas atualizados (${formatCents(priorResolved.total)} → ${formatCents(nextTotal)})`
+      : 'Parcelas combinadas alteradas no Comercial',
+  });
+  if (!jointChanged && !instChanged) return { id: deal.id };
+
+  if (jointMutation?.kind === 'pkgTotal') {
+    await tx.deal.update({ where: { id: deal.id }, data: { packageTotalCents: jointMutation.parsed } });
+  } else if (jointMutation?.kind === 'pkgFee') {
+    await tx.deal.update({ where: { id: deal.id }, data: { packageFeeCents: jointMutation.parsed } });
+  } else if (jointMutation?.kind === 'showPrice') {
+    await tx.show.update({ where: { id: deal.shows[0].id }, data: { priceCents: jointMutation.parsed, revision: { increment: 1 } } });
+  } else if (jointMutation?.kind === 'showFee') {
+    await tx.show.update({ where: { id: deal.shows[0].id }, data: { feeCents: jointMutation.parsed, revision: { increment: 1 } } });
   }
+  await reconcileDealInstallments(tx, deal.id, deal.installments, plan.items, true);
   await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
 
   await recordRevision(
@@ -956,6 +1089,12 @@ export async function replaceDealClient(tx: Tx, session: Session, cmd: Extract<C
   if (deal.clientId === cmd.clientId) return { id: deal.id };
 
   const nextClient = await verifyClientForOwner(tx, session, deal.teamId, deal.ownerPersonId, cmd.clientId);
+  // CF04 / COM-FIN-01: guarda ANTES de atualizar o contratante!
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: deal.shows.map(s => s.id),
+    materialChanged: true,
+    reason: `Contratante alterado: ${deal.client.name} → ${nextClient.name}`,
+  });
   await tx.deal.update({
     where: { id: deal.id },
     data: { clientId: nextClient.id, revision: { increment: 1 } },
@@ -980,12 +1119,6 @@ export async function replaceDealClient(tx: Tx, session: Session, cmd: Extract<C
     before: { clientId: deal.client.id, name: deal.client.name },
     after: { clientId: nextClient.id, name: nextClient.name },
   });
-  await flagCommercialImpactOnClosures(
-    tx,
-    session,
-    deal.shows.map(s => s.id),
-    `Contratante alterado: ${deal.client.name} → ${nextClient.name}`,
-  );
   return { id: deal.id };
 }
 
@@ -1012,6 +1145,15 @@ export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<C
   const quote = parseShowQuote(cmd.show);
   const cond = parseConditions(cmd.show.conditions);
   const artistTeamId = artist.teams.some(t => t.teamId === deal.teamId) ? deal.teamId : artist.teams[0].teamId;
+
+  // CF04 / COM-FIN-01: incluir novo Show num pacote global compartilhado impacta fechamentos existentes (INDIVIDUAL não afeta irmão fechado!)
+  if (deal.priceMode === 'PACKAGE' && deal.shows.length > 0 && (deal.packageTotalCents !== null || deal.packageFeeCents !== null)) {
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: deal.shows.map(s => s.id),
+      materialChanged: true,
+      reason: `Nova apresentação incluída no pacote global (${artist.name} · ${cmd.show.title})`,
+    });
+  }
 
   const created = await tx.show.create({
     data: {
@@ -1136,6 +1278,12 @@ export async function updateShowSchedule(tx: Tx, session: Session, cmd: Extract<
   if (show.confirmedEvidenceId && show.phase === 'ACTIVE' && slotChanged) {
     await assertShowsNotUnavailable(tx, [{ ...next, id: show.id, artistId: show.artistId, artistName: show.artist.name }]);
   }
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: [show.id],
+    materialChanged: slotChanged,
+    reason: `Agenda alterada (${formatCivilDate(show.commercialDate)} → ${formatCivilDate(next.commercialDate)})`,
+  });
+  if (!slotChanged) return { id: show.dealId };
 
   await tx.show.update({
     where: { id: show.id },
@@ -1239,6 +1387,11 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
   }
 
   if (cmd.phase === 'POSTPONED') {
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: [show.id],
+      materialChanged: true,
+      reason: `Situação comercial alterada para Adiado (${show.artist.name})`,
+    });
     await tx.show.update({
       where: { id: show.id },
       data: {
@@ -1263,6 +1416,11 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
       show.id,
     );
   } else if (cmd.phase === 'CANCELED') {
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: [show.id],
+      materialChanged: true,
+      reason: `Situação comercial alterada para Cancelado (${show.artist.name})`,
+    });
     await tx.show.update({
       where: { id: show.id },
       data: { phase: 'CANCELED', revision: { increment: 1 } },
@@ -1275,12 +1433,6 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
       `Apresentação cancelada · ${show.artist.name} (evidências e histórico preservados)`,
       { commercialDate: show.commercialDate, confirmed: Boolean(show.confirmedEvidenceId), priorPhase: effectivePhase, note: cmd.note ?? null },
       show.id,
-    );
-    await flagCommercialImpactOnClosures(
-      tx,
-      session,
-      [show.id],
-      `Situação comercial alterada para Cancelado (${show.artist.name})`,
     );
   } else {
     const next = parseSchedule(cmd);
@@ -1303,6 +1455,11 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
     if (show.confirmedEvidenceId && next.commercialDate) {
       await assertShowsNotUnavailable(tx, [{ ...next, id: show.id, artistId: show.artistId, artistName: show.artist.name }]);
     }
+    await guardAndHandleClosureImpact(tx, session, {
+      showIds: [show.id],
+      materialChanged: true,
+      reason: `Apresentação retornou para Ativa (${show.artist.name}: ${formatCivilDate(show.priorCommercialDate ?? show.commercialDate)} → ${formatCivilDate(next.commercialDate)})`,
+    });
     await tx.show.update({
       where: { id: show.id },
       data: {
@@ -1392,6 +1549,11 @@ export async function recordSignalEvidence(tx: Tx, session: Session, cmd: Extrac
       newlyConfirmed.map(s => ({ ...s, artistName: s.artist.name })),
     );
   }
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: uniqueShowIds,
+    materialChanged: true,
+    reason: `Novo sinal informado (${formatCents(amountCents)} em ${formatCivilDate(paidAt)})`,
+  });
 
   if (cmd.documentId) {
     const doc = await tx.privateDocument.findFirst({
@@ -1506,6 +1668,11 @@ export async function extendSignalEvidence(tx: Tx, session: Session, cmd: Extrac
   if (undated) throw new Problem(422, `Informe a data comercial de ${undated.title} antes de confirmar.`);
 
   await assertShowsNotUnavailable(tx, targets.map(s => ({ ...s, artistName: s.artist.name })));
+  await guardAndHandleClosureImpact(tx, session, {
+    showIds: existingIds,
+    materialChanged: true,
+    reason: `Abrangência do sinal ampliada para incluir ${targets.map(s => s.artist.name).join(' · ')}`,
+  });
 
   const now = new Date();
   await tx.evidenceScope.createMany({

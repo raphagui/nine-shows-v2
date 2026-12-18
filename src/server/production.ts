@@ -3,6 +3,7 @@ import { Prisma, type ShowPhase } from '../generated/prisma/client';
 import type { Command } from '@/domain/input';
 import {
   formatCents,
+  formatCentsInput,
   parseCents,
   parseCivilDate,
   resolveEffectiveShowPhase,
@@ -1791,6 +1792,7 @@ export async function importProductionTeam(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, 'producao', hasTeamDelivery);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   if (show.productionMode !== 'INTERNAL' || show.productionTeamId !== operatingTeamId) {
     throw new Problem(422, 'Registre individualmente o custo de responsabilidade da Nine.');
   }
@@ -2034,6 +2036,7 @@ export async function recordProductionResource(
     throw new Problem(403, 'Apenas Financeiro autorizado ou ADMIN Nine pode registrar recursos disponibilizados.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
 
   if (cmd.requestId) {
     const existing = await tx.productionResource.findUnique({
@@ -2323,6 +2326,7 @@ export async function markProductionEntryPaid(
     throw new Problem(403, 'Baixa de pagamento é exclusiva do Financeiro autorizado ou ADMIN Nine.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
   );
@@ -2353,7 +2357,7 @@ export async function markProductionEntryPaid(
     throw new Problem(409, 'Confira o saldo, o destinatário e o destino atual antes de registrar.');
   }
 
-  const amountStr = (Number(quote.amountCents) / 100).toFixed(2).replace('.', ',');
+  const amountStr = formatCentsInput(quote.amountCents);
   return recordPaymentInternal(tx, session, {
     action: 'production.payment.record',
     context: cmd.context,

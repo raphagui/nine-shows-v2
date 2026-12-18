@@ -35,6 +35,7 @@ export const productionEntryKind = z.enum(['TEAM', 'EXPENSE']);
 export const productionCostFunding = z.enum(['DUE', 'NINE_PAID', 'REFUND', 'OTHER_PAID']);
 export const productionCostCategory = z.enum(['UNCLASSIFIED', 'OWN', 'LOGISTICS', 'EXTERNAL_CLIENT']);
 export const paymentDestinationType = z.enum(['PIX', 'OTHER']);
+export const obligationCoverageKind = z.enum(['NONE', 'COMPANY_ABSORPTION', 'THIRD_PARTY_ADVANCE']);
 export const contractEventKind = z.enum(['COMERCIAL', 'PRIVADO', 'FORMATURA', 'FESTIVAL', 'CORPORATIVO', 'CASAMENTO']);
 export const contractTopicKey = z.enum(['OBJECT', 'PRICE', 'BUYER', 'ARTIST', 'TECH', 'RIGHTS', 'CANCEL', 'FINAL', 'RIDER']);
 export const externalTeamFeeMode = z.enum(['EXEMPT', 'FIXED', 'PERCENT']);
@@ -495,6 +496,9 @@ export const command = z.discriminatedUnion('action', [
     compositionMode: pricingComposition.nullable().optional(),
     baseFee: moneyText,
     logisticsBudget: moneyText,
+    canceledTermsConfirmed: z.boolean().optional(),
+    canceledFee: moneyText,
+    canceledCommission: moneyText,
     reason: nullableText(240),
   }),
   z.strictObject({
@@ -546,6 +550,7 @@ export const command = z.discriminatedUnion('action', [
     ...action('finance.signal.review'), ...context,
     showId: id,
     evidenceId: id,
+    requestId: requestKey.optional(),
     status: z.enum(['CONFIRMED', 'MISSING', 'PENDING']),
     existingReceiptId: id.nullable().optional(),
     installmentId: id.nullable().optional(),
@@ -560,6 +565,7 @@ export const command = z.discriminatedUnion('action', [
     ...action('finance.transfer.save'), ...context,
     showId: id,
     transferId: id.nullable().optional(),
+    transferRevision: z.number().int().nonnegative().nullable().optional(),
     requestId: requestKey.optional(),
     fromTeamId: id,
     toTeamId: id,
@@ -590,6 +596,10 @@ export const command = z.discriminatedUnion('action', [
     creditorPersonId: id.nullable().optional(),
     creditorIsNineOrg: z.boolean().optional(),
     ownFeeSettlement: z.boolean().optional(),
+    coverageKind: obligationCoverageKind.optional(),
+    coverageAmount: moneyText,
+    coveragePayerPersonId: id.nullable().optional(),
+    coveragePayerName: nullableText(160),
     amount: z.string().trim().min(1).max(30),
     date: z.string().trim().min(8).max(16),
     recipientPersonId: id.nullable().optional(),

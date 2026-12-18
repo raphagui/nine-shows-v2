@@ -77,6 +77,7 @@ model Person {
   obligationPaymentsCreditor ShowObligationPayment[] @relation("ObligationPaymentCreditorPerson")
   obligationPaymentsRecipient ShowObligationPayment[] @relation("ObligationPaymentRecipientPerson")
   obligationPaymentsRecorded ShowObligationPayment[] @relation("ObligationPaymentRecorderPerson")
+  obligationPaymentsCoveragePayer ShowObligationPayment[] @relation("ObligationPaymentCoveragePayer")
   teamFeeRulesCreated       ShowTeamFeeRule[] @relation("TeamFeeRuleCreatorPerson")
   teamFeeEntriesHolder      ShowTeamFeeEntry[] @relation("TeamFeeEntryHolderPerson")
   teamFeeEntriesDeclared    ShowTeamFeeEntry[] @relation("TeamFeeEntryDeclarerPerson")
@@ -979,6 +980,12 @@ enum ObligationSettlementType {
   OWN_FEE_SETTLEMENT
 }
 
+enum ObligationCoverageKind {
+  NONE
+  COMPANY_ABSORPTION
+  THIRD_PARTY_ADVANCE
+}
+
 enum TeamFeeEntryStatus {
   DECLARED
   CONFIRMED
@@ -1178,6 +1185,9 @@ model ShowEconomicTerms {
   compositionMode      PricingComposition?
   baseFeeCents         BigInt?
   logisticsBudgetCents BigInt?
+  canceledTermsConfirmed Boolean @default(false)
+  canceledFeeCents     BigInt?
+  canceledCommissionCents BigInt?
   reason               String? @db.VarChar(240)
   createdByAccountId   String @db.Char(36)
   createdByAccount     Account @relation("EconomicTermsCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
@@ -1202,6 +1212,11 @@ model ShowObligationPayment {
   creditorIsNineOrg       Boolean @default(false)
   settlementType          ObligationSettlementType @default(EXTERNAL_PAYMENT)
   amountCents             BigInt
+  coverageKind            ObligationCoverageKind @default(NONE)
+  coverageCents           BigInt @default(0)
+  coveragePayerPersonId   String? @db.Char(36)
+  coveragePayerPerson     Person? @relation("ObligationPaymentCoveragePayer", fields: [coveragePayerPersonId], references: [id], onDelete: Restrict)
+  coveragePayerName       String? @db.VarChar(160)
   paidAt                  String @db.Char(10)
   recipientPersonId       String? @db.Char(36)
   recipientPerson         Person? @relation("ObligationPaymentRecipientPerson", fields: [recipientPersonId], references: [id], onDelete: Restrict)
@@ -1224,6 +1239,7 @@ model ShowObligationPayment {
   @@index([showId, teamId, voidedAt])
   @@index([creditorPersonId, obligationKind])
   @@index([recipientPersonId])
+  @@index([coveragePayerPersonId])
 }
 
 model ShowTeamFeeRule {

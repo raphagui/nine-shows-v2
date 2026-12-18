@@ -406,7 +406,9 @@ export function canEditShowFinanceHandoff(
   show: ProductionShowAuthSubject,
 ): boolean {
   if (!canOpenShowFinanceHandoff(identity, teamId, show)) return false;
-  return isProductionOpenPhase(show.phase);
+  // ADV17 / V67 CF03: Financeiro autorizado pode lançar e quitar obrigações reais de Show cancelado na mesma mesa;
+  // Produção comum permanece bloqueada e adiado/expirado não recebem tratamento de cancelado por analogia.
+  return isProductionOpenPhase(show.phase) || show.phase === 'CANCELED';
 }
 
 export function isArtistOnlyProductionView(

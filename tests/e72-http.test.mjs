@@ -584,14 +584,17 @@ test('E7.2 A2/A4/B10/S32/S33 · atomicidade sem órfãos, homônimos, isolamento
     productionMode: 'INTERNAL', productionTeamId: workspace.nine,
   }), 403);
 
-  // Show cancelado bloqueia novos custos (403) mas preserva leitura histórica
+  // Show cancelado bloqueia Produção comum (403), mas permite ao Financeiro resolver obrigações reais (ADV17 / V67 CF03)
   const dealCur = await data(get('deals/' + dealId, seller));
   await data(command(seller, 'show.phase.set', {
     context: workspace.nine, id: showId, revision: dealCur.shows[0].revision, phase: 'CANCELED', note: 'Cancelamento ensaio',
   }));
-  await data(command(finance, 'production.entry.save', {
-    context: workspace.nine, showId, area: 'financeiro', kind: 'EXPENSE', description: 'Após cancelamento', amount: '30,00', nineCost: true,
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine, showId, area: 'producao', kind: 'EXPENSE', description: 'Produtora bloqueada', amount: '30,00',
   }), 403);
+  await data(command(finance, 'production.entry.save', {
+    context: workspace.nine, showId, area: 'financeiro', kind: 'EXPENSE', description: 'Custo real cancelamento ADV17', amount: '30,00', nineCost: true,
+  }), 200);
   const canceledView = await data(get('production/' + showId, finance));
   assert.equal(canceledView.phase, 'CANCELED');
 });

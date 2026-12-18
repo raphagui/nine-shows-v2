@@ -13,6 +13,7 @@ const expected = [
   '202612180005_e7_2_production_contracts',
   '202612180006_e7_2_bfix_document_owner_team',
   '202612180007_e7_3_financeiro',
+  '202612180008_e7_3_cfix',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -151,6 +152,16 @@ try {
     ), { errno: 4025 });
     await assert.rejects(db.query(
       "INSERT INTO ShowFinancialClosure (id,showId,teamId,version,grossCents,baseFeeCents,costCents,feeCents,commissionCents,resultCents,receivedCents,externalPaidCents,snapshot,closedByAccountId,closedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000029','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010',0,1000,1000,0,0,0,1000,1000,0,'{}','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    // E7.3 C-fix CHECK constraints (errno 4025)
+    assert.match(obPayTable['Create Table'], /ShowObligationPayment_coverage_check/);
+    const [termsTable] = await db.query('SHOW CREATE TABLE ShowEconomicTerms');
+    assert.match(termsTable['Create Table'], /ShowEconomicTerms_canceled_check/);
+    await assert.rejects(db.query(
+      "INSERT INTO ShowObligationPayment (id,showId,teamId,obligationKind,obligationKey,amountCents,coverageKind,coverageCents,paidAt,recipientName,recordedByAccountId,recordedByPersonId) VALUES ('e7000000-0000-4000-8000-000000000030','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010','FEE','FEE:nine',500,'COMPANY_ABSORPTION',600,'2027-02-10','Nine','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO ShowEconomicTerms (id,showId,teamId,version,scope,canceledTermsConfirmed,canceledFeeCents,createdByAccountId,createdByPersonId) VALUES ('e7000000-0000-4000-8000-000000000031','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010',1,'INTERNAL',1,-1,'e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
     ), { errno: 4025 });
   }
   console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).');

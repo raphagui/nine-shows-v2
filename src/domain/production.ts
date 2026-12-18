@@ -101,6 +101,7 @@ export type PaymentRecordInput = Readonly<{
   amountCents: bigint;
   divergence: boolean;
   voided: boolean;
+  alreadyPaid?: boolean;
 }>;
 
 export type EntryCalculationInput = Readonly<{

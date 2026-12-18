@@ -184,11 +184,16 @@ test('E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, 
   assert.equal(canEditShowProduction(managerUser, 'nine', show, false), false);
   assert.equal(canOpenShowFinanceHandoff(managerUser, 'nine', show), false);
 
-  // Show cancelado bloqueia edição de produção e financeiro, mantendo consulta histórica
+  // Show cancelado bloqueia edição de produção comum, mas permite ao Financeiro resolver obrigações reais (ADV17 / V67 CF03);
+  // adiado e expirado não recebem tratamento de cancelado por analogia.
   const canceledShow: ProductionShowAuthSubject = { ...show, phase: 'CANCELED' };
+  const postponedShow: ProductionShowAuthSubject = { ...show, phase: 'POSTPONED' };
+  const expiredShow: ProductionShowAuthSubject = { ...show, phase: 'EXPIRED' };
   assert.equal(canOpenShowProduction(producerA, 'nine', canceledShow), true);
   assert.equal(canEditShowProduction(producerA, 'nine', canceledShow, false), false);
-  assert.equal(canEditShowFinanceHandoff(financeUser, 'nine', canceledShow), false);
+  assert.equal(canEditShowFinanceHandoff(financeUser, 'nine', canceledShow), true);
+  assert.equal(canEditShowFinanceHandoff(financeUser, 'nine', postponedShow), false);
+  assert.equal(canEditShowFinanceHandoff(financeUser, 'nine', expiredShow), false);
 });
 
 test('E7.2 Contratos R4 (D01-CON-01 / R03): modelos exclusivos ADMIN Nine e minuta exige escopo integral do acordo', () => {

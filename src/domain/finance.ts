@@ -22,6 +22,7 @@ export type DealReceiptKind = 'RECEIPT' | 'REFUND' | 'FINE_RECEIVED' | 'FINE_PAI
 export type ReceiptBook = 'UNKNOWN' | 'INTERNAL' | 'EXTERNAL';
 export type ObligationKind = 'FEE' | 'COMMISSION' | 'CAREER_SHARE';
 export type ObligationSettlementType = 'EXTERNAL_PAYMENT' | 'OWN_FEE_SETTLEMENT';
+export type ObligationCoverageKind = 'NONE' | 'COMPANY_ABSORPTION' | 'THIRD_PARTY_ADVANCE';
 export type TeamFeeEntryStatus = 'DECLARED' | 'CONFIRMED';
 export type TeamFeeConferenceStatus = 'PENDING' | 'CONFIRMED' | 'NOT_LOCATED';
 
@@ -369,9 +370,11 @@ export type ComputedInstallment = Readonly<{
   directPaidCents: bigint;
   absorbedPaidCents: bigint;
   paidCents: bigint;
+  refundedCents: bigint;
+  netPaidCents: bigint;
   remainingCents: bigint | null;
   payableCents: bigint | null;
-  status: 'PAID' | 'PARTIAL' | 'OPEN' | 'UNKNOWN';
+  status: 'PAID' | 'PARTIAL' | 'REFUNDED' | 'OPEN' | 'UNKNOWN';
   directQuote: string | null;
 }>;
 
@@ -393,6 +396,7 @@ export function computeDealReceiptAccount(input: {
   installments: readonly InstallmentInput[];
   signals: readonly SignalInput[];
   receipts: readonly ReceiptInput[];
+  allCanceled?: boolean;
 }) {
   const activeReceipts = input.receipts.filter(r => !r.voided);
   const cashReceipts = activeReceipts.filter(r => r.kind === 'RECEIPT');
@@ -462,6 +466,8 @@ export function computeDealReceiptAccount(input: {
 
   const instIds = new Set(sortedInsts.map(i => i.id));
   const directByInst = new Map<string, bigint>(sortedInsts.map(i => [i.id, 0n]));
+  const refundedByInst = new Map<string, bigint>(sortedInsts.map(i => [i.id, 0n]));
+  let unlinkedRefundedCents = 0n;
   let overflowPool = 0n;
 
   for (const r of cashReceipts) {
@@ -469,6 +475,14 @@ export function computeDealReceiptAccount(input: {
       directByInst.set(r.installmentId, (directByInst.get(r.installmentId) ?? 0n) + r.amountCents);
     } else {
       overflowPool += r.amountCents;
+    }
+  }
+  // CF02: devolução vinculada explicitamente abate a parcela correspondente; devolução sem vínculo nunca é rateada por hipótese.
+  for (const rf of refunds) {
+    if (rf.installmentId && instIds.has(rf.installmentId)) {
+      refundedByInst.set(rf.installmentId, (refundedByInst.get(rf.installmentId) ?? 0n) + rf.amountCents);
+    } else {
+      unlinkedRefundedCents += rf.amountCents;
     }
   }
 
@@ -499,13 +513,13 @@ export function computeDealReceiptAccount(input: {
   }
 
   const dealRemainingCents =
-    input.dealTotalCents === null
-      ? null
+    input.allCanceled || input.dealTotalCents === null
+      ? input.allCanceled ? 0n : null
       : input.dealTotalCents > netReceivedCents
         ? input.dealTotalCents - netReceivedCents
         : 0n;
   const dealExcessCents =
-    input.dealTotalCents !== null && netReceivedCents > input.dealTotalCents
+    !input.allCanceled && input.dealTotalCents !== null && netReceivedCents > input.dealTotalCents
       ? netReceivedCents - input.dealTotalCents
       : 0n;
 
@@ -513,6 +527,8 @@ export function computeDealReceiptAccount(input: {
     const directPaid = effectiveDirect.get(inst.id) ?? 0n;
     const absorbedPaid = absorbedByInst.get(inst.id) ?? 0n;
     const paid = directPaid + absorbedPaid;
+    const refundedOnInst = refundedByInst.get(inst.id) ?? 0n;
+    const netPaid = paid > refundedOnInst ? paid - refundedOnInst : 0n;
     if (scheduled === null) {
       return {
         id: inst.id,
@@ -522,19 +538,37 @@ export function computeDealReceiptAccount(input: {
         directPaidCents: directPaid,
         absorbedPaidCents: absorbedPaid,
         paidCents: paid,
+        refundedCents: refundedOnInst,
+        netPaidCents: netPaid,
         remainingCents: null,
         payableCents: null,
-        status: 'UNKNOWN',
+        status: refundedOnInst > 0n && netPaid === 0n ? 'REFUNDED' : 'UNKNOWN',
         directQuote: null,
       };
     }
-    const remaining = scheduled > paid ? scheduled - paid : 0n;
+    const remaining = input.allCanceled
+      ? 0n
+      : scheduled > netPaid
+        ? scheduled - netPaid
+        : 0n;
     const payable =
-      dealRemainingCents !== null && remaining > dealRemainingCents ? dealRemainingCents : remaining;
+      input.allCanceled
+        ? 0n
+        : dealRemainingCents !== null && remaining > dealRemainingCents
+          ? dealRemainingCents
+          : remaining;
     const status: ComputedInstallment['status'] =
-      remaining === 0n ? 'PAID' : paid > 0n ? 'PARTIAL' : 'OPEN';
+      refundedOnInst > 0n && netPaid === 0n
+        ? 'REFUNDED'
+        : input.allCanceled
+          ? netPaid > 0n ? 'PARTIAL' : 'OPEN'
+          : remaining === 0n
+            ? 'PAID'
+            : netPaid > 0n
+              ? 'PARTIAL'
+              : 'OPEN';
     const directQuote =
-      !hasPendingSignal && !hasIncoherentSignal && payable > 0n
+      !input.allCanceled && !hasPendingSignal && !hasIncoherentSignal && unlinkedRefundedCents === 0n && payable > 0n
         ? JSON.stringify({
             installmentId: inst.id,
             amountCents: payable.toString(),
@@ -549,6 +583,8 @@ export function computeDealReceiptAccount(input: {
       directPaidCents: directPaid,
       absorbedPaidCents: absorbedPaid,
       paidCents: paid,
+      refundedCents: refundedOnInst,
+      netPaidCents: netPaid,
       remainingCents: remaining,
       payableCents: payable,
       status,
@@ -559,6 +595,7 @@ export function computeDealReceiptAccount(input: {
   return {
     grossReceivedCents,
     refundedCents,
+    unlinkedRefundedCents,
     netReceivedCents,
     finesReceivedCents,
     finesPaidCents,
@@ -581,6 +618,9 @@ export type ObligationPaymentInput = Readonly<{
   obligationKey: string;
   settlementType: ObligationSettlementType;
   amountCents: bigint;
+  coverageKind?: ObligationCoverageKind;
+  coverageCents?: bigint;
+  coveragePayerName?: string | null;
   paidAt: string;
   recipientPersonId: string | null;
   recipientName: string;
@@ -622,6 +662,9 @@ export type ShowEconomicInput = Readonly<{
     compositionMode: PricingComposition | null;
     baseFeeCents: bigint | null;
     logisticsBudgetCents: bigint | null;
+    canceledTermsConfirmed?: boolean;
+    canceledFeeCents?: bigint | null;
+    canceledCommissionCents?: bigint | null;
   };
   careerRule: CareerRuleSnapshot | null;
   careerPayeeMeta: ReadonlyMap<string, { name: string; destination: string | null; destinationType: string | null }>;
@@ -662,6 +705,7 @@ export type ObligationLineSummary = Readonly<{
   paidCents: bigint;
   externalPaidCents: bigint;
   ownSettledCents: bigint;
+  coveredCents: bigint;
   remainingCents: bigint;
   ownFee: boolean;
   ownFeeOverdrawn: boolean;
@@ -676,18 +720,41 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
   // Recebimentos atribuídos líquidos
   const rawAttributedReceived = input.attributedReceipts.reduce((acc, r) => acc + r.amountCents, 0n);
   const netAttributedReceived = rawAttributedReceived - input.refundedForShowCents;
+  const activeCosts = input.costs.filter(c => !c.removed && c.costCategory !== 'EXTERNAL_CLIENT');
+  const activeObPays = input.obligationPayments.filter(p => !p.voided);
   const isCanceledFullyRefunded =
     isCanceled &&
     netAttributedReceived <= 0n &&
     input.finesReceivedForShowCents === 0n;
+  const canceledNoMovement =
+    isCanceled &&
+    rawAttributedReceived === 0n &&
+    input.refundedForShowCents === 0n &&
+    input.finesReceivedForShowCents === 0n &&
+    input.finesPaidForShowCents === 0n &&
+    activeCosts.length === 0 &&
+    activeObPays.length === 0;
+  const canceledNeedsResolution =
+    isCanceled &&
+    !canceledNoMovement &&
+    !isCanceledFullyRefunded &&
+    !terms.canceledTermsConfirmed;
+  const effectiveGrossForResult = isCanceled
+    ? netAttributedReceived + input.finesReceivedForShowCents - input.finesPaidForShowCents
+    : grossCents;
 
-  // 1) Cachê original & Verba logística protegida (D04 / PF-H12 / S42-S44)
+  // 1) Cachê original & Verba logística protegida (D04 / PF-H12 / S42-S44 / ADV17)
   let effectiveComposition: PricingComposition = terms.compositionMode ?? input.commercialComposition;
   let baseFeeCents: bigint | null = null;
   let logisticsBudgetCents: bigint | null = null;
 
-  if (isCanceledFullyRefunded) {
-    baseFeeCents = 0n;
+  if (isCanceled) {
+    // ADV17: cancelado nunca aplica base/logística original presumida.
+    baseFeeCents = isCanceledFullyRefunded
+      ? 0n
+      : effectiveGrossForResult !== null && effectiveGrossForResult > 0n
+        ? effectiveGrossForResult
+        : 0n;
     logisticsBudgetCents = 0n;
   } else if (terms.compositionMode) {
     effectiveComposition = terms.compositionMode;
@@ -719,7 +786,6 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
   }
 
   // 2) Custos efetivos (fonte única de Produção; sem classificação obrigatória quando não há verba separada — H07/PF-H12)
-  const activeCosts = input.costs.filter(c => !c.removed && c.costCategory !== 'EXTERNAL_CLIENT');
   const unknownCostCount = activeCosts.filter(c => c.amountCents === null).length;
   const totalCostCents = activeCosts.reduce((acc, c) => acc + (c.amountCents ?? 0n), 0n);
   const logisticsCostCents = activeCosts
@@ -733,16 +799,49 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     (acc, c) => acc + sumActivePayments(c.payments) + (!isExternalDue(c) && c.amountCents !== null ? c.amountCents : 0n),
     0n,
   );
+  // CF03/RF-04: distingue custo econômico de caixa efetivamente consumido pelo titular (OTHER_PAID e divergentes não consomem caixa do titular automaticamente!)
+  const otherPaidCostsCents = activeCosts
+    .filter(c => c.funding === 'OTHER_PAID' && c.amountCents !== null)
+    .reduce((acc, c) => acc + c.amountCents!, 0n);
+  const holderCashCostsCents = activeCosts.reduce((acc, c) => {
+    if (c.funding === 'OTHER_PAID') return acc;
+    const activeNonDivergentCash = c.payments
+      .filter(p => !p.voided && !p.divergence && !p.alreadyPaid)
+      .reduce((sum, p) => sum + p.amountCents, 0n);
+    if (c.funding === 'NINE_PAID' && activeNonDivergentCash === 0n && c.amountCents !== null) {
+      return acc + c.amountCents;
+    }
+    return acc + activeNonDivergentCash;
+  }, 0n);
   const costsDueCents = activeCosts
     .map(c => computeEntryBalance(c))
     .filter((b): b is bigint => b !== null && b > 0n)
     .reduce((acc, b) => acc + b, 0n);
 
-  // 3) Fee Nine & Comissão sobre cachê original (D04: nunca inclui verba logística; ADV17: 0 quando cancelado com devolução total)
-  const feeUnits = isCanceledFullyRefunded ? 0n : (terms.feeUnits ?? 0n);
-  const commissionUnits = isCanceledFullyRefunded ? 0n : (terms.commissionUnits ?? 0n);
-  const feeCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, feeUnits) : 0n;
-  const commissionCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, commissionUnits) : 0n;
+  // 3) Fee Nine & Comissão sobre cachê original (D04: nunca inclui verba logística; ADV17: devolução integral = 0 comissão; retenção parcial exige confirmação explícita!)
+  let feeUnits: bigint = 0n;
+  let commissionUnits: bigint = 0n;
+  let feeCents: bigint = 0n;
+  let commissionCents: bigint = 0n;
+
+  if (isCanceledFullyRefunded) {
+    feeUnits = 0n;
+    commissionUnits = 0n;
+    feeCents = 0n;
+    commissionCents = 0n;
+  } else if (isCanceled) {
+    feeUnits = 0n;
+    commissionUnits = 0n;
+    if (terms.canceledTermsConfirmed) {
+      feeCents = terms.canceledFeeCents ?? 0n;
+      commissionCents = terms.canceledCommissionCents ?? 0n;
+    }
+  } else {
+    feeUnits = terms.feeUnits ?? 0n;
+    commissionUnits = terms.commissionUnits ?? 0n;
+    feeCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, feeUnits) : 0n;
+    commissionCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, commissionUnits) : 0n;
+  }
 
   // Taxa Nine Shows devida pela equipe externa quando operando seu próprio financeiro
   const externalTeamFeeDeducted =
@@ -753,10 +852,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
       ? input.teamFeeSummary.dueCents
       : 0n;
 
-  // 4) Resultado da carreira (D04/PF-H12/RF-04): diferença logística entra EXATAMENTE UMA VEZ via gross - totalCost!
-  const effectiveGrossForResult = isCanceled
-    ? netAttributedReceived + input.finesReceivedForShowCents - input.finesPaidForShowCents
-    : grossCents;
+  // 4) Resultado da carreira (D04/PF-H12/RF-04/ADV17): diferença logística entra EXATAMENTE UMA VEZ!
   const resultCents =
     effectiveGrossForResult !== null && baseFeeCents !== null
       ? effectiveGrossForResult - totalCostCents - feeCents - commissionCents - externalTeamFeeDeducted
@@ -764,20 +860,27 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
 
   const negativeResult = resultCents !== null && resultCents < 0n;
 
-  // 5) Divisão da carreira (100% determinística por maior resto; zero se resultado <= 0)
+  // 5) Divisão da carreira (100% determinística por maior resto; zero se resultado <= 0 ou cancelado sem resolução!)
   const careerShares: CareerShareResult[] =
-    resultCents !== null && input.careerRule && input.careerRule.shares.length > 0
+    resultCents !== null && !canceledNeedsResolution && input.careerRule && input.careerRule.shares.length > 0
       ? exactShares(resultCents, input.careerRule.shares)
       : [];
 
-  // 6) Caixa disponível para acerto de Fee próprio (PF-C05: nunca inventa transferência bancária nem baixa por cálculo!)
-  const activeObPays = input.obligationPayments.filter(p => !p.voided);
+  // 6) Caixa disponível para acerto de Fee próprio (PF-C05 / RF-04: nunca inventa transferência bancária nem baixa sem cobertura!)
   const obligationsExternalPaidCents = activeObPays
     .filter(p => p.settlementType !== 'OWN_FEE_SETTLEMENT')
+    .reduce((acc, p) => acc + p.amountCents, 0n);
+  const obligationsExternalCashConsumedCents = activeObPays
+    .filter(p => p.settlementType !== 'OWN_FEE_SETTLEMENT' && !p.divergence)
     .reduce((acc, p) => acc + p.amountCents, 0n);
   const ownSettledTotalCents = activeObPays
     .filter(p => p.settlementType === 'OWN_FEE_SETTLEMENT')
     .reduce((acc, p) => acc + p.amountCents, 0n);
+  const coveredTotalCents = activeObPays
+    .filter(p => p.settlementType === 'OWN_FEE_SETTLEMENT')
+    .reduce((acc, p) => acc + (p.coverageCents ?? 0n), 0n);
+  const ownCashSettledCents =
+    ownSettledTotalCents > coveredTotalCents ? ownSettledTotalCents - coveredTotalCents : 0n;
 
   const directHolderReceivedCents = input.attributedReceipts
     .filter(r => {
@@ -796,12 +899,12 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
 
   const internalHolderReceivedCents =
     terms.scope === 'INTERNAL' && sameHolderAndPayer
-      ? directHolderReceivedCents + input.inboundTransferToShowCents - input.refundedForShowCents
+      ? directHolderReceivedCents + input.inboundTransferToShowCents - input.refundedForShowCents - input.finesPaidForShowCents + input.finesReceivedForShowCents
       : 0n;
 
   const availableCashBeforeOwnFee =
-    internalHolderReceivedCents - costsExternalPaidCents - obligationsExternalPaidCents;
-  const availableForNextOwnFee = availableCashBeforeOwnFee - ownSettledTotalCents;
+    internalHolderReceivedCents - holderCashCostsCents - obligationsExternalCashConsumedCents;
+  const availableForNextOwnFee = availableCashBeforeOwnFee - ownCashSettledCents;
 
   // 7) Linhas de obrigação (Fee, Comissão, Carreira) — mesa única de pagamentos!
   const lines: ObligationLineSummary[] = [];
@@ -826,6 +929,10 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     const ownSettledCents = pays
       .filter(p => p.settlementType === 'OWN_FEE_SETTLEMENT')
       .reduce((acc, p) => acc + p.amountCents, 0n);
+    const coveredCents = pays
+      .filter(p => p.settlementType === 'OWN_FEE_SETTLEMENT')
+      .reduce((acc, p) => acc + (p.coverageCents ?? 0n), 0n);
+    const ownCashUsedOnLine = ownSettledCents > coveredCents ? ownSettledCents - coveredCents : 0n;
     const settledValidCents = pays.filter(p => !p.divergence).reduce((acc, p) => acc + p.amountCents, 0n);
     const remainingCents = spec.dueCents - settledValidCents;
 
@@ -836,12 +943,13 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
         ((spec.creditorIsNineOrg && terms.payerIsNineOrg) ||
           (!spec.creditorIsNineOrg && !terms.payerIsNineOrg && spec.creditorPersonId === terms.payerPersonId)),
     );
-    const ownFeeOverdrawn = Boolean(ownFee && ownSettledCents > 0n && availableCashBeforeOwnFee < ownSettledCents);
+    const ownFeeOverdrawn = Boolean(ownFee && ownCashUsedOnLine > 0n && availableCashBeforeOwnFee < ownCashSettledCents);
     const hasDivergence = pays.some(p => p.divergence) || remainingCents < 0n || ownFeeOverdrawn;
 
     let directQuote: string | null = null;
     if (remainingCents > 0n && !hasDivergence) {
       if (ownFee) {
+        // RF-04: em resultado negativo, nunca baixar Fee próprio por clique direto — exigir revisão/cobertura explícita!
         if ((resultCents === null || resultCents >= 0n) && availableForNextOwnFee >= remainingCents) {
           directQuote = JSON.stringify({
             mode: 'OWN_FEE',
@@ -867,6 +975,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
       paidCents,
       externalPaidCents,
       ownSettledCents,
+      coveredCents,
       remainingCents,
       ownFee,
       ownFeeOverdrawn,
@@ -880,13 +989,13 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     buildLine({
       key: feeKey,
       kind: 'FEE',
-      label: `Fee Nine (${formatRateUnits(feeUnits)}%)`,
+      label: isCanceled ? 'Fee (resolução cancelamento)' : `Fee Nine (${formatRateUnits(feeUnits)}%)`,
       creditorPersonId: terms.feeIsNineOrg ? null : terms.feePersonId,
       creditorIsNineOrg: terms.feeIsNineOrg,
       creditorName: terms.feeCreditorName || 'Nine Shows',
       destination: terms.feeIsNineOrg ? null : terms.feeCreditorDestination,
       destinationType: terms.feeIsNineOrg ? null : terms.feeCreditorDestinationType,
-      units: feeUnits,
+      units: isCanceled ? null : feeUnits,
       dueCents: feeCents,
     });
   }
@@ -896,13 +1005,13 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     buildLine({
       key: commKey,
       kind: 'COMMISSION',
-      label: `Comissão (${formatRateUnits(commissionUnits)}%)`,
+      label: isCanceled ? 'Comissão (resolução cancelamento)' : `Comissão (${formatRateUnits(commissionUnits)}%)`,
       creditorPersonId: terms.commissionPersonId,
       creditorIsNineOrg: false,
       creditorName: terms.commissionCreditorName || 'Vendedor responsável',
       destination: terms.commissionCreditorDestination,
       destinationType: terms.commissionCreditorDestinationType,
-      units: commissionUnits,
+      units: isCanceled ? null : commissionUnits,
       dueCents: commissionCents,
     });
   }
@@ -948,32 +1057,42 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
   if (!input.confirmed) {
     issues.push('Show ainda não confirmado comercialmente.');
   }
-  if (phase !== 'ACTIVE' && phase !== 'HISTORICAL') {
-    issues.push('Apresentação cancelada, adiada ou expirada não entra em fechamento regular.');
+  if (phase !== 'ACTIVE' && phase !== 'HISTORICAL' && phase !== 'CANCELED') {
+    issues.push('Apresentação adiada ou expirada não entra em fechamento financeiro até definição de situação.');
+  }
+  if (canceledNoMovement) {
+    issues.push('Cancelado sem movimentação ou obrigação financeira — fechamento não necessário.');
+  }
+  if (canceledNeedsResolution) {
+    issues.push('Defina o tratamento econômico do cancelamento (Fee, comissão e destino da retenção/multa, inclusive R$ 0,00 explícito se não aplicável).');
   }
   if (terms.scope === 'NONE' || terms.scope === 'UNASSIGNED') {
     issues.push('Defina o escopo financeiro da apresentação antes de fechar.');
   }
-  if (grossCents === null) {
-    issues.push('Defina o valor individual desta apresentação antes de fechar.');
-  } else if (netAttributedReceived !== grossCents) {
-    issues.push(
-      netAttributedReceived > grossCents
-        ? 'Recebimento atribuído excede o valor individual do Show.'
-        : 'Recebimento individual ainda incompleto.',
-    );
-  }
-  if (grossCents !== null && baseFeeCents === null) {
-    issues.push('Defina cachê original e verba logística antes do fechamento.');
-  }
-  if (
-    effectiveComposition === 'BREAKDOWN' &&
-    grossCents !== null &&
-    baseFeeCents !== null &&
-    logisticsBudgetCents !== null &&
-    baseFeeCents + logisticsBudgetCents !== grossCents
-  ) {
-    issues.push('A soma de cachê original e verba logística deve corresponder ao valor do Show.');
+  if (!isCanceled) {
+    if (grossCents === null) {
+      issues.push('Defina o valor individual desta apresentação antes de fechar.');
+    } else if (netAttributedReceived !== grossCents) {
+      issues.push(
+        netAttributedReceived > grossCents
+          ? 'Recebimento atribuído excede o valor individual do Show.'
+          : 'Recebimento individual ainda incompleto.',
+      );
+    }
+    if (grossCents !== null && baseFeeCents === null) {
+      issues.push('Defina cachê original e verba logística antes do fechamento.');
+    }
+    if (
+      effectiveComposition === 'BREAKDOWN' &&
+      grossCents !== null &&
+      baseFeeCents !== null &&
+      logisticsBudgetCents !== null &&
+      baseFeeCents + logisticsBudgetCents !== grossCents
+    ) {
+      issues.push('A soma de cachê original e verba logística deve corresponder ao valor do Show.');
+    }
+  } else if (netAttributedReceived < 0n) {
+    issues.push('Devolução atribuída excede o recebimento atribuído a esta apresentação.');
   }
   if (unknownCostCount > 0) {
     issues.push('Há custos de Produção com valor a definir.');
@@ -984,10 +1103,12 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
       issues.push(`Custo pendente · ${c.name}`);
     }
   }
-  if (!input.careerRule) {
-    issues.push('Configure a regra de participação de carreira (100%) do artista.');
-  } else if (!input.careerRule.artistPayeePersonId) {
-    issues.push('Identifique a participação própria do artista para o demonstrativo PDF.');
+  if (!isCanceledFullyRefunded && (!isCanceled || (resultCents !== null && resultCents > 0n))) {
+    if (!input.careerRule) {
+      issues.push('Configure a regra de participação de carreira (100%) do artista.');
+    } else if (!input.careerRule.artistPayeePersonId) {
+      issues.push('Identifique a participação própria do artista para o demonstrativo PDF.');
+    }
   }
   if (input.pendingInboundTransferCents > 0n) {
     issues.push('Há repasse pendente de outra equipe para esta apresentação.');
@@ -1041,6 +1162,11 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
 
   return {
     effectiveComposition,
+    isCanceled,
+    isCanceledFullyRefunded,
+    canceledNoMovement,
+    canceledNeedsResolution,
+    effectiveGrossForResult,
     grossCents,
     baseFeeCents,
     logisticsBudgetCents,
@@ -1048,6 +1174,8 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     logisticsCostCents,
     logisticsDeltaCents,
     totalCostCents,
+    otherPaidCostsCents,
+    holderCashCostsCents,
     unknownCostCount,
     feeUnits,
     feeCents,
@@ -1064,7 +1192,10 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     obligationsExternalPaidCents,
     obligationsDueCents,
     ownSettledTotalCents,
+    coveredTotalCents,
+    ownCashSettledCents,
     externalPaidTotalCents,
+    availableCashBeforeOwnFee,
     availableOwnFeeCash: availableForNextOwnFee,
     totalToPayCents,
     lines,
@@ -1074,6 +1205,9 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
         input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
         input.teamFeeSummary.declaredPendingCents > 0n &&
         (input.teamFeeSummary.remainingToConfirmCents ?? 0n) > 0n,
+    ),
+    teamFeeNotLocatedNotice: Boolean(
+      input.teamFeeSummary.applicable && input.teamFeeSummary.notLocatedPendingCents > 0n,
     ),
     issues: dedupedIssues,
     closeable: dedupedIssues.length === 0,
