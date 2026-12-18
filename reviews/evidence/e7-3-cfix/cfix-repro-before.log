@@ -1,0 +1,38 @@
+=== REPRODUCAO BASELINE ddf2e654 (ANTES DO C-FIX) ===
+{
+  "CF01": {
+    "leakedSiblingPrice": "500000",
+    "leakedDealTotal": "1300000",
+    "leakedDealReceived": "500000",
+    "crossTeamVoidStatus": 200,
+    "reproduced": true
+  },
+  "CF02": {
+    "unallocRefundCreateStatus": 422,
+    "refundImputedToShowA": "0",
+    "refundImputedToShowB": "0",
+    "signalReconfirmAfterVoidStatus": 409,
+    "signalReconfirmError": "Já existe um cadastro com esses dados neste ambiente.",
+    "reproduced": true
+  },
+  "CF03": {
+    "financeCostOnCanceledStatus": 403,
+    "canceledCloseStatus": 422,
+    "canceledCloseMessage": "Apresentação cancelada, adiada ou expirada não entra em fechamento regular. Recebimento individual ainda incompleto.",
+    "reproduced": true
+  },
+  "CF04": {
+    "sellerReplaceClientOnClosedStatus": 200,
+    "reviewOpenedBySeller": true,
+    "sellerInstallmentUpdateStatus": 200,
+    "installmentIdPreserved": false,
+    "oldInstId": "da0824ab-d270-49fb-b29d-50068ca9d5a3",
+    "newInstId": "c57ac260-bd31-442c-b94c-43eae5163e24",
+    "reproduced": true
+  },
+  "CF05": {
+    "revokedArtistListedCount": 8,
+    "firstDocDownloadStatus": 404,
+    "reproduced": true
+  }
+}

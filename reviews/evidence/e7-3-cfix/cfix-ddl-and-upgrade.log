@@ -1,0 +1,152 @@
+=== V67 C-FIX DDL x2, UPGRADE 0001..0007 -> 0008, MIGRATE, DIFF & SEED x2 ===
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+node.exe : Prisma schema loaded from prisma\schema.prisma.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\11492_1797628204635/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Prisma schema l...\schema.prisma.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+--- 1. DB:VERIFY-DDL (Run 1/2) ---
+RESET DB nine_e7_synthetic OK
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+APLICADA (ensaio SQL) 202612170001_initial 969a238d82141ae036e831653b382a3edb8678c814fd1b3f23e80e1734180e2d
+APLICADA (ensaio SQL) 202612170002_person_reference dca80f0dcbda5526721c6552cb61a5a84f7def37a3adde897275de5d645394e6
+APLICADA (ensaio SQL) 202612170003_access_revision 770f89f9f7c1e9b29c7a9e50ec3b883558833757f7d9cd58753905a357466edc
+APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+APLICADA (ensaio SQL) 202612180005_e7_2_production_contracts b9300c2dc6f5aa50ccf52adb4c81ff6b6e30b482965ef5ac57160b16895563ac
+APLICADA (ensaio SQL) 202612180006_e7_2_bfix_document_owner_team 92de5facc0178b1de61cf8018df3ecf380b7029ed08db396011ba267a9b96df5
+APLICADA (ensaio SQL) 202612180007_e7_3_financeiro e2787db29ff85c7c6eeee3f7f4410fd002d36fe9d4196a19d3eeb31ed3cf5bed
+APLICADA (ensaio SQL) 202612180008_e7_3_cfix 52adf16e056df81dafbb6d1159b0ef581de3432d84f340a6955b84b924bc1aba
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+--- 2. DB:VERIFY-DDL (Run 2/2) ---
+RESET DB nine_e7_synthetic OK
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+APLICADA (ensaio SQL) 202612170001_initial 969a238d82141ae036e831653b382a3edb8678c814fd1b3f23e80e1734180e2d
+APLICADA (ensaio SQL) 202612170002_person_reference dca80f0dcbda5526721c6552cb61a5a84f7def37a3adde897275de5d645394e6
+APLICADA (ensaio SQL) 202612170003_access_revision 770f89f9f7c1e9b29c7a9e50ec3b883558833757f7d9cd58753905a357466edc
+APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+APLICADA (ensaio SQL) 202612180005_e7_2_production_contracts b9300c2dc6f5aa50ccf52adb4c81ff6b6e30b482965ef5ac57160b16895563ac
+APLICADA (ensaio SQL) 202612180006_e7_2_bfix_document_owner_team 92de5facc0178b1de61cf8018df3ecf380b7029ed08db396011ba267a9b96df5
+APLICADA (ensaio SQL) 202612180007_e7_3_financeiro e2787db29ff85c7c6eeee3f7f4410fd002d36fe9d4196a19d3eeb31ed3cf5bed
+APLICADA (ensaio SQL) 202612180008_e7_3_cfix 52adf16e056df81dafbb6d1159b0ef581de3432d84f340a6955b84b924bc1aba
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+--- 3. UPGRADE SENTINEL 0001..0007 -> 0008 ---
+UPGRADE SENTINEL 0001..0007 -> 0008 OK (sentinels preserved, coverage insert OK, 2x CHECK errno 4025 verified)
+--- 4. FRESH RESET + MIGRATE + STATUS + DIFF + SEED x2 ---
+RESET DB nine_e7_synthetic OK
+
+> nine-shows-v2@0.1.0 db:migrate
+> node --env-file=.env.local scripts/migrate.mjs deploy
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\11492_1797628204635/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+8 migrations found in prisma/migrations
+
+Applying migration `202612170001_initial`
+Applying migration `202612170002_person_reference`
+Applying migration `202612170003_access_revision`
+Applying migration `202612170004_e7_1_commercial_agenda`
+Applying migration `202612180005_e7_2_production_contracts`
+Applying migration `202612180006_e7_2_bfix_document_owner_team`
+Applying migration `202612180007_e7_3_financeiro`
+Applying migration `202612180008_e7_3_cfix`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 202612170001_initial/
+    └─ migration.sql
+  └─ 202612170002_person_reference/
+    └─ migration.sql
+  └─ 202612170003_access_revision/
+    └─ migration.sql
+  └─ 202612170004_e7_1_commercial_agenda/
+    └─ migration.sql
+  └─ 202612180005_e7_2_production_contracts/
+    └─ migration.sql
+  └─ 202612180006_e7_2_bfix_document_owner_team/
+    └─ migration.sql
+  └─ 202612180007_e7_3_financeiro/
+    └─ migration.sql
+  └─ 202612180008_e7_3_cfix/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+
+> nine-shows-v2@0.1.0 db:status
+> node --env-file=.env.local scripts/migrate.mjs status
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\11492_1797628204635/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": MySQL database "nine_e7_synthetic" at "127.0.0.1:33307"
+
+8 migrations found in prisma/migrations
+
+Database schema is up to date!
+
+> nine-shows-v2@0.1.0 db:diff
+> node --env-file=.env.local scripts/migrate.mjs diff
+
+Alvo sintético confirmado: 12.3.4-MariaDB
+node.exe : Loaded Prisma config from prisma.config.ts.
+No linha:1 caractere:1
++ & "C:\Users\rapha\AppData\Local\fnm_multishells\11492_1797628204635/n ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Loaded Prisma c...isma.config.ts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+No difference detected.
+
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+--- 5. LINT & TYPECHECK ---
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+
