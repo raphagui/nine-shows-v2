@@ -55,6 +55,36 @@ test('E7.4 Relatórios Browser E2E · UX-04 R3, gráficos sincronizados, modal, 
     assert.match(csv, /R\$\s*[0-9.]+,\d{2}/);
     assert.doesNotMatch(csv, /@pix\.example|FICTICIO-81/i);
 
+    // G71-02 · o mesmo recorte em tela e no arquivo, incluindo as linhas sem cachê conhecido.
+    await page.getByRole('tab', { name: 'Artistas' }).click();
+    const ticket = page.locator('.rep-kpi').filter({ hasText: 'Ticket cachê' }).first();
+    await ticket.locator('.rep-kpi-btn').click();
+    await page.getByRole('tab', { name: 'Artistas', selected: true }).waitFor();
+    await page.locator('.rep-kpi.selected').filter({ hasText: 'Ticket cachê' }).waitFor();
+    await page.getByText('Atualizando…').waitFor({ state: 'hidden' });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'V82-ticket-1440.png') });
+    const exported = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Exportar CSV', exact: true }).click();
+    const rows = fs.readFileSync(await (await exported).path(), 'utf8').trim().split('\r\n').slice(1);
+    assert(rows.length && rows.every(row => row.startsWith('Ticket médio de cachê;M10;')));
+    const cents = value => BigInt(value.replace(/[^0-9]/g, ''));
+    const known = rows.filter(row => /;"R\$\s*[\d.]+,\d{2}"$/.test(row))
+      .map(row => cents(row.slice(row.lastIndexOf(';') + 1)));
+    assert(known.length > 0);
+    const total = known.reduce((sum, value) => sum + value, 0n);
+    const count = BigInt(known.length);
+    assert.equal(cents(await ticket.locator('strong').innerText()), (2n * total + count) / (2n * count));
+    const drill = ticket.locator('.rep-kpi-detail');
+    assert((await drill.innerText()).includes('(' + rows.length + ')'));
+    await drill.click();
+    await page.locator('dialog[open]').waitFor();
+    await page.getByRole('button', { name: 'Voltar aos filtros' }).click();
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    await page.getByRole('tab', { name: 'Visão geral' }).click();
+    await page.getByRole('tab', { name: 'Visão geral', selected: true }).waitFor();
+    await page.getByText('Atualizando…').waitFor({ state: 'hidden' });
+
     // Clique em cartão KPI seleciona gráfico SEM abrir modal!
     await page.getByRole('button', { name: /Recebimentos/i }).first().click();
     await page.waitForLoadState('networkidle');
@@ -96,6 +126,7 @@ test('E7.4 Relatórios Browser E2E · UX-04 R3, gráficos sincronizados, modal, 
     // Mobile 390×844 e 320×568
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('tab', { name: 'Visão geral' }).click();
+    await page.getByRole('tab', { name: 'Visão geral', selected: true }).waitFor();
     await page.waitForLoadState('networkidle');
     await assertCleanA11yAndOverflow(page, 'E74 admin overview 390');
     await saveShot(page, 'E74-07-relatorios-geral-390.png');

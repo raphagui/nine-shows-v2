@@ -761,17 +761,20 @@ for (const openTeam of [false, true]) test(openTeam
   }
 });
 
-test('V81 · pacote misto, artista externo vendido pela Nine e venda externa pelo Novo Show', { timeout: 150000 }, async () => {
+test('V81 · pacotes Nine e misto, artista externo vendido pela Nine e venda externa pelo Novo Show', { timeout: 150000 }, async () => {
   const browser = await open();
   try {
     const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const outside = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const manager = await browser.newPage({ viewport: { width: 1024, height: 700 } });
+    const seller = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await login(seller, 'vendedor');
     await login(admin, 'admin');
     await login(outside, 'ext-vendas');
     await login(manager, 'externo');
 
     for (const [page, ids, day] of [
+      [seller, [artist.nine, artist.nineSecond], '11'],
       [admin, [artist.nine, artist.external], '12'],
       [admin, [artist.external], '13'],
       [outside, [artist.external], '14'],
@@ -781,7 +784,7 @@ test('V81 · pacote misto, artista externo vendido pela Nine e venda externa pel
       await page.getByRole('link', { name: '+ Novo Show' }).click();
       await page.getByLabel('Artista da negociação').waitFor();
       assert.equal(await page.getByLabel('Equipe do acordo').isVisible(), false);
-      if (ids.length > 1) {
+      if (page === admin && ids.length > 1) {
         for (const width of [1440, 1024, 390, 320]) {
           await page.setViewportSize({ width, height: 900 });
           await verifyLayout(page);
@@ -810,16 +813,24 @@ test('V81 · pacote misto, artista externo vendido pela Nine e venda externa pel
       await page.waitForURL(/\/comercial\/[0-9a-f-]+/);
       const dealUrl = origin + '/api/foundation/deals/' + new URL(page.url()).pathname.split('/').pop();
       await page.getByRole('button', { name: 'Informar sinal' }).click();
-      await modal.getByLabel(/Maré Alta/).check();
+      await modal.getByLabel(ids.includes(artist.external) ? /Maré Alta/ : /Banda Horizonte/).check();
       if (ids.length > 1) await modal.getByLabel(/Sol da Serra/).check();
       await modal.getByLabel('Valor do sinal ocorrido (R$) *').fill('1000,00');
       await modal.getByRole('button', { name: 'Registrar sinal' }).click();
       await modal.waitFor({ state: 'detached' });
       const deal = await (await page.request.get(dealUrl)).json();
-      assert.equal(deal.commercialOrigin, page === admin ? 'NINE' : 'EXTERNAL_TEAM');
-      assert.equal(deal.teamId, page === admin ? workspace.nine : workspace.external);
+      assert.equal(deal.commercialOrigin, page === outside ? 'EXTERNAL_TEAM' : 'NINE');
+      assert.equal(deal.teamId, page === outside ? workspace.external : workspace.nine);
       assert.equal(deal.shows.length, ids.length);
       assert(deal.shows.every(s => s.confirmed));
+      if (page === seller) {
+        assert.deepEqual(new Set(deal.shows.map(s => s.artistId)), new Set(ids));
+        assert(deal.shows.every(s => s.artistTeamId === workspace.nine));
+        assert.equal((await manager.request.get(dealUrl)).status(), 404);
+        await verifyLayout(page);
+        await capture(page, 'V82-pacote-nine-390');
+        continue;
+      }
       assert.equal(deal.shows.find(s => s.artistId === artist.external).artistTeamId, workspace.external);
       const partner = await (await manager.request.get(dealUrl)).json();
       assert.deepEqual(partner.shows.map(s => s.artistId), [artist.external]);

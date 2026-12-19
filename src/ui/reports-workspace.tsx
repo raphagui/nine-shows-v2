@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type {
   ReportCompareMode,
   ReportPeriodPreset,
@@ -122,6 +122,7 @@ function buildQueryString(params: Record<string, string | null | undefined>): st
 
 export function ReportsWorkspace({ initialPayload }: { initialPayload: SerializedReportPayload }) {
   const [data, setData] = useState<SerializedReportPayload>(initialPayload);
+  const pending = useRef<SerializedReportPayload['filters'] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
@@ -147,7 +148,9 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
   const fetchReports = useCallback(async (next: Partial<SerializedReportPayload['filters']>) => {
     setLoading(true);
     setError(null);
-    const merged = { ...data.filters, ...next };
+    // Uma segunda escolha rápida deve conservar os filtros ainda em trânsito.
+    const merged = { ...(pending.current ?? data.filters), ...next };
+    pending.current = merged;
     const qs = buildQueryString({
       view: merged.view,
       scope: merged.scope,
@@ -170,6 +173,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
     try {
       const res = await fetch(`/api/foundation/reports?${qs}`, { cache: 'no-store' });
       const body = await res.json();
+      if (pending.current !== merged) return;
       if (!res.ok) {
         setError(body?.message ?? 'Não foi possível carregar os relatórios.');
       } else {
@@ -178,9 +182,12 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
         setTip(null);
       }
     } catch {
-      setError('Falha de conexão ao atualizar os relatórios.');
+      if (pending.current === merged) setError('Falha de conexão ao atualizar os relatórios.');
     } finally {
-      setLoading(false);
+      if (pending.current === merged) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }, [data.filters]);
 
