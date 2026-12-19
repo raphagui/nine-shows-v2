@@ -44,3 +44,23 @@ Durante V71/V74 o operador apresentou foto do navegador Gemini, ficha Produção
 
 Ação V77 limitada a pesquisa documental e código GitHub, comparação com foto e registro. Não houve acesso/modificação da instância ou reprodução da persistência, alteração funcional, deploy, merge, PR ou nova missão para Gemini. Operador quer aproveitar a auditoria em andamento; manter decisão V76 de preservar alvo/massa e esperar relatório. H77-01 e H77-02 entram na triagem de paridade agrupada, sem autorização de implementar nesta rodada.
 
+## V78 — relatório Gemini recebido e objetivo da retomada (18/12/2026 BRT)
+
+Relatório original `gemini_v71_end_to_end_report.md` entregue pelo operador neste chat e lido integralmente, 35.811 bytes, SHA-256 `bf528c6ab473be010c60caf42c36be23504425cda1730926a72abfce5166d629`. Consultar o original na próxima conversa (anexo/Library); não publicar integralmente o relatório com identificadores, endereços de ensaio e detalhes de acesso: metadados do conector classificam o repo como público, em desacordo com a descrição documental anterior de privado. Não alterar a visibilidade por inferência. O resumo abaixo não substitui o relatório primário. Ensaio 21:39–22:55 BRT, E7.5 sintética observada, hash do build não aferido pelo auditor. Integrada 4eba787 e E7.1 c1df002 conferidas idênticas via compare, PR #1 aberta, main 9b99f04.
+
+Parecer independente: corrigir antes de homologação/ampliação. Declara 28 PASS, 9 FAIL, 2 BLOCKED, 6 NOT_RUN, 1 OUT_OF_SCOPE (a contagem/severidade do resumo não coincide integralmente com as seções detalhadas; utilizar IDs e evidências, sem recomputar como teste certificado). Nenhum crítico observado nas situações executadas; 16 negativas de acesso declaradas aprovadas, não certificação de segurança. Preservar positivos (sinal/caixa, madrugada D+1, valores globais sem rateio inventado, isolamento misto, custos Produção, Fee/comissão, Pix, contrato opcional, notificações ler≠resolver).
+
+Triagem inicial (relatos do auditor, não confirmação independente):
+- G71-01 atribuição/visibilidade de produtor: distinguir escopo de artista ausente nas fixtures, configuração/perfil e defeito funcional; resolver H77-01/02 sem ampliar acesso indevido.
+- G71-02 Ticket cachê divergente entre papéis/tempos; comparar mesma massa, competência, filtros, papel e revisão em antes/depois de entrega; paridade de fonte, não assumir causalidade.
+- G71-03 valor próprio conhecido de apresentação externa aparecendo sem base em agregações; separar autonomia financeira externa conforme papéis/escopos acordados de ausência de conta financeira de teste. Não conceder Financeiro a qualquer gestor automaticamente.
+- G71-04 data local vs timestamp UTC (preservar instantes de auditoria e datas civis/D+1).
+- G71-05 equipe inicial por ordem alfabética: reforça H75-01. Não resolver apenas trocando o primeiro seletor; recuperar fluxo simples e atribuição legítima.
+- G71-06 alertas financeiros em negociação: confrontar NT01–05 e fase/obrigação real.
+- G71-07 valor ativo vs original após cancelamento de irmão: preservar histórico, retenção e caixa; diferenciar rótulos e cálculo conforme decisão.
+- G71-08 ciência da confirmação ao parceiro autorizado; investigar perda isolada de sessão (não reproduzida pelo auditor na segunda tentativa).
+- G71-09 descrição de relatório inadequada ao papel; G71-10 saldo a receber na ficha; G71-11 cadastro/CEP e aviso de indisponibilidade. Cruzar H75-03/04 e decisões anteriores, separar regressão de nova melhoria.
+- Cobertura faltante: produtor real, externo sem vínculo, vendedor e gestor, fechamento quitado v1/v2 e PDF, devoluções/retenções/teto, conteúdo CSV seguro, mobile 390/320, falha de rede e concorrência; G13 D08/backup/restore/infra fora do navegador. Aproveitar provas locais anteriores onde aplicáveis; revalidar recortes impactados. Não pedir ao operador refazer QA de rotina.
+
+Operador solicita prompt para corrigir tudo que for possível e verificar todas regressões. Próxima conversa deve conduzir diagnóstico abrangente de paridade E5→E7 por módulo/jornada/perfil e correções agrupadas baseadas em aceites oficiais, incorporando todos G71 e H75/H77; não limitar à lista Gemini, não trocar design por preferência do executor. Para cada achado, guardar origem, referência aprovada, comportamento efetivo, gravidade, teste e resultado. Preparar/registrar baseline e autorização corretiva específica antes de implementar; manter versão hospedada e massa auditada preservadas até autorização de novo deploy; não iniciar E8, PR/merge, produção ou 1.x. Perguntar apenas por materialmente novas decisões/conflitos e autorizações reais. Nenhuma alteração funcional ou validação adicional executada neste registro.
+
