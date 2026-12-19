@@ -14,7 +14,7 @@ import {
   computeTeamFeeSummary,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
-  resolveShowFinanceTeamId, historicalBooks, onlyBook,
+  resolveShowFinanceTeamId, historicalBooks, onlyBook, teamFeeDebtor,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -930,7 +930,7 @@ export async function getReportsPayload(
             mode: s.teamFeeRules[0].mode,
             fixedAmountCents: s.teamFeeRules[0].fixedAmountCents,
             percentUnits: s.teamFeeRules[0].percentUnits,
-            debtorTeamId: s.teamFeeRules[0].debtorTeamId ?? finTeamId,
+            debtorTeamId: teamFeeDebtor(s),
             source: 'SHOW_OVERRIDE' as const,
           }
         : activeRule && activeRule.defaultExternalFeeMode !== 'EXEMPT'
@@ -938,7 +938,7 @@ export async function getReportsPayload(
               mode: activeRule.defaultExternalFeeMode,
               fixedAmountCents: activeRule.defaultExternalFeeAmountCents,
               percentUnits: activeRule.defaultExternalFeePercentUnits,
-              debtorTeamId: finTeamId,
+              debtorTeamId: teamFeeDebtor(s),
               source: 'ARTIST_DEFAULT' as const,
             }
           : null;
@@ -1133,14 +1133,14 @@ export async function getReportsPayload(
         (s.financeMode === 'EXTERNAL' && !!finTeamId) || s.teamFeeEntries.length > 0 || !!s.teamFeeRules[0]?.debtorTeamId;
 
       // Taxa externa (T03 — paridade com src/server/finance.ts L690-742)
-      const teamFeeSummary = !isNineManagedFinance
+      const teamFeeSummary = isExternalManagedShow
         ? computeTeamFeeSummary(
             s.teamFeeRules[0]
               ? {
                   mode: s.teamFeeRules[0].mode,
                   fixedAmountCents: s.teamFeeRules[0].fixedAmountCents,
                   percentUnits: s.teamFeeRules[0].percentUnits,
-                  debtorTeamId: s.teamFeeRules[0].debtorTeamId ?? finTeamId,
+                  debtorTeamId: teamFeeDebtor(s),
                   source: 'SHOW_OVERRIDE',
                 }
               : activeRule && activeRule.defaultExternalFeeMode !== 'EXEMPT'
@@ -1148,7 +1148,7 @@ export async function getReportsPayload(
                     mode: activeRule.defaultExternalFeeMode,
                     fixedAmountCents: activeRule.defaultExternalFeeAmountCents,
                     percentUnits: activeRule.defaultExternalFeePercentUnits,
-                    debtorTeamId: finTeamId,
+                    debtorTeamId: teamFeeDebtor(s),
                     source: 'ARTIST_DEFAULT',
                   }
                 : null,
@@ -1443,8 +1443,8 @@ export async function getReportsPayload(
             city,
             venueId: s.venueId,
             venueName,
-            debtorTeamId: te.debtorTeamId ?? finTeamId,
-            debtorTeamName: te.debtorTeam?.name ?? (finTeamId && teamNameMap.get(finTeamId)) ?? 'Equipe externa',
+            debtorTeamId: te.debtorTeamId,
+            debtorTeamName: te.debtorTeam?.name ?? 'Equipe externa',
             kind,
             status,
             amountCents: te.amountCents,
@@ -1469,8 +1469,8 @@ export async function getReportsPayload(
               city,
               venueId: s.venueId,
               venueName,
-              debtorTeamId: lastEntry.debtorTeamId ?? finTeamId,
-              debtorTeamName: lastEntry.debtorTeam?.name ?? (finTeamId && teamNameMap.get(finTeamId)) ?? 'Equipe externa',
+              debtorTeamId: lastEntry.debtorTeamId,
+              debtorTeamName: lastEntry.debtorTeam?.name ?? 'Equipe externa',
               kind: 'EXCESS',
               status: 'CONFIRMED',
               amountCents: excessAmt,

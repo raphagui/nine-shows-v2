@@ -1455,3 +1455,18 @@ export function historicalBooks(show: {
 export function onlyBook(books: ReadonlySet<string>): string | null {
   return books.size === 1 ? [...books][0] : null;
 }
+
+// O devedor registrado sobrevive a uma troca de gestão financeira. Sem regra,
+// somente uma equipe inequívoca nos lançamentos ativos pode identificar a dívida.
+export function teamFeeDebtor(show: {
+  financeMode: ProductionMode;
+  financeTeamId: string | null;
+  teamFeeRules: readonly { debtorTeamId: string | null }[];
+  teamFeeEntries: readonly { debtorTeamId: string | null; voidedAt?: Date | null }[];
+}): string | null {
+  const recorded = show.teamFeeRules[0]?.debtorTeamId;
+  if (recorded) return recorded;
+  const entries = show.teamFeeEntries.filter(e => !e.voidedAt);
+  if (entries.length) return onlyBook(new Set(entries.flatMap(e => e.debtorTeamId ? [e.debtorTeamId] : [])));
+  return show.financeMode === 'EXTERNAL' ? show.financeTeamId : null;
+}

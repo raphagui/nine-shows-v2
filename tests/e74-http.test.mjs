@@ -342,6 +342,25 @@ test('E0 (E74-R01) · paridade Financeiro <-> Relatórios <-> CSV: retenção 15
     assert.equal(selRule27.ownCommissions.rows.find(r => r.showId === s2Id)?.dueCents, '120000', 'Override explícito de careerRuleId reflete nos Relatórios');
     const csvComm = await (await get('reports/export?view=admin&scope=all&period=all&drillMetric=commDue', admin)).text();
     assert(/R\$\s*1\.200,00/.test(csvComm), `CSV commDue reflete regra explícita 1.200,00 (sample: ${csvComm.slice(0, 400)})`);
+    // S37 · a configuração não troca o livro dos termos já pactuados.
+    for (const change of [
+      { productionMode: 'INTERNAL', productionTeamId: workspace.nine },
+      { financeMode: 'EXTERNAL', financeTeamId: workspace.external },
+      { financeMode: 'NONE', financeTeamId: null },
+      { financeMode: 'INTERNAL', financeTeamId: workspace.nine },
+    ]) {
+      const previous = await data(get('deals/' + d2.id, admin));
+      await data(command(admin, 'production.assign', {
+        context: null, showId: s2Id, showRevision: previous.shows[0].revision, ...change,
+      }));
+      const nine = await data(get('finance/' + s2Id, finance));
+      assert.equal(nine.terms.careerRuleId, rule2027Id);
+      assert.equal(nine.economics.feeCents, '200000');
+      assert.equal(nine.economics.commissionCents, '120000');
+      const commissions = await data(get('reports?view=seller&period=all&tab=commissions', seller));
+      const rows = commissions.ownCommissions.rows.filter(row => row.showId === s2Id);
+      assert.deepEqual(rows.map(row => [row.teamId, row.dueCents]), [[workspace.nine, '120000']]);
+    }
   } finally {
     await data(command(admin, 'finance.careerRule.save', {
       context: null, artistId: artist.nine, effectiveDate: '2027-01-01',

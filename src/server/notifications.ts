@@ -1,6 +1,6 @@
 import 'server-only';
 import { addCivilDays, resolveDealTotal, resolveEffectiveShowPhase, todaySaoPaulo } from '@/domain/commercial';
-import { computeDealReceiptAccount, computeTeamFeeSummary } from '@/domain/finance';
+import { computeDealReceiptAccount, computeTeamFeeSummary, teamFeeDebtor } from '@/domain/finance';
 import {
   buildSafeMockEmailPayload,
   dedupAndRankCandidates,
@@ -436,13 +436,13 @@ export async function deriveNotificationCandidates(
 
       // 3c) Taxa Nine Shows de equipe externa (declarada / não localizada)
       const isExternalManaged = (s.financeMode === 'EXTERNAL' && !!finTeamId) || s.teamFeeEntries.length > 0;
-      if (isExternalManaged && (isNineFinance || finAllowed)) {
+      if (isExternalManaged && (isNineFinance || (finAllowed && activeTeamId && teamFeeDebtor(s) === activeTeamId))) {
         const tfRule = s.teamFeeRules[0]
           ? {
               mode: s.teamFeeRules[0].mode,
               fixedAmountCents: s.teamFeeRules[0].fixedAmountCents,
               percentUnits: s.teamFeeRules[0].percentUnits,
-              debtorTeamId: s.teamFeeRules[0].debtorTeamId ?? finTeamId,
+              debtorTeamId: teamFeeDebtor(s),
               source: 'SHOW_OVERRIDE' as const,
             }
           : null;

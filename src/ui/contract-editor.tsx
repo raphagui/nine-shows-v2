@@ -74,6 +74,7 @@ export type ContractWorkspaceData = {
   canManageTemplates: boolean;
   suggestedEventKind: ContractEventKind;
   suggestedTemplateId: string | null;
+  sourceReview: { partialAddress: boolean; missingDocumentCountry: boolean };
   commercialSnapshot: CommercialContractSnapshot;
   commercialFingerprint: string;
   draft: {
@@ -497,7 +498,7 @@ export function ContractEditor({ initialData, context }: Props) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const reviewItems = contractReviewItems(data.commercialSnapshot);
+  const reviewItems = contractReviewItems(data.commercialSnapshot, data.sourceReview);
   const draftStale = Boolean(data.draft?.stale);
   const groupedTopicIndex = useMemo(() => {
     let counter = 0;

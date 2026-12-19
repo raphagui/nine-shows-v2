@@ -130,11 +130,13 @@ function ContextAddress({ value, onChange }: { value: AddressDraft; onChange: (n
 function PickerSearch<T extends FormOptions['venues'][number]>({ kind, teamId = '', owner = '', choose }: {
   kind: 'client' | 'venue'; teamId?: string; owner?: string; choose: (item: T) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [q, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<T[]>([]);
   const [status, setStatus] = useState('');
   useEffect(() => {
+    if (!expanded) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       const params = new URLSearchParams({ kind, q, teamId, owner, page: String(page) });
@@ -150,14 +152,16 @@ function PickerSearch<T extends FormOptions['venues'][number]>({ kind, teamId = 
       }
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [kind, teamId, owner, q, page]);
+  }, [kind, teamId, owner, q, page, expanded]);
   function search(value: string, next: number) {
     setRows([]);
     setStatus('Buscando…');
     setQuery(value);
     setPage(next);
   }
-  return <div className="stack">
+  return <details className="picker-search" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>Buscar {kind === 'client' ? 'na carteira' : 'em todos os locais'}</summary>
+    <div className="stack">
     <label>Buscar {kind === 'client' ? 'cliente' : 'local'} por nome
       <input type="search" maxLength={160} value={q} onChange={e => search(e.target.value, 0)}
         onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
@@ -166,7 +170,11 @@ function PickerSearch<T extends FormOptions['venues'][number]>({ kind, teamId = 
     {!!rows.length && <label>Resultados · página {page + 1}
       <select value="" onChange={e => {
         const item = rows.find(row => row.id === e.target.value);
-        if (item) choose(item);
+        if (item) {
+          choose(item);
+          setExpanded(false);
+          search('', 0);
+        }
       }}>
         <option value="">Selecionar</option>
         {rows.map(r => <option key={r.id} value={r.id}>{[r.name, r.city, r.region].filter(Boolean).join(' · ')}</option>)}
@@ -176,7 +184,7 @@ function PickerSearch<T extends FormOptions['venues'][number]>({ kind, teamId = 
       {page > 0 && <button type="button" className="button small" onClick={() => search(q, page - 1)}>Anterior</button>}
       {rows.length === 200 && <button type="button" className="button small" onClick={() => search(q, page + 1)}>Próxima</button>}
     </div>
-  </div>;
+  </div></details>;
 }
 
 export function NewShowForm({ options, context, isAdmin, currentPersonId, currentPersonName }: Props) {
@@ -748,7 +756,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 <button type="button" className="button" onClick={() => { setNcError(''); setClientModalOpen(true); }}>
                   + Novo cliente
                 </button>
-                {clientId && <small>{filteredClients.find(c => c.id === clientId)?.name}</small>}
+                {clientId && filteredClients.some(c => c.id === clientId && c.name.length > 20) && <small>{filteredClients.find(c => c.id === clientId)?.name}</small>}
               </div>
               {options.clients.length >= 200 && <PickerSearch<FormOptions['clients'][number]>
                 key={teamId + ownerPersonId} kind="client" teamId={teamId} owner={ownerPersonId}

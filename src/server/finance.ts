@@ -22,7 +22,7 @@ import {
   RATE_SCALE,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
-  resolveShowFinanceTeamId, historicalBooks,
+  resolveShowFinanceTeamId, historicalBooks, teamFeeDebtor,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -592,12 +592,13 @@ async function computeShowContextState(
   const isExternalManaged =
     (show.financeMode === 'EXTERNAL' && !!show.financeTeamId) || show.teamFeeEntries.length > 0 || !!show.teamFeeRules[0]?.debtorTeamId;
   const latestTeamFeeRule = show.teamFeeRules[0] ?? null;
+  const debtorTeamId = teamFeeDebtor(show);
   const effectiveTeamFeeRule = latestTeamFeeRule
     ? {
         mode: latestTeamFeeRule.mode,
         fixedAmountCents: latestTeamFeeRule.fixedAmountCents,
         percentUnits: latestTeamFeeRule.percentUnits,
-        debtorTeamId: latestTeamFeeRule.debtorTeamId ?? resolveShowFinanceTeamId(show),
+        debtorTeamId,
         source: 'SHOW_OVERRIDE' as const,
       }
     : careerRule && careerRule.defaultExternalFeeMode !== 'EXEMPT'
@@ -605,14 +606,14 @@ async function computeShowContextState(
           mode: careerRule.defaultExternalFeeMode,
           fixedAmountCents: careerRule.defaultExternalFeeAmountCents,
           percentUnits: careerRule.defaultExternalFeePercentUnits,
-          debtorTeamId: resolveShowFinanceTeamId(show),
+          debtorTeamId,
           source: 'ARTIST_DEFAULT' as const,
         }
       : {
           mode: 'EXEMPT' as const,
           fixedAmountCents: null,
           percentUnits: null,
-          debtorTeamId: resolveShowFinanceTeamId(show),
+          debtorTeamId,
           source: 'EXEMPT' as const,
         };
 
@@ -1592,8 +1593,7 @@ export async function listTeamFees(
       confirmedEvidenceId: { not: null },
       deal: { team: participant },
       OR: [
-        { financeMode: 'EXTERNAL' },
-        { artistTeamId: { not: nineTeamId } },
+        { financeMode: 'EXTERNAL', financeTeamId: { not: null } },
         { teamFeeRules: { some: {} } },
         { teamFeeEntries: { some: {} } },
       ],
@@ -1617,9 +1617,8 @@ export async function listTeamFees(
     totalConfirmedCents += tf.confirmedPaidCents;
     if (tf.applicable && tf.remainingToConfirmCents !== null) totalPendingCents += tf.remainingToConfirmCents;
 
-    const debtorTeam =
-      full.financeTeam ??
-      (full.artistTeamId !== nineTeamId ? full.artistTeam : null);
+    const debtorTeam = [full.teamFeeRules[0]?.debtorTeam, full.financeTeam,
+      ...full.teamFeeEntries.map(e => e.debtorTeam)].find(team => team?.id === tf.debtorTeamId);
 
     rows.push({
       showId: full.id,
@@ -3472,7 +3471,7 @@ export async function overrideShowTeamFeeRule(
     throw new Problem(422, 'Informe o percentual da Taxa Nine Shows maior que zero.');
   }
 
-  const debtorTeamId = cmd.debtorTeamId ?? resolveShowFinanceTeamId(full);
+  const debtorTeamId = cmd.debtorTeamId ?? teamFeeDebtor(full);
   if (!debtorTeamId) throw new Problem(422, 'Defina a equipe devedora para esta taxa.');
   const priorRule = full.teamFeeRules[0] ?? null;
   const materialRuleChange =
@@ -3480,7 +3479,7 @@ export async function overrideShowTeamFeeRule(
     priorRule.mode !== cmd.mode ||
     (priorRule.fixedAmountCents ?? null) !== (cmd.mode === 'FIXED' ? fixedAmountCents : null) ||
     (priorRule.percentUnits ?? null) !== (cmd.mode === 'PERCENT' ? percentUnits : null) ||
-    (priorRule.debtorTeamId ?? resolveShowFinanceTeamId(full)) !== debtorTeamId;
+    teamFeeDebtor(full) !== debtorTeamId;
   // CF04 / T03: alteração material na regra de taxa de Show externo já fechado abre revisão contextual apenas na equipe devedora (v1/PDF preservados)!
   if (materialRuleChange) {
     await guardAndHandleClosureImpact(tx, session, {
@@ -3531,7 +3530,7 @@ export async function recordShowTeamFeeEntry(
   const authShow = toProductionAuthShow(full, today);
   const isDebtorExternal = !isNineActor && canEditShowFinance(session.identity, session.teamId, authShow);
 
-  if (!isNineActor && !isDebtorExternal) {
+  if (!isNineActor && (!isDebtorExternal || teamFeeDebtor(full) !== operatingTeamId)) {
     throw forbidden();
   }
 

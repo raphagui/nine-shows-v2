@@ -642,7 +642,7 @@ test('D05.5 · buildArtistStatementPdf gera PDF 1.4 determinístico com WinAnsi 
   assert.doesNotMatch(text, /@pix\.example/i, 'Jamais incluir chaves Pix no demonstrativo do Artista');
 });
 
-import { resolveShowEconomicRuleDate, resolveShowFinanceTeamId, historicalBooks, onlyBook } from '../src/domain/finance';
+import { resolveShowEconomicRuleDate, resolveShowFinanceTeamId, historicalBooks, onlyBook, teamFeeDebtor } from '../src/domain/finance';
 
 test('A04 · fronteira civil em São Paulo, sinal tardio e referências preservadas por livro', () => {
   const base = { createdAt: '2026-02-01', confirmedAt: '2026-03-01T02:59:59.999Z',
@@ -672,4 +672,14 @@ test('A10 · gestão corrente não escolhe nem transfere o livro histórico', ()
   assert.equal(onlyBook(historicalBooks(previous)), 'A');
   assert.equal(onlyBook(historicalBooks({ ...previous, financialClosures: [{ teamId: 'B' }] })), null);
   assert.equal(onlyBook(historicalBooks({})), null);
+});
+
+test('A10 · a taxa não troca de devedor ao alterar o Financeiro', () => {
+  const current = { financeMode: 'INTERNAL' as const, financeTeamId: 'nine', teamFeeRules: [], teamFeeEntries: [] };
+  assert.equal(teamFeeDebtor(current), null);
+  const paid = { ...current, teamFeeEntries: [{ debtorTeamId: 'exterior' }] };
+  assert.equal(teamFeeDebtor(paid), 'exterior');
+  assert.equal(teamFeeDebtor({ ...paid, financeMode: 'NONE', financeTeamId: null }), 'exterior');
+  assert.equal(teamFeeDebtor({ ...paid, teamFeeRules: [{ debtorTeamId: 'regra' }] }), 'regra');
+  assert.equal(teamFeeDebtor({ ...paid, teamFeeEntries: [...paid.teamFeeEntries, { debtorTeamId: 'outra' }] }), null);
 });

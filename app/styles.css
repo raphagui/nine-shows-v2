@@ -1139,3 +1139,5 @@ dialog.fin-dialog::backdrop {
   .topbar nav a { padding-inline: 7px; font-size: 14px; }
 }
 .show-picker small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.picker-search summary { color: var(--ink); font-weight: 650; text-decoration: underline; cursor: pointer; }
+.picker-search[open] summary { margin-bottom: 10px; }

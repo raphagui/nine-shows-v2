@@ -201,3 +201,45 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     await browser.close();
   }
 });
+
+test('V84 · venda, sinal conferido, cancelamento e devolução parcial por interface', { timeout: 120000 }, async () => {
+  const browser = await openBrowser();
+  try {
+    const seller = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const admin = await browser.newPage();
+    const finance = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const title = 'Encontro da Serra ' + randomUUID().slice(0, 6);
+    await signIn(seller, 'vendedor');
+    await newShow(seller, { title, date: '2028-04-29', time: '19:00', price: '8500,00' });
+    await signIn(admin, 'admin');
+    const id = await signalAndAssign(seller, admin, title, '2000,00', '2026-12-11');
+    await signIn(finance, 'financeiro');
+    await finance.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Financeiro', exact: true }).click();
+    await finance.getByRole('link', { name: new RegExp(title) }).click();
+    await finance.getByRole('button', { name: 'Confirmar sinal' }).click();
+    await finance.getByText(/Sinal confirmado/).waitFor();
+    await seller.reload();
+    await seller.locator('.show-card .row-menu summary').first().click();
+    await seller.getByRole('button', { name: 'Cancelar apresentação' }).click();
+    const cancel = seller.locator('dialog[open]');
+    await cancel.getByLabel(/Motivo/).fill('Cancelamento com retenção parcial de R$ 1.500,00.');
+    await shot(seller, 'V84-cancelar-390.png');
+    await cancel.getByRole('button', { name: 'Confirmar alteração' }).click();
+    await cancel.waitFor({ state: 'detached' });
+    await finance.reload();
+    await finance.getByRole('button', { name: '+ Devolução' }).click();
+    const refund = finance.locator('dialog[open]');
+    await refund.getByLabel('Valor (R$)').fill('500,00');
+    await refund.getByLabel('Data efetiva').fill('2026-12-12');
+    await shot(finance, 'V84-devolucao-390.png');
+    await refund.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await refund.waitFor({ state: 'detached' });
+    await finance.reload();
+    await finance.getByRole('heading', { name: title }).waitFor();
+    const facts = await (await finance.request.get(origin + '/api/foundation/finance/' + id)).json();
+    assert.equal(facts.phase, 'CANCELED');
+    assert.equal(facts.economics.baseFeeCents, '150000');
+    assert.equal(facts.economics.canceledNeedsResolution, true);
+    await shot(finance, 'V84-retencao-390.png');
+  } finally { await browser.close(); }
+});

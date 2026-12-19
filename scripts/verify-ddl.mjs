@@ -46,12 +46,31 @@ try {
       assert.match(await assertSynthetic(db), /^12\.3\.4-MariaDB/);
       await db.query("INSERT INTO Artist (id,name,minimumFeeCents,defaultRiderTitle) VALUES ('e7000000-0000-4000-8000-000000000030','Artista pré-0010',123456,'Rider anterior')");
     }
+    if (name === '202612190011_artist_management') {
+      assert.match(await assertSynthetic(db), /^12\.3\.4-MariaDB/);
+      // Organização de prova fora da operação sintética navegável.
+      await db.query("INSERT INTO Organization (id,name,participates) VALUES ('e7000000-0000-4000-8000-000000000040','Prova 0011',0)");
+      for (const suffix of [41, 42]) {
+        const id = 'e7000000-0000-4000-8000-0000000000' + suffix;
+        await db.query("INSERT INTO Team (id,name,organizationId) VALUES (?,?,'e7000000-0000-4000-8000-000000000040')", [id, 'Equipe ' + suffix]);
+        await db.query('INSERT INTO Artist (id,name) VALUES (?,?)', [id, 'Sentinela ' + suffix]);
+        await db.query('INSERT INTO TeamArtist (teamId,artistId) VALUES (?,?)', [id, id]);
+      }
+      await db.query("INSERT INTO TeamArtist (teamId,artistId) VALUES ('e7000000-0000-4000-8000-000000000041','e7000000-0000-4000-8000-000000000042')");
+    }
     await db.query(sql);
     if (index === 0) {
       await db.query("INSERT INTO Person (id,name,inEnvironment) VALUES ('e7000000-0000-4000-8000-000000000001','Pessoa de prova A',1)");
     }
     await db.query('UPDATE _e7_ddl_probe SET finished = TRUE WHERE name = ?', [name]);
     console.log('APLICADA (ensaio SQL)', name, checksum);
+  }
+  const management = await db.query("SELECT id, managementTeamId FROM Artist WHERE id IN ('e7000000-0000-4000-8000-000000000041','e7000000-0000-4000-8000-000000000042') ORDER BY id");
+  if (management.length || newDatabase) {
+    assert.equal(management.length, 2);
+    assert.equal(management[0].managementTeamId, management[0].id);
+    assert.equal(management[1].managementTeamId, null);
+    console.log('0011: gestão única preservada e vínculo duplo sem atribuição automática.');
   }
   const [prior] = await db.query("SELECT * FROM Artist WHERE id = 'e7000000-0000-4000-8000-000000000030'");
   if (prior) {

@@ -37,6 +37,9 @@ export async function signalAndAssign(seller, admin, title, amount, paidAt) {
 
   await admin.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Produção' }).click();
   await admin.waitForURL('**/producao');
+  await admin.getByLabel('Buscar show').fill(title);
+  await admin.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await admin.waitForURL(url => url.searchParams.get('q') === title);
   await admin.locator('a.prod-row').filter({ hasText: title }).click();
   for (const [button, label, choice] of [
     ['Alterar produção', 'Produtor ou equipe responsável', 'producer:' + workspace.nine + ':' + key(102)],

@@ -122,6 +122,9 @@ test('Contratos R4 · buildContractPdf gera PDF 1.4 determinístico, válido, co
   };
 
   assert.deepEqual(contractReviewItems(snapshot), []);
+  const partial = contractReviewItems({ ...snapshot, client: { ...snapshot.client, documentType: null } },
+    { partialAddress: true, missingDocumentCountry: true });
+  assert.match(partial.join(' '), /Tipo do documento.*País de emissão.*Endereço parcial/);
   const missing = contractReviewItems({
     ...snapshot, totalCents: null, installments: [], terms: null,
     client: { ...snapshot.client, documentNumber: null, address: null },

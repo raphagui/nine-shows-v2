@@ -361,6 +361,11 @@ export async function getDealContractWorkspace(tx: Tx, session: Session, dealId:
     canManageTemplates,
     suggestedEventKind: suggestedKind,
     suggestedTemplateId: suggestedTemplate?.id ?? null,
+    // Avisos editoriais não alteram a impressão digital de minutas anteriores.
+    sourceReview: {
+      partialAddress: !deal.client.street?.trim() || !deal.client.city?.trim(),
+      missingDocumentCountry: !deal.client.documentCountry?.trim(),
+    },
     commercialSnapshot: snapshot,
     commercialFingerprint: currentFingerprint,
     draft: draft

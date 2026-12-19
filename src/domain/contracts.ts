@@ -446,10 +446,17 @@ export const CONTRACT_CLAUSE_LIBRARY: readonly ContractLibraryItem[] = RAW_LIBRA
   }),
 );
 
-export function contractReviewItems(snapshot: CommercialContractSnapshot): string[] {
+export function contractReviewItems(snapshot: CommercialContractSnapshot, source?: {
+  partialAddress: boolean; missingDocumentCountry: boolean;
+}): string[] {
   const items: string[] = [];
   if (!snapshot.client.documentNumber) items.push('Documento do contratante, se aplicável');
+  else {
+    if (!snapshot.client.documentType) items.push('Tipo do documento do contratante, se aplicável');
+    if (source?.missingDocumentCountry) items.push('País de emissão do documento, se aplicável');
+  }
   if (!snapshot.client.address) items.push('Endereço do contratante, se aplicável');
+  else if (source?.partialAddress) items.push('Endereço parcial do contratante. Confira logradouro e cidade, se aplicáveis.');
   if (snapshot.totalCents === null) items.push('Valor do acordo');
   if (!snapshot.terms && !snapshot.installments.length) items.push('Condições de pagamento');
   for (const installment of snapshot.installments) {
