@@ -1,0 +1,50 @@
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+APLICADA (ensaio SQL) 202612170003_access_revision 4599b06813210b4d6c1c9080c7c4464bce8ed7d5f9cd37997a96be498bcb48c8
+APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+APLICADA (ensaio SQL) 202612180005_e7_2_production_contracts b9300c2dc6f5aa50ccf52adb4c81ff6b6e30b482965ef5ac57160b16895563ac
+APLICADA (ensaio SQL) 202612180006_e7_2_bfix_document_owner_team 92de5facc0178b1de61cf8018df3ecf380b7029ed08db396011ba267a9b96df5
+APLICADA (ensaio SQL) 202612180007_e7_3_financeiro e2787db29ff85c7c6eeee3f7f4410fd002d36fe9d4196a19d3eeb31ed3cf5bed
+APLICADA (ensaio SQL) 202612180008_e7_3_cfix 52adf16e056df81dafbb6d1159b0ef581de3432d84f340a6955b84b924bc1aba
+APLICADA (ensaio SQL) 202612180009_e7_5_notifications ea6f8aa8d606b28565a43e284533ce97082883911e82b54b74b83587496c6e86
+APLICADA (ensaio SQL) 202612180010_artist_responsibility_defaults d8eefdcfe12681e6566211b32a1f44dec3aa663cb05522b3c8f254dc9bb5b727
+APLICADA (ensaio SQL) 202612190011_artist_management 42955ac74249cb37ea270291456d334ba632ebf4742c2b6f1a23fd3562e02dce
+0011: gestão única preservada e vínculo duplo sem atribuição automática.
+0010: artista pré-existente preservado, padrões neutros e três FKs verificadas.
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+
+> nine-shows-v2@0.1.0 db:verify-ddl
+> node --env-file=.env.local scripts/verify-ddl.mjs
+
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+JÁ APLICADA (ensaio SQL) 202612170001_initial b2210aa1058b781b4712202a7abaa5029d05a886a9c09d7c00acb66af7c9e1bf
+JÁ APLICADA (ensaio SQL) 202612170002_person_reference c3f66530318ecf4294e41ccb1a999a9b64b9fd615b46c0d70739e0e78f04483a
+JÁ APLICADA (ensaio SQL) 202612170003_access_revision 4599b06813210b4d6c1c9080c7c4464bce8ed7d5f9cd37997a96be498bcb48c8
+JÁ APLICADA (ensaio SQL) 202612170004_e7_1_commercial_agenda fdac4879841fc46ea28f47ac28d9e60a91e19dcc221014164fcdced400180e76
+JÁ APLICADA (ensaio SQL) 202612180005_e7_2_production_contracts b9300c2dc6f5aa50ccf52adb4c81ff6b6e30b482965ef5ac57160b16895563ac
+JÁ APLICADA (ensaio SQL) 202612180006_e7_2_bfix_document_owner_team 92de5facc0178b1de61cf8018df3ecf380b7029ed08db396011ba267a9b96df5
+JÁ APLICADA (ensaio SQL) 202612180007_e7_3_financeiro e2787db29ff85c7c6eeee3f7f4410fd002d36fe9d4196a19d3eeb31ed3cf5bed
+JÁ APLICADA (ensaio SQL) 202612180008_e7_3_cfix 52adf16e056df81dafbb6d1159b0ef581de3432d84f340a6955b84b924bc1aba
+JÁ APLICADA (ensaio SQL) 202612180009_e7_5_notifications ea6f8aa8d606b28565a43e284533ce97082883911e82b54b74b83587496c6e86
+JÁ APLICADA (ensaio SQL) 202612180010_artist_responsibility_defaults d8eefdcfe12681e6566211b32a1f44dec3aa663cb05522b3c8f254dc9bb5b727
+JÁ APLICADA (ensaio SQL) 202612190011_artist_management 42955ac74249cb37ea270291456d334ba632ebf4742c2b6f1a23fd3562e02dce
+0011: gestão única preservada e vínculo duplo sem atribuição automática.
+0010: artista pré-existente preservado, padrões neutros e três FKs verificadas.
+Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).
+Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+> nine-shows-v2@0.1.0 db:seed
+> node --conditions=react-server --import tsx --env-file=.env.local scripts/seed.ts
+
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.

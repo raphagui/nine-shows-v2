@@ -1,0 +1,48 @@
+01_A 1440 false nine.SHOWS Financeiro Artistas MCMarina Costa · ADMIN Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FIC
+01_A 1024 false nine.SHOWS Financeiro Artistas Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de
+01_A 390 false nine.SHOWS Financeiro Artistas Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de
+01_A 320 false nine.SHOWS Financeiro Artistas Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de
+02_A_R5_2 1440 false nine.SHOWS Agenda Comercial + Novo Show MC Marina Costa · ADMIN UX-02A-R5.2 · estudo navegável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERC
+02_A_R5_2 1024 false nine.SHOWS Agenda Comercial + Novo Show UX-02A-R5.2 · estudo navegável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o
+02_A_R5_2 390 false nine.SHOWS Agenda Comercial + Novo Show UX-02A-R5.2 · estudo navegável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o
+02_A_R5_2 320 false nine.SHOWS Agenda Comercial + Novo Show UX-02A-R5.2 · estudo navegável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o
+02_A_HARMONIA 1440 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas MC Marina Costa · ADMIN UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festiva
+02_A_HARMONIA 1024 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Pri
+02_A_HARMONIA 390 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Pri
+02_A_HARMONIA 320 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Pri
+02_B_R2 1440 false nine.SHOWS Produção MCMarina Costa · ADMIN UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção
+02_B_R2 1024 false nine.SHOWS Produção UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite
+02_B_R2 390 false nine.SHOWS Produção UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite
+02_B_R2 320 false nine.SHOWS Produção UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite
+02_B_R2_1 1440 false nine.SHOWS Produção MCMarina Costa · ADMIN UX-02B-R2.1 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produçã
+02_B_R2_1 1024 false nine.SHOWS Produção UX-02B-R2.1 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noi
+02_B_R2_1 390 false nine.SHOWS Produção UX-02B-R2.1 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noi
+02_B_R2_1 320 false nine.SHOWS Produção UX-02B-R2.1 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noi
+03_A 1440 false nine.SHOWS Comercial Agenda Produção Financeiro Acessos MCMarina Costa UX-03A · estudo navegável de cenários · dados fictícios Experimentar perfil ADM
+03_A 1024 false nine.SHOWS Comercial Agenda Produção Financeiro Acessos UX-03A · estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vende
+03_A 390 false nine.SHOWS Comercial Agenda Produção Financeiro Acessos UX-03A · estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vende
+03_A 320 false nine.SHOWS Comercial Agenda Produção Financeiro Acessos UX-03A · estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vende
+03_B 1440 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Pessoas 6 MC Marina ADMIN UX-03B · demonstração com dados fictícios Nine Shows
+03_B 1024 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Pessoas 6 MC Marina ADMIN UX-03B · demonstração com dados fictícios Nine Shows
+03_B 390 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Pessoas 6 MC UX-03B · demonstração com dados fictícios Nine Shows Trocar usuár
+03_B 320 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Pessoas 6 MC UX-03B · demonstração com dados fictícios Nine Shows Trocar usuár
+04_REPORTS_R3 1440 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Relatórios NSEstudo de UX Estudo de experiência · 1229 apresentações fictícias
+04_REPORTS_R3 1024 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Relatórios Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Bas
+04_REPORTS_R3 390 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Relatórios Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Bas
+04_REPORTS_R3 320 false nine.SHOWS Início Agenda Comercial Produção Financeiro Artistas Equipes Relatórios Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Bas
+CONTRACTS_R4 1440 false nine.SHOWS Comercial Perfil Vendedor ADMIN UX-CON-01 · R4 · Estudo fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENT
+CONTRACTS_R4 1024 false nine.SHOWS Comercial Perfil Vendedor ADMIN UX-CON-01 · R4 · Estudo fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENT
+CONTRACTS_R4 390 false nine.SHOWS Comercial Perfil Vendedor ADMIN UX-CON-01 · R4 · Estudo fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENT
+CONTRACTS_R4 320 false nine.SHOWS Comercial Perfil Vendedor ADMIN UX-CON-01 · R4 · Estudo fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENT
+01_A 1440 false nine.SHOWS Financeiro Artistas MCMarina Costa · ADMIN Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FIC
+01_A 1024 false nine.SHOWS Financeiro Artistas Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de
+01_A 390 false nine.SHOWS Financeiro Artistas Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de
+01_A 320 false nine.SHOWS Financeiro Artistas Estudo navegável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de
+02_B_R2 1440 false nine.SHOWS Produção CLCaio Luz · Produtor UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção F
+02_B_R2 1024 false nine.SHOWS Produção UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite
+02_B_R2 390 false nine.SHOWS Produção UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite
+02_B_R2 320 false nine.SHOWS Produção UX-02B-R2 · estudo navegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite
+02_A_HARMONIA 1440 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas MC Marina Costa · ADMIN UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festiva
+02_A_HARMONIA 1024 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Pri
+02_A_HARMONIA 390 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Pri
+02_A_HARMONIA 320 false nine.SHOWS Agenda Comercial Produção Financeiro Artistas UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Pri
