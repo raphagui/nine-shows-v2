@@ -2,7 +2,7 @@ import { canAct, roleLabels } from '@/domain/policy';
 import { can, type Session } from '@/server/access';
 import { ActionForm } from './action-form';
 import { AccountMenu } from './account-menu';
-import { DraftLink } from './draft-link';
+import { DraftLink, MainNavigation } from './draft-link';
 import { Brand, Monogram } from './shared';
 
 export function Shell({
@@ -47,13 +47,13 @@ export function Shell({
     <div className="topbar">
       <div className="topbar-inner">
         <DraftLink href="/inicio" className="brand-link"><Brand /></DraftLink>
-        <nav aria-label="Navegação principal">
+        <MainNavigation current={current}>
           {nav.filter(item => item.show).map(item => (
             <DraftLink href={item.href} aria-current={current === item.slug ? 'page' : undefined} key={item.slug}>
               {item.name}
             </DraftLink>
           ))}
-        </nav>
+        </MainNavigation>
         <div className="topbar-right">
           {session.identity.active && (
             <DraftLink

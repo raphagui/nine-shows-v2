@@ -5,6 +5,8 @@ import {
   buildSafeMockEmailPayload,
   dedupAndRankCandidates,
   filterNotifications,
+  deliveryForReview,
+  financeNotificationTeam,
   type NotificationCandidate,
   type NotificationItem,
 } from '@/domain/notifications';
@@ -33,6 +35,7 @@ function parseMoneyMap(raw: Prisma.JsonValue | null | undefined): Record<string,
   return out;
 }
 
+// Somente para referências de demonstrativo e débito já existentes.
 function resolveShowFinanceTeamIdLocal(show: { financeTeamId: string | null; artistTeamId: string }): string {
   return show.financeTeamId ?? show.artistTeamId;
 }
@@ -50,9 +53,10 @@ export async function deriveNotificationCandidates(
   const activeTeamId = session.teamId;
 
   const teamFinArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'finance.read')) : new Set<string>();
-  const teamAgendaArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'agenda.read')) : new Set<string>();
+  const ownArtists = new Set(membershipsAt(session.identity, activeTeamId)
+    .filter(link => link.role === 'ARTIST')
+    .flatMap(link => link.artists.map(artist => artist.artistId)));
   const hasManagerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.active));
-  const hasArtistRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'ARTIST' && m.active));
   const hasProducerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'PRODUCER' && m.active));
   const isNineFinance = isGlobalAdmin || (activeTeamId === nineTeamId && teamFinArtists.size > 0);
 
@@ -238,7 +242,7 @@ export async function deriveNotificationCandidates(
     });
 
     const canSeeDealFinance = (s: typeof deal.shows[number]): boolean => {
-      const finTeamId = resolveShowFinanceTeamIdLocal(s);
+      const finTeamId = financeNotificationTeam(s);
       if (isGlobalAdmin) return true;
       return Boolean(activeTeamId && finTeamId === activeTeamId && teamFinArtists.has(s.artistId));
     };
@@ -333,7 +337,7 @@ export async function deriveNotificationCandidates(
           (s.productionResponsiblePersonId === personId && s.productionTeamId === activeTeamId &&
             artistsForAction(session.identity, activeTeamId, 'production.operate').includes(s.artistId))));
       const artistAllowed = Boolean(
-        hasArtistRole && activeTeamId && s.artist.personId === personId && teamAgendaArtists.has(s.artistId),
+        activeTeamId && s.artist.personId === personId && ownArtists.has(s.artistId),
       );
       const ownArtistManagement = Boolean(activeTeamId && s.artistTeamId === activeTeamId &&
         membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.artists.some(a => a.artistId === s.artistId)));
@@ -414,7 +418,7 @@ export async function deriveNotificationCandidates(
       }
 
       // 3b) Prestação de contas entregue aguardando conferência/fechamento financeiro
-      const delivery = s.productionDeliveries.find(d => d.teamId === finTeamId) ?? s.productionDeliveries[0] ?? null;
+      const delivery = deliveryForReview(s, s.productionDeliveries);
       if (finAllowed && delivery && (!latestClosure || latestClosure.reviewOpen)) {
         candidates.push({
           eventKey: `delivery.review:${delivery.id}`,

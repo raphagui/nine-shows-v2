@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { formatCentsInput, todaySaoPaulo } from '@/domain/commercial';
 import type { getShowFinanceDetail } from '@/server/finance';
 import { formatDateBr, formatMoney, sendCommand } from './format';
@@ -73,7 +73,10 @@ export function FinanceDetail({
   const financeTabId = useId();
   const receiptTabRef = useRef<HTMLButtonElement>(null);
   const paymentTabRef = useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  // O próximo pagamento precisa da cotação atualizada após cada comando.
+  const busy = saving || refreshing;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
@@ -207,7 +210,7 @@ export function FinanceDetail({
     }
     setModal(null);
     setFeedback({ kind: 'ok', text: okText });
-    router.refresh();
+    startRefresh(() => router.refresh());
     return true;
   }
 

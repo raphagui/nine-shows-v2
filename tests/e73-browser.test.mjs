@@ -42,7 +42,7 @@ async function shot(page, file) {
   await page.screenshot({ path: `${output}/${file}`, fullPage: true });
 }
 
-test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baixa de Obrigações, Fechamento v1, PDF do Artista, Taxas de equipes, Axe 0 e Mobile 390/320/1024', async () => {
+test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baixa de Obrigações, Fechamento v1 e revisão v2, PDF do Artista, Taxas de equipes, Axe 0 e Mobile 390/320/1024', async () => {
   const browser = await openBrowser();
   try {
     const showTitle = 'Festival Financeiro E2E ' + randomUUID().slice(0, 4);
@@ -128,7 +128,10 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
       const btn = page.getByRole('button', { name: 'Marcar como pago' }).first();
       await btn.waitFor();
       await btn.click();
-      await page.waitForTimeout(350);
+      await page.waitForFunction(remaining =>
+        [...document.querySelectorAll('button')].filter(button => button.textContent.trim() === 'Marcar como pago').length === remaining,
+        2 - i,
+      );
     }
 
     // Fecha apresentação v1 e gera PDF privado do Artista!

@@ -4,6 +4,8 @@ import {
   buildSafeMockEmailPayload,
   dedupAndRankCandidates,
   filterNotifications,
+  deliveryForReview,
+  financeNotificationTeam,
   type NotificationCandidate,
   type NotificationItem,
 } from '../src/domain/notifications';
@@ -88,4 +90,16 @@ test('D08 · pacote sintético versionado, dry-run não mutante, idempotência, 
   const rt = validateD08Package(tampered);
   assert.equal(rt.checksumValid, false);
   assert(rt.blockers.some((b: string) => b.startsWith('FORBIDDEN_SECRETS_FOUND')));
+});
+
+test('A10 · aviso de prestação respeita a equipe financeira e não assume a primeira entrega', () => {
+  const show = { financeMode: 'EXTERNAL', financeTeamId: 'ext', artistTeamId: 'nine' } as const;
+  const nine = { teamId: 'nine', id: 'primeira' };
+  const ext = { teamId: 'ext', id: 'segunda' };
+  assert.equal(deliveryForReview(show, [nine]), null);
+  assert.equal(deliveryForReview(show, [nine, ext]), ext);
+  assert.equal(deliveryForReview({ ...show, financeMode: 'NONE' }, [nine, ext]), null);
+  assert.equal(financeNotificationTeam({ ...show, financeTeamId: null }), null);
+  assert.equal(financeNotificationTeam({ ...show, financeMode: 'NONE', financeTeamId: null }), null);
+  assert.equal(deliveryForReview({ ...show, financeMode: 'UNASSIGNED', financeTeamId: null }, [nine]), nine);
 });

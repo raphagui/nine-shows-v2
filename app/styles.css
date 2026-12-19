@@ -1111,6 +1111,17 @@ dialog.fin-dialog::backdrop {
 }
 
 /* UX-02B R2 · leitura compacta de equipe e custo. */
+.production-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+  .production-totals { gap: 5px; margin-bottom: 0; }
+  .production-totals .metric {
+    padding: 10px 6px; border-radius: 10px; align-content: start;
+    grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere;
+  }
+  .production-totals small { font-size: 12px; line-height: 1.25; }
+  .production-totals small:first-child { min-height: 2.5em; }
+  .production-totals strong { font-size: clamp(14px, 4vw, 20px); font-variant-numeric: tabular-nums; }
+}
 .production-totals .metric:last-child { background: #edf4df; }
 .crew-member { position: relative; padding: 12px 58px 12px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .crew-member .prod-entry-foot { padding: 0; border: 0; display: block; }

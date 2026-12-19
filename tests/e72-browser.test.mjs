@@ -131,6 +131,16 @@ test('E7.2 Produção E2E · lista, ficha R2, profissional atômico, despesa com
 
     await page.setViewportSize({ width: 320, height: 640 });
     await verifyLayout(page, 'Produção ficha 320');
+    await page.waitForFunction(() => {
+      const active = document.querySelector('nav[aria-label="Navegação principal"] a[aria-current="page"]');
+      const item = active.getBoundingClientRect();
+      const menu = active.parentElement.getBoundingClientRect();
+      return item.left >= menu.left && item.right <= menu.right;
+    });
+    const costs = page.getByLabel('Resumo financeiro de Produção').locator('strong');
+    assert.deepEqual(await costs.allTextContents(), ['R$ 450,00', 'R$ 180,00', 'R$ 630,00']);
+    const tops = await costs.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    assert.equal(new Set(tops).size, 1, 'Resumo R2 na mesma linha em 320 px');
     await capture(page, 'E72-04b-producao-ficha-320');
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -146,11 +156,15 @@ test('E7.2 Produção E2E · lista, ficha R2, profissional atômico, despesa com
     const finPage = await finCtx.newPage();
     await login(finPage, 'financeiro');
     await finPage.goto(`${origin}/producao/${showId}`);
-    await finPage.getByText('Passagem ao Financeiro (preparação E7.2)').waitFor();
+    const financeLink = finPage.getByRole('link', { name: 'Abrir o Financeiro deste Show' });
+    assert.equal(await financeLink.getAttribute('href'), '/financeiro/' + showId);
     await finPage.getByRole('button', { name: 'Copiar' }).first().waitFor();
     await verifyLayout(finPage, 'Financeiro handoff 1440');
     await axeCheck(finPage);
     await capture(finPage, 'E72-05-financeiro-handoff-1440');
+    await financeLink.click();
+    await finPage.waitForURL(origin + '/financeiro/' + showId);
+    await finPage.getByRole('heading', { name: title }).waitFor();
     await finCtx.close();
 
     // 4) Artista abre o mesmo show em visão restrita (somente equipe, ZERO despesas/valores/Pix)

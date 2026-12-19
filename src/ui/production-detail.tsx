@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   classifyPersonSearch,
@@ -855,7 +856,8 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
       {effectiveArea === 'financeiro' && !detail.isArtistOnly && (
         <p className="notice" role="status">
-          <strong>Passagem ao Financeiro (preparação E7.2):</strong> confira Pix, registre complementos após a entrega e acompanhe pagamentos pontuais. O fechamento financeiro completo e apuração de carreira entram no próximo lote.
+          Confira os dados de pagamento e registre os complementos da prestação.{' '}
+          <Link href={`/financeiro/${detail.id}`}>Abrir o Financeiro deste Show</Link>
         </p>
       )}
 
@@ -865,22 +867,22 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
           <div className="metric">
             <small>Equipe</small>
             <strong>{formatMoney(detail.totals.teamCents)}</strong>
-            <small>{detail.totals.teamCount} integrante(s)</small>
+            <small>{detail.totals.teamCount} {detail.totals.teamCount === 1 ? 'integrante' : 'integrantes'}</small>
           </div>
           <div className="metric">
             <small>Despesas</small>
             <strong>{formatMoney(detail.totals.expensesCents)}</strong>
-            <small>{detail.totals.expenseCount} despesa(s)</small>
+            <small>{detail.totals.expenseCount} {detail.totals.expenseCount === 1 ? 'despesa' : 'despesas'}</small>
           </div>
           <div className="metric">
             <small>Custo conhecido</small>
             <strong>{formatMoney(detail.totals.costCents)}</strong>
             <small>
               {detail.totals.unknownCount > 0
-                ? `${detail.totals.unknownCount} item(ns) com valor a definir`
+                ? `${detail.totals.unknownCount} ${detail.totals.unknownCount === 1 ? 'item' : 'itens'} sem valor`
                 : effectiveArea === 'financeiro'
                   ? `Pago: ${formatMoney(detail.totals.paidCents)} · A pagar: ${formatMoney(detail.totals.dueCents)}`
-                  : 'Soma única de equipe e despesas'}
+                  : 'Equipe + despesas'}
             </small>
           </div>
         </section>
