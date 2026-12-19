@@ -308,9 +308,7 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
 
     // Adiciona 2 artistas
     await page.getByLabel('Artista da negociação').selectOption({ value: artist.nine });
-    await page.getByRole('button', { name: '+ Adicionar artista' }).click();
-    await page.getByLabel('Artista da negociação').selectOption({ value: artist.nineSecond });
-    await page.getByRole('button', { name: '+ Adicionar artista' }).click();
+    await page.getByLabel('Adicionar outro artista').selectOption({ value: artist.nineSecond });
 
     // Preenche evento antes de abrir modais contextuais para provar preservação de rascunho
     await page.getByLabel('Nome do evento *').fill(eventName);

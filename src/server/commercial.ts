@@ -19,6 +19,7 @@ import {
   parseCivilDate,
   parsePercentUnits,
   resolveDealTotal,
+  resolveScopedShowValues,
   resolveConfirmedDealVolume,
   resolveEffectiveShowPhase,
   resolveShowValue,
@@ -445,10 +446,9 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
     }
   }
 
-  const origin = cmd.commercialOrigin ?? 'NINE';
-  if (origin === 'EXTERNAL_TEAM' && !session.identity.nineAdmin) {
-    throw forbidden();
-  }
+  const teamOrigin = team.organization.name === 'Nine' ? 'NINE' : 'EXTERNAL_TEAM';
+  if (!session.identity.nineAdmin && cmd.commercialOrigin && cmd.commercialOrigin !== teamOrigin) throw forbidden();
+  const origin = cmd.commercialOrigin ?? teamOrigin;
 
   let ownerPersonId = session.identity.personId;
   if (cmd.ownerPersonId && cmd.ownerPersonId !== session.identity.personId) {
@@ -2222,13 +2222,15 @@ export async function listDeals(
       const visibleShows = deal.shows.filter(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s));
       const visibleShowIds = new Set(visibleShows.map(s => s.id));
       const fullDealVisible = visibleShows.length === deal.shows.length;
-      const totals = fullDealVisible ? resolveDealTotal(deal) : { total: null, knownSubtotal: null, complete: false };
+      const totals = fullDealVisible ? resolveDealTotal(deal) : null;
+      const scopedValues = resolveScopedShowValues(visibleShows);
       const phasedShows = visibleShows.map(s => ({ ...s, effectivePhase: resolveEffectiveShowPhase(s, today) }));
       const progressShows = phasedShows.map(s => ({ ...s, phase: s.effectivePhase, confirmed: s.confirmedEvidenceId !== null }));
-      const { statusKey, confirmedCount, activeConfirmed } = classifyDealProgress(progressShows);
+      const { statusKey, confirmedCount } = classifyDealProgress(progressShows);
+      const partialValues = resolveScopedShowValues(progressShows.filter(s => s.phase === 'ACTIVE' && s.confirmed));
       const confirmedVolume = fullDealVisible
         ? resolveConfirmedDealVolume({ ...deal, shows: progressShows })
-        : { knownCents: activeConfirmed > 0 ? null : 0n, incomplete: activeConfirmed > 0 };
+        : { knownCents: partialValues.knownSubtotal, incomplete: !partialValues.complete };
       const firstShow = phasedShows[0];
       const relevantEvidences = fullDealVisible
         ? deal.evidences
@@ -2247,8 +2249,11 @@ export async function listDeals(
         createdByName: deal.createdBy.name,
         clientName: showClientName ? deal.client.name : 'Contratante restrito ao acordo',
         priceMode: deal.priceMode,
-        totalCents: serializeBigInt(totals.total),
-        knownSubtotalCents: serializeBigInt(totals.knownSubtotal),
+        totalCents: serializeBigInt(totals?.total ?? null),
+        knownSubtotalCents: serializeBigInt(totals?.knownSubtotal ?? null),
+        fullDealVisible,
+        scopedTotalCents: fullDealVisible ? null : serializeBigInt(scopedValues.total),
+        scopedKnownSubtotalCents: fullDealVisible ? null : serializeBigInt(scopedValues.knownSubtotal),
         statusKey,
         confirmedCount,
         confirmedVolumeCents: serializeBigInt(confirmedVolume.knownCents),

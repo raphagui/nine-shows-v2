@@ -1,4 +1,4 @@
-import { formatCents, formatCivilDate } from '@/domain/commercial';
+import { formatCents, formatCivilDate, todaySaoPaulo } from '@/domain/commercial';
 import { formatRateUnits } from '@/domain/finance';
 
 // PDF 1.4 determinístico sem dependências externas (adaptado de E5 prototype/src/artist-pdf.mjs).
@@ -128,7 +128,7 @@ export function buildArtistStatementPdf(doc: ArtistStatementPdfInput): Buffer {
   line(
     `Apresentação em ${formatCivilDate(doc.commercialDate)} · Fechamento v${doc.version}${doc.canceled ? ' · CANCELADO' : ''}`,
   );
-  line(`Emitido em ${formatCivilDate(doc.closedAtIso.slice(0, 10))} · Show ${doc.showId}`, 9, false, 'muted');
+  line(`Emitido em ${formatCivilDate(todaySaoPaulo(new Date(doc.closedAtIso)))} · Show ${doc.showId}`, 9, false, 'muted');
   line(`Fechamento ${doc.closureId}`, 9, false, 'muted');
 
   section('Recebimentos atribuídos ao Show');

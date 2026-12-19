@@ -21,6 +21,7 @@ import {
 import {
   artistsForAction,
   canOpenShowFinance,
+  canReadShowCommercial,
   membershipsAt,
 } from '@/domain/policy';
 import { computeEntryBalance, type ProductionMode } from '@/domain/production';
@@ -631,12 +632,9 @@ export async function getReportsPayload(
 
   // Conjuntos de escopo por papel (autorização ANTES de construir dataset!)
   const teamFinanceArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'finance.read')) : new Set<string>();
-  const teamCommercialArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'commercial.read')) : new Set<string>();
   const teamProductionArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'production.read')) : new Set<string>();
-  const sellerActiveArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'commercial.sell')) : new Set<string>();
   const artistOwnArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'agenda.read')) : new Set<string>();
   const hasFinanceRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'FINANCE'));
-  const hasManagerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER'));
   const hasSellerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'SELLER'));
 
   const hasShowFinanceScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
@@ -655,7 +653,7 @@ export async function getReportsPayload(
     if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
       return deal.teamId === nineTeamId || show.artistTeamId === nineTeamId;
     }
-    return deal.teamId === activeTeamId && teamCommercialArtists.has(show.artistId);
+    return canReadShowCommercial(session.identity, activeTeamId, deal, show);
   };
 
   const hasShowProductionScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
@@ -1340,8 +1338,8 @@ export async function getReportsPayload(
         isNineManagedFinance,
         ownerPersonId: deal.ownerPersonId,
         ownerName: isArtist || isProducer ? '' : deal.owner.name,
-        clientId: isArtist || isProducer ? '' : deal.clientId,
-        clientName: isArtist || isProducer ? '' : deal.client.name,
+        clientId: canSeeShowDealTotal ? deal.clientId : '',
+        clientName: canSeeShowDealTotal ? deal.client.name : '',
         venueId: s.venueId,
         venueName,
         city,
@@ -1399,7 +1397,7 @@ export async function getReportsPayload(
         coveredTotalCents: canSeeShowFinanceData ? pos.coveredTotalCents : 0n,
         pendingInboundTransferCents: canSeeShowFinanceData ? pendingInbound : 0n,
         pendingOutboundTransferCents: canSeeShowFinanceData ? outboundForShow : 0n,
-        canOpenCommercial: isAdmin || (hasSellerRole && sellerActiveArtists.has(s.artistId) && deal.ownerPersonId === personId) || (hasManagerRole && teamCommercialArtists.has(s.artistId)),
+        canOpenCommercial: canReadShowCommercial(session.identity, activeTeamId, deal, s),
         canOpenProduction: isAdmin || (teamProductionArtists.has(s.artistId) && (isProducer || isTeam)),
         canOpenFinance: isAdmin || (hasFinanceRole && teamFinanceArtists.has(s.artistId) && operatingTeamId === finTeamId),
       };
@@ -1799,8 +1797,8 @@ export async function getReportsPayload(
       ownerPersonId: deal.ownerPersonId,
       ownerName: isArtist || isProducer ? '' : deal.owner.name,
       createdByPersonId: deal.createdByPersonId,
-      clientId: isArtist || isProducer ? '' : deal.clientId,
-      clientName: isArtist || isProducer ? '' : deal.client.name,
+      clientId: canExposeDealTotal ? deal.clientId : '',
+      clientName: canExposeDealTotal ? deal.client.name : '',
       priceMode: deal.priceMode,
       dealTotalCents: canExposeDealTotal ? dealTotal : null,
       datedInstallmentsTotalCents: canExposeDealTotal ? dealDatedInstallmentsTotal : 0n,

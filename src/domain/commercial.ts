@@ -755,3 +755,13 @@ export function resolveConfirmedDealVolume(
     incomplete: completePackage || known.length !== values.length,
   };
 }
+
+/** Projection of individually agreed prices; never imports a global package total into partial visibility. */
+export function resolveScopedShowValues(shows: readonly ShowPricingFields[]) {
+  if (!shows.length) return { total: 0n, knownSubtotal: 0n, complete: true };
+  const values = shows.map(resolveShowValue);
+  const known = values.filter((v): v is bigint => v !== null);
+  const knownSubtotal = known.length ? known.reduce((sum, v) => sum + v, 0n) : null;
+  const complete = known.length === shows.length;
+  return { total: complete ? knownSubtotal : null, knownSubtotal, complete };
+}

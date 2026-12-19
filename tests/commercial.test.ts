@@ -26,6 +26,8 @@ import {
   parsePercentUnits,
   resolveDealTotal,
   resolveConfirmedDealVolume,
+  resolveScopedShowValues,
+  todaySaoPaulo,
   resolveEffectiveShowPhase,
   serializeBigInt,
   shareOfTotal,
@@ -375,4 +377,19 @@ test('E71-R01b: volume confirmado ativo sem rateio, dupla contagem ou zero presu
   assert.deepEqual(resolveConfirmedDealVolume({ ...individual, shows: [historical, expired] }), { knownCents: 0n, incomplete: false });
   assert.deepEqual(resolveConfirmedDealVolume({ ...packet, packageTotalCents: null, shows: [confirmed, unknown] }), { knownCents: 200000n, incomplete: true });
   assert.deepEqual(resolveConfirmedDealVolume({ ...individual, shows: [item('ACTIVE', true, 0n), unknown] }), { knownCents: 0n, incomplete: true });
+});
+
+test('V79: escopo parcial considera somente preços individuais conhecidos e não atribui valor desconhecido', () => {
+  const known = { pricingComposition: 'GLOBAL' as const, priceCents: 150001n, feeCents: null, logisticsCents: null };
+  const unknown = { ...known, priceCents: null };
+  assert.deepEqual(resolveScopedShowValues([known]), { total: 150001n, knownSubtotal: 150001n, complete: true });
+  assert.deepEqual(resolveScopedShowValues([known, unknown]), { total: null, knownSubtotal: 150001n, complete: false });
+  assert.deepEqual(resolveScopedShowValues([unknown]), { total: null, knownSubtotal: null, complete: false });
+  assert.deepEqual(resolveScopedShowValues([]), { total: 0n, knownSubtotal: 0n, complete: true });
+});
+
+test('V79: dia comercial São Paulo não avança às 21h locais e D+1 permanece explícito', () => {
+  assert.equal(todaySaoPaulo(new Date('2026-12-19T00:20:00Z')), '2026-12-18');
+  assert.equal(todaySaoPaulo(new Date('2026-12-19T03:00:00Z')), '2026-12-19');
+  assert.equal(effectiveCivilDate('2026-12-18', '03:00', true), '2026-12-19');
 });

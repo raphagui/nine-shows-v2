@@ -282,7 +282,7 @@ export async function deriveNotificationCandidates(
           ? 'O Financeiro marcou o sinal informado como não localizado. Verifique o comprovante ou regularize com o contratante.'
           : 'Há um sinal informado no Comercial aguardando conferência financeira.',
         actorName: rawEv?.recordedByPerson?.name ?? deal.owner.name,
-        occurredAt: rawEv?.recordedAt ? rawEv.recordedAt.toISOString().slice(0, 10) : sig.paidAt,
+        occurredAt: rawEv?.recordedAt ? todaySaoPaulo(rawEv.recordedAt) : sig.paidAt,
         dueDate: null,
         href,
         resolved: false,
@@ -294,8 +294,9 @@ export async function deriveNotificationCandidates(
     }
 
     // 2) Parcelas conhecidas próximas ou vencidas (somente se escopo integral do acordo — CF01/NT04!)
-    if (hasFullDealScope && !allCanceled && (receiptAccount.dealRemainingCents === null || receiptAccount.dealRemainingCents > 0n)) {
-      const anchorShow = deal.shows[0];
+    const confirmedAnchor = deal.shows.find(s => s.confirmedEvidenceId && ['ACTIVE', 'HISTORICAL', 'POSTPONED'].includes(resolveEffectiveShowPhase(s, today)));
+    if (hasFullDealScope && !allCanceled && confirmedAnchor && (receiptAccount.dealRemainingCents === null || receiptAccount.dealRemainingCents > 0n)) {
+      const anchorShow = confirmedAnchor;
       for (const inst of receiptAccount.installments) {
         if (!inst.dueDate || inst.dueDate > soonCutoff) continue;
         if (inst.remainingCents !== null && inst.remainingCents <= 0n) continue; // Já quitada!
@@ -339,12 +340,14 @@ export async function deriveNotificationCandidates(
       const artistAllowed = Boolean(
         hasArtistRole && activeTeamId && s.artist.personId === personId && teamAgendaArtists.has(s.artistId),
       );
-      if (!finAllowed && !commAllowed && !prodAllowed && !artistAllowed) continue;
+      const ownArtistManagement = Boolean(activeTeamId && s.artistTeamId === activeTeamId &&
+        membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.artists.some(a => a.artistId === s.artistId)));
+      if (!finAllowed && !commAllowed && !prodAllowed && !artistAllowed && !ownArtistManagement) continue;
 
       const latestClosure = s.financialClosures.find(c => c.teamId === finTeamId) ?? null;
 
       // 3a) Alteração relevante de fase (cancelado / adiado / confirmado)
-      if (effPhase === 'CANCELED') {
+      if (effPhase === 'CANCELED' && (finAllowed || commAllowed || prodAllowed || artistAllowed)) {
         candidates.push({
           eventKey: `show.phase:${s.id}:CANCELED`,
           category: artistAllowed && !finAllowed && !commAllowed ? 'ARTIST' : finAllowed ? 'FINANCE' : 'COMMERCIAL',
@@ -355,7 +358,7 @@ export async function deriveNotificationCandidates(
             ? 'Apresentação cancelada. Confirme retenção, devolução ou resolução financeira quando houver movimentação.'
             : 'Esta apresentação consta como cancelada na agenda.',
           actorName: null,
-          occurredAt: s.updatedAt.toISOString().slice(0, 10),
+          occurredAt: todaySaoPaulo(s.updatedAt),
           dueDate: s.commercialDate,
           href: finAllowed
             ? `/financeiro/${s.id}`
@@ -368,7 +371,7 @@ export async function deriveNotificationCandidates(
           safeEmailSubject: 'Apresentação cancelada na agenda',
           safeEmailSummary: `A apresentação de "${s.artist.name}" foi atualizada para cancelada.`,
         });
-      } else if (effPhase === 'POSTPONED') {
+      } else if (effPhase === 'POSTPONED' && (finAllowed || commAllowed || prodAllowed || artistAllowed)) {
         candidates.push({
           eventKey: `show.phase:${s.id}:POSTPONED`,
           category: artistAllowed && !commAllowed && !prodAllowed ? 'ARTIST' : prodAllowed && !commAllowed ? 'PRODUCTION' : 'COMMERCIAL',
@@ -377,7 +380,7 @@ export async function deriveNotificationCandidates(
           contextLabel: `${s.artist.name} · ${s.title}`,
           reason: 'A data comercial foi alterada ou marcada como adiada. Confira agenda e alinhamentos operacionais.',
           actorName: null,
-          occurredAt: s.updatedAt.toISOString().slice(0, 10),
+          occurredAt: todaySaoPaulo(s.updatedAt),
           dueDate: s.commercialDate,
           href: prodAllowed && !commAllowed
             ? `/producao/${s.id}`
@@ -400,13 +403,13 @@ export async function deriveNotificationCandidates(
             ? 'Apresentação confirmada e disponível para organização da Produção.'
             : 'Apresentação confirmada na agenda.',
           actorName: deal.owner.name,
-          occurredAt: s.confirmedAt ? s.confirmedAt.toISOString().slice(0, 10) : null,
+          occurredAt: s.confirmedAt ? todaySaoPaulo(s.confirmedAt) : null,
           dueDate: s.commercialDate,
           href: prodAllowed
             ? `/producao/${s.id}`
             : finAllowed
               ? `/financeiro/${s.id}`
-              : commAllowed
+              : commAllowed || ownArtistManagement
                 ? `/comercial/${deal.id}`
                 : `/agenda${s.commercialDate ? '?data=' + s.commercialDate : ''}`,
           resolved: true,
@@ -428,7 +431,7 @@ export async function deriveNotificationCandidates(
             ? 'Revisão financeira aberta após entrega da Produção.'
             : 'A Produção concluiu a prestação de contas. Revise custos, recebimentos e fechamento.',
           actorName: delivery.deliveredByPerson.name,
-          occurredAt: delivery.deliveredAt.toISOString().slice(0, 10),
+          occurredAt: todaySaoPaulo(delivery.deliveredAt),
           dueDate: s.commercialDate,
           href: `/financeiro/${s.id}`,
           resolved: false,
@@ -477,7 +480,7 @@ export async function deriveNotificationCandidates(
               ? 'Pagamento de taxa externa marcado como não localizado. Confira o comprovante.'
               : 'Equipe externa informou pagamento de taxa Nine Shows para conferência.',
             actorName: latestEntry?.declaredByPerson?.name ?? null,
-            occurredAt: latestEntry ? latestEntry.declaredAt.toISOString().slice(0, 10) : null,
+            occurredAt: latestEntry ? todaySaoPaulo(latestEntry.declaredAt) : null,
             dueDate: s.commercialDate,
             href: `/financeiro/${s.id}`,
             resolved: false,
@@ -497,7 +500,7 @@ export async function deriveNotificationCandidates(
           contextLabel: `${s.artist.name} · ${s.title}`,
           reason: 'O demonstrativo PDF desta apresentação está pronto para consulta.',
           actorName: latestClosure.closedByPerson.name,
-          occurredAt: latestClosure.closedAt.toISOString().slice(0, 10),
+          occurredAt: todaySaoPaulo(latestClosure.closedAt),
           dueDate: s.commercialDate,
           href: `/api/foundation/documents/${latestClosure.artistDocumentId}`,
           resolved: true,

@@ -26,7 +26,7 @@ import { ModalDialog } from './modal-dialog';
 import { DraftLink } from './draft-link';
 
 export type FormOptions = {
-  teams: Array<{ id: string; name: string }>;
+  teams: Array<{ id: string; name: string; organization: { name: string } }>;
   artists: Array<{
     id: string;
     name: string;
@@ -118,13 +118,27 @@ function tryParsePercent(raw: string): bigint | null {
   }
 }
 
+type AddressDraft = { country: string; postalCode: string; street: string; addressNumber: string; complement: string };
+const emptyAddress = (): AddressDraft => ({ country: 'Brasil', postalCode: '', street: '', addressNumber: '', complement: '' });
+const addressDirty = (a: AddressDraft) => a.country !== 'Brasil' || !!(a.postalCode || a.street || a.addressNumber || a.complement);
+function ContextAddress({ value, onChange }: { value: AddressDraft; onChange: (next: AddressDraft) => void }) {
+  const fields = [
+    ['country', 'País', 80], ['postalCode', 'CEP / código postal', 30],
+    ['street', 'Endereço / logradouro', 180], ['addressNumber', 'Número', 30], ['complement', 'Complemento', 100],
+  ] as const;
+  return <div className="fields grid">{fields.map(([key, label, maxLength]) => <label key={key}>{label}<input value={value[key]} maxLength={maxLength} onChange={e => onChange({ ...value, [key]: e.target.value })} /></label>)}</div>;
+}
+
 export function NewShowForm({ options, context, isAdmin, currentPersonId, currentPersonName }: Props) {
   const router = useRouter();
   const requestIdRef = useRef<string>(makeRequestId('deal'));
 
-  const [teamId, setTeamId] = useState(context ?? options.teams[0]?.id ?? '');
+  const nineTeams = options.teams.filter(t => t.organization.name === 'Nine');
+  const initialTeamId = context ?? (nineTeams.length === 1 ? nineTeams[0].id : '');
+  const [teamId, setTeamId] = useState(initialTeamId);
+  const teamOrigin = (id: string) => options.teams.find(t => t.id === id)?.organization.name === 'Nine' ? 'NINE' : 'EXTERNAL_TEAM';
   const [ownerPersonId, setOwnerPersonId] = useState(currentPersonId);
-  const [commercialOrigin, setCommercialOrigin] = useState<'NINE' | 'EXTERNAL_TEAM'>('NINE');
+  const [commercialOrigin, setCommercialOrigin] = useState<'NINE' | 'EXTERNAL_TEAM'>(() => teamOrigin(initialTeamId));
 
   // Dynamic lists updated immediately by inline "+ Novo cliente" and "+ Novo local" modals
   const [clients, setClients] = useState(options.clients);
@@ -132,7 +146,6 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   const [clientId, setClientId] = useState('');
 
   // Artists start empty (no forced pre-selection — R5.2)
-  const [artistPicker, setArtistPicker] = useState('');
   const [shows, setShows] = useState<ShowDraft[]>([]);
 
   // Shared Event & Venue
@@ -164,6 +177,10 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   const [ncEmail, setNcEmail] = useState('');
   const [ncCity, setNcCity] = useState('');
   const [ncRegion, setNcRegion] = useState('');
+  const [clientAddress, setClientAddress] = useState(emptyAddress);
+  const [ncDocumentType, setNcDocumentType] = useState('');
+  const [ncDocumentNumber, setNcDocumentNumber] = useState('');
+  const [ncDocumentCountry, setNcDocumentCountry] = useState('');
   const [ncPending, setNcPending] = useState(false);
   const [ncError, setNcError] = useState('');
 
@@ -172,8 +189,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   const [nvName, setNvName] = useState('');
   const [nvCity, setNvCity] = useState('');
   const [nvRegion, setNvRegion] = useState('');
-  const [nvContact, setNvContact] = useState('');
-  const [nvPhone, setNvPhone] = useState('');
+  const [venueAddress, setVenueAddress] = useState(emptyAddress);
   const [nvPending, setNvPending] = useState(false);
   const [nvError, setNvError] = useState('');
 
@@ -313,7 +329,6 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         rehearsalNote: '',
       },
     ]);
-    setArtistPicker('');
     setDirty(true);
   }
 
@@ -394,6 +409,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
 
   async function createInlineClient(event: FormEvent) {
     event.preventDefault();
+    if (!teamId) { setNcError('Selecione a equipe responsável antes de cadastrar o cliente.'); return; }
     if (!ncName.trim()) {
       setNcError('Informe o nome ou razão social do cliente.');
       return;
@@ -404,14 +420,17 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       const res = await postCommand<{ id: string }>({
         action: 'client.create',
         context,
-        teamId: teamId || options.teams[0]?.id,
+        teamId,
         data: {
           name: ncName.trim(),
           phone: ncPhone.trim() || undefined,
           email: ncEmail.trim() || undefined,
           city: ncCity.trim() || undefined,
           region: ncRegion.trim() || undefined,
-          country: 'Brasil',
+          ...clientAddress,
+          documentType: ncDocumentType.trim() || undefined,
+          documentNumber: ncDocumentNumber.trim() || undefined,
+          documentCountry: ncDocumentCountry.trim() || undefined,
         },
       });
       // If ADMIN is assigning sale to another seller, grant wallet access so the deal can use this client
@@ -428,13 +447,13 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       }
       const created = {
         id: res.id,
-        teamId: teamId || options.teams[0]?.id,
+        teamId,
         name: ncName.trim(),
         phone: ncPhone.trim() || null,
         email: ncEmail.trim() || null,
         city: ncCity.trim() || null,
         region: ncRegion.trim() || null,
-        country: 'Brasil',
+        country: clientAddress.country || null,
         walletPersonIds: [currentPersonId, ownerPersonId],
       };
       setClients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
@@ -446,6 +465,8 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       setNcEmail('');
       setNcCity('');
       setNcRegion('');
+      setClientAddress(emptyAddress());
+      setNcDocumentType(''); setNcDocumentNumber(''); setNcDocumentCountry('');
     } catch (err) {
       setNcError(err instanceof Error ? err.message : 'Não foi possível cadastrar o cliente.');
     } finally {
@@ -455,6 +476,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
 
   async function createInlineVenue(event: FormEvent) {
     event.preventDefault();
+    if (!teamId) { setNvError('Selecione a equipe responsável antes de cadastrar o local.'); return; }
     if (!nvName.trim()) {
       setNvError('Informe o nome do local.');
       return;
@@ -465,14 +487,12 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       const res = await postCommand<{ id: string }>({
         action: 'venue.create',
         context,
-        teamId: teamId || options.teams[0]?.id,
+        teamId,
         data: {
           name: nvName.trim(),
           city: nvCity.trim() || undefined,
           region: nvRegion.trim() || undefined,
-          country: 'Brasil',
-          contactName: nvContact.trim() || undefined,
-          contactPhone: nvPhone.trim() || undefined,
+          ...venueAddress,
         },
       });
       const created = {
@@ -480,20 +500,19 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         name: nvName.trim(),
         city: nvCity.trim() || null,
         region: nvRegion.trim() || null,
-        country: 'Brasil',
+        country: venueAddress.country || null,
       };
       setVenues(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
       setVenueId(created.id);
       setCity(created.city ?? '');
       setRegion(created.region ?? '');
-      setCountry('Brasil');
+      setCountry(created.country ?? '');
       setDirty(true);
       setVenueModalOpen(false);
       setNvName('');
       setNvCity('');
       setNvRegion('');
-      setNvContact('');
-      setNvPhone('');
+      setVenueAddress(emptyAddress());
     } catch (err) {
       setNvError(err instanceof Error ? err.message : 'Não foi possível cadastrar o local.');
     } finally {
@@ -627,15 +646,63 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 <small className="muted">Adicione um ou mais artistas ao mesmo acordo</small>
               </div>
 
+
+              <div className="stack">
+                {shows.length > 0 && (
+                  <div className="stack" aria-label="Artistas selecionados">
+                    {shows.map(show => {
+                      const artist = artistMap.get(show.artistId);
+                      return <div key={show.key} className="sub-card selected-artist">
+                        <span className="avatar" aria-hidden="true">{artist?.name.split(' ').slice(0, 2).map(s => s[0]).join('').toUpperCase()}</span>
+                        <div><strong>{artist?.name ?? 'Artista'}</strong>{artist?.minimumFeeCents && <small className="muted">Mínimo: {formatMoney(artist.minimumFeeCents)}</small>}</div>
+                        <button type="button" className="button small" aria-label={`Remover ${artist?.name ?? 'artista'}`} onClick={() => removeArtist(show.artistId)}>Remover</button>
+                      </div>;
+                    })}
+                  </div>
+                )}
+                <div className="sub-card">
+                  <label>
+                    {shows.length ? 'Adicionar outro artista' : 'Artista da negociação'}
+                    <select value="" onChange={e => addArtist(e.target.value)}>
+                      <option value="">{shows.length ? 'Selecionar outro artista' : 'Selecionar artista'}</option>
+                      {availableArtists.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="field-inline">
+                <label>
+                  Cliente contratante *
+                  <select
+                    value={clientId}
+                    required
+                    onChange={e => { setClientId(e.target.value); setDirty(true); }}
+                  >
+                    <option value="">Selecione um cliente da carteira</option>
+                    {filteredClients.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}{c.city ? ` · ${c.city}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="button" onClick={() => { setNcError(''); setClientModalOpen(true); }}>
+                  + Novo cliente
+                </button>
+              </div>
               {isAdmin && (
+                <details className="sub-card" open={!teamId ? true : undefined}>
+                  <summary>Responsabilidade comercial · {options.teams.find(t => t.id === teamId)?.name ?? 'A definir'}</summary>
                 <div className="fields grid">
                   {!context && (
                     <label>
                       Equipe do acordo
                       <select
                         value={teamId}
-                        onChange={e => { setTeamId(e.target.value); setClientId(''); setDirty(true); }}
+                        onChange={e => { setTeamId(e.target.value); setCommercialOrigin(teamOrigin(e.target.value)); setOwnerPersonId(currentPersonId); setClientId(''); setDirty(true); }}
                       >
+                        <option value="">Selecione uma equipe</option>
                         {options.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                       </select>
                     </label>
@@ -663,77 +730,8 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                     </select>
                   </label>
                 </div>
+                </details>
               )}
-
-              <div className="stack">
-                <div className="field-inline">
-                  <label>
-                    Artista da negociação
-                    <select
-                      value={artistPicker}
-                      onChange={e => setArtistPicker(e.target.value)}
-                    >
-                      <option value="">Escolha um artista para incluir</option>
-                      {availableArtists.map(a => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}{a.minimumFeeCents ? ` · mín. ${formatMoney(a.minimumFeeCents)}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={!artistPicker}
-                    onClick={() => addArtist(artistPicker)}
-                  >
-                    + Adicionar artista
-                  </button>
-                </div>
-
-                {shows.length > 0 ? (
-                  <div className="chip-list" aria-label="Artistas selecionados">
-                    {shows.map(s => {
-                      const a = artistMap.get(s.artistId);
-                      return (
-                        <span key={s.key} className="artist-chip">
-                          {a?.name ?? 'Artista'}
-                          <button
-                            type="button"
-                            aria-label={`Remover ${a?.name ?? 'artista'}`}
-                            onClick={() => removeArtist(s.artistId)}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="muted"><small>Nenhum artista selecionado ainda. Selecione um artista acima para montar a negociação.</small></p>
-                )}
-              </div>
-
-              <div className="field-inline">
-                <label>
-                  Cliente contratante *
-                  <select
-                    value={clientId}
-                    required
-                    onChange={e => { setClientId(e.target.value); setDirty(true); }}
-                  >
-                    <option value="">Selecione um cliente da carteira</option>
-                    {filteredClients.map(c => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}{c.city ? ` · ${c.city}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="button" className="button" onClick={() => { setNcError(''); setClientModalOpen(true); }}>
-                  + Novo cliente
-                </button>
-              </div>
             </section>
 
             {/* 02 · Evento */}
@@ -1349,7 +1347,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         title="Novo cliente"
         subtitle="O cliente será salvo na sua carteira e selecionado automaticamente nesta negociação."
         editable
-        dirty={Boolean(ncName || ncPhone || ncEmail || ncCity)}
+        dirty={Boolean(ncName || ncPhone || ncEmail || ncCity || ncRegion || ncDocumentType || ncDocumentNumber || ncDocumentCountry || addressDirty(clientAddress))}
         footer={
           <>
             <button type="button" className="button" onClick={() => setClientModalOpen(false)}>Cancelar</button>
@@ -1382,6 +1380,12 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
               <input type="text" value={ncRegion} maxLength={100} onChange={e => setNcRegion(e.target.value)} />
             </label>
           </div>
+          <div className="fields grid">
+            <label>Tipo de documento<input value={ncDocumentType} maxLength={60} placeholder="CPF, CNPJ, passaporte..." onChange={e => setNcDocumentType(e.target.value)} /></label>
+            <label>Número do documento<input value={ncDocumentNumber} maxLength={80} onChange={e => setNcDocumentNumber(e.target.value)} /></label>
+            <label>País do documento<input value={ncDocumentCountry} maxLength={80} onChange={e => setNcDocumentCountry(e.target.value)} /></label>
+          </div>
+          <ContextAddress value={clientAddress} onChange={setClientAddress} />
           {ncError && <p className="notice error" role="alert">{ncError}</p>}
         </form>
       </ModalDialog>
@@ -1393,7 +1397,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         title="Novo local"
         subtitle="O local será salvo no cadastro compartilhado e vinculado automaticamente a este show."
         editable
-        dirty={Boolean(nvName || nvCity || nvRegion || nvContact || nvPhone)}
+        dirty={Boolean(nvName || nvCity || nvRegion || addressDirty(venueAddress))}
         footer={
           <>
             <button type="button" className="button" onClick={() => setVenueModalOpen(false)}>Cancelar</button>
@@ -1417,15 +1421,8 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
               Estado / região
               <input type="text" value={nvRegion} maxLength={100} onChange={e => setNvRegion(e.target.value)} />
             </label>
-            <label>
-              Contato do local
-              <input type="text" value={nvContact} maxLength={160} onChange={e => setNvContact(e.target.value)} />
-            </label>
-            <label>
-              Telefone do local
-              <input type="tel" value={nvPhone} maxLength={60} onChange={e => setNvPhone(e.target.value)} />
-            </label>
           </div>
+          <ContextAddress value={venueAddress} onChange={setVenueAddress} />
           {nvError && <p className="notice error" role="alert">{nvError}</p>}
         </form>
       </ModalDialog>

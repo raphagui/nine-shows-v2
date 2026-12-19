@@ -1,5 +1,7 @@
 'use client';
 
+import { todaySaoPaulo } from '@/domain/commercial';
+
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { formatDateBr, formatMoney, sendCommand } from './format';
@@ -41,7 +43,7 @@ export function CareerRulePanel({
   const router = useRouter();
   const latest = rules[0] ?? null;
   const [editing, setEditing] = useState(false);
-  const [effectiveDate, setEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
+  const [effectiveDate, setEffectiveDate] = useState(todaySaoPaulo());
   const [artistPayeePersonId, setArtistPayeePersonId] = useState(latest?.artistPayeePersonId ?? '');
   const [defaultFeePercent, setDefaultFeePercent] = useState(latest?.defaultFeePercent === '—' ? '' : (latest?.defaultFeePercent ?? ''));
   const [defaultCommissionPercent, setDefaultCommissionPercent] = useState(

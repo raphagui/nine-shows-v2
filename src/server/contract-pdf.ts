@@ -1,4 +1,4 @@
-import { formatCents, formatCivilDate } from '@/domain/commercial';
+import { formatCents, formatCivilDate, todaySaoPaulo } from '@/domain/commercial';
 
 function formatDurationLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -245,7 +245,7 @@ export function buildContractPdf(
     ? `Modelo base: ${meta.templateName}${meta.templateVersionNumber ? ` (v${meta.templateVersionNumber})` : ''} · `
     : '';
   writeText(
-    `${tplLine}Versão emitida: v${meta.versionNumber} · Emitido em ${formatCivilDate(meta.issuedAtIso.slice(0, 10))} · Acordo ${snapshot.dealId.slice(0, 8)}`,
+    `${tplLine}Versão emitida: v${meta.versionNumber} · Emitido em ${formatCivilDate(todaySaoPaulo(new Date(meta.issuedAtIso)))} · Acordo ${snapshot.dealId.slice(0, 8)}`,
     { size: 8.5, color: 'muted', gap: 10 },
   );
 

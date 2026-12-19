@@ -1045,6 +1045,22 @@ test('E71-R03 HTTP: escopo de documento comum e projeção mínima de pacote mis
   const managerList = await data(get('deals', managerCookie));
   const listedPkg = managerList.items.find(d => d.id === pkg.id);
   assert.equal(listedPkg.totalCents, null);
+  assert.equal(listedPkg.fullDealVisible, false);
+  assert.equal(listedPkg.scopedTotalCents, null); // pacote global sem atribuição individual
+  assert.equal(listedPkg.scopedKnownSubtotalCents, null);
+  const individuallyPriced = await data(command(seller, 'deal.create', {
+    context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+    shows: [
+      { artistId: artist.nine, title: 'V79 A visível', commercialDate: '2027-10-11', pricingComposition: 'GLOBAL', price: '1234,56' },
+      { artistId: artist.nineSecond, title: 'V79 B restrito', commercialDate: '2027-10-11', pricingComposition: 'GLOBAL', price: '7654,32' },
+    ],
+  }));
+  const partialPriced = (await data(get('deals', managerCookie))).items.find(d => d.id === individuallyPriced.id);
+  assert.equal(partialPriced.totalCents, null);
+  assert.equal(partialPriced.scopedTotalCents, '123456');
+  assert.equal(partialPriced.fullDealVisible, false);
+  assert(!JSON.stringify(partialPriced).includes('765432'));
+  assert(!JSON.stringify(partialPriced).includes('V79 B restrito'));
   assert.equal(listedPkg.clientName, 'Contratante restrito ao acordo');
   assert.equal(listedPkg.totalShows, 1);
 

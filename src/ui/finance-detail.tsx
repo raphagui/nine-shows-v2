@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
-import { formatCentsInput } from '@/domain/commercial';
+import { formatCentsInput, todaySaoPaulo } from '@/domain/commercial';
 import type { getShowFinanceDetail } from '@/server/finance';
 import { formatDateBr, formatMoney, sendCommand } from './format';
 
@@ -50,7 +50,7 @@ function centsToInput(raw: string | null | undefined): string {
 }
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todaySaoPaulo();
 }
 
 function makeReqId(prefix: string): string {
@@ -573,7 +573,7 @@ export function FinanceDetail({
       {detail.isClosed && latestClosure && (
         <div className="notice success fin-banner" role="status">
           <div>
-            <strong>Fechamento v{latestClosure.version} concluído</strong> em {formatDateBr(latestClosure.closedAt.slice(0, 10))} por {latestClosure.closedByName}.
+            <strong>Fechamento v{latestClosure.version} concluído</strong> em {formatDateBr(todaySaoPaulo(new Date(latestClosure.closedAt)))} por {latestClosure.closedByName}.
             Registros financeiros ficam preservados até abertura explícita de revisão.
           </div>
           {latestClosure.artistDocument && (
@@ -617,9 +617,10 @@ export function FinanceDetail({
           <small>Recebido atribuído</small>
           <strong>{formatMoney(detail.receiptsSummary.attributedToShowCents)}</strong>
           <span className="fin-metric-sub">
-            Acordo: {formatMoney(detail.receiptsSummary.netReceivedCents)}
+            {detail.receiptsSummary.netReceivedCents !== null ? `Acordo: ${formatMoney(detail.receiptsSummary.netReceivedCents)}` : 'Valor global restrito'}
             {detail.receiptsSummary.refundedCents !== '0' ? ` · Dev. ${formatMoney(detail.receiptsSummary.refundedCents)}` : ''}
           </span>
+          {detail.receiptsSummary.dealRemainingCents !== null && <span className="fin-metric-sub"><strong className="fin-restante-label">Falta receber (acordo):</strong> {formatMoney(detail.receiptsSummary.dealRemainingCents)}</span>}
         </div>
         <div className="fin-metric">
           <small>Resultado da carreira</small>
@@ -838,7 +839,7 @@ export function FinanceDetail({
                 <h2>Custos da Produção (fonte canônica)</h2>
                 <p className="muted">
                   Mesmos lançamentos da Produção, sem duplicar despesas.
-                  {detail.delivery ? ` Prestação entregue em ${formatDateBr(detail.delivery.deliveredAt.slice(0, 10))} (${formatMoney(detail.delivery.costCents)}).` : ' Prestação ainda em aberto.'}
+                  {detail.delivery ? ` Prestação entregue em ${formatDateBr(todaySaoPaulo(new Date(detail.delivery.deliveredAt)))} (${formatMoney(detail.delivery.costCents)}).` : ' Prestação ainda em aberto.'}
                 </p>
               </div>
               {editableOpen && (
@@ -1141,7 +1142,7 @@ export function FinanceDetail({
                       </span>
                     </div>
                     <small className="muted">
-                      {formatDateBr(c.closedAt.slice(0, 10))} · Resultado: {formatMoney(c.resultCents)}
+                      {formatDateBr(todaySaoPaulo(new Date(c.closedAt)))} · Resultado: {formatMoney(c.resultCents)}
                     </small>
                     {c.artistDocument && (
                       <a href={`/api/foundation/documents/${c.artistDocument.id}`} className="link">

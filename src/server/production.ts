@@ -975,7 +975,7 @@ export async function assignProduction(
   const nextFinanceMode: ProductionMode = cmd.financeMode ?? show.financeMode;
   let nextFinanceTeamId: string | null =
     cmd.financeTeamId !== undefined ? cmd.financeTeamId : show.financeTeamId;
-  if (cmd.financeMode !== undefined) {
+  if (cmd.financeMode !== undefined || cmd.financeTeamId !== undefined) {
     if (!session.identity.nineAdmin && nextFinanceTeamId && nextFinanceTeamId !== session.teamId) {
       throw new Problem(403, 'Mudança de escopo financeiro para outra equipe exige ADMIN Nine.');
     }

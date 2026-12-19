@@ -290,6 +290,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
   const [asPersonId, setAsPersonId] = useState('');
   const [asFinMode, setAsFinMode] = useState<ProductionMode>('INTERNAL');
   const [asFinTeamId, setAsFinTeamId] = useState('');
+  const [asEditFinance, setAsEditFinance] = useState(false);
 
   // Payment / Void / Resource modal states (Financeiro handoff)
   const [payAmount, setPayAmount] = useState('');
@@ -420,10 +421,11 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
   function openAssignModal() {
     setAsMode(detail.productionMode);
-    setAsTeamId(detail.productionTeamId ?? detail.assignableTeams[0]?.id ?? '');
+    setAsTeamId(detail.productionTeamId ?? '');
     setAsPersonId(detail.productionResponsiblePersonId ?? '');
     setAsFinMode(detail.financeMode);
-    setAsFinTeamId(detail.financeTeamId ?? detail.assignableTeams[0]?.id ?? '');
+    setAsEditFinance(false);
+    setAsFinTeamId(detail.financeTeamId ?? '');
     setModalError('');
     setDirty(false);
     setModal({ kind: 'assign' });
@@ -619,8 +621,10 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
         productionMode: asMode,
         productionTeamId: asMode === 'INTERNAL' || asMode === 'EXTERNAL' ? asTeamId || null : null,
         productionResponsiblePersonId: asMode === 'INTERNAL' || asMode === 'EXTERNAL' ? asPersonId || null : null,
-        financeMode: asFinMode,
-        financeTeamId: asFinMode === 'INTERNAL' || asFinMode === 'EXTERNAL' ? asFinTeamId || null : null,
+        ...(asEditFinance ? {
+          financeMode: asFinMode,
+          financeTeamId: asFinMode === 'INTERNAL' || asFinMode === 'EXTERNAL' ? asFinTeamId || null : null,
+        } : {}),
       });
       return 'Responsabilidade de Produção atualizada.';
     });
@@ -2031,6 +2035,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
               <label>
                 Equipe de Produção
                 <select
+                  required={asMode === 'INTERNAL'}
                   value={asTeamId}
                   onChange={e => {
                     setAsTeamId(e.target.value);
@@ -2067,6 +2072,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
               </label>
             </>
           )}
+          <label className="check-row">
+            <input type="checkbox" checked={asEditFinance} onChange={e => {
+              setAsEditFinance(e.target.checked);
+              setDirty(true);
+            }} />
+            Alterar também a responsabilidade financeira
+          </label>
+          {asEditFinance && <>
           <label>
             Escopo financeiro do show
             <select
@@ -2086,6 +2099,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
             <label>
               Equipe financeira
               <select
+                required={asFinMode === 'INTERNAL'}
                 value={asFinTeamId}
                 onChange={e => {
                   setAsFinTeamId(e.target.value);
@@ -2101,6 +2115,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
               </select>
             </label>
           )}
+          </>}
         </form>
       </ModalDialog>
 

@@ -16,6 +16,9 @@ export type CommercialDealSummary = {
   priceMode: 'PACKAGE' | 'INDIVIDUAL';
   totalCents: string | null;
   knownSubtotalCents: string | null;
+  fullDealVisible: boolean;
+  scopedTotalCents: string | null;
+  scopedKnownSubtotalCents: string | null;
   statusKey: string;
   confirmedCount: number;
   confirmedVolumeCents: string | null;
@@ -220,7 +223,8 @@ export function CommercialList({ summary, items }: Props) {
                   </div>
                 </div>
                 <div className="deal-row-side">
-                  <span className="deal-row-value">{formatMoney(deal.totalCents)}</span>
+                  <span className="deal-row-value">{formatMoney(deal.fullDealVisible ? deal.totalCents : deal.scopedTotalCents ?? deal.scopedKnownSubtotalCents)}</span>
+                  {!deal.fullDealVisible && <small className="muted">{deal.scopedTotalCents === null && deal.scopedKnownSubtotalCents !== null ? 'Subtotal conhecido no seu escopo' : 'Valor no seu escopo'}</small>}
                   <small className="muted">
                     {deal.hasContract ? 'Contrato assinado' : deal.hasSignal ? 'Sinal informado' : 'Sem confirmação'}
                   </small>

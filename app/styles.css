@@ -1043,3 +1043,13 @@ dialog.fin-dialog::backdrop {
   border-radius: 999px; padding: 1px 6px; font-size: 0.75rem; line-height: 1.35;
 }
 .error-text { color: #8c2d23; font-weight: 600; }
+
+/* R5.2: selected artists are readable rows, not compressed chips. */
+.selected-artist { display: flex; align-items: center; gap: 12px; }
+.selected-artist > div { flex: 1; min-width: 0; }
+.selected-artist > div small { display: block; }
+.selected-artist .button { flex-shrink: 0; }
+.form-card details > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.form-card details[open] > summary { margin-bottom: 12px; }
+
+.fin-metric .fin-restante-label { font-size: inherit; font-weight: 700; color: var(--ink); }

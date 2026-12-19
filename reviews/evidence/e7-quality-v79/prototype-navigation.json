@@ -1,0 +1,200 @@
+[
+  {
+    "p": "01_A",
+    "t": "financeiro-ficha",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "01_A",
+    "t": "financeiro-ficha",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "01_A",
+    "t": "financeiro-ficha",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "01_A",
+    "t": "artistas",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "01_A",
+    "t": "artistas",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "01_A",
+    "t": "artistas",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "02_A_R5_2",
+    "t": "novo",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "02_A_R5_2",
+    "t": "novo",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "02_A_R5_2",
+    "t": "novo",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "02_A_R5_2",
+    "t": "comercial",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "02_A_R5_2",
+    "t": "comercial",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "02_A_R5_2",
+    "t": "comercial",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "02_A_HARMONIA",
+    "t": "negociacao",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "02_A_HARMONIA",
+    "t": "negociacao",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "02_A_HARMONIA",
+    "t": "negociacao",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "02_B_R2",
+    "t": "ficha",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "02_B_R2",
+    "t": "ficha",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "02_B_R2",
+    "t": "ficha",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "02_B_R2_1",
+    "t": "ficha",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "02_B_R2_1",
+    "t": "ficha",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "02_B_R2_1",
+    "t": "ficha",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "03_A",
+    "t": "misto",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "03_A",
+    "t": "misto",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "03_A",
+    "t": "misto",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "03_B",
+    "t": "inicio",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "03_B",
+    "t": "inicio",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "03_B",
+    "t": "inicio",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "04_REPORTS_R3",
+    "t": "ticket",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "04_REPORTS_R3",
+    "t": "ticket",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "04_REPORTS_R3",
+    "t": "ticket",
+    "w": 320,
+    "overflow": false
+  },
+  {
+    "p": "CONTRACTS_R4",
+    "t": "editor",
+    "w": 1440,
+    "overflow": false
+  },
+  {
+    "p": "CONTRACTS_R4",
+    "t": "editor",
+    "w": 390,
+    "overflow": false
+  },
+  {
+    "p": "CONTRACTS_R4",
+    "t": "editor",
+    "w": 320,
+    "overflow": false
+  }
+]

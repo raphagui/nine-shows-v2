@@ -13,6 +13,7 @@ import {
   parseCents,
   parsePercentUnits,
   resolveShowValue,
+  resolveScopedShowValues,
   type PricingComposition,
 } from '@/domain/commercial';
 import {
@@ -1089,7 +1090,7 @@ export function DealDetail({
                   type="button"
                   className="button small"
                   onClick={() => {
-                    setIncArtistId(aux.artists[0]?.id ?? '');
+                    setIncArtistId('');
                     setIncTitle(deal.shows[0]?.title ?? '');
                     setIncDate(deal.shows[0]?.commercialDate ?? '');
                     setIncTime('');
@@ -1284,9 +1285,23 @@ export function DealDetail({
               </div>
 
               <div className="r52-price-total">
-                <span>Total da negociação</span>
+                <span>{deal.shows.some(s => s.phase === 'CANCELED') ? 'Total original da negociação' : 'Total da negociação'}</span>
                 <strong>{formatMoney(deal.totalCents)}</strong>
               </div>
+              {deal.shows.some(s => s.phase === 'CANCELED') && (() => {
+                const asPrices = (rows: ShowRow[]) => resolveScopedShowValues(rows.map(s => ({
+                  pricingComposition: s.pricingComposition,
+                  priceCents: s.priceCents === null ? null : BigInt(s.priceCents),
+                  feeCents: s.feeCents === null ? null : BigInt(s.feeCents),
+                  logisticsCents: s.logisticsCents === null ? null : BigInt(s.logisticsCents),
+                })));
+                const current = asPrices(deal.shows.filter(s => s.phase !== 'CANCELED'));
+                const canceled = asPrices(deal.shows.filter(s => s.phase === 'CANCELED'));
+                return <dl className="info-grid">
+                  <div><dt>Valor das apresentações não canceladas</dt><dd>{formatMoney(current.total)}{!current.complete && current.knownSubtotal !== null ? ` · conhecido: ${formatMoney(current.knownSubtotal)}` : ''}</dd></div>
+                  <div><dt>Valor original das canceladas</dt><dd>{formatMoney(canceled.total)}</dd></div>
+                </dl>;
+              })()}
 
               <dl className="info-grid">
                 {deal.shows.length > 1 && deal.priceMode === 'PACKAGE' ? (
@@ -1848,6 +1863,7 @@ export function DealDetail({
           <label>
             Artista *
             <select value={incArtistId} required onChange={e => setIncArtistId(e.target.value)}>
+              <option value="">Selecione o artista</option>
               {aux.artists.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
