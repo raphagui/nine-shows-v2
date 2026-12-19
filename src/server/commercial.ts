@@ -2019,7 +2019,7 @@ async function loadRadarPool(tx: Tx, artistIds: readonly string[], today: string
 export async function listAgenda(
   tx: Tx,
   session: Session,
-  filters: { artistId?: string; status?: string; month?: string } = {},
+  filters: { artistId?: string; status?: string; month?: string; dashboard?: boolean } = {},
 ) {
   if (!canAct(session.identity, session.teamId, 'agenda.read')) throw forbidden();
   const isArtistOnly = !session.identity.nineAdmin && session.roles.every(r => r === 'ARTIST');
@@ -2040,7 +2040,6 @@ export async function listAgenda(
           ownerPersonId: true,
           createdByPersonId: true,
           owner: { select: { name: true } },
-          shows: { select: { id: true, artistId: true, artistTeamId: true } },
         },
       },
     },
@@ -2051,7 +2050,7 @@ export async function listAgenda(
   const visible = rawShows.filter(show => canSeeAgendaShow(session.identity, session.teamId, show.deal.teamId, show));
   const artistIds = [...new Set(visible.map(s => s.artistId))];
   const [radarPool, unavailRows] = await Promise.all([
-    loadRadarPool(tx, artistIds, today),
+    filters.dashboard ? [] : loadRadarPool(tx, artistIds, today),
     tx.artistUnavailability.findMany({
       where: {
         active: true,
@@ -2086,7 +2085,7 @@ export async function listAgenda(
 
   const items = visible
     .map(show => {
-      const authDeal = toAuthDeal(show.deal);
+      const authDeal = show.deal;
       const canOpenCommercial = canReadShowCommercial(session.identity, session.teamId, authDeal, show);
       const isOwnArtist = show.artist.personId === session.identity.personId;
       const confirmed = show.confirmedEvidenceId !== null;
@@ -2737,7 +2736,7 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
   const canCommercial = canAct(session.identity, session.teamId, 'commercial.read');
   const canProduction = canAct(session.identity, session.teamId, 'production.read');
   const canFinance = canAct(session.identity, session.teamId, 'finance.read');
-  const agendaData = canAgenda ? await listAgenda(tx, session) : { items: [], unavailabilities: [], artists: [] };
+  const agendaData = canAgenda ? await listAgenda(tx, session, { dashboard: true }) : { items: [], unavailabilities: [], artists: [] };
   const dealsData = canCommercial ? await listDeals(tx, session) : null;
   const productionData = canProduction ? await listProductionShows(tx, session, { limit: 5 }) : null;
   const financeData = canFinance ? await listFinanceShows(tx, session) : null;

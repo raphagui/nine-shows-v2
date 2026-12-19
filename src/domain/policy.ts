@@ -133,7 +133,7 @@ export type ShowAuthSubject = {
 export function canReadShowCommercial(
   identity: Identity,
   teamId: string | null,
-  deal: DealAuthSubject,
+  deal: Pick<DealAuthSubject, 'teamId' | 'ownerPersonId'>,
   show: ShowAuthSubject,
 ): boolean {
   if (!identity.active) return false;

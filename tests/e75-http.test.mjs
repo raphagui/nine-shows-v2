@@ -82,10 +82,20 @@ test('E7.5 NT05 · notificações: dedup multipapel, lida != resolvida, resoluç
     amount: '2000,00',
     paidAt: '2026-12-15',
   }));
+  async function assignFinance(dealId, id) {
+    const current = await data(get('deals/' + dealId, admin));
+    await data(command(admin, 'production.assign', {
+      context: null, showId: id, showRevision: current.shows.find(s => s.id === id).revision,
+      financeMode: 'INTERNAL', financeTeamId: workspace.nine,
+    }));
+  }
+  const before = await data(get('notifications?filter=pending', finance));
+  await assignFinance(deal.id, showId);
   const finDetail = await data(get('finance/' + showId, finance));
   const signalEvidenceId = finDetail.signals[0]?.evidenceId ?? sigRes.id;
   assert(signalEvidenceId, 'Sinal registrado para conferência');
   const pendingKey = `signal:${signalEvidenceId}:PENDING`;
+  assert(!before.items.some(i => i.eventKey === pendingKey), 'Sem equipe não há alerta financeiro por fallback');
 
   // Equipe externa nunca recebe notificação Nine
   const extList = await data(get('notifications', ext));
@@ -167,6 +177,7 @@ test('E7.5 NT05 · notificações: dedup multipapel, lida != resolvida, resoluç
     context: workspace.nine, dealId: d2.id, dealRevision: d2.revision,
     requestId: 'nt05-rev-' + randomUUID().slice(0, 8), showIds: [s2Id], amount: '1000,00', paidAt: '2026-12-15',
   }));
+  await assignFinance(d2.id, s2Id);
   const f2 = await data(get('finance/' + s2Id, finance));
   const revKey = `signal:${f2.signals[0].evidenceId}:PENDING`;
   await data(command(finance, 'notification.syncMock', { context: workspace.nine, simulateFailureEventKey: revKey }));

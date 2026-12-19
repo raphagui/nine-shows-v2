@@ -424,11 +424,14 @@ function resolveShowIndividualGross(
   return resolveShowValue(targetShow);
 }
 
+type PaymentPerson = { id: string; name: string; paymentDestination: string | null; paymentDestinationType: string | null };
+
 async function computeShowContextState(
   tx: Tx,
   show: FullFinanceShow,
   operatingTeamId: string,
   nineTeamId: string,
+  personMap = new Map<string, PaymentPerson>(),
 ) {
   const today = todaySaoPaulo();
   const effectivePhase = resolveEffectiveShowPhase(show, today);
@@ -529,13 +532,14 @@ async function computeShowContextState(
   if (careerRule) {
     for (const s of careerRule.shares) personIdsToFetch.add(s.personId);
   }
+  for (const id of personIdsToFetch) if (personMap.has(id)) personIdsToFetch.delete(id);
   const fetchedPeople = personIdsToFetch.size
     ? await tx.person.findMany({
         where: { id: { in: [...personIdsToFetch] } },
         select: { id: true, name: true, paymentDestination: true, paymentDestinationType: true },
       })
     : [];
-  const personMap = new Map(fetchedPeople.map(p => [p.id, p]));
+  for (const person of fetchedPeople) personMap.set(person.id, person);
 
   const payerPerson = payerPersonId ? personMap.get(payerPersonId) ?? null : null;
   const holderPerson = holderPersonId ? personMap.get(holderPersonId) ?? null : null;
@@ -937,6 +941,14 @@ export async function listFinanceShows(
     where: {
       confirmedEvidenceId: { not: null },
       deal: { team: participant },
+      // Não hidratar o livro de uma apresentação sem gestão e sem fatos.
+      OR: [
+        { financeMode: { in: ['INTERNAL', 'EXTERNAL'] }, financeTeamId: { not: null } },
+        { economicTerms: { some: {} } }, { financialClosures: { some: {} } },
+        { obligationPayments: { some: {} } }, { productionEntries: { some: {} } },
+        { originReceipts: { some: { voidedAt: null } } },
+        { deal: { receipts: { some: { voidedAt: null, originShowId: null } } } },
+      ],
       ...(filters.artistId ? { artistId: filters.artistId } : {}),
     },
     select: {
@@ -976,16 +988,17 @@ export async function listFinanceShows(
   const items = [];
   const artistMap = new Map<string, string>();
 
+  const people = new Map<string, PaymentPerson>();
   for await (const full of financeShowsInOrder(tx, authorizedIds)) {
     const operatingTeamId = resolveOperatingTeamId(session, full);
-    const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
-    artistMap.set(full.artistId, full.artist.name);
 
     const managedTeam = resolveShowFinanceTeamId(full);
     const hasOwnFacts = historicalBooks(full).has(operatingTeamId) ||
       full.deal.receipts.some(r => !r.voidedAt && r.holderTeamId === operatingTeamId &&
         (r.originShowId === full.id || full.deal.shows.length === 1));
     if (!managedTeam && !hasOwnFacts) continue;
+    const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId, people);
+    artistMap.set(full.artistId, full.artist.name);
     const isExternalOnlyInNine = st.isNineContext && st.isExternalManaged && st.effectiveScope === 'EXTERNAL';
 
     // Métricas UX-01-A (sem duplicar acordos de pacote nem misturar caixa externo no caixa Nine!)

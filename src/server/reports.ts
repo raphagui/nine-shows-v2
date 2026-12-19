@@ -27,7 +27,7 @@ import {
   canReadShowCommercial,
   membershipsAt,
 } from '@/domain/policy';
-import { computeEntryBalance, type ProductionMode } from '@/domain/production';
+import { computeEntryBalance } from '@/domain/production';
 import {
   reportCache,
   buildCsvDocument,
