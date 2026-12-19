@@ -165,12 +165,15 @@ export function makeRequestId(prefix: string): string {
 }
 
 export async function postCommand<T = Record<string, unknown>>(payload: Record<string, unknown>): Promise<T> {
+  const uncertain = 'Não foi possível confirmar o envio. Verifique sua conexão e confira se a alteração foi salva antes de tentar novamente.';
   const res = await fetch('/api/foundation/command', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
-  });
-  const body = (await res.json().catch(() => ({}))) as T & { message?: string };
+  }).catch(() => { throw new Error(uncertain); });
+  // Uma resposta interrompida também pode ocorrer após a gravação no servidor.
+  // Não repetir o comando nem tratar uma resposta ilegível como sucesso.
+  const body = (await res.json().catch(() => { throw new Error(uncertain); })) as T & { message?: string };
   if (!res.ok) {
     throw new Error(body.message ?? 'Não foi possível concluir a ação.');
   }

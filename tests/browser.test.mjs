@@ -326,6 +326,13 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     assert.equal(await clientName.inputValue(), '');
     await clientName.fill(inlineClientName);
     await clientDialog.getByLabel('Cidade').fill('Curitiba');
+    await page.route('**/api/foundation/command', route => route.abort('internetdisconnected'), { times: 1 });
+    await clientDialog.getByRole('button', { name: 'Salvar e selecionar cliente' }).click();
+    await clientDialog.getByRole('alert').filter({ hasText: 'Não foi possível confirmar o envio' }).waitFor();
+    assert.equal(await clientName.inputValue(), inlineClientName);
+    assert.equal(await clientDialog.getByLabel('Cidade').inputValue(), 'Curitiba');
+    assert.equal(await page.getByLabel('Nome do evento *').inputValue(), eventName);
+    await capture(page, 'V84-rede-1440');
     await clientDialog.getByRole('button', { name: 'Salvar e selecionar cliente' }).click();
     await clientDialog.waitFor({ state: 'detached' });
     assert.equal(await page.getByLabel('Nome do evento *').inputValue(), eventName);
