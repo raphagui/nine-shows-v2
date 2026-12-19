@@ -13,6 +13,7 @@ import {
   suggestEventKind,
   validateClauses,
   type CommercialContractSnapshot,
+  contractReviewItems,
 } from '../src/domain/contracts';
 import { buildContractPdf } from '../src/server/contract-pdf';
 
@@ -120,6 +121,14 @@ test('Contratos R4 · buildContractPdf gera PDF 1.4 determinístico, válido, co
     ],
   };
 
+  assert.deepEqual(contractReviewItems(snapshot), []);
+  const missing = contractReviewItems({
+    ...snapshot, totalCents: null, installments: [], terms: null,
+    client: { ...snapshot.client, documentNumber: null, address: null },
+    shows: snapshot.shows.map(show => ({ ...show, clockTime: null })),
+  });
+  assert.equal(missing.length, 5);
+  assert.match(missing.join(' '), /Documento.*Endereço.*Valor.*pagamento.*horário/);
   const clauses = enrichClausesWithShowConditions(DEFAULT_CONTRACT_TEMPLATES[0].clauses, snapshot.shows);
   const meta = {
     versionNumber: 1,

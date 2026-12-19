@@ -15,6 +15,7 @@ const expected = [
   '202612180007_e7_3_financeiro',
   '202612180008_e7_3_cfix',
   '202612180009_e7_5_notifications',
+  '202612180010_artist_responsibility_defaults',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -40,12 +41,33 @@ try {
       continue;
     }
     await db.query('INSERT INTO _e7_ddl_probe (name, checksum) VALUES (?, ?)', [name, checksum]);
+    if (name === '202612180010_artist_responsibility_defaults') {
+      assert.match(await assertSynthetic(db), /^12\.3\.4-MariaDB/);
+      await db.query("INSERT INTO Artist (id,name,minimumFeeCents,defaultRiderTitle) VALUES ('e7000000-0000-4000-8000-000000000030','Artista pré-0010',123456,'Rider anterior')");
+    }
     await db.query(sql);
     if (index === 0) {
       await db.query("INSERT INTO Person (id,name,inEnvironment) VALUES ('e7000000-0000-4000-8000-000000000001','Pessoa de prova A',1)");
     }
     await db.query('UPDATE _e7_ddl_probe SET finished = TRUE WHERE name = ?', [name]);
     console.log('APLICADA (ensaio SQL)', name, checksum);
+  }
+  const [prior] = await db.query("SELECT * FROM Artist WHERE id = 'e7000000-0000-4000-8000-000000000030'");
+  if (prior) {
+    assert.equal(prior.name, 'Artista pré-0010');
+    assert.equal(Number(prior.minimumFeeCents), 123456);
+    assert.equal(prior.defaultRiderTitle, 'Rider anterior');
+    assert.equal(prior.defaultResponsibilityRevision, 0);
+    assert.equal(prior.defaultProductionMode, 'UNASSIGNED');
+    assert.equal(prior.defaultFinanceMode, 'UNASSIGNED');
+    for (const column of ['defaultProductionTeamId', 'defaultProducerPersonId', 'defaultFinanceTeamId']) {
+      assert.equal(prior[column], null);
+      await assert.rejects(db.query(`UPDATE Artist SET ${column} = ? WHERE id = ?`, ['e7000000-0000-4000-8000-000000000099', prior.id]), { errno: 1452 });
+    }
+    console.log('0010: artista pré-existente preservado, padrões neutros e três FKs verificadas.');
+  } else {
+    assert(!newDatabase);
+    console.log('Ensaio anterior sem artista sentinela pré-0010.');
   }
   const [person] = await db.query("SELECT name, reference FROM Person WHERE id='e7000000-0000-4000-8000-000000000001'");
   assert.deepEqual(person, { name: 'Pessoa de prova A', reference: null });

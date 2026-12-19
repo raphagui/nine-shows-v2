@@ -47,6 +47,14 @@ test('E7.4 Relatórios Browser E2E · UX-04 R3, gráficos sincronizados, modal, 
     await assertCleanA11yAndOverflow(page, 'E74 admin overview 1440');
     await saveShot(page, 'E74-01-relatorios-geral-1440.png');
 
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Exportar CSV', exact: true }).click();
+    const csv = fs.readFileSync(await (await download).path(), 'utf8');
+    assert(csv.startsWith('\uFEFFIndicador;Catálogo;Registro;Detalhe;Data pertinente;'));
+    assert(csv.trim().split('\r\n').length > 1);
+    assert.match(csv, /R\$\s*[0-9.]+,\d{2}/);
+    assert.doesNotMatch(csv, /@pix\.example|FICTICIO-81/i);
+
     // Clique em cartão KPI seleciona gráfico SEM abrir modal!
     await page.getByRole('button', { name: /Recebimentos/i }).first().click();
     await page.waitForLoadState('networkidle');

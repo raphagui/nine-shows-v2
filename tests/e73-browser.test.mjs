@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { artist, client, key, venue, workspace } from '../scripts/fixture-ids.mjs';
+import { newShow, signalAndAssign, openProduction } from './show-journey.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const password = process.env.E7_FIXTURE_PASSWORD;
@@ -42,95 +42,37 @@ async function shot(page, file) {
   await page.screenshot({ path: `${output}/${file}`, fullPage: true });
 }
 
-async function apiPost(path, payload, cookie) {
-  const res = await fetch(origin + '/api/foundation/' + path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin, ...(cookie ? { cookie } : {}) },
-    body: JSON.stringify(payload),
-  });
-  const body = await res.json();
-  assert.equal(res.status, 200, `${path}: ${res.status} ${JSON.stringify(body)}`);
-  return { res, body };
-}
-
-async function apiLogin(user) {
-  const { res } = await apiPost('login', { email: user + '@nine.example', password });
-  return res.headers.get('set-cookie').split(';')[0];
-}
-
 test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baixa de Obrigações, Fechamento v1, PDF do Artista, Taxas de equipes, Axe 0 e Mobile 390/320/1024', async () => {
-  // Prepara 1 Show novo confirmado (1.500 cachê, sinal 500, parcela 1.000, custo 300) para percorrer UI de ponta a ponta
-  const adminCookie = await apiLogin('admin');
-  const sellerCookie = await apiLogin('vendedor');
-  const elisaCookie = await apiLogin('segunda');
-  await apiPost('command', { action: 'context', teamId: null }, adminCookie);
-  await apiPost('command', { action: 'context', teamId: workspace.nine }, elisaCookie);
-
-  const showTitle = 'Festival Financeiro E2E ' + randomUUID().slice(0, 4);
-  const { body: dealCreated } = await apiPost('command', {
-    action: 'deal.create',
-    context: workspace.nine,
-    teamId: workspace.nine,
-    clientId: client.seller,
-    priceMode: 'INDIVIDUAL',
-    installments: [
-      { source: 'amount', amount: '500,00', dueDate: '2027-10-01' },
-      { source: 'amount', amount: '1000,00', dueDate: '2027-10-10' },
-    ],
-    shows: [
-      {
-        artistId: artist.nine,
-        title: showTitle,
-        venueId: venue.common,
-        commercialDate: '2027-10-15',
-        clockTime: '21:00',
-        pricingComposition: 'FEE',
-        fee: '1500,00',
-      },
-    ],
-  }, sellerCookie);
-
-  const dealRes = await fetch(origin + '/api/foundation/deals/' + dealCreated.id, { headers: { cookie: sellerCookie } });
-  const deal = await dealRes.json();
-  const showId = deal.shows[0].id;
-
-  await apiPost('command', {
-    action: 'evidence.signal.record',
-    context: workspace.nine,
-    dealId: dealCreated.id,
-    dealRevision: deal.revision,
-    requestId: 'e2e-sig-' + randomUUID().slice(0, 8),
-    showIds: [showId],
-    amount: '500,00',
-    paidAt: '2027-10-01',
-  }, sellerCookie);
-
-  const dealAfter = await (await fetch(origin + '/api/foundation/deals/' + dealCreated.id, { headers: { cookie: adminCookie } })).json();
-  await apiPost('command', {
-    action: 'production.assign',
-    context: null,
-    showId,
-    showRevision: dealAfter.shows[0].revision,
-    productionMode: 'INTERNAL',
-    productionTeamId: workspace.nine,
-    productionResponsiblePersonId: key(102),
-    financeMode: 'INTERNAL',
-    financeTeamId: workspace.nine,
-  }, adminCookie);
-
-  await apiPost('command', {
-    action: 'production.entry.save',
-    context: workspace.nine,
-    showId,
-    area: 'producao',
-    kind: 'EXPENSE',
-    description: 'Equipe de palco',
-    amount: '300,00',
-    receiverId: key(102),
-  }, elisaCookie);
-
   const browser = await openBrowser();
   try {
+    const showTitle = 'Festival Financeiro E2E ' + randomUUID().slice(0, 4);
+    const seller = await browser.newPage();
+    const admin = await browser.newPage();
+    await signIn(seller, 'vendedor');
+    await newShow(seller, {
+      title: showTitle, date: '2027-10-15', time: '21:00', price: '1500,00',
+      installments: [['500,00', '2027-10-01'], ['1000,00', '2027-10-10']],
+    });
+    await signIn(admin, 'admin');
+    const showId = await signalAndAssign(seller, admin, showTitle, '500,00', '2027-10-01');
+    await seller.close();
+    await admin.close();
+    const producer = await browser.newPage();
+    await signIn(producer, 'segunda');
+    await openProduction(producer);
+    await producer.getByRole('link').filter({ hasText: showTitle }).click();
+    await producer.getByRole('button', { name: '+ Adicionar despesa' }).click();
+    await producer.getByLabel('Descrição da despesa', { exact: true }).fill('Equipe de palco');
+    await producer.getByLabel('Valor (R$)', { exact: true }).fill('300,00');
+    await producer.getByLabel('Quem deve receber ou ser ressarcido?', { exact: true }).fill('Palco ' + randomUUID().slice(0, 8));
+    await producer.getByLabel('Pix ou dados de recebimento', { exact: true }).fill('palco@pix.example');
+    await producer.getByRole('button', { name: 'Salvar despesa' }).click();
+    await producer.getByText('Equipe de palco', { exact: true }).first().waitFor();
+    await producer.getByRole('button', { name: 'Entregar ao Financeiro' }).first().click();
+    await producer.getByRole('button', { name: 'Confirmar entrega' }).click();
+    await producer.getByText('Prestação de Produção entregue ao Financeiro.').waitFor();
+    await producer.close();
+
     // 1) Desktop 1440px · Financeiro lista + Aba Taxas de equipes + Mesa do Show -> Fechamento v1
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
@@ -196,6 +138,12 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     await page.getByText(/Fechamento v1 concluído/).waitFor();
     await checkAccessibilityAndLayout(page, 'E73 Financeiro Show fechado 1440');
     await shot(page, 'E73-04-financeiro-fechado-1440.png');
+    await page.getByRole('button', { name: 'Abrir revisão', exact: true }).click();
+    await dlg.getByLabel(/Motivo da revisão/).fill('Revisão de conferência dos comprovantes');
+    await dlg.getByRole('button', { name: 'Confirmar' }).click();
+    await page.getByText(/Revisão contextual aberta/).waitFor();
+    await closeBtn.click();
+    await page.getByText(/Fechamento v2 concluído/).waitFor();
     await ctx.close();
 
     // 2) Artista (Sol da Serra) vê "Meus demonstrativos fechados" no /inicio e baixa seu próprio PDF!
@@ -206,6 +154,16 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     assert.equal(await artistPage.getByRole('link', { name: 'Financeiro', exact: true }).count(), 0, 'Artista não vê menu Financeiro');
     await checkAccessibilityAndLayout(artistPage, 'E73 Artista Home PDF 1440');
     await shot(artistPage, 'E73-05-artista-home-pdf-1440.png');
+    const statement = artistPage.locator('.fin-line-row').filter({ hasText: showTitle }).filter({ hasText: 'Fechamento v2' });
+    const pdfUrl = await statement.getByRole('link', { name: 'Baixar PDF v2' }).getAttribute('href');
+    assert(pdfUrl?.startsWith('/api/foundation/documents/'));
+    const pdf = await artistPage.request.get(origin + pdfUrl);
+    assert.equal(pdf.status(), 200);
+    const contents = (await pdf.body()).toString('latin1');
+    assert(contents.includes(showTitle));
+    assert.match(contents, /Fechamento v2/);
+    assert.match(contents, /1\.050,00/);
+    assert.doesNotMatch(contents, /@pix\.example/);
     await artistCtx.close();
 
     // 3) Mobile 390px + 320px + Tablet 1024px (0 overflow horizontal, Axe 0)

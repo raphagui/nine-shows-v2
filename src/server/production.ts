@@ -14,6 +14,8 @@ import {
 import {
   canAct,
   canAssignProduction,
+  canClaimProduction,
+  artistsForAction,
   canDeliverShowProduction,
   canEditShowFinanceHandoff,
   canEditShowProduction,
@@ -359,7 +361,16 @@ export async function listProductionShows(
       },
     },
     orderBy: [{ commercialDate: 'asc' }, { overnight: 'asc' }, { clockTime: 'asc' }, { id: 'asc' }],
-    take: 300,
+  });
+
+  const available = rawShows.flatMap(show => {
+    if (!canClaimProduction(session.identity, session.teamId, toProductionAuthShow(show, today), show.productionDeliveries)) return [];
+    return [{
+      id: show.id, revision: show.revision, artistName: show.artist.name, title: show.title,
+      date: show.commercialDate, clockTime: show.clockTime, overnight: show.overnight,
+      effectiveDate: show.effectiveDate, city: show.city ?? show.venue?.city ?? null,
+      region: show.region ?? show.venue?.region ?? null,
+    }];
   });
 
   const visible = rawShows
@@ -452,7 +463,7 @@ export async function listProductionShows(
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
-  return { summary, artists, items: filtered };
+  return { summary, artists, items: filtered, available };
 }
 
 export async function getProductionShowDetail(tx: Tx, session: Session, showId: string) {
@@ -895,6 +906,40 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
 // ============================================================================
 // Mutações de Produção (executadas dentro de withAuthority)
 // ============================================================================
+
+// Executado com a sessão relida sob AuthorityGate, inclusive após revogação.
+export async function claimProduction(
+  tx: Tx,
+  session: Session,
+  cmd: Extract<Command, { action: 'production.claim' }>,
+) {
+  const show = await loadShowForProduction(tx, cmd.showId);
+  const { teamId, identity } = session;
+  if (!show || !teamId || show.productionTeamId !== teamId ||
+      !artistsForAction(identity, teamId, 'production.operate').includes(show.artistId)) throw forbidden();
+
+  const conflict = () => new Problem(409, 'A responsabilidade ou a situação do show mudou. Atualize a lista de Produção.');
+  if (!canClaimProduction(identity, teamId, toProductionAuthShow(show, todaySaoPaulo()), show.productionDeliveries)) {
+    throw conflict();
+  }
+  const result = await tx.show.updateMany({
+    where: {
+      id: show.id, revision: cmd.showRevision, productionTeamId: teamId,
+      productionResponsiblePersonId: null, phase: 'ACTIVE', confirmedEvidenceId: { not: null },
+    },
+    data: { productionResponsiblePersonId: identity.personId, revision: { increment: 1 } },
+  });
+  if (!result.count) throw conflict();
+  await recordProductionHistory(tx, session, {
+    showId: show.id, teamId, label: 'Produção assumida', detail: session.name,
+  });
+  await auditLog(tx, session, {
+    teamId, action: cmd.action, entity: 'show', entityId: show.id, label: show.title,
+    before: { productionResponsiblePersonId: null },
+    after: { productionResponsiblePersonId: identity.personId },
+  });
+  return { id: show.id, revision: cmd.showRevision + 1 };
+}
 
 export async function assignProduction(
   tx: Tx,

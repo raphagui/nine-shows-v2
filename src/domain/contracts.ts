@@ -446,6 +446,26 @@ export const CONTRACT_CLAUSE_LIBRARY: readonly ContractLibraryItem[] = RAW_LIBRA
   }),
 );
 
+export function contractReviewItems(snapshot: CommercialContractSnapshot): string[] {
+  const items: string[] = [];
+  if (!snapshot.client.documentNumber) items.push('Documento do contratante, se aplicável');
+  if (!snapshot.client.address) items.push('Endereço do contratante, se aplicável');
+  if (snapshot.totalCents === null) items.push('Valor do acordo');
+  if (!snapshot.terms && !snapshot.installments.length) items.push('Condições de pagamento');
+  for (const installment of snapshot.installments) {
+    if (!installment.dueDate) items.push(`Vencimento da parcela ${installment.position}`);
+  }
+  for (const show of snapshot.shows) {
+    const missing = [
+      !show.commercialDate && 'data', !show.clockTime && 'horário',
+      (!show.venueLabel || show.venueLabel === 'Local a definir') && 'local',
+      snapshot.priceMode === 'INDIVIDUAL' && show.valueCents === null && 'valor',
+    ].filter(Boolean);
+    if (missing.length) items.push(`${show.artistName} · ${show.title} — ${missing.join(', ')}`);
+  }
+  return items;
+}
+
 export type CommercialContractSnapshot = Readonly<{
   companyName: string;
   dealId: string;

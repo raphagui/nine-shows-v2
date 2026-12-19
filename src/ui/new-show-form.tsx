@@ -643,7 +643,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                   <span className="card-num">01 · Identificação</span>
                   <h2 id="card-01">Artistas e contratante</h2>
                 </div>
-                <small className="muted">Adicione um ou mais artistas ao mesmo acordo</small>
+
               </div>
 
 
@@ -671,7 +671,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 </div>
               </div>
 
-              <div className="field-inline">
+              <div className="sub-card field-inline show-picker">
                 <label>
                   Cliente contratante *
                   <select
@@ -743,7 +743,8 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 </div>
               </div>
 
-              <label>
+              <div className="event-fields">
+              <label className="sub-card">
                 Nome do evento *
                 <input
                   type="text"
@@ -755,7 +756,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 />
               </label>
 
-              <div className="field-inline">
+              <div className="sub-card field-inline show-picker">
                 <label>
                   Local do show (opcional)
                   <select value={venueId} onChange={e => handleVenueChange(e.target.value)}>
@@ -770,6 +771,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 <button type="button" className="button" onClick={() => { setNvError(''); setVenueModalOpen(true); }}>
                   + Novo local
                 </button>
+              </div>
               </div>
 
               <div className="fields grid">
@@ -1292,7 +1294,11 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
           <aside className="summary-rail" aria-label="Resumo da negociação">
             <section className="panel inset stack">
               <h2>Resumo do acordo</h2>
-              <dl className="info-grid">
+              <div className="deal-total">
+                <small>Valor comercial</small>
+                <strong>{formatMoney(resolvedTotalCents)}</strong>
+              </div>
+              <dl className="info-grid deal-overview">
                 <div>
                   <dt>Artistas</dt>
                   <dd>{shows.length ? shows.map(s => artistMap.get(s.artistId)?.name).join(' + ') : 'Nenhum escolhido'}</dd>
@@ -1306,8 +1312,12 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                   <dd>{eventTitle.trim() || 'Em branco'}</dd>
                 </div>
                 <div>
-                  <dt>Total</dt>
-                  <dd><strong>{formatMoney(resolvedTotalCents)}</strong></dd>
+                  <dt>Data comercial</dt>
+                  <dd>{[...new Set(shows.map(s => s.commercialDate ? formatDateBr(s.commercialDate) : 'A definir'))].join(' · ') || 'A definir'}</dd>
+                </div>
+                <div>
+                  <dt>Local</dt>
+                  <dd>{venues.find(v => v.id === venueId)?.name || city || 'A definir'}</dd>
                 </div>
                 <div>
                   <dt>Parcelas</dt>
@@ -1325,7 +1335,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 </div>
               )}
 
-              <p className="muted"><small>A negociação inicia em aberto. A confirmação ocorre depois, mediante sinal informado ou contrato assinado.</small></p>
+
 
               {error && <p className="notice error" role="alert">{error}</p>}
 

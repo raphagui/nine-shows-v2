@@ -82,6 +82,7 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
       </section>
     )}
 
+    <div className={notifSummary?.items.length ? 'home-actions' : undefined}>
     {notifSummary && notifSummary.items.length > 0 && (
       <section className="panel inset stack" aria-label="Ações pendentes contextuais">
         <div className="section-head">
@@ -98,17 +99,33 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
               style={{ textDecoration: 'none' }}
             >
               <div className="show-row-top">
-                <strong>{item.title} · {item.contextLabel}</strong>
+                <strong>{item.title}</strong>
                 <span className={`pill ${item.urgency === 'urgent' ? 'warn' : 'ok'}`}>
                   {item.urgency === 'urgent' ? 'Urgente' : 'Pendente'}
                 </span>
               </div>
+              <span>{item.contextLabel}</span>
               <small className="muted">{item.reason}</small>
             </Link>
           ))}
         </div>
       </section>
     )}
+
+    {shortcuts.length > 0 && (
+      <section className="panel inset stack" aria-label="Acessos do ambiente">
+        <h2>Acessos rápidos</h2>
+        <div className="shortcut-grid">
+        {shortcuts.map(item => (
+          <a className="shortcut panel" title={item.detail} href={item.href} key={item.href}>
+            <span><strong>{item.title}</strong><small className="sr-only">{item.detail}</small></span>
+            <span aria-hidden="true">›</span>
+          </a>
+        ))}
+        </div>
+      </section>
+    )}
+    </div>
 
     {dashboard && (canAgenda || canCommercial) && (
       <div className="home-grid">
@@ -220,16 +237,7 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
       </section>
     )}
 
-    {shortcuts.length ? (
-      <section className="shortcut-grid" aria-label="Acessos do ambiente">
-        {shortcuts.map(item => (
-          <a className="shortcut panel" href={item.href} key={item.href}>
-            <span><strong>{item.title}</strong><small>{item.detail}</small></span>
-            <span aria-hidden="true">›</span>
-          </a>
-        ))}
-      </section>
-    ) : (
+    {!shortcuts.length && (
       <div className="stack">
         <p className="notice" role="status">Sua conta está ativa e ainda não tem uma equipe disponível. Fale com quem administra seu acesso.</p>
         {ownHistory.length > 0 && (

@@ -1,5 +1,6 @@
 import 'server-only';
 import {
+  amountFromPercent,
   formatCents,
   isCivilDate,
   resolveDealTotal,
@@ -21,11 +22,13 @@ import {
 import {
   artistsForAction,
   canOpenShowFinance,
+  canOpenShowProduction,
   canReadShowCommercial,
   membershipsAt,
 } from '@/domain/policy';
 import { computeEntryBalance, type ProductionMode } from '@/domain/production';
 import {
+  reportCache,
   buildCsvDocument,
   buildReportsModel,
   formatMetricValue,
@@ -685,10 +688,9 @@ export async function getReportsPayload(
       return deal.ownerPersonId === personId;
     }
     if (isProducer && activeTeamId) {
-      const assigned =
-        show.productionTeamId === activeTeamId ||
-        show.productionResponsiblePersonId === personId;
-      return assigned && teamProductionArtists.has(show.artistId);
+      return show.confirmedEvidenceId !== null && show.productionTeamId === activeTeamId &&
+        show.productionResponsiblePersonId === personId &&
+        artistsForAction(session.identity, activeTeamId, 'production.operate').includes(show.artistId);
     }
     if (isArtist && activeTeamId) {
       return show.artist.personId === personId && artistOwnArtists.has(show.artistId);
@@ -730,7 +732,7 @@ export async function getReportsPayload(
       if (!inst.dueDate) return acc;
       if (inst.amountCents !== null) return acc + inst.amountCents;
       if (inst.percentUnits !== null && dealTotal !== null) {
-        return acc + (dealTotal * inst.percentUnits) / 10000n;
+        return acc + (amountFromPercent(dealTotal, inst.percentUnits) ?? 0n);
       }
       return acc;
     }, 0n);
@@ -816,17 +818,8 @@ export async function getReportsPayload(
             : deal.priceMode === 'INDIVIDUAL'
               ? resolveShowValue(s)
               : (priceAttrMap?.[s.id] ?? resolveShowValue(s));
-        const latestTerms = s.economicTerms[0] ?? null;
-        const cache =
-          latestTerms?.compositionMode === 'BREAKDOWN' && latestTerms.baseFeeCents !== null
-            ? latestTerms.baseFeeCents
-            : latestTerms?.compositionMode === 'FEE'
-              ? gross
-              : s.pricingComposition === 'BREAKDOWN' || s.pricingComposition === 'CLIENT_LOGISTICS'
-                ? s.feeCents
-                : s.pricingComposition === 'FEE'
-                  ? gross
-                  : null;
+        const book = isAdmin ? resolveShowFinanceTeamIdLocal(s) : activeTeamId;
+        const cache = reportCache(s, gross, s.economicTerms.find(t => t.teamId === book));
         rankingSellerFacts.push({
           sellerPersonId: deal.ownerPersonId,
           sellerName: deal.owner.name,
@@ -1356,7 +1349,7 @@ export async function getReportsPayload(
         canceledDate,
         outcomeDate,
         grossCents: canSeeShowGross ? gross : null,
-        baseCacheCents: canSeeShowGross ? pos.baseFeeCents : null,
+        baseCacheCents: canSeeShowGross ? reportCache(s, gross, latestTerms) : null,
         logisticsBudgetCents: canSeeShowGross ? pos.logisticsBudgetCents : null,
         feeDueCents:
           canSeeShowFinanceData && isNineManagedFinance && hasBookAccess
@@ -1398,7 +1391,7 @@ export async function getReportsPayload(
         pendingInboundTransferCents: canSeeShowFinanceData ? pendingInbound : 0n,
         pendingOutboundTransferCents: canSeeShowFinanceData ? outboundForShow : 0n,
         canOpenCommercial: canReadShowCommercial(session.identity, activeTeamId, deal, s),
-        canOpenProduction: isAdmin || (teamProductionArtists.has(s.artistId) && (isProducer || isTeam)),
+        canOpenProduction: (isAdmin || isProducer || isTeam) && canOpenShowProduction(session.identity, activeTeamId, toProductionAuthShow({ ...s, deal }, today)),
         canOpenFinance: isAdmin || (hasFinanceRole && teamFinanceArtists.has(s.artistId) && operatingTeamId === finTeamId),
       };
       dealShowsInput.push(showInput);

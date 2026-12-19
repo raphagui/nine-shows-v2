@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';
 import {
   buildCsvDocument,
+  reportCache,
   buildReportsModel,
   escapeCsvCell,
   formatMetricValue,
@@ -438,4 +439,13 @@ test('E0 (E74-R01/R02) · paridade ADV17 retenção 1500 (2000-500), fatias 600/
   assert.equal(onlyB.metrics.clientReceipts.valueCents, 40000n, 'Filtro B mostra só fatia 400');
   assert.equal(onlyA.metrics.plan.valueCents, 0n, 'Parcela global não imputada ao Artista A');
   assert.equal(onlyA.metrics.unknownPlan.valueCents, 0n, 'Saldo global sem data não imputado ao Artista A');
+});
+
+test('G71-02 · mesma base de cachê no ranking e no ticket sem imputar logística ou global', () => {
+  const show = { pricingComposition: 'GLOBAL', feeCents: null };
+  assert.equal(reportCache(show, 150000n), null);
+  assert.equal(reportCache({ ...show, pricingComposition: 'CLIENT_LOGISTICS' }, 150000n), 150000n);
+  assert.equal(reportCache(show, 150000n, { compositionMode: 'BREAKDOWN', baseFeeCents: 105000n }), 105000n);
+  assert.equal(reportCache(show, 150000n, { compositionMode: 'CLIENT_LOGISTICS', baseFeeCents: null }), 150000n);
+  assert.equal(reportCache({ ...show, feeCents: 70000n }, 150000n), 70000n);
 });

@@ -271,6 +271,21 @@ export function isShowInTeamScope(show: ProductionShowAuthSubject, teamId: strin
   );
 }
 
+// A disponibilidade não concede acesso à ficha, aos documentos ou aos custos.
+export function canClaimProduction(
+  identity: Identity,
+  teamId: string | null,
+  show: ProductionShowAuthSubject,
+  deliveries: readonly { teamId: string }[],
+): boolean {
+  return !!teamId && show.productionTeamId === teamId &&
+    show.phase === 'ACTIVE' && show.confirmed &&
+    (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
+    show.productionResponsiblePersonId === null &&
+    !deliveries.some(d => d.teamId === teamId) &&
+    artistsForAction(identity, teamId, 'production.operate').includes(show.artistId);
+}
+
 export function canOpenShowProduction(
   identity: Identity,
   teamId: string | null,

@@ -2045,7 +2045,6 @@ export async function listAgenda(
       },
     },
     orderBy: [{ commercialDate: 'asc' }, { overnight: 'asc' }, { clockTime: 'asc' }, { id: 'asc' }],
-    take: 400,
   });
 
   const today = todaySaoPaulo();
@@ -2216,7 +2215,6 @@ export async function listDeals(
       evidences: { select: { id: true, type: true, scopes: { select: { showId: true } } } },
     },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    take: 200,
   });
 
   const today = todaySaoPaulo();

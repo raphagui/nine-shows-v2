@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { DraftLink } from './draft-link';
 import {
   buildContractDocumentSections,
   EVENT_KIND_META,
@@ -9,6 +10,7 @@ import {
   makeClause,
   normalizeClauseKey,
   sortClauses,
+  contractReviewItems,
   type CommercialContractSnapshot,
   type ContractClause,
   type ContractEventKind,
@@ -488,6 +490,14 @@ export function ContractEditor({ initialData, context }: Props) {
     }
   }
 
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const reviewItems = contractReviewItems(data.commercialSnapshot);
   const draftStale = Boolean(data.draft?.stale);
   const groupedTopicIndex = useMemo(() => {
     let counter = 0;
@@ -501,10 +511,10 @@ export function ContractEditor({ initialData, context }: Props) {
   }, [data.topics, clauses]);
 
   return (
-    <div className="stack">
+    <div className="stack" data-draft={dirty}>
       <div className="page-head">
         <div>
-          <p className="eyebrow">Comercial · Contratos R4 (minuta opcional)</p>
+          <p className="eyebrow">Comercial · Minuta opcional</p>
           <h1>Preparar contrato · {data.commercialSnapshot.client.name}</h1>
           <small className="muted">
             {data.commercialSnapshot.shows.map(s => `${s.artistName} (${s.title})`).join(' + ')}
@@ -529,9 +539,9 @@ export function ContractEditor({ initialData, context }: Props) {
               >
                 Salvar como novo modelo
               </button>
-              <Link href="/modelos-contrato" prefetch={false} className="button small">
+              <DraftLink href="/modelos-contrato" className="button small">
                 Biblioteca de modelos
-              </Link>
+              </DraftLink>
             </>
           )}
         </div>
@@ -641,10 +651,27 @@ export function ContractEditor({ initialData, context }: Props) {
           <section className="panel inset stack" aria-label="Dados preenchidos da Ficha Comercial">
             <div className="section-head">
               <h2>Dados do acordo</h2>
-              <Link href={`/comercial/${data.dealId}`} prefetch={false} className="link">
+              <Link href={`/comercial/${data.dealId}`} target="_blank" rel="noopener" prefetch={false} className="link">
                 Ajustar na Ficha Comercial ›
               </Link>
             </div>
+            {!viewingVersion && reviewItems.length > 0 && (
+              <aside className="notice stack" aria-label="Revisão da minuta">
+                <strong>Antes de emitir, confira os dados em aberto</strong>
+                <ul>{reviewItems.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                <small>Complete o que se aplica a este contrato. Você pode salvar o rascunho e continuar depois.</small>
+                {data.canEdit && (
+                  <div className="actions">
+                    <Link className="button small" target="_blank" rel="noopener" prefetch={false}
+                      href={`/clientes/${data.commercialSnapshot.client.id}?editar=1`}>Completar cadastro ↗</Link>
+                    <button type="button" className="button small" disabled={pending}
+                      onClick={() => ensureDraftAndSave({ syncCommercial: true, successMsg: 'Rascunho atualizado. Confira a prévia.' })}>
+                      Salvar e atualizar dados
+                    </button>
+                  </div>
+                )}
+              </aside>
+            )}
             <dl className="info-grid">
               <div>
                 <dt>Contratante</dt>

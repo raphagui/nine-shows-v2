@@ -26,6 +26,8 @@ export async function ProductionPage({
           category="Produção"
         />
         <ProductionList
+          available={data.available}
+          context={session.teamId}
           summary={data.summary}
           artists={data.artists}
           items={data.items as ProductionListItem[]}

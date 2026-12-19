@@ -8,7 +8,7 @@ import {
   type NotificationCandidate,
   type NotificationItem,
 } from '@/domain/notifications';
-import { artistsForAction, canOpenShowFinance, membershipsAt } from '@/domain/policy';
+import { artistsForAction, canClaimProduction, canReadShowCommercial, canOpenShowProduction, canOpenShowFinance, membershipsAt } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import type { Session } from './access';
 import { resolveNineTeamId } from './finance';
@@ -50,10 +50,7 @@ export async function deriveNotificationCandidates(
   const activeTeamId = session.teamId;
 
   const teamFinArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'finance.read')) : new Set<string>();
-  const teamCommArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'commercial.read')) : new Set<string>();
-  const teamProdArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'production.read')) : new Set<string>();
   const teamAgendaArtists = activeTeamId ? new Set(artistsForAction(session.identity, activeTeamId, 'agenda.read')) : new Set<string>();
-  const hasSellerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'SELLER' && m.active));
   const hasManagerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.active));
   const hasArtistRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'ARTIST' && m.active));
   const hasProducerRole = Boolean(activeTeamId && membershipsAt(session.identity, activeTeamId).some(m => m.role === 'PRODUCER' && m.active));
@@ -66,6 +63,8 @@ export async function deriveNotificationCandidates(
       id: true,
       teamId: true,
       ownerPersonId: true,
+      commercialOrigin: true,
+      createdByPersonId: true,
       priceMode: true,
       packageComposition: true,
       packageTotalCents: true,
@@ -246,11 +245,7 @@ export async function deriveNotificationCandidates(
     const canSeeDealCommercial = (s: typeof deal.shows[number]): boolean => {
       if (isGlobalAdmin) return true;
       if (!activeTeamId) return false;
-      const teamMatches = deal.teamId === activeTeamId;
-      if (!teamMatches) return false;
-      if (hasManagerRole && teamCommArtists.has(s.artistId)) return true;
-      if (hasSellerRole && deal.ownerPersonId === personId && teamCommArtists.has(s.artistId)) return true;
-      return false;
+      return deal.teamId === activeTeamId && canReadShowCommercial(session.identity, activeTeamId, deal, s);
     };
     const hasFullDealScope =
       isGlobalAdmin || (deal.shows.length > 0 && deal.shows.every(s => canSeeDealFinance(s) || canSeeDealCommercial(s)));
@@ -330,19 +325,19 @@ export async function deriveNotificationCandidates(
       const effPhase = resolveEffectiveShowPhase(s, today);
       const finAllowed = canSeeDealFinance(s);
       const commAllowed = canSeeDealCommercial(s);
-      const prodAllowed = Boolean(
-        isGlobalAdmin ||
-        (activeTeamId &&
-          (s.productionTeamId === activeTeamId || s.productionResponsiblePersonId === personId) &&
-          teamProdArtists.has(s.artistId) &&
-          (hasProducerRole || hasManagerRole)),
-      );
+      const subject = toProductionAuthShow({ ...s, deal }, today);
+      const available = canClaimProduction(session.identity, activeTeamId, subject, s.productionDeliveries);
+      const prodAllowed = isGlobalAdmin || ((hasProducerRole || hasManagerRole) &&
+        canOpenShowProduction(session.identity, activeTeamId, subject) &&
+        (artistsForAction(session.identity, activeTeamId, 'production.assign').includes(s.artistId) ||
+          (s.productionResponsiblePersonId === personId && s.productionTeamId === activeTeamId &&
+            artistsForAction(session.identity, activeTeamId, 'production.operate').includes(s.artistId))));
       const artistAllowed = Boolean(
         hasArtistRole && activeTeamId && s.artist.personId === personId && teamAgendaArtists.has(s.artistId),
       );
       const ownArtistManagement = Boolean(activeTeamId && s.artistTeamId === activeTeamId &&
         membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.artists.some(a => a.artistId === s.artistId)));
-      if (!finAllowed && !commAllowed && !prodAllowed && !artistAllowed && !ownArtistManagement) continue;
+      if (!available && !finAllowed && !commAllowed && !prodAllowed && !artistAllowed && !ownArtistManagement) continue;
 
       const latestClosure = s.financialClosures.find(c => c.teamId === finTeamId) ?? null;
 
@@ -395,24 +390,24 @@ export async function deriveNotificationCandidates(
         // Deduplica: se a pessoa é vendedora + produtora, recebe UMA ciência contextualizada!
         candidates.push({
           eventKey: `show.confirmed:${s.id}`,
-          category: prodAllowed && !finAllowed && !commAllowed ? 'PRODUCTION' : artistAllowed && !finAllowed && !commAllowed ? 'ARTIST' : 'COMMERCIAL',
-          urgency: 'info',
+          category: available || (prodAllowed && !finAllowed && !commAllowed) ? 'PRODUCTION' : artistAllowed && !finAllowed && !commAllowed ? 'ARTIST' : 'COMMERCIAL',
+          urgency: available ? 'action' : 'info',
           title: 'Show confirmado',
           contextLabel: `${s.artist.name} · ${s.title}`,
-          reason: prodAllowed
+          reason: available ? 'Produção em aberto. Assuma se você foi designado para este show.' : prodAllowed
             ? 'Apresentação confirmada e disponível para organização da Produção.'
             : 'Apresentação confirmada na agenda.',
-          actorName: deal.owner.name,
+          actorName: commAllowed ? deal.owner.name : null,
           occurredAt: s.confirmedAt ? todaySaoPaulo(s.confirmedAt) : null,
           dueDate: s.commercialDate,
-          href: prodAllowed
+          href: available ? `/producao#disponivel-${s.id}` : prodAllowed
             ? `/producao/${s.id}`
             : finAllowed
               ? `/financeiro/${s.id}`
               : commAllowed || ownArtistManagement
                 ? `/comercial/${deal.id}`
                 : `/agenda${s.commercialDate ? '?data=' + s.commercialDate : ''}`,
-          resolved: true,
+          resolved: !available,
           safeEmailSubject: 'Apresentação confirmada no Nine Shows',
           safeEmailSummary: `Há uma apresentação confirmada para "${s.artist.name}".`,
         });

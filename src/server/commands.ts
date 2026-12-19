@@ -39,6 +39,7 @@ import {
 } from './contracts';
 import {
   assignProduction,
+  claimProduction,
   deliverProduction,
   importProductionTeam,
   markProductionEntryPaid,
@@ -353,6 +354,8 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       return createUnavailability(tx, session, cmd);
     case 'unavailability.remove':
       return removeUnavailability(tx, session, cmd);
+    case 'production.claim':
+      return claimProduction(tx, session, cmd);
     case 'production.assign':
       return assignProduction(tx, session, cmd);
     case 'production.entry.save':

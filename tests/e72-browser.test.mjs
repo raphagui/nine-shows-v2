@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { artist, client, key, workspace } from '../scripts/fixture-ids.mjs';
+import { newShow, signalAndAssign, openProduction } from './show-journey.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const password = process.env.E7_FIXTURE_PASSWORD;
@@ -58,75 +58,26 @@ async function axeCheck(page) {
   );
 }
 
-async function apiCmd(page, payload) {
-  const res = await page.request.post(origin + '/api/foundation/command', {
-    headers: { origin },
-    data: payload,
-  });
-  assert.equal(res.status(), 200, await res.text());
-  return res.json();
-}
-
 test('E7.2 Produção E2E · lista, ficha R2, profissional atômico, despesa com comprovante privado, entrega, handoff Financeiro e Artista restrito', { timeout: 120000 }, async () => {
   const browser = await openBrowser();
   try {
-    // 1) Prepara um show confirmado exclusivo para o ensaio de navegador (evita interferir em fixtures)
-    const setupCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const setupPage = await setupCtx.newPage();
-    await login(setupPage, 'admin');
     const suffix = randomUUID().slice(0, 5);
-    const dealCreated = await apiCmd(setupPage, {
-      action: 'deal.create',
-      context: null,
-      teamId: workspace.nine,
-      ownerPersonId: key(100),
-      clientId: client.seller,
-      priceMode: 'INDIVIDUAL',
-      shows: [
-        {
-          artistId: artist.nine,
-          title: `Show Produção E2E ${suffix}`,
-          commercialDate: '2027-09-18',
-          clockTime: '22:00',
-          durationMinutes: 90,
-          pricingComposition: 'GLOBAL',
-          price: '14000,00',
-        },
-      ],
-    });
-    const dealDetail = await (await setupPage.request.get(`${origin}/api/foundation/deals/${dealCreated.id}`)).json();
-    const showId = dealDetail.shows[0].id;
-    await apiCmd(setupPage, {
-      action: 'evidence.signal.record',
-      context: null,
-      dealId: dealCreated.id,
-      dealRevision: dealDetail.revision,
-      requestId: `e2e-sig-${suffix}`,
-      showIds: [showId],
-      amount: '4000,00',
-      paidAt: '2026-12-12',
-    });
-    const refreshedDeal = await (await setupPage.request.get(`${origin}/api/foundation/deals/${dealCreated.id}`)).json();
-    await apiCmd(setupPage, {
-      action: 'production.assign',
-      context: null,
-      showId,
-      showRevision: refreshedDeal.shows[0].revision,
-      productionMode: 'INTERNAL',
-      productionTeamId: workspace.nine,
-      productionResponsiblePersonId: key(102),
-      financeMode: 'INTERNAL',
-      financeTeamId: workspace.nine,
-    });
-    await setupCtx.close();
+    const title = 'Show Produção E2E ' + suffix;
+    const seller = await browser.newPage();
+    const admin = await browser.newPage();
+    await login(seller, 'vendedor');
+    await newShow(seller, { title, date: '2027-09-18', time: '22:00', price: '14000,00' });
+    await login(admin, 'admin');
+    const showId = await signalAndAssign(seller, admin, title, '4000,00', '2026-12-12');
+    await seller.close();
+    await admin.close();
 
     // 2) Produtora Elisa opera a Ficha de Produção (1440px, 1024px, 390px, 320px)
     // Nota: Elisa possui vínculo em Brisa Produções (1ª alfabeticamente) e Equipe Nine; seleciona Equipe Nine.
     const prodCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await prodCtx.newPage();
     await login(page, 'segunda');
-    await apiCmd(page, { action: 'context', teamId: workspace.nine });
-    await page.goto(`${origin}/producao`);
+    await openProduction(page);
     await page.getByRole('heading', { name: 'Produção', level: 1 }).waitFor();
     await verifyLayout(page, 'Produção lista 1440');
     await axeCheck(page);
@@ -228,26 +179,9 @@ test('E7.2 Contratos R4 E2E · Ficha Comercial -> editor, cláusula + PDF privad
     const page = await sellerCtx.newPage();
     await login(page, 'vendedor');
     const suffix = randomUUID().slice(0, 5);
-    const dealCreated = await apiCmd(page, {
-      action: 'deal.create',
-      context: workspace.nine,
-      teamId: workspace.nine,
-      clientId: client.seller,
-      priceMode: 'INDIVIDUAL',
-      shows: [
-        {
-          artistId: artist.nine,
-          title: `Evento Contrato UI ${suffix}`,
-          commercialDate: '2027-10-12',
-          clockTime: '21:30',
-          durationMinutes: 90,
-          pricingComposition: 'GLOBAL',
-          price: '16000,00',
-        },
-      ],
+    const dealCreated = await newShow(page, {
+      title: 'Evento Contrato UI ' + suffix, date: '2027-10-12', time: '21:30', price: '16000,00',
     });
-
-    await page.goto(`${origin}/comercial/${dealCreated.id}`);
     await page.getByRole('link', { name: 'Gerar contrato' }).click();
     await page.waitForURL(`**/comercial/${dealCreated.id}/contrato`);
     await page.getByRole('heading', { name: /Preparar contrato/i, level: 1 }).waitFor();

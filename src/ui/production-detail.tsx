@@ -246,6 +246,17 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
   const [pending, setPending] = useState(false);
   const [dirty, setDirty] = useState(false);
 
+  function dismissDialog() {
+    if (pending) return;
+    setDirty(false);
+    setModal(null);
+  }
+
+  function closeDialog() {
+    if (pending || (dirty && !window.confirm('Descartar as alterações desta janela?'))) return;
+    dismissDialog();
+  }
+
   // Team modal states (R2 B-H06)
   const [tPersonId, setTPersonId] = useState<string | null>(null);
   const [tPersonQuery, setTPersonQuery] = useState('');
@@ -850,7 +861,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
       {/* 3 Métricas (UX-02B R2) */}
       {!detail.isArtistOnly ? (
-        <section className="summary-metrics" aria-label="Resumo financeiro de Produção">
+        <section className="summary-metrics production-totals" aria-label="Resumo financeiro de Produção">
           <div className="metric">
             <small>Equipe</small>
             <strong>{formatMoney(detail.totals.teamCents)}</strong>
@@ -906,7 +917,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
             {teamEntries.length > 0 ? (
               <div className="stack">
                 {teamEntries.map(entry => (
-                  <article key={entry.id} className="prod-entry">
+                  <article key={entry.id} className={effectiveArea === 'producao' ? 'prod-entry crew-member' : 'prod-entry'}>
                     <div className="prod-entry-head">
                       <div>
                         <strong>{entry.displayName}</strong>
@@ -919,7 +930,9 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
                     {!detail.isArtistOnly && entry.paymentDetails && (
                       <>
-                        <div className="prod-entry-meta">
+                        <details className="crew-payment" open={effectiveArea === 'financeiro'}>
+                          <summary>{entry.paymentDetails.recorded.destination ? 'Dados de pagamento' : 'Dados de pagamento pendentes'}</summary>
+                          <div className="prod-entry-meta">
                           <span>Recebedor: {entry.paymentDetails.recipientName || 'A informar'}</span>
                           {entry.paymentDetails.recorded.destination ? (
                             <span>
@@ -930,7 +943,8 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                             <span>· Dados de recebimento pendentes</span>
                           )}
                           {entry.note && <span>· Obs.: {entry.note}</span>}
-                        </div>
+                          </div>
+                        </details>
 
                         {effectiveArea === 'financeiro' && entry.paymentDetails.recorded.destination && (
                           <div className="prod-pix-row">
@@ -1014,7 +1028,9 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                               )}
                             </div>
                             {canEditCostsNow && (
-                              <div className="actions">
+                              <details className="crew-actions">
+                                <summary aria-label={`Ações de ${entry.displayName}`}>•••</summary>
+                                <div className="actions">
                                 <button type="button" className="button small" onClick={() => openTeamModal(entry)}>
                                   Editar
                                 </button>
@@ -1031,7 +1047,8 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                                     Retirar
                                   </button>
                                 )}
-                              </div>
+                                </div>
+                              </details>
                             )}
                           </div>
                         )}
@@ -1362,14 +1379,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Adicionar/Editar Profissional (UX-02B R2 B-H06) */}
       <ModalDialog
         open={modal?.kind === 'team'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title={modal?.kind === 'team' && modal.entry ? 'Editar profissional' : 'Adicionar profissional'}
         subtitle="Cadastre ou selecione quem participa da equipe do show."
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button type="submit" form="prod-team-form" className="button primary" disabled={pending}>
@@ -1577,14 +1594,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Adicionar/Editar Despesa (UX-02B R2 B-H04) */}
       <ModalDialog
         open={modal?.kind === 'expense'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title={modal?.kind === 'expense' && modal.entry ? 'Editar despesa' : 'Adicionar despesa'}
         subtitle="Registre a despesa do show e anexe o comprovante quando disponível."
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button type="submit" form="prod-expense-form" className="button primary" disabled={pending || eUploading}>
@@ -1803,14 +1820,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Retirar lançamento */}
       <ModalDialog
         open={modal?.kind === 'remove'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title="Retirar lançamento da apuração"
         subtitle={modal?.kind === 'remove' ? modal.entry.displayName : undefined}
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button type="submit" form="prod-remove-form" className="button primary" disabled={pending}>
@@ -1840,14 +1857,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Reaproveitar equipe (S58 + R2.1 B-H08) */}
       <ModalDialog
         open={modal?.kind === 'importTeam'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title="Reaproveitar equipe anterior"
         subtitle="Traz apenas os integrantes escolhidos. Despesas, comprovantes e pagamentos nunca são copiados."
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button
@@ -1931,12 +1948,12 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Entregar ao Financeiro (R2.1 B-H09 — informativo, nunca bloqueante) */}
       <ModalDialog
         open={modal?.kind === 'deliver'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title="Entregar prestação ao Financeiro"
         subtitle="O retrato entregue será preservado. Ajustes futuros ficam sob responsabilidade do Financeiro."
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Voltar
             </button>
             <button type="button" className="button primary" disabled={pending} onClick={submitDeliver}>
@@ -1971,7 +1988,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Entrega original imutável */}
       <ModalDialog
         open={modal?.kind === 'deliverySnapshot'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title="Entrega original da Produção"
         subtitle={
           detail.delivery
@@ -2008,13 +2025,13 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: exceção independente de responsabilidade do show */}
       <ModalDialog
         open={modal?.kind === 'assign'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title={assignArea === 'production' ? 'Responsabilidade de Produção' : 'Responsabilidade financeira'}
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={closeDialog}>Cancelar</button>
             <button type="submit" form="prod-assign-form" className="button primary" disabled={pending}>
               {pending ? 'Salvando…' : 'Salvar responsabilidade'}
             </button>
@@ -2035,7 +2052,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       </ModalDialog>
 
       {/* Modal: Histórico (R2.1 B-H07 — ordenado por timestamp real DESC) */}
-      <ModalDialog open={modal?.kind === 'history'} onClose={() => setModal(null)} title="Histórico da Produção" wide>
+      <ModalDialog open={modal?.kind === 'history'} onClose={dismissDialog} title="Histórico da Produção" wide>
         {detail.history.length > 0 ? (
           <div className="stack">
             {detail.history.map(item => (
@@ -2056,14 +2073,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Registrar / Corrigir pagamento (Financeiro handoff) */}
       <ModalDialog
         open={modal?.kind === 'payment'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title={modal?.kind === 'payment' && modal.payment ? 'Corrigir pagamento' : 'Registrar pagamento'}
         subtitle={modal?.kind === 'payment' ? modal.entry.displayName : undefined}
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button type="submit" form="prod-pay-form" className="button primary" disabled={pending}>
@@ -2227,14 +2244,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Desfazer anotação de pagamento */}
       <ModalDialog
         open={modal?.kind === 'voidPayment'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title="Desfazer anotação de pagamento"
         subtitle="Use apenas quando o pagamento anotado neste item não ocorreu de fato."
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button type="submit" form="prod-void-form" className="button primary" disabled={pending}>
@@ -2263,14 +2280,14 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Modal: Recurso disponibilizado (S59) */}
       <ModalDialog
         open={modal?.kind === 'resource'}
-        onClose={() => setModal(null)}
+        onClose={dismissDialog}
         title="Registrar recurso disponibilizado"
         subtitle="Adiantamentos são rastreados à parte e nunca entram na soma do custo efetivo."
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
+            <button type="button" className="button" onClick={closeDialog}>
               Cancelar
             </button>
             <button type="submit" form="prod-res-form" className="button primary" disabled={pending}>

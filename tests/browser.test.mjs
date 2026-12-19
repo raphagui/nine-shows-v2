@@ -571,7 +571,9 @@ test('E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem 
 });
 
 
-test('V80 H77-01: configuração por artista e show novo via UI; produtor assume sem comando de preparação', { timeout: 120000 }, async () => {
+for (const openTeam of [false, true]) test(openTeam
+  ? 'V81 · venda, ciência, dois produtores, disputa pela UI e revogação'
+  : 'V80 H77-01 · venda pela UI, padrão nominal e exceções independentes', { timeout: 180000 }, async () => {
   const browser = await open();
   const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const sellerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -581,6 +583,17 @@ test('V80 H77-01: configuração por artista e show novo via UI; produtor assume
   const producerPage = await producerCtx.newPage();
   const profile = origin + '/artistas/' + artist.nine;
   const original = {};
+  async function setScope(enabled) {
+    await adminPage.goto(origin + '/pessoas/' + key(104) + '?equipe=' + workspace.nine + '&funcao=PRODUCER');
+    const box = adminPage.getByRole('checkbox', { name: 'Sol da Serra' });
+    const previous = await box.isChecked();
+    if (previous !== enabled) {
+      await box.setChecked(enabled);
+      await adminPage.getByRole('button', { name: 'Salvar vínculo' }).click();
+      await adminPage.getByText('Vínculo salvo.', { exact: true }).waitFor();
+    }
+    return previous;
+  }
   async function edit(area, key) {
     const production = area === 'production';
     await adminPage.getByRole('button', { name: production ? 'Alterar produção' : 'Alterar financeiro' }).click();
@@ -597,12 +610,13 @@ test('V80 H77-01: configuração por artista e show novo via UI; produtor assume
   try {
     await login(adminPage, 'admin');
     await adminPage.goto(profile);
-    original.production = await edit('production', 'producer:' + workspace.nine + ':' + key(102));
+    original.production = await edit('production', openTeam ? 'team:' + workspace.nine : 'producer:' + workspace.nine + ':' + key(102));
     original.finance = await edit('finance', 'team:' + workspace.nine);
     await capture(adminPage, 'V80-artista-responsabilidades-1440');
     await verifyLayout(adminPage);
     await axe(adminPage);
 
+    if (openTeam) original.scope = await setScope(true);
     await login(sellerPage, 'vendedor');
     await sellerPage.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
     await sellerPage.getByRole('link', { name: '+ Novo Show' }).click();
@@ -615,7 +629,7 @@ test('V80 H77-01: configuração por artista e show novo via UI; produtor assume
     await sellerPage.locator('section[aria-labelledby="card-04"]').getByLabel('Valor total (R$)').first().fill('12345,67');
     await sellerPage.getByRole('button', { name: 'Salvar negociação' }).click();
     await sellerPage.waitForURL(/\/comercial\/[0-9a-f-]+/);
-    const id = sellerPage.url().split('/').pop();
+    const id = new URL(sellerPage.url()).pathname.split('/').pop();
     await sellerPage.getByRole('button', { name: 'Informar sinal' }).click();
     const sig = sellerPage.locator('dialog[open]');
     await sig.getByLabel(/Sol da Serra/).check();
@@ -631,10 +645,70 @@ test('V80 H77-01: configuração por artista e show novo via UI; produtor assume
     const showId = deal.shows[0].id;
 
     await login(producerPage, 'segunda');
-    if (await producerPage.locator('.context-strip strong').textContent() !== 'Nine Shows') {
+    if (await producerPage.locator('.context-strip strong').textContent() !== 'Equipe Nine') {
       await producerPage.locator('.account summary').click();
       await producerPage.getByLabel('Ambiente de trabalho').selectOption(workspace.nine);
       await producerPage.getByRole('button', { name: 'Abrir ambiente' }).click();
+      await producerPage.locator('.context-strip').getByText('Equipe Nine', { exact: true }).waitFor();
+    }
+    if (openTeam) {
+      const other = await browser.newPage({ viewport: { width: 320, height: 780 } });
+      const performer = await browser.newPage();
+      await login(other, 'producao');
+      await login(performer, 'artista');
+      const detailUrl = origin + '/api/foundation/production/' + showId;
+      const notice = async page => {
+        const response = await page.request.get(origin + '/api/foundation/notifications');
+        assert.equal(response.status(), 200);
+        return (await response.json()).items.find(n => n.eventKey === 'show.confirmed:' + showId);
+      };
+      assert.equal((await notice(performer)).resolved, true);
+      for (const page of [producerPage, other]) {
+        const item = await notice(page);
+        assert.equal(item.resolved, false);
+        assert.equal(item.href, '/producao#disponivel-' + showId);
+        assert.equal((await page.request.get(detailUrl)).status(), 404);
+        await page.goto(origin + '/notificacoes');
+        await page.locator('a[href="' + item.href + '"]').first().click();
+        await page.locator('#disponivel-' + showId).waitFor();
+        await verifyLayout(page);
+      }
+      await capture(other, 'V81-aberta-320');
+      const claim = async page => {
+        const response = page.waitForResponse(r => r.url().endsWith('/api/foundation/command') && r.request().postDataJSON().action === 'production.claim');
+        await page.locator('#disponivel-' + showId).getByRole('button', { name: 'Assumir produção' }).click();
+        return (await response).status();
+      };
+      const statuses = await Promise.all([claim(producerPage), claim(other)]);
+      assert.deepEqual([...statuses].sort(), [200, 409]);
+      const winner = statuses[0] === 200 ? producerPage : other;
+      const loser = winner === other ? producerPage : other;
+      await winner.getByRole('button', { name: 'Adicionar profissional' }).waitFor();
+      await loser.getByRole('alert').filter({ hasText: 'situação do show mudou' }).waitFor();
+      await capture(winner, 'V81-assumida');
+      const assigned = await (await winner.request.get(detailUrl)).json();
+      assert.equal(assigned.productionResponsiblePersonId, winner === other ? key(104) : key(102));
+      assert.equal(assigned.financeTeamId, workspace.nine);
+      assert.equal((await notice(winner)).resolved, true);
+      assert.equal((await loser.request.get(detailUrl)).status(), 404);
+      await adminPage.goto(origin + '/producao/' + showId);
+      await adminPage.getByRole('button', { name: 'Alterar produção' }).click();
+      const modal = adminPage.locator('dialog[open]');
+      await modal.getByLabel('Produtor ou equipe responsável').selectOption('team:' + workspace.nine);
+      await modal.getByRole('button', { name: 'Salvar responsabilidade' }).click();
+      await modal.waitFor({ state: 'detached' });
+      await other.goto(origin + '/producao');
+      await other.locator('#disponivel-' + showId).waitFor();
+      await setScope(false);
+      assert.equal(await claim(other), 403);
+      assert.equal(await notice(other), undefined);
+      assert.equal((await other.request.get(detailUrl)).status(), 404);
+      await other.reload();
+      assert.equal(await other.locator('#disponivel-' + showId).count(), 0);
+      await sellerPage.getByRole('link', { name: 'Gerar contrato' }).click();
+      await sellerPage.getByLabel('Revisão da minuta').waitFor();
+      await capture(sellerPage, 'V81-minuta-390');
+      return;
     }
     await producerPage.goto(origin + '/producao/' + showId);
     const prodResponse = await producerPage.request.get(origin + '/api/foundation/production/' + showId);
@@ -682,6 +756,111 @@ test('V80 H77-01: configuração por artista e show novo via UI; produtor assume
       await adminPage.goto(profile);
       if (original.production) await edit('production', original.production);
       if (original.finance) await edit('finance', original.finance);
+      if (original.scope !== undefined) await setScope(original.scope);
     } finally { await browser.close(); }
   }
+});
+
+test('V81 · pacote misto, artista externo vendido pela Nine e venda externa pelo Novo Show', { timeout: 150000 }, async () => {
+  const browser = await open();
+  try {
+    const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const outside = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const manager = await browser.newPage({ viewport: { width: 1024, height: 700 } });
+    await login(admin, 'admin');
+    await login(outside, 'ext-vendas');
+    await login(manager, 'externo');
+
+    for (const [page, ids, day] of [
+      [admin, [artist.nine, artist.external], '12'],
+      [admin, [artist.external], '13'],
+      [outside, [artist.external], '14'],
+    ]) {
+      const title = 'Encontro das Marés ' + randomUUID().slice(0, 6);
+      await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+      await page.getByRole('link', { name: '+ Novo Show' }).click();
+      await page.getByLabel('Artista da negociação').waitFor();
+      assert.equal(await page.getByLabel('Equipe do acordo').isVisible(), false);
+      if (ids.length > 1) {
+        for (const width of [1440, 1024, 390, 320]) {
+          await page.setViewportSize({ width, height: 900 });
+          await verifyLayout(page);
+          await capture(page, 'V81-admin-novo-' + width);
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+      await page.getByLabel('Artista da negociação').selectOption(ids[0]);
+      if (ids.length > 1) await page.getByLabel('Adicionar outro artista').selectOption(ids[1]);
+      await page.getByLabel('Nome do evento *').fill(title);
+      await page.getByRole('button', { name: '+ Novo cliente' }).click();
+      const modal = page.locator('dialog[open]');
+      await modal.getByLabel('Nome ou razão social *').fill('Associação ' + title);
+      await modal.getByRole('button', { name: 'Salvar e selecionar cliente' }).click();
+      await modal.waitFor({ state: 'detached' });
+      assert.equal(await page.getByLabel('Nome do evento *').inputValue(), title);
+      if (ids.length > 1) await page.getByLabel(/Valor individual por artista/).check();
+      for (const [index, id] of ids.entries()) {
+        const timing = page.locator('section[aria-labelledby="card-03"]');
+        await timing.locator('input[type="date"]').nth(index).fill('2028-03-' + day);
+        await timing.locator('input[placeholder="A definir"]').nth(index).fill(index ? '22:00' : '20:00');
+        await page.locator('section[aria-labelledby="card-04"]').getByLabel('Valor total (R$)').nth(index)
+          .fill(id === artist.nine ? '9000,00' : '6000,00');
+      }
+      await page.getByRole('button', { name: 'Salvar negociação' }).click();
+      await page.waitForURL(/\/comercial\/[0-9a-f-]+/);
+      const dealUrl = origin + '/api/foundation/deals/' + new URL(page.url()).pathname.split('/').pop();
+      await page.getByRole('button', { name: 'Informar sinal' }).click();
+      await modal.getByLabel(/Maré Alta/).check();
+      if (ids.length > 1) await modal.getByLabel(/Sol da Serra/).check();
+      await modal.getByLabel('Valor do sinal ocorrido (R$) *').fill('1000,00');
+      await modal.getByRole('button', { name: 'Registrar sinal' }).click();
+      await modal.waitFor({ state: 'detached' });
+      const deal = await (await page.request.get(dealUrl)).json();
+      assert.equal(deal.commercialOrigin, page === admin ? 'NINE' : 'EXTERNAL_TEAM');
+      assert.equal(deal.teamId, page === admin ? workspace.nine : workspace.external);
+      assert.equal(deal.shows.length, ids.length);
+      assert(deal.shows.every(s => s.confirmed));
+      assert.equal(deal.shows.find(s => s.artistId === artist.external).artistTeamId, workspace.external);
+      const partner = await (await manager.request.get(dealUrl)).json();
+      assert.deepEqual(partner.shows.map(s => s.artistId), [artist.external]);
+      if (ids.length > 1) {
+        assert.equal(partner.fullDealVisible, false);
+        assert(!JSON.stringify(partner).includes('Sol da Serra'));
+      }
+      await manager.goto(page.url());
+      await verifyLayout(manager);
+      await capture(manager, 'V81-gestao-' + day);
+      if (day === '13') {
+        await page.getByRole('link', { name: 'Gerar contrato' }).click();
+        await page.getByLabel('Revisão da minuta').waitFor();
+        await page.getByRole('button', { name: '+ Adicionar texto livre' }).click();
+        await page.getByLabel('Título da condição').fill('Recepção');
+        await page.getByLabel('Texto da condição').fill('Entrada pelo portão azul.');
+        await page.getByRole('button', { name: 'Aplicar condição' }).click();
+        const popup = page.waitForEvent('popup');
+        await page.getByRole('link', { name: 'Completar cadastro' }).click();
+        const clientPage = await popup;
+        await clientPage.locator('summary').filter({ hasText: /^Documento$/ }).click();
+        await clientPage.getByLabel('Tipo de documento').fill('Registro de ensaio');
+        await clientPage.getByLabel('Número do documento').fill('FICTICIO-81');
+        await clientPage.getByRole('button', { name: 'Salvar alterações' }).click();
+        await clientPage.getByText('FICTICIO-81', { exact: false }).first().waitFor();
+        await clientPage.close();
+        await page.getByRole('button', { name: 'Salvar e atualizar dados' }).click();
+        await page.getByText('Rascunho atualizado. Confira a prévia.').waitFor();
+        assert.equal(await page.getByText(/Documento do contratante, se aplicável/).count(), 0);
+        await page.getByRole('button', { name: 'Emitir versão (PDF)' }).click();
+        await page.getByText(/Versão v1 emitida em PDF privado/i).waitFor();
+        const href = await page.getByRole('link', { name: 'Baixar PDF', exact: true }).first().getAttribute('href');
+        assert(href?.startsWith('/api/foundation/documents/'));
+        const pdf = await page.request.get(origin + href);
+        assert.equal(pdf.status(), 200);
+        // O gerador usa escapes octais nos literais WinAnsi do PDF.
+        const text = (await pdf.body()).toString('latin1').replace(/\\([0-7]{3})/g,
+          (_, octal) => String.fromCharCode(parseInt(octal, 8)));
+        assert.match(text, /FICTICIO-81/);
+        assert.match(text, /Entrada pelo portão azul/);
+      }
+    }
+  } finally { await browser.close(); }
 });

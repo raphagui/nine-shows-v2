@@ -274,6 +274,11 @@ export const command = z.discriminatedUnion('action', [
 
   // E7.2 · Produção (UX-02B R2/R2.1, D06, PF01-PF04)
   z.strictObject({
+    ...action('production.claim'), ...context,
+    showId: id,
+    showRevision: z.number().int().nonnegative(),
+  }),
+  z.strictObject({
     ...action('production.assign'), ...context,
     showId: id,
     showRevision: z.number().int().nonnegative(),

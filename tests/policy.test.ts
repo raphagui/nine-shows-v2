@@ -6,6 +6,7 @@ import {
   artistsForAction,
   canActOnArtist,
   canAssignProduction,
+  canClaimProduction,
   canDeliverShowProduction,
   canEditShowFinanceHandoff,
   canEditShowLocal,
@@ -156,6 +157,23 @@ test('E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, 
     productionResponsiblePersonId: 'prod-a', financeMode: 'INTERNAL', financeTeamId: 'nine',
   };
 
+  const open = { ...show, productionResponsiblePersonId: null };
+  for (const producer of [producerA, producerB]) {
+    assert.equal(canClaimProduction(producer, 'nine', open, []), true);
+    assert.equal(canOpenShowProduction(producer, 'nine', open), false);
+    assert.equal(canClaimProduction(producer, 'nine', show, []), false);
+    assert.equal(canClaimProduction(producer, 'nine', open, [{ teamId: 'nine' }]), false);
+    assert.equal(canClaimProduction(producer, 'nine', { ...open, confirmed: false }, []), false);
+    assert.equal(canClaimProduction(producer, 'nine', { ...open, productionTeamId: 'external' }, []), false);
+    assert.equal(canClaimProduction(producer, 'nine', { ...open, artistId: 'other' }, []), false);
+    assert.equal(canClaimProduction({ ...producer, active: false }, 'nine', open, []), false);
+    for (const phase of ['POSTPONED', 'CANCELED', 'EXPIRED', 'HISTORICAL'] as const) {
+      assert.equal(canClaimProduction(producer, 'nine', { ...open, phase }, []), false);
+    }
+  }
+  for (const other of [artistUser, financeUser, managerUser]) {
+    assert.equal(canClaimProduction(other, 'nine', open, []), false);
+  }
   assert.equal(canOpenShowProduction(producerA, 'nine', show), true);
   assert.equal(canEditShowProduction(producerA, 'nine', show, false), true);
   assert.equal(canEditShowProduction(producerA, 'nine', show, true), false);

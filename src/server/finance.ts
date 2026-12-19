@@ -170,9 +170,9 @@ function slugifyFile(text: string): string {
   return (norm || 'demonstrativo').slice(0, 48);
 }
 
-async function loadShowFullFinance(tx: Tx, showId: string) {
-  return tx.show.findFirst({
-    where: { id: showId, deal: { team: participant } },
+async function loadFinanceBatch(tx: Tx, ids: string[]) {
+  return tx.show.findMany({
+    where: { id: { in: ids }, deal: { team: participant } },
     include: {
       artist: {
         include: {
@@ -287,7 +287,25 @@ async function loadShowFullFinance(tx: Tx, showId: string) {
   });
 }
 
-type FullFinanceShow = NonNullable<Awaited<ReturnType<typeof loadShowFullFinance>>>;
+type FullFinanceShow = Awaited<ReturnType<typeof loadFinanceBatch>>[number];
+
+async function loadShowFullFinance(tx: Tx, showId: string) {
+  return (await loadFinanceBatch(tx, [showId]))[0] ?? null;
+}
+
+// Carregar as relações em lotes após a autorização. IN não garante a ordem do calendário.
+async function* financeShowsInOrder(tx: Tx, ids: string[]) {
+  const size = 64;
+  for (let start = 0; start < ids.length; start += size) {
+    const batch = ids.slice(start, start + size);
+    const rows = await loadFinanceBatch(tx, batch);
+    const byId = new Map(rows.map(row => [row.id, row]));
+    for (const id of batch) {
+      const show = byId.get(id);
+      if (show) yield show;
+    }
+  }
+}
 
 function resolveShowFinanceTeamId(show: {
   financeMode: ProductionMode;
@@ -953,7 +971,6 @@ export async function listFinanceShows(
       deal: { select: { teamId: true } },
     },
     orderBy: [{ commercialDate: 'asc' }, { id: 'asc' }],
-    take: 250,
   });
 
   const authorizedIds: string[] = [];
@@ -974,9 +991,7 @@ export async function listFinanceShows(
   const items = [];
   const artistMap = new Map<string, string>();
 
-  for (const showId of authorizedIds) {
-    const full = await loadShowFullFinance(tx, showId);
-    if (!full) continue;
+  for await (const full of financeShowsInOrder(tx, authorizedIds)) {
     const operatingTeamId = resolveOperatingTeamId(session, full);
     const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
     artistMap.set(full.artistId, full.artist.name);
@@ -1027,7 +1042,7 @@ export async function listFinanceShows(
       artistId: full.artistId,
       artistName: full.artist.name,
       title: full.title,
-      clientName: full.deal.client.name,
+      clientName: canViewAllDealShowsFinance(session, full, today) ? full.deal.client.name : 'Contratante restrito ao acordo',
       commercialDate: full.commercialDate,
       city: full.city ?? full.venue?.city ?? null,
       region: full.region ?? full.venue?.region ?? null,
@@ -1223,7 +1238,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     artistId: full.artistId,
     artistName: full.artist.name,
     title: full.title,
-    clientName: full.deal.client.name,
+    clientName: canViewAllShows ? full.deal.client.name : 'Contratante restrito ao acordo',
     commercialDate: full.commercialDate,
     clockTime: full.clockTime,
     overnight: full.overnight,
@@ -1582,7 +1597,6 @@ export async function listTeamFees(
     },
     select: { id: true },
     orderBy: [{ commercialDate: 'asc' }, { id: 'asc' }],
-    take: 250,
   });
 
   let totalDueCents = 0n;
@@ -1591,9 +1605,7 @@ export async function listTeamFees(
   let totalPendingCents = 0n;
   const rows = [];
 
-  for (const s of shows) {
-    const full = await loadShowFullFinance(tx, s.id);
-    if (!full) continue;
+  for await (const full of financeShowsInOrder(tx, shows.map(s => s.id))) {
     const st = await computeShowContextState(tx, full, nineTeamId, nineTeamId);
     if (!st.isExternalManaged && !st.teamFeeSummary.applicable) continue;
     const tf = st.teamFeeSummary;

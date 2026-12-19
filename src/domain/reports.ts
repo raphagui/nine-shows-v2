@@ -1,5 +1,17 @@
 import { addCivilDays, formatCents, isCivilDate } from './commercial';
 
+// D07.4 · uma mesma base para o ticket e o ranking, sem importar termos de outro livro.
+export function reportCache(
+  show: { pricingComposition: string | null; feeCents: bigint | null },
+  gross: bigint | null,
+  terms?: { compositionMode: string | null; baseFeeCents: bigint | null } | null,
+): bigint | null {
+  const composition = terms?.compositionMode ?? show.pricingComposition;
+  if (composition === 'FEE' || composition === 'CLIENT_LOGISTICS') return gross;
+  if (terms?.compositionMode) return terms.baseFeeCents;
+  return composition === 'BREAKDOWN' || gross !== null ? show.feeCents : null;
+}
+
 export type ReportViewMode = 'admin' | 'team' | 'seller' | 'artist' | 'producer';
 export type ReportScopeFilter = 'full' | 'all' | 'external_intermediated' | 'external_accompanied' | 'own';
 export type ReportTab = 'overview' | 'commercial' | 'artists' | 'finance' | 'costs' | 'commissions';

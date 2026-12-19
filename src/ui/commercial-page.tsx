@@ -50,7 +50,7 @@ export async function CommercialPage({
         <Back href="/comercial">Comercial</Back>
         <Heading
           title="Novo Show"
-          detail="Monte a negociação em 5 etapas claras. A confirmação acontece depois, por sinal ou contrato assinado."
+          detail="Registre o que já está combinado. Complete os demais dados quando precisar."
           category="Comercial"
         />
         <NewShowForm
