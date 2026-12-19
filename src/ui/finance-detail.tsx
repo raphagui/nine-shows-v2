@@ -130,7 +130,24 @@ export function FinanceDetail({
     }
   }, [modal]);
 
+  const [modalDirty, setModalDirty] = useState(false);
+  useEffect(() => {
+    if (!modal || !modalDirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [modal, modalDirty]);
+
+  function requestClose() {
+    if (busy || (modalDirty && !window.confirm('Descartar as alterações desta janela?'))) return;
+    setModal(null);
+  }
+
   function openModal(next: ActiveModal) {
+    setModalDirty(false);
     setFeedback(null);
     setFNote('');
     setFReason('');
@@ -1190,7 +1207,7 @@ export function FinanceDetail({
         </aside>
       </div>
 
-      {/* NATIVE <dialog> MODAL — PF-H07 proteção contra clique acidental fora (closedby="none") */}
+      {/* NATIVE <dialog> MODAL — PF-H07 proteção contra clique acidental fora (closedby="closerequest") */}
       <dialog
         ref={dialogRef}
         id={dialogId}
@@ -1198,12 +1215,12 @@ export function FinanceDetail({
         aria-labelledby={`${dialogId}-title`}
         onCancel={e => {
           e.preventDefault();
-          setModal(null);
+          requestClose();
         }}
-        {...({ closedby: 'none' } as Record<string, string>)}
+        {...({ closedby: 'closerequest' } as Record<string, string>)}
       >
         {modal && (
-          <form onSubmit={handleModalSubmit} className="stack">
+          <form onChangeCapture={() => setModalDirty(true)} onSubmit={handleModalSubmit} className="stack">
             <div className="section-head">
               <h2 id={`${dialogId}-title`}>
                 {modal.kind === 'receipt' && `Registrar ${RECEIPT_KIND_LABELS[modal.mode]}`}
@@ -1219,7 +1236,7 @@ export function FinanceDetail({
                 {modal.kind === 'teamFeeEntry' && 'Registrar pagamento da Taxa Nine Shows'}
                 {modal.kind === 'openReview' && 'Abrir revisão contextual pós-fechamento'}
               </h2>
-              <button type="button" className="button quiet small" onClick={() => setModal(null)}>
+              <button type="button" className="button quiet small" onClick={requestClose}>
                 Fechar
               </button>
             </div>
@@ -1596,7 +1613,7 @@ export function FinanceDetail({
             )}
 
             <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="button quiet" onClick={() => setModal(null)}>
+              <button type="button" className="button quiet" onClick={requestClose}>
                 Cancelar
               </button>
               <button type="submit" className="button" disabled={busy}>

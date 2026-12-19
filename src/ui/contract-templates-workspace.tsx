@@ -420,9 +420,9 @@ export function ContractTemplatesWorkspace({
         title={clauseModal?.index === null ? 'Adicionar condição ao modelo' : 'Editar condição do modelo'}
         editable
         dirty={Boolean(cTitle || cBody)}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setClauseModal(null)}>
+            <button type="button" className="button" onClick={requestClose}>
               Cancelar
             </button>
             <button type="submit" form="tpl-clause-form" className="button primary">

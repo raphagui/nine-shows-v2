@@ -1085,9 +1085,9 @@ export function ContractEditor({ initialData, context }: Props) {
         title={clauseModal?.index === null ? 'Adicionar condição livre' : 'Editar condição'}
         editable
         dirty={Boolean(cTitle || cBody)}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setClauseModal(null)}>
+            <button type="button" className="button" onClick={requestClose}>
               Cancelar
             </button>
             <button type="submit" form="con-clause-form" className="button primary">
@@ -1139,9 +1139,9 @@ export function ContractEditor({ initialData, context }: Props) {
         subtitle="Cria um modelo reutilizável na biblioteca da organização sem alterar este contrato."
         editable
         dirty={Boolean(mName || mReviewed)}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setSaveModelOpen(false)}>
+            <button type="button" className="button" onClick={requestClose}>
               Cancelar
             </button>
             <button type="submit" form="con-save-model-form" className="button primary" disabled={pending}>
@@ -1209,9 +1209,9 @@ export function ContractEditor({ initialData, context }: Props) {
         subtitle="Apenas informativo. Enviar a minuta não confirma o show."
         editable
         dirty={Boolean(sendNote)}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setSendModalVersion(null)}>
+            <button type="button" className="button" onClick={requestClose}>
               Cancelar
             </button>
             <button type="submit" form="con-send-form" className="button primary" disabled={pending}>

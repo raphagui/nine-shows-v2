@@ -1646,9 +1646,9 @@ export function DealDetail({
         subtitle={modal?.kind === 'schedule' ? modal.show.artistName : undefined}
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-schedule" className="button primary" disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar agenda'}
             </button>
@@ -1715,9 +1715,9 @@ export function DealDetail({
         subtitle={modal?.kind === 'location' ? modal.show.artistName : undefined}
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-location" className="button primary" disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar local'}
             </button>
@@ -1760,9 +1760,9 @@ export function DealDetail({
         title="Editar nome do evento"
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-identity" className="button primary" disabled={busy}>Salvar</button>
           </>
         }
@@ -1792,9 +1792,9 @@ export function DealDetail({
         subtitle={modal?.kind === 'phase' ? `${modal.show.artistName} · ${modal.show.title}` : undefined}
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button
               type="submit"
               form="m-phase"
@@ -1852,9 +1852,9 @@ export function DealDetail({
         title="Incluir apresentação no acordo"
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-include" className="button primary" disabled={busy}>Incluir</button>
           </>
         }
@@ -1895,9 +1895,9 @@ export function DealDetail({
         editable
         dirty={dirty}
         wide
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-neg" className="button primary" disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar negociação'}
             </button>
@@ -2067,9 +2067,9 @@ export function DealDetail({
         subtitle="Detalhe cachê e/ou logística conhecidos sem alterar o valor total combinado."
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-partial" className="button primary" disabled={busy}>Salvar composição</button>
           </>
         }
@@ -2091,9 +2091,9 @@ export function DealDetail({
         subtitle="Informe valores explicitamente combinados por artista sem criar rateio automático."
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-pacts" className="button primary" disabled={busy}>Salvar pactos</button>
           </>
         }
@@ -2123,9 +2123,9 @@ export function DealDetail({
         editable
         dirty={dirty}
         wide
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-inst" className="button primary" disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar parcelas'}
             </button>
@@ -2208,9 +2208,9 @@ export function DealDetail({
         editable
         dirty={dirty}
         wide
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-cond" className="button primary" disabled={busy}>Salvar condições</button>
           </>
         }
@@ -2269,9 +2269,9 @@ export function DealDetail({
         subtitle="Preserva o identificador da negociação e o cliente registrado em sinais e contratos anteriores."
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-client" className="button primary" disabled={busy}>Substituir cliente</button>
           </>
         }
@@ -2300,9 +2300,9 @@ export function DealDetail({
         editable
         dirty={dirty}
         wide
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-signal" className="button primary" disabled={busy}>
               {busy ? 'Registrando sinal…' : 'Registrar sinal'}
             </button>
@@ -2373,9 +2373,9 @@ export function DealDetail({
         subtitle="Estende o escopo do sinal já registrado sem duplicar valores nem criar novo pagamento."
         editable
         dirty={dirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-extend" className="button primary" disabled={busy}>
               {busy ? 'Estendendo…' : 'Confirmar extensão'}
             </button>
@@ -2410,9 +2410,9 @@ export function DealDetail({
         editable
         dirty={dirty}
         wide
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="m-contract" className="button primary" disabled={busy}>
               {busy ? 'Enviando contrato…' : 'Salvar contrato assinado'}
             </button>

@@ -10,7 +10,7 @@ type Props = {
   editable?: boolean;
   dirty?: boolean;
   wide?: boolean;
-  footer?: ReactNode;
+  footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   children: ReactNode;
 };
 
@@ -29,20 +29,28 @@ export function ModalDialog({
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open || !editable || !dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [open, editable, dirty]);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open) {
-      if (!dialog.open) {
-        returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        dialog.setAttribute('closedby', editable ? 'none' : 'any');
-        dialog.showModal();
-      }
-    } else if (dialog.open) {
-      dialog.close();
-      returnFocusRef.current?.focus();
+    if (open && !dialog.open) {
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dialog.setAttribute('closedby', editable ? 'closerequest' : 'any');
+      dialog.showModal();
+      return () => {
+        if (dialog.open) dialog.close();
+        if (opener?.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true });
+      };
     }
   }, [open, editable]);
 
@@ -91,7 +99,7 @@ export function ModalDialog({
           </button>
         </header>
         <div className="h-modalbody">{children}</div>
-        {footer && <footer className="h-modalfoot">{footer}</footer>}
+        {footer && <footer className="h-modalfoot">{typeof footer === 'function' ? footer(requestClose) : footer}</footer>}
       </div>
     </dialog>
   );

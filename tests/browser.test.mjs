@@ -316,7 +316,15 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     // + Novo cliente contextual sem recarregar nem perder rascunho
     await page.getByRole('button', { name: '+ Novo cliente' }).click();
     const clientDialog = page.locator('dialog[open]');
-    await clientDialog.getByLabel('Nome ou razão social *').fill(inlineClientName);
+    const clientName = clientDialog.getByLabel('Nome ou razão social *');
+    await clientName.fill('Cadastro descartável');
+    page.once('dialog', prompt => prompt.accept());
+    await clientDialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await clientDialog.waitFor({ state: 'detached' });
+    assert.equal(await page.getByLabel('Nome do evento *').inputValue(), eventName);
+    await page.getByRole('button', { name: '+ Novo cliente' }).click();
+    assert.equal(await clientName.inputValue(), '');
+    await clientName.fill(inlineClientName);
     await clientDialog.getByLabel('Cidade').fill('Curitiba');
     await clientDialog.getByRole('button', { name: 'Salvar e selecionar cliente' }).click();
     await clientDialog.waitFor({ state: 'detached' });
@@ -386,6 +394,18 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     await page.mouse.click(5, 5);
     assert.equal(await negDialog.isVisible(), true, 'PF-H07: modal editável não deve fechar no clique do backdrop');
     assert.equal(await bandaInput.inputValue(), '10000,00');
+    for (const close of [
+      () => negDialog.getByRole('button', { name: 'Cancelar', exact: true }).click(),
+      () => page.keyboard.press('Escape'),
+    ]) {
+      const question = page.waitForEvent('dialog');
+      const closing = close();
+      const prompt = await question;
+      assert.match(prompt.message(), /Descartar/);
+      await prompt.dismiss();
+      await closing;
+      assert.equal(await bandaInput.inputValue(), '10000,00');
+    }
     page.once('dialog', d => d.accept());
     await negDialog.getByRole('button', { name: 'Fechar janela' }).click();
     await negDialog.waitFor({ state: 'detached' });

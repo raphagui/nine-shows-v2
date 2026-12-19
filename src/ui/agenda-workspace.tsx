@@ -767,9 +767,9 @@ export function AgendaWorkspace({
         subtitle="Bloqueia novas confirmações na data e exibe aviso para o comercial sem expor o motivo."
         editable
         dirty={unavailDirty}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setUnavailOpen(false)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="unavail-form" className="button primary" disabled={unavailPending}>
               {unavailPending ? 'Salvando…' : 'Registrar indisponibilidade'}
             </button>

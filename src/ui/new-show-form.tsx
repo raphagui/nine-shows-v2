@@ -407,6 +407,17 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
     setDirty(true);
   }
 
+  function resetClientModal() {
+    setClientModalOpen(false);
+    setNcName('');
+    setNcPhone('');
+    setNcEmail('');
+    setNcCity('');
+    setNcRegion('');
+    setClientAddress(emptyAddress());
+    setNcDocumentType(''); setNcDocumentNumber(''); setNcDocumentCountry('');
+  }
+
   async function createInlineClient(event: FormEvent) {
     event.preventDefault();
     if (!teamId) { setNcError('Selecione a equipe responsável antes de cadastrar o cliente.'); return; }
@@ -459,19 +470,20 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       setClients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
       setClientId(created.id);
       setDirty(true);
-      setClientModalOpen(false);
-      setNcName('');
-      setNcPhone('');
-      setNcEmail('');
-      setNcCity('');
-      setNcRegion('');
-      setClientAddress(emptyAddress());
-      setNcDocumentType(''); setNcDocumentNumber(''); setNcDocumentCountry('');
+      resetClientModal();
     } catch (err) {
       setNcError(err instanceof Error ? err.message : 'Não foi possível cadastrar o cliente.');
     } finally {
       setNcPending(false);
     }
+  }
+
+  function resetVenueModal() {
+    setVenueModalOpen(false);
+    setNvName('');
+    setNvCity('');
+    setNvRegion('');
+    setVenueAddress(emptyAddress());
   }
 
   async function createInlineVenue(event: FormEvent) {
@@ -508,11 +520,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       setRegion(created.region ?? '');
       setCountry(created.country ?? '');
       setDirty(true);
-      setVenueModalOpen(false);
-      setNvName('');
-      setNvCity('');
-      setNvRegion('');
-      setVenueAddress(emptyAddress());
+      resetVenueModal();
     } catch (err) {
       setNvError(err instanceof Error ? err.message : 'Não foi possível cadastrar o local.');
     } finally {
@@ -1353,14 +1361,14 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       {/* Contextual Modal: + Novo cliente (preserves draft!) */}
       <ModalDialog
         open={clientModalOpen}
-        onClose={() => setClientModalOpen(false)}
+        onClose={() => { if (!ncPending) resetClientModal(); }}
         title="Novo cliente"
         subtitle="O cliente será salvo na sua carteira e selecionado automaticamente nesta negociação."
         editable
         dirty={Boolean(ncName || ncPhone || ncEmail || ncCity || ncRegion || ncDocumentType || ncDocumentNumber || ncDocumentCountry || addressDirty(clientAddress))}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setClientModalOpen(false)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="inline-client-form" className="button primary" disabled={ncPending}>
               {ncPending ? 'Salvando…' : 'Salvar e selecionar cliente'}
             </button>
@@ -1403,14 +1411,14 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
       {/* Contextual Modal: + Novo local (preserves draft!) */}
       <ModalDialog
         open={venueModalOpen}
-        onClose={() => setVenueModalOpen(false)}
+        onClose={() => { if (!nvPending) resetVenueModal(); }}
         title="Novo local"
         subtitle="O local será salvo no cadastro compartilhado e vinculado automaticamente a este show."
         editable
         dirty={Boolean(nvName || nvCity || nvRegion || addressDirty(venueAddress))}
-        footer={
+        footer={requestClose =>
           <>
-            <button type="button" className="button" onClick={() => setVenueModalOpen(false)}>Cancelar</button>
+            <button type="button" className="button" onClick={requestClose}>Cancelar</button>
             <button type="submit" form="inline-venue-form" className="button primary" disabled={nvPending}>
               {nvPending ? 'Salvando…' : 'Salvar e selecionar local'}
             </button>

@@ -118,6 +118,13 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     await dlg.waitFor();
     await dlg.getByLabel('Fee Nine (%)').fill('5');
     await dlg.getByLabel('Comissão (%)').fill('5');
+    const discard = page.waitForEvent('dialog');
+    const cancel = dlg.getByRole('button', { name: 'Cancelar' }).click();
+    const question = await discard;
+    assert.match(question.message(), /Descartar/);
+    await question.dismiss();
+    await cancel;
+    assert.equal(await dlg.getByLabel('Comissão (%)').inputValue(), '5');
     await dlg.getByRole('button', { name: 'Confirmar' }).click();
     await page.getByText(/Condições econômicas do Show atualizadas/).waitFor();
 
