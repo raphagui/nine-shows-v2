@@ -164,6 +164,7 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     await page.getByText(/Parcela 2 marcada como recebida/).waitFor();
 
     // Paga custo da Produção (300,00) via modal nativo <dialog>
+    await page.getByRole('tab', { name: 'Pagamentos', exact: true }).click();
     await page.getByRole('button', { name: 'Pagar', exact: true }).click();
     const dlg = page.locator('dialog[open]');
     await dlg.waitFor();
@@ -224,6 +225,8 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
       await mPage.getByRole('heading', { name: showTitle }).waitFor();
       await checkAccessibilityAndLayout(mPage, `E73 Financeiro show ${w}px`);
       if (shotShow) await shot(mPage, shotShow);
+      await mPage.getByRole('tab', { name: 'Pagamentos', exact: true }).click();
+      await checkAccessibilityAndLayout(mPage, `V80 Financeiro pagamentos ${w}px`);
       await mCtx.close();
     }
   } finally {

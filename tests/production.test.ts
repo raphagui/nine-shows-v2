@@ -124,3 +124,27 @@ test('UX-02B R2.1 B-H09 · conferência pré-entrega informativa e resolução d
   assert.equal(resolveProductionStatus('EXTERNAL', false).label, 'Produção externa');
   assert.equal(resolveProductionStatus('UNASSIGNED', false).label, 'A definir');
 });
+
+test('V80 H77-01: padrões explícitos independentes por artista, sem atribuição alfabética ou ampliação de escopo', async () => {
+  const { materializeArtistResponsibilities, canChangeResponsibilityTeam, isValidResponsibilityChoice } = await import('../src/domain/responsibilities');
+  const teams = [{ id: 'external', organizationName: 'Brisa' }, { id: 'nine', organizationName: 'Nine' }];
+  const defaults = { defaultProductionMode: 'INTERNAL' as const, defaultProductionTeamId: 'nine', defaultProducerPersonId: 'p1', defaultFinanceMode: 'EXTERNAL' as const, defaultFinanceTeamId: 'external', defaultResponsibilityRevision: 2 };
+  const producers = [{ personId: 'p1', teamId: 'nine', artistId: 'a' }];
+  assert.deepEqual(materializeArtistResponsibilities('a', defaults, teams, producers), {
+    productionMode: 'INTERNAL', productionTeamId: 'nine', productionResponsiblePersonId: 'p1', financeMode: 'EXTERNAL', financeTeamId: 'external',
+  });
+  assert.equal(materializeArtistResponsibilities('b', defaults, teams, producers).productionResponsiblePersonId, null);
+  assert.equal(materializeArtistResponsibilities('a', defaults, teams, []).productionTeamId, 'nine');
+  assert.equal(materializeArtistResponsibilities('a', defaults, teams, []).productionResponsiblePersonId, null);
+  const removed = materializeArtistResponsibilities('a', defaults, teams.slice(0, 1), producers);
+  assert.equal(removed.productionMode, 'UNASSIGNED');
+  assert.equal(removed.productionTeamId, null);
+  assert.equal(removed.financeTeamId, 'external');
+  assert.equal(isValidResponsibilityChoice({ mode: 'INTERNAL', teamId: 'external' }, teams), false);
+  assert.equal(isValidResponsibilityChoice({ mode: 'EXTERNAL', teamId: null }, teams), false);
+  assert.equal(isValidResponsibilityChoice({ mode: 'NONE', teamId: null }, teams), true);
+  assert.equal(canChangeResponsibilityTeam(false, 'external', 'nine', 'external'), false);
+  assert.equal(canChangeResponsibilityTeam(false, 'external', 'external', 'nine'), false);
+  assert.equal(canChangeResponsibilityTeam(false, 'external', 'external', null), true);
+  assert.equal(canChangeResponsibilityTeam(true, null, 'nine', 'external'), true);
+});

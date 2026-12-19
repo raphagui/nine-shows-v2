@@ -4,6 +4,7 @@ import { contextAllowed } from '@/domain/policy';
 import { Prisma } from '../generated/prisma/client';
 import { requireArea, requireSession, type Session } from './access';
 import { withAuthority } from './authority';
+import { updateArtistResponsibilities } from './responsibilities';
 import { artistScope, clientScope, participant, venueScope } from './catalog';
 import {
   createDeal,
@@ -314,6 +315,8 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       }
       return { id: current.id };
     }
+    case 'artist.responsibilities.update':
+      return updateArtistResponsibilities(tx, session, cmd);
     case 'artist.commercial.update':
       return updateArtistCommercial(tx, session, cmd);
     case 'deal.create':

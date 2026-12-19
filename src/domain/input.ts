@@ -127,6 +127,12 @@ export const command = z.discriminatedUnion('action', [
     defaultRiderText: nullableText(4000),
   }),
   z.strictObject({
+    ...action('artist.responsibilities.update'), ...context, id,
+    revision: z.number().int().nonnegative(),
+    production: z.strictObject({ mode: productionMode, teamId: id.nullable(), producerPersonId: id.nullable() }).optional(),
+    finance: z.strictObject({ mode: productionMode, teamId: id.nullable() }).optional(),
+  }),
+  z.strictObject({
     ...action('membership.set'), ...context, personId: id, teamId: id, role: z.enum(roles),
     active: z.boolean(), artistIds: z.array(id).max(50), expectedRevision: z.number().int().nonnegative().nullable(), reason: optionalText(240),
   }),
@@ -271,7 +277,7 @@ export const command = z.discriminatedUnion('action', [
     ...action('production.assign'), ...context,
     showId: id,
     showRevision: z.number().int().nonnegative(),
-    productionMode,
+    productionMode: productionMode.optional(),
     productionTeamId: id.nullable().optional(),
     productionResponsiblePersonId: id.nullable().optional(),
     financeMode: productionMode.optional(),

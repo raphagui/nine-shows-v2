@@ -69,6 +69,10 @@ export function FinanceDetail({
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const [modal, setModal] = useState<ActiveModal>(null);
+  const [financeTab, setFinanceTab] = useState<'receipts' | 'payments'>('receipts');
+  const financeTabId = useId();
+  const receiptTabRef = useRef<HTMLButtonElement>(null);
+  const paymentTabRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -511,6 +515,90 @@ export function FinanceDetail({
   const latestClosure = detail.closures[0] ?? null;
   const editableOpen = detail.canEdit && !detail.isClosed;
 
+  const teamFeeSection = (detail.isExternalManaged || detail.teamFee.applicable) && (
+            <section className="panel inset stack" aria-label="Taxa Nine Shows de operação externa">
+              <div className="section-head">
+                <div>
+                  <h2>Taxa Nine Shows</h2>
+                  <p className="muted">
+                    Regra vigente: <strong>{detail.teamFee.ruleLabel}</strong>
+                    {detail.teamFee.applicable ? ` · Devido: ${formatMoney(detail.teamFee.dueCents)}` : ' · Sem obrigação'}
+                  </p>
+                </div>
+                <div className="row-actions">
+                  {detail.canManageTeamFeeRule && (
+                    <button type="button" className="button quiet small" onClick={() => openModal({ kind: 'teamFeeRule' })}>
+                      Configurar taxa (ADMIN)
+                    </button>
+                  )}
+                  {detail.teamFee.applicable && detail.canEdit && (
+                    <button type="button" className="button small" onClick={() => openModal({ kind: 'teamFeeEntry' })}>
+                      {detail.canReviewTeamFeeEntry ? '+ Registrar recebimento' : 'Informar pagamento da taxa'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {detail.teamFee.entries.filter(e => !e.voided).map(entry => (
+                <div key={entry.id} className="sub-card fin-line-row">
+                  <div>
+                    <strong>{formatMoney(entry.amountCents)}</strong> em {formatDateBr(entry.paidAt)} · {entry.holderName}
+                    {entry.note && <small className="muted"> · {entry.note}</small>}
+                    {entry.conferenceNote && <small className="muted"> · {entry.conferenceNote}</small>}
+                  </div>
+                  <div className="row-actions">
+                    <span
+                      className={`pill ${
+                        entry.conferenceStatus === 'CONFIRMED'
+                          ? 'confirmed'
+                          : entry.conferenceStatus === 'NOT_LOCATED'
+                            ? 'canceled'
+                            : 'negotiation'
+                      }`}
+                    >
+                      {entry.conferenceStatus === 'CONFIRMED'
+                        ? 'Confirmado'
+                        : entry.conferenceStatus === 'NOT_LOCATED'
+                          ? 'Não localizado'
+                          : 'Informado · aguardando Nine'}
+                    </span>
+                    {detail.canReviewTeamFeeEntry && entry.status === 'DECLARED' && (
+                      <>
+                        <button
+                          type="button"
+                          className="button small"
+                          disabled={busy}
+                          onClick={() =>
+                            runAction(
+                              'finance.teamFee.entry.review',
+                              { showId: detail.id, entryId: entry.id, decision: 'CONFIRMED', holderIsNineOrg: true },
+                              'Taxa Nine Shows confirmada.',
+                            )
+                          }
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          className="button quiet small"
+                          disabled={busy}
+                          onClick={() =>
+                            runAction(
+                              'finance.teamFee.entry.review',
+                              { showId: detail.id, entryId: entry.id, decision: 'NOT_LOCATED' },
+                              'Pagamento sinalizado como não localizado.',
+                            )
+                          }
+                        >
+                          Não localizado
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </section>
+          );
+
   return (
     <div className="stack">
       <div className="fin-breadcrumbs">
@@ -623,27 +711,47 @@ export function FinanceDetail({
           {detail.receiptsSummary.dealRemainingCents !== null && <span className="fin-metric-sub"><strong className="fin-restante-label">Falta receber (acordo):</strong> {formatMoney(detail.receiptsSummary.dealRemainingCents)}</span>}
         </div>
         <div className="fin-metric">
-          <small>Resultado da carreira</small>
-          <strong>{detail.economics.resultCents === null ? 'A apurar' : formatMoney(detail.economics.resultCents)}</strong>
-          <span className="fin-metric-sub">
-            {detail.economics.negativeResult
-              ? 'Resultado negativo legítimo neste Show'
-              : `Custos: ${formatMoney(detail.economics.totalCostCents)}`}
-          </span>
+          <small>Pago a terceiros</small>
+          <strong>{formatMoney(detail.economics.externalPaidTotalCents)}</strong>
+          <span className="fin-metric-sub">{detail.economics.ownSettledTotalCents !== '0' ? `Fee próprio acertado: ${formatMoney(detail.economics.ownSettledTotalCents)}` : 'Pagamentos registrados'}</span>
         </div>
         <div className="fin-metric fin-metric-accent">
           <small>Falta pagar</small>
           <strong>{formatMoney(detail.economics.totalToPayCents)}</strong>
-          <span className="fin-metric-sub">
-            Pago externo: {formatMoney(detail.economics.externalPaidTotalCents)}
-            {detail.economics.ownSettledTotalCents !== '0' ? ` · Fee acertado: ${formatMoney(detail.economics.ownSettledTotalCents)}` : ''}
-          </span>
+          <span className="fin-metric-sub">Obrigações e custos em aberto</span>
         </div>
+      </section>
+
+      <section className="panel inset fin-result-summary" aria-label="Resultado da carreira e composição financeira">
+        <div className="fin-result-main">
+          <small>Resultado da carreira</small>
+          <strong className={detail.economics.negativeResult ? 'fin-result-negative' : ''}>{detail.economics.resultCents === null ? 'A apurar' : formatMoney(detail.economics.resultCents)}</strong>
+          {detail.economics.negativeResult && <small className="muted">Resultado negativo neste Show</small>}
+        </div>
+        <dl className="fin-result-breakdown">
+          <div><dt>Custos</dt><dd>{formatMoney(detail.economics.totalCostCents)}</dd></div>
+          <div><dt>Fee</dt><dd>{formatMoney(detail.economics.feeCents)}</dd></div>
+          <div><dt>Comissão</dt><dd>{formatMoney(detail.economics.commissionCents)}</dd></div>
+          {detail.economics.externalTeamFeeDeductedCents !== '0' && <div><dt>Taxa Nine</dt><dd>{formatMoney(detail.economics.externalTeamFeeDeductedCents)}</dd></div>}
+        </dl>
       </section>
 
       <div className="fin-desk-grid">
         {/* COLUNA PRINCIPAL */}
         <div className="stack">
+          <div className="fin-tablist fin-detail-tabs" role="tablist" aria-label="Movimentações financeiras" onKeyDown={e => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            const next = e.key === 'Home' ? 'receipts' : e.key === 'End' ? 'payments' : financeTab === 'receipts' ? 'payments' : 'receipts';
+            setFinanceTab(next);
+            (next === 'receipts' ? receiptTabRef : paymentTabRef).current?.focus();
+          }}>
+            <button ref={receiptTabRef} type="button" role="tab" id={financeTabId + '-receipts-tab'} aria-controls={financeTabId + '-receipts-panel'} aria-selected={financeTab === 'receipts'} tabIndex={financeTab === 'receipts' ? 0 : -1} className="fin-tab" onClick={() => setFinanceTab('receipts')}>
+              Recebimentos{detail.signals.some(s => s.status !== 'CONFIRMED') && <span className="fin-tab-note"> · sinal a conferir</span>}
+            </button>
+            <button ref={paymentTabRef} type="button" role="tab" id={financeTabId + '-payments-tab'} aria-controls={financeTabId + '-payments-panel'} aria-selected={financeTab === 'payments'} tabIndex={financeTab === 'payments' ? 0 : -1} className="fin-tab" onClick={() => setFinanceTab('payments')}>Pagamentos</button>
+          </div>
+          <div className="stack" role="tabpanel" id={financeTabId + '-receipts-panel'} aria-labelledby={financeTabId + '-receipts-tab'} hidden={financeTab !== 'receipts'}>
           {/* 1. RECEBIMENTOS & CONFERÊNCIA DE SINAL */}
           <section className="panel inset stack" aria-label="Recebimentos do contratante e conferência de sinal">
             <div className="section-head">
@@ -832,6 +940,9 @@ export function FinanceDetail({
             )}
           </section>
 
+          {detail.isNineContext && teamFeeSection}
+          </div>
+          <div className="stack" role="tabpanel" id={financeTabId + '-payments-panel'} aria-labelledby={financeTabId + '-payments-tab'} hidden={financeTab !== 'payments'}>
           {/* 2. CUSTOS DA PRODUÇÃO (FONTE ÚNICA) */}
           <section className="panel inset stack" aria-label="Custos e pagamentos da Produção">
             <div className="section-head">
@@ -1012,90 +1123,9 @@ export function FinanceDetail({
             )}
           </section>
 
-          {/* 4. TAXA NINE SHOWS (QUANDO GESTÃO EXTERNA) */}
-          {(detail.isExternalManaged || detail.teamFee.applicable) && (
-            <section className="panel inset stack" aria-label="Taxa Nine Shows de operação externa">
-              <div className="section-head">
-                <div>
-                  <h2>Taxa Nine Shows</h2>
-                  <p className="muted">
-                    Regra vigente: <strong>{detail.teamFee.ruleLabel}</strong>
-                    {detail.teamFee.applicable ? ` · Devido: ${formatMoney(detail.teamFee.dueCents)}` : ' · Sem obrigação'}
-                  </p>
-                </div>
-                <div className="row-actions">
-                  {detail.canManageTeamFeeRule && (
-                    <button type="button" className="button quiet small" onClick={() => openModal({ kind: 'teamFeeRule' })}>
-                      Configurar taxa (ADMIN)
-                    </button>
-                  )}
-                  {detail.teamFee.applicable && detail.canEdit && (
-                    <button type="button" className="button small" onClick={() => openModal({ kind: 'teamFeeEntry' })}>
-                      {detail.canReviewTeamFeeEntry ? '+ Registrar recebimento' : 'Informar pagamento da taxa'}
-                    </button>
-                  )}
-                </div>
-              </div>
-              {detail.teamFee.entries.filter(e => !e.voided).map(entry => (
-                <div key={entry.id} className="sub-card fin-line-row">
-                  <div>
-                    <strong>{formatMoney(entry.amountCents)}</strong> em {formatDateBr(entry.paidAt)} · {entry.holderName}
-                    {entry.note && <small className="muted"> · {entry.note}</small>}
-                    {entry.conferenceNote && <small className="muted"> · {entry.conferenceNote}</small>}
-                  </div>
-                  <div className="row-actions">
-                    <span
-                      className={`pill ${
-                        entry.conferenceStatus === 'CONFIRMED'
-                          ? 'confirmed'
-                          : entry.conferenceStatus === 'NOT_LOCATED'
-                            ? 'canceled'
-                            : 'negotiation'
-                      }`}
-                    >
-                      {entry.conferenceStatus === 'CONFIRMED'
-                        ? 'Confirmado'
-                        : entry.conferenceStatus === 'NOT_LOCATED'
-                          ? 'Não localizado'
-                          : 'Informado · aguardando Nine'}
-                    </span>
-                    {detail.canReviewTeamFeeEntry && entry.status === 'DECLARED' && (
-                      <>
-                        <button
-                          type="button"
-                          className="button small"
-                          disabled={busy}
-                          onClick={() =>
-                            runAction(
-                              'finance.teamFee.entry.review',
-                              { showId: detail.id, entryId: entry.id, decision: 'CONFIRMED', holderIsNineOrg: true },
-                              'Taxa Nine Shows confirmada.',
-                            )
-                          }
-                        >
-                          Confirmar
-                        </button>
-                        <button
-                          type="button"
-                          className="button quiet small"
-                          disabled={busy}
-                          onClick={() =>
-                            runAction(
-                              'finance.teamFee.entry.review',
-                              { showId: detail.id, entryId: entry.id, decision: 'NOT_LOCATED' },
-                              'Pagamento sinalizado como não localizado.',
-                            )
-                          }
-                        >
-                          Não localizado
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </section>
-          )}
+          {!detail.isNineContext && teamFeeSection}
+          </div>
+
         </div>
 
         {/* COLUNA LATERAL: FECHAMENTO & HISTÓRICO DE VERSÕES */}

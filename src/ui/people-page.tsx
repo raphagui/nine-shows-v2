@@ -3,9 +3,11 @@ import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { artistOptions, audit, organizations, readers } from '@/server/catalog';
 import { getArtistCareerRules } from '@/server/finance';
+import { getArtistResponsibilitySettings } from '@/server/responsibilities';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
 import { ArtistCommercialSection } from './artist-commercial-form';
+import { ArtistResponsibilitiesPanel } from './artist-responsibilities-panel';
 import { CareerRulePanel } from './career-rule-panel';
 import { MembershipForm } from './membership-form';
 import { AddLink, Back, Empty, Heading, Monogram, Panel, Row, TextField } from './shared';
@@ -193,6 +195,7 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
   const editable = can(session, 'teams');
   const canEditCommercial = canActOnArtist(session.identity, session.teamId, 'artist.commercial.edit', item.id);
   const canManageCareer = canManageArtistCareerRule(session.identity, session.teamId, item.id);
+  const responsibilities = canEditCommercial ? await getArtistResponsibilitySettings(tx, session, item.id) : null;
   const [careerData, careerPeople] = canManageCareer
     ? await Promise.all([
         getArtistCareerRules(tx, session, item.id),
@@ -225,6 +228,7 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
         defaultRiderRevision={item.defaultRiderRevision}
         canEdit={canEditCommercial}
       />
+      {responsibilities && <ArtistResponsibilitiesPanel artistId={item.id} context={session.teamId} settings={responsibilities} />}
       {canManageCareer && careerData && (
         <CareerRulePanel
           artistId={item.id}
@@ -242,7 +246,7 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
 const eventLabels: Record<string, string> = {
   'person.create': 'Pessoa cadastrada', 'person.update': 'Pessoa atualizada', 'team.create': 'Equipe cadastrada',
   'team.update': 'Equipe atualizada', 'artist.create': 'Artista cadastrado', 'artist.update': 'Artista atualizado',
-  'artist.link': 'Artista vinculado', 'membership.set': 'Vínculo ajustado', 'account.active': 'Situação da conta alterada',
+  'artist.link': 'Artista vinculado', 'artist.responsibilities.update': 'Responsabilidades padrão do artista alteradas', 'membership.set': 'Vínculo ajustado', 'account.active': 'Situação da conta alterada',
   'client.create': 'Cliente cadastrado', 'client.update': 'Cliente atualizado', 'wallet.set': 'Carteira ajustada',
   'venue.create': 'Local cadastrado', 'venue.update': 'Local atualizado', context: 'Ambiente aberto',
   'deal.create': 'Negociação comercial criada', 'deal.pricing.update': 'Negociação atualizada',

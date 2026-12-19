@@ -1,6 +1,7 @@
 import 'server-only';
 import { Prisma } from '../generated/prisma/client';
 import type { Command } from '@/domain/input';
+import { loadInheritedResponsibilities } from './responsibilities';
 import {
   calculateInstallmentPlan,
   classifyDealProgress,
@@ -518,6 +519,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
     domainError(error);
   }
 
+  const inherited = await loadInheritedResponsibilities(tx, artistRows);
   const preparedShows = cmd.shows.map(showInput => {
     const artist = artistMap.get(showInput.artistId)!;
     const artistTeamId = artist.teams.some(t => t.teamId === team.id) ? team.id : artist.teams[0].teamId;
@@ -529,6 +531,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
     return {
       artistId: artist.id,
       artistTeamId,
+      ...inherited.get(artist.id)!,
       venueId: venue?.id ?? null,
       title: showInput.title,
       ...schedule,
@@ -610,6 +613,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
     priceMode,
     totalCents: serializeBigInt(resolved.total),
     showIds: created.shows.map(s => s.id),
+    inheritedResponsibilities: artistRows.map(a => ({ artistId: a.id, revision: a.defaultResponsibilityRevision, ...inherited.get(a.id) })),
   });
   await auditLog(tx, session, {
     teamId: team.id,
@@ -1155,11 +1159,13 @@ export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<C
     });
   }
 
+  const inherited = (await loadInheritedResponsibilities(tx, [artist])).get(artist.id)!;
   const created = await tx.show.create({
     data: {
       dealId: deal.id,
       artistId: artist.id,
       artistTeamId,
+      ...inherited,
       venueId: venue?.id ?? null,
       title: cmd.show.title,
       ...schedule,
@@ -1205,7 +1211,7 @@ export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<C
     deal.id,
     'show.included',
     `Apresentação incluída em negociação: ${artist.name} · ${created.title}`,
-    { showId: created.id, artistId: artist.id, commercialDate: schedule.commercialDate },
+    { showId: created.id, artistId: artist.id, commercialDate: schedule.commercialDate, inheritedResponsibilities: { revision: artist.defaultResponsibilityRevision, ...inherited } },
     created.id,
   );
   await auditLog(tx, session, {

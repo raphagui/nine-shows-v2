@@ -297,7 +297,7 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     // Novo Show 5 cards + captura no topo (scroll 0 comparável com ref-R52-novo-show-1440) + modais contextuais
     await page.getByRole('link', { name: '+ Novo Show' }).click();
     await heading(page, 'Novo Show');
-    await page.getByText('Nenhum artista selecionado ainda.').waitFor();
+    await page.getByLabel('Artista da negociação').waitFor();
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, 'E71-04-novo-show-1440');
 
@@ -568,4 +568,120 @@ test('E7.1 mobile 390/320, externo 1024, S82 Artista indisponibilidade, S90 sem 
     await capture(adm, 'E71-13-artista-1440');
     await admCtx.close();
   } finally { await browser.close(); }
+});
+
+
+test('V80 H77-01: configuração por artista e show novo via UI; produtor assume sem comando de preparação', { timeout: 120000 }, async () => {
+  const browser = await open();
+  const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const sellerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const producerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const adminPage = await adminCtx.newPage();
+  const sellerPage = await sellerCtx.newPage();
+  const producerPage = await producerCtx.newPage();
+  const profile = origin + '/artistas/' + artist.nine;
+  const original = {};
+  async function edit(area, key) {
+    const production = area === 'production';
+    await adminPage.getByRole('button', { name: production ? 'Alterar produção' : 'Alterar financeiro' }).click();
+    const select = adminPage.getByLabel(production ? 'Produtor ou equipe responsável' : 'Equipe responsável pelo financeiro');
+    const prior = await select.inputValue();
+    assert(prior, 'Padrão de teste deve estar definido ou A definir');
+    await select.selectOption(key);
+    await adminPage.getByRole('button', { name: 'Salvar padrão' }).click();
+    await adminPage.getByText('Padrão atualizado para novas apresentações.').waitFor();
+    await adminPage.reload();
+    await adminPage.getByRole('heading', { name: 'Responsabilidades dos novos shows' }).waitFor();
+    return prior;
+  }
+  try {
+    await login(adminPage, 'admin');
+    await adminPage.goto(profile);
+    original.production = await edit('production', 'producer:' + workspace.nine + ':' + key(102));
+    original.finance = await edit('finance', 'team:' + workspace.nine);
+    await capture(adminPage, 'V80-artista-responsabilidades-1440');
+    await verifyLayout(adminPage);
+    await axe(adminPage);
+
+    await login(sellerPage, 'vendedor');
+    await sellerPage.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await sellerPage.getByRole('link', { name: '+ Novo Show' }).click();
+    await sellerPage.getByLabel('Artista da negociação').selectOption(artist.nine);
+    await sellerPage.getByLabel('Cliente contratante *').selectOption(client.seller);
+    const title = 'V80 Show natural ' + randomUUID().slice(0, 7);
+    await sellerPage.getByLabel('Nome do evento *').fill(title);
+    await sellerPage.locator('section[aria-labelledby="card-03"] input[type="date"]').first().fill('2027-11-22');
+    await sellerPage.locator('section[aria-labelledby="card-03"] input[placeholder="A definir"]').first().fill('20:00');
+    await sellerPage.locator('section[aria-labelledby="card-04"]').getByLabel('Valor total (R$)').first().fill('12345,67');
+    await sellerPage.getByRole('button', { name: 'Salvar negociação' }).click();
+    await sellerPage.waitForURL(/\/comercial\/[0-9a-f-]+/);
+    const id = sellerPage.url().split('/').pop();
+    await sellerPage.getByRole('button', { name: 'Informar sinal' }).click();
+    const sig = sellerPage.locator('dialog[open]');
+    await sig.getByLabel(/Sol da Serra/).check();
+    await sig.getByLabel('Valor do sinal ocorrido (R$) *').fill('2500,00');
+    await sig.getByRole('button', { name: 'Registrar sinal' }).click();
+    await sig.waitFor({ state: 'detached' });
+    // GET é apenas uma asserção do show criado pela interface; nenhuma atribuição via API.
+    const dealResponse = await sellerPage.request.get(origin + '/api/foundation/deals/' + id);
+    assert.equal(dealResponse.status(), 200);
+    const deal = await dealResponse.json();
+    assert.equal(deal.shows.length, 1);
+    assert.equal(deal.shows[0].confirmed, true);
+    const showId = deal.shows[0].id;
+
+    await login(producerPage, 'segunda');
+    if (await producerPage.locator('.context-strip strong').textContent() !== 'Nine Shows') {
+      await producerPage.locator('.account summary').click();
+      await producerPage.getByLabel('Ambiente de trabalho').selectOption(workspace.nine);
+      await producerPage.getByRole('button', { name: 'Abrir ambiente' }).click();
+    }
+    await producerPage.goto(origin + '/producao/' + showId);
+    const prodResponse = await producerPage.request.get(origin + '/api/foundation/production/' + showId);
+    assert.equal(prodResponse.status(), 200);
+    const detail = await prodResponse.json();
+    assert.equal(detail.productionResponsiblePersonId, key(102));
+    assert.equal(detail.productionTeamId, workspace.nine);
+    assert.equal(detail.financeTeamId, workspace.nine);
+    assert.equal(detail.canEditProduction, true);
+    await producerPage.getByRole('button', { name: 'Adicionar profissional' }).waitFor();
+    await verifyLayout(producerPage);
+    await capture(producerPage, 'V80-producao-herdada-390');
+    // Alterar apenas o padrão financeiro não altera o show já criado nem a produção padrão.
+    await adminPage.goto(profile);
+    await edit('finance', 'NONE');
+    const unchanged = await producerPage.request.get(origin + '/api/foundation/production/' + showId);
+    assert.equal(unchanged.status(), 200);
+    assert.equal((await unchanged.json()).financeTeamId, workspace.nine);
+    // As exceções do Show também salvam uma responsabilidade por vez, pela UI.
+    await adminPage.goto(origin + '/producao/' + showId);
+    await adminPage.getByRole('button', { name: 'Alterar financeiro' }).click();
+    const financeDialog = adminPage.locator('dialog[open]');
+    await financeDialog.getByLabel('Equipe responsável pelo financeiro').selectOption('NONE');
+    await financeDialog.getByRole('button', { name: 'Salvar responsabilidade' }).click();
+    await financeDialog.waitFor({ state: 'detached' });
+    const reassigned = await adminPage.request.get(origin + '/api/foundation/production/' + showId);
+    assert.equal(reassigned.status(), 200);
+    const reassignedData = await reassigned.json();
+    assert.equal(reassignedData.financeMode, 'NONE');
+    assert.equal(reassignedData.productionResponsiblePersonId, key(102));
+    await adminPage.getByRole('button', { name: 'Alterar produção' }).click();
+    const productionDialog = adminPage.locator('dialog[open]');
+    await productionDialog.getByLabel('Produtor ou equipe responsável').selectOption('team:' + workspace.nine);
+    await productionDialog.getByRole('button', { name: 'Salvar responsabilidade' }).click();
+    await productionDialog.waitFor({ state: 'detached' });
+    const afterProduction = await adminPage.request.get(origin + '/api/foundation/production/' + showId);
+    assert.equal(afterProduction.status(), 200);
+    const afterProductionData = await afterProduction.json();
+    assert.equal(afterProductionData.productionResponsiblePersonId, null);
+    assert.equal(afterProductionData.financeMode, 'NONE');
+
+  } finally {
+    // Restaura os padrões iniciais do laboratório sintético pela própria UI.
+    try {
+      await adminPage.goto(profile);
+      if (original.production) await edit('production', original.production);
+      if (original.finance) await edit('finance', original.finance);
+    } finally { await browser.close(); }
+  }
 });

@@ -1053,3 +1053,21 @@ dialog.fin-dialog::backdrop {
 .form-card details[open] > summary { margin-bottom: 12px; }
 
 .fin-metric .fin-restante-label { font-size: inherit; font-weight: 700; color: var(--ink); }
+
+/* V80 recovery: hierarchy of the approved finance desk, without recalculating facts. */
+.fin-result-summary { display: grid; grid-template-columns: minmax(185px, 0.8fr) minmax(0, 1.6fr); gap: 18px; align-items: center; }
+.fin-result-main { display: grid; gap: 2px; min-width: 0; }
+.fin-result-main strong { font-size: clamp(24px, 3vw, 31px); line-height: 1.18; color: var(--green); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.fin-result-main strong.fin-result-negative { color: var(--danger); }
+.fin-result-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; margin: 0; }
+.fin-result-breakdown > div { padding: 9px 11px; background: var(--surface-2); border-radius: 9px; min-width: 0; }
+.fin-result-breakdown dt { color: var(--muted); font-size: 12px; }
+.fin-result-breakdown dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.fin-detail-tabs { gap: 12px; }
+.fin-detail-tabs .fin-tab { white-space: normal; text-align: left; flex: 1 1 auto; padding-inline: 12px; }
+.fin-tab-note { font-size: 12px; font-weight: 500; color: var(--amber); }
+.fin-desk-grid [role="tabpanel"][hidden] { display: none; }
+@media(max-width: 640px) {
+  .fin-result-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .fin-result-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

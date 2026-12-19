@@ -171,6 +171,17 @@ test('E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, 
   assert.equal(isArtistOnlyProductionView(artistUser, 'nine', show), true);
   assert.equal(canEditShowProduction(artistUser, 'nine', show, false), false);
   assert.equal(canOpenShowFinanceHandoff(artistUser, 'nine', show), false);
+  // V80: artista de equipe externa consulta exclusivamente sua produção na equipe própria.
+  const externalArtist: Identity = { ...artistUser, memberships: [{ teamId: 'external', role: 'ARTIST', active: true, artists: [{ artistId: 'sol' }] }] };
+  const externalShow: ProductionShowAuthSubject = { ...show, artistTeamId: 'external', productionMode: 'EXTERNAL', productionTeamId: 'external', financeMode: 'EXTERNAL', financeTeamId: 'external' };
+  assert.equal(canOpenShowProduction(externalArtist, 'external', externalShow), true);
+  assert.equal(isArtistOnlyProductionView(externalArtist, 'external', externalShow), true);
+  assert.equal(canEditShowProduction(externalArtist, 'external', externalShow, false), false);
+  assert.equal(canOpenShowFinanceHandoff(externalArtist, 'external', externalShow), false);
+  assert.equal(canOpenShowProduction(externalArtist, 'external', { ...externalShow, productionTeamId: 'nine' }), false);
+  assert.equal(canOpenShowProduction(externalArtist, 'external', { ...externalShow, artistPersonId: 'another' }), false);
+  assert.equal(canOpenShowProduction(externalArtist, 'external', { ...externalShow, confirmed: false }), false);
+
 
   // Financeiro acessa handoff e continua após entrega, mas não edita na área de produção nem atribui
   assert.equal(canOpenShowFinanceHandoff(financeUser, 'nine', show), true);

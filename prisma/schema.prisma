@@ -43,6 +43,7 @@ model Person {
   evidenceScopesAdded       EvidenceScope[] @relation("EvidenceScopeAdder")
   unavailabilitiesCreated   ArtistUnavailability[] @relation("UnavailabilityCreatorPerson")
   responsibleShows          Show[] @relation("ShowProductionResponsible")
+  defaultProductionArtists Artist[] @relation("ArtistDefaultProducer")
   productionTeamEntries     ProductionEntry[] @relation("ProductionEntryPerson")
   productionReceiverEntries ProductionEntry[] @relation("ProductionEntryReceiver")
   productionEntriesCreated  ProductionEntry[] @relation("ProductionEntryCreatorPerson")
@@ -167,6 +168,8 @@ model Team {
   ownedPeople  Person[] @relation("PersonOwnerTeam")
   productionShows Show[] @relation("ShowProductionTeam")
   financeShows Show[] @relation("ShowFinanceTeam")
+  defaultProductionArtists Artist[] @relation("ArtistDefaultProductionTeam")
+  defaultFinanceArtists Artist[] @relation("ArtistDefaultFinanceTeam")
   productionEntries ProductionEntry[]
   productionDeliveries ProductionDelivery[]
   productionResources ProductionResource[]
@@ -192,6 +195,15 @@ model Artist {
   defaultRiderTitle    String? @db.VarChar(160)
   defaultRiderText     String? @db.Text
   defaultRiderRevision Int @default(0)
+  defaultProductionMode ProductionAssignmentMode @default(UNASSIGNED)
+  defaultProductionTeamId String? @db.Char(36)
+  defaultProductionTeam Team? @relation("ArtistDefaultProductionTeam", fields: [defaultProductionTeamId], references: [id], onDelete: Restrict)
+  defaultProducerPersonId String? @db.Char(36)
+  defaultProducerPerson Person? @relation("ArtistDefaultProducer", fields: [defaultProducerPersonId], references: [id], onDelete: Restrict)
+  defaultFinanceMode ProductionAssignmentMode @default(UNASSIGNED)
+  defaultFinanceTeamId String? @db.Char(36)
+  defaultFinanceTeam Team? @relation("ArtistDefaultFinanceTeam", fields: [defaultFinanceTeamId], references: [id], onDelete: Restrict)
+  defaultResponsibilityRevision Int @default(0)
   teams                TeamArtist[]
   shows                Show[]
   unavailabilities     ArtistUnavailability[]

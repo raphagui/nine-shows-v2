@@ -318,7 +318,7 @@ export function canOpenShowProduction(
   if (
     show.artistPersonId === identity.personId &&
     artistLinks.includes(show.artistId) &&
-    show.productionMode === 'INTERNAL' &&
+    (show.productionMode === 'INTERNAL' || show.productionMode === 'EXTERNAL') &&
     show.productionTeamId === teamId
   ) {
     return true;

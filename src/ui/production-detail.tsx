@@ -23,6 +23,7 @@ import {
   validateNumericTyping,
 } from './format';
 import { ModalDialog } from './modal-dialog';
+import { responsibilityModeForTeam, canChangeResponsibilityTeam, type ResponsibilityChoice } from '@/domain/responsibilities';
 
 type PaymentItem = {
   id: string;
@@ -284,13 +285,9 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
   const [impSelected, setImpSelected] = useState<string[]>([]);
   const [impCopyAmounts, setImpCopyAmounts] = useState(false);
 
-  // Assign modal state
-  const [asMode, setAsMode] = useState<ProductionMode>('INTERNAL');
-  const [asTeamId, setAsTeamId] = useState('');
-  const [asPersonId, setAsPersonId] = useState('');
-  const [asFinMode, setAsFinMode] = useState<ProductionMode>('INTERNAL');
-  const [asFinTeamId, setAsFinTeamId] = useState('');
-  const [asEditFinance, setAsEditFinance] = useState(false);
+  // Atribuições independentes: um único seletor contextual por responsabilidade.
+  const [assignArea, setAssignArea] = useState<'production' | 'finance'>('production');
+  const [assignChoice, setAssignChoice] = useState('');
 
   // Payment / Void / Resource modal states (Financeiro handoff)
   const [payAmount, setPayAmount] = useState('');
@@ -419,13 +416,33 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
     setModal({ kind: 'importTeam' });
   }
 
-  function openAssignModal() {
-    setAsMode(detail.productionMode);
-    setAsTeamId(detail.productionTeamId ?? '');
-    setAsPersonId(detail.productionResponsiblePersonId ?? '');
-    setAsFinMode(detail.financeMode);
-    setAsEditFinance(false);
-    setAsFinTeamId(detail.financeTeamId ?? '');
+  function assignOptions(area: 'production' | 'finance') {
+    const choices: Array<ResponsibilityChoice & { key: string; label: string }> = [
+      { key: 'UNASSIGNED', mode: 'UNASSIGNED', teamId: null, label: 'A definir' },
+      { key: 'NONE', mode: 'NONE', teamId: null, label: 'Não se aplica' },
+    ];
+    // Externos podem operar fora do ambiente sem equipe participante; a escolha é explícita, só para ADMIN.
+    if (isAdmin) choices.push({ key: 'EXTERNAL', mode: 'EXTERNAL', teamId: null, label: 'Externa · sem equipe cadastrada' });
+    for (const team of detail.assignableTeams) {
+      const mode = responsibilityModeForTeam(team);
+      const label = team.name + (mode === 'EXTERNAL' ? ' · externa' : '');
+      if (area === 'production') {
+        for (const p of detail.assignableProducers.filter(p => p.teamId === team.id)) {
+          choices.push({ key: 'producer:' + p.teamId + ':' + p.personId, mode, teamId: team.id, producerPersonId: p.personId, label: p.name + ' · ' + label });
+        }
+      }
+      choices.push({ key: 'team:' + team.id, mode, teamId: team.id, label: label + (area === 'production' ? ' · sem produtor específico' : '') });
+    }
+    return choices;
+  }
+
+  function openAssignModal(area: 'production' | 'finance') {
+    const current = area === 'production' ? {
+      mode: detail.productionMode, teamId: detail.productionTeamId, producerPersonId: detail.productionResponsiblePersonId,
+    } : { mode: detail.financeMode, teamId: detail.financeTeamId, producerPersonId: null };
+    const choice = assignOptions(area).find(o => o.mode === current.mode && o.teamId === current.teamId && (o.producerPersonId ?? null) === current.producerPersonId);
+    setAssignArea(area);
+    setAssignChoice(choice?.key ?? '');
     setModalError('');
     setDirty(false);
     setModal({ kind: 'assign' });
@@ -612,21 +629,21 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
   async function submitAssign(e: FormEvent) {
     e.preventDefault();
+    const choice = assignOptions(assignArea).find(o => o.key === assignChoice);
+    if (!choice) { setModalError('Selecione a responsabilidade.'); return; }
     await runAction(async () => {
       await postCommand({
         action: 'production.assign',
         context,
         showId: detail.id,
         showRevision: detail.revision,
-        productionMode: asMode,
-        productionTeamId: asMode === 'INTERNAL' || asMode === 'EXTERNAL' ? asTeamId || null : null,
-        productionResponsiblePersonId: asMode === 'INTERNAL' || asMode === 'EXTERNAL' ? asPersonId || null : null,
-        ...(asEditFinance ? {
-          financeMode: asFinMode,
-          financeTeamId: asFinMode === 'INTERNAL' || asFinMode === 'EXTERNAL' ? asFinTeamId || null : null,
-        } : {}),
+        ...(assignArea === 'production' ? {
+          productionMode: choice.mode,
+          productionTeamId: choice.teamId,
+          productionResponsiblePersonId: choice.producerPersonId ?? null,
+        } : { financeMode: choice.mode, financeTeamId: choice.teamId }),
       });
-      return 'Responsabilidade de Produção atualizada.';
+      return assignArea === 'production' ? 'Responsabilidade de Produção atualizada.' : 'Responsabilidade financeira atualizada.';
     });
   }
 
@@ -1306,26 +1323,19 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
           </section>
 
           <section className="panel inset stack">
-            <div className="section-head">
-              <h2>Responsabilidade</h2>
-              {detail.canAssign && (
-                <button type="button" className="button small" onClick={openAssignModal}>
-                  Alterar
-                </button>
+            <div className="section-head"><h2>Responsabilidades</h2></div>
+            <div className="setting-row">
+              <div><strong>Produção</strong><small>{detail.productionResponsibleName}{detail.productionTeamName && ' · ' + detail.productionTeamName}</small></div>
+              {detail.canAssign && canChangeResponsibilityTeam(isAdmin, context, detail.productionTeamId, detail.productionTeamId) && (
+                <button type="button" className="button small" onClick={() => openAssignModal('production')}>Alterar produção</button>
               )}
             </div>
-            <dl className="info-grid">
-              <div>
-                <dt>Produção</dt>
-                <dd><strong>{detail.productionResponsibleName}</strong></dd>
-              </div>
-              {!detail.isArtistOnly && (
-                <div>
-                  <dt>Equipe de Produção</dt>
-                  <dd>{detail.productionTeamName ?? 'Não atribuída'}</dd>
-                </div>
+            {!detail.isArtistOnly && <div className="setting-row">
+              <div><strong>Financeiro</strong><small>{detail.financeTeamName ?? (detail.financeMode === 'NONE' ? 'Não se aplica' : detail.financeMode === 'EXTERNAL' ? 'Externa · sem equipe cadastrada' : detail.financeMode === 'UNASSIGNED' ? 'A definir' : 'Equipe a definir')}</small></div>
+              {detail.canAssign && canChangeResponsibilityTeam(isAdmin, context, detail.financeTeamId, detail.financeTeamId) && (
+                <button type="button" className="button small" onClick={() => openAssignModal('finance')}>Alterar financeiro</button>
               )}
-            </dl>
+            </div>}
           </section>
 
           {!detail.isArtistOnly && (
@@ -1995,18 +2005,16 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
         )}
       </ModalDialog>
 
-      {/* Modal: Alterar responsabilidade (MANAGER / ADMIN Nine) */}
+      {/* Modal: exceção independente de responsabilidade do show */}
       <ModalDialog
         open={modal?.kind === 'assign'}
         onClose={() => setModal(null)}
-        title="Responsabilidade de Produção"
+        title={assignArea === 'production' ? 'Responsabilidade de Produção' : 'Responsabilidade financeira'}
         editable
         dirty={dirty}
         footer={
           <>
-            <button type="button" className="button" onClick={() => setModal(null)}>
-              Cancelar
-            </button>
+            <button type="button" className="button" onClick={() => setModal(null)}>Cancelar</button>
             <button type="submit" form="prod-assign-form" className="button primary" disabled={pending}>
               {pending ? 'Salvando…' : 'Salvar responsabilidade'}
             </button>
@@ -2016,106 +2024,13 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
         <form id="prod-assign-form" className="form-body" onSubmit={submitAssign}>
           {modalError && <p className="notice error" role="alert">{modalError}</p>}
           <label>
-            Modo de Produção
-            <select
-              value={asMode}
-              onChange={e => {
-                setAsMode(e.target.value as ProductionMode);
-                setDirty(true);
-              }}
-            >
-              <option value="INTERNAL">Produção interna</option>
-              <option value="EXTERNAL">Produção externa</option>
-              <option value="UNASSIGNED">A definir</option>
-              <option value="NONE">Não aplicável</option>
+            {assignArea === 'production' ? 'Produtor ou equipe responsável' : 'Equipe responsável pelo financeiro'}
+            <select value={assignChoice} required onChange={e => { setAssignChoice(e.target.value); setDirty(true); }}>
+              <option value="">Selecione a responsabilidade</option>
+              {assignOptions(assignArea).map(o => <option value={o.key} key={o.key}>{o.label}</option>)}
             </select>
           </label>
-          {(asMode === 'INTERNAL' || asMode === 'EXTERNAL') && (
-            <>
-              <label>
-                Equipe de Produção
-                <select
-                  required={asMode === 'INTERNAL'}
-                  value={asTeamId}
-                  onChange={e => {
-                    setAsTeamId(e.target.value);
-                    setAsPersonId('');
-                    setDirty(true);
-                  }}
-                >
-                  <option value="">Selecione a equipe</option>
-                  {detail.assignableTeams.map(t => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.organizationName})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Produtor responsável
-                <select
-                  value={asPersonId}
-                  onChange={e => {
-                    setAsPersonId(e.target.value);
-                    setDirty(true);
-                  }}
-                >
-                  <option value="">Sem produtor específico</option>
-                  {detail.assignableProducers
-                    .filter(p => !asTeamId || p.teamId === asTeamId)
-                    .map(p => (
-                      <option key={`${p.teamId}-${p.personId}`} value={p.personId}>
-                        {p.name} ({p.teamName})
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </>
-          )}
-          <label className="check-row">
-            <input type="checkbox" checked={asEditFinance} onChange={e => {
-              setAsEditFinance(e.target.checked);
-              setDirty(true);
-            }} />
-            Alterar também a responsabilidade financeira
-          </label>
-          {asEditFinance && <>
-          <label>
-            Escopo financeiro do show
-            <select
-              value={asFinMode}
-              onChange={e => {
-                setAsFinMode(e.target.value as ProductionMode);
-                setDirty(true);
-              }}
-            >
-              <option value="INTERNAL">Financeiro interno</option>
-              <option value="EXTERNAL">Financeiro externo</option>
-              <option value="UNASSIGNED">A definir</option>
-              <option value="NONE">Não aplicável</option>
-            </select>
-          </label>
-          {(asFinMode === 'INTERNAL' || asFinMode === 'EXTERNAL') && (
-            <label>
-              Equipe financeira
-              <select
-                required={asFinMode === 'INTERNAL'}
-                value={asFinTeamId}
-                onChange={e => {
-                  setAsFinTeamId(e.target.value);
-                  setDirty(true);
-                }}
-              >
-                <option value="">Selecione a equipe</option>
-                {detail.assignableTeams.map(t => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.organizationName})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          </>}
+          <p className="muted"><small>{assignArea === 'production' ? 'Esta alteração não muda a responsabilidade financeira.' : 'Esta alteração não muda a Produção nem transfere dinheiro automaticamente.'}</small></p>
         </form>
       </ModalDialog>
 

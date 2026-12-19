@@ -1,4 +1,5 @@
 import 'server-only';
+import { canChangeResponsibilityTeam } from '@/domain/responsibilities';
 import { Prisma, type ShowPhase } from '../generated/prisma/client';
 import type { Command } from '@/domain/input';
 import {
@@ -909,45 +910,34 @@ export async function assignProduction(
   }
   if (show.revision !== cmd.showRevision) throw changed();
 
-  const nextMode: ProductionMode = cmd.productionMode;
-  let nextTeamId: string | null = cmd.productionTeamId ?? null;
-  let nextResponsibleId: string | null = cmd.productionResponsiblePersonId ?? null;
-
-  if (!session.identity.nineAdmin) {
-    if (nextTeamId && nextTeamId !== session.teamId) {
-      throw new Problem(403, 'Mudança de responsabilidade para outra equipe exige ADMIN Nine.');
-    }
-    if (nextMode === 'INTERNAL') {
-      nextTeamId = session.teamId;
-    } else if (nextMode === 'EXTERNAL') {
-      nextTeamId = show.productionTeamId ?? session.teamId;
-    }
+  const editProduction = cmd.productionMode !== undefined;
+  const editFinance = cmd.financeMode !== undefined || cmd.financeTeamId !== undefined;
+  if (!editProduction && (cmd.productionTeamId !== undefined || cmd.productionResponsiblePersonId !== undefined)) {
+    throw new Problem(422, 'Informe a responsabilidade de Produção que deseja alterar.');
   }
+  if (!editProduction && !editFinance) throw new Problem(422, 'Nenhuma responsabilidade informada.');
+  const nextMode: ProductionMode = cmd.productionMode ?? show.productionMode;
+  let nextTeamId: string | null = editProduction ? cmd.productionTeamId ?? null : show.productionTeamId;
+  let nextResponsibleId: string | null = editProduction ? cmd.productionResponsiblePersonId ?? null : show.productionResponsiblePersonId;
+  if (editProduction) {
+    if (!canChangeResponsibilityTeam(session.identity.nineAdmin, session.teamId, show.productionTeamId, nextTeamId)) throw forbidden();
 
-  if (nextMode === 'INTERNAL') {
-    nextTeamId = nextTeamId ?? session.teamId ?? show.artistTeamId;
-    const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true, name: true } });
-    if (!team) throw new Problem(404, 'Selecione uma equipe participante válida.');
-    if (nextResponsibleId) {
-      const producer = await tx.membership.findFirst({
-        where: {
-          personId: nextResponsibleId,
-          teamId: team.id,
-          role: 'PRODUCER',
-          active: true,
-          person: { inEnvironment: true },
-          artists: { some: { artistId: show.artistId } },
-        },
-        select: { personId: true },
-      });
-      if (!producer) {
-        throw new Problem(422, 'Selecione um produtor ativo nesta equipe com escopo para o artista do show.');
+
+    if (!session.identity.nineAdmin) {
+      if (nextTeamId && nextTeamId !== session.teamId) {
+        throw new Problem(403, 'Mudança de responsabilidade para outra equipe exige ADMIN Nine.');
+      }
+      if (nextMode === 'INTERNAL') {
+        nextTeamId = session.teamId;
+      } else if (nextMode === 'EXTERNAL') {
+        nextTeamId = show.productionTeamId ?? session.teamId;
       }
     }
-  } else if (nextMode === 'EXTERNAL') {
-    if (nextTeamId) {
-      const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true } });
-      if (!team) throw new Problem(404, 'Selecione uma equipe externa participante válida.');
+
+    if (nextMode === 'INTERNAL') {
+      nextTeamId = nextTeamId ?? session.teamId ?? show.artistTeamId;
+      const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true, name: true } });
+      if (!team) throw new Problem(404, 'Selecione uma equipe participante válida.');
       if (nextResponsibleId) {
         const producer = await tx.membership.findFirst({
           where: {
@@ -961,21 +951,44 @@ export async function assignProduction(
           select: { personId: true },
         });
         if (!producer) {
-          throw new Problem(422, 'O produtor selecionado não pertence ao escopo desta equipe e artista.');
+          throw new Problem(422, 'Selecione um produtor ativo nesta equipe com escopo para o artista do show.');
         }
       }
+    } else if (nextMode === 'EXTERNAL') {
+      if (nextTeamId) {
+        const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true } });
+        if (!team) throw new Problem(404, 'Selecione uma equipe externa participante válida.');
+        if (nextResponsibleId) {
+          const producer = await tx.membership.findFirst({
+            where: {
+              personId: nextResponsibleId,
+              teamId: team.id,
+              role: 'PRODUCER',
+              active: true,
+              person: { inEnvironment: true },
+              artists: { some: { artistId: show.artistId } },
+            },
+            select: { personId: true },
+          });
+          if (!producer) {
+            throw new Problem(422, 'O produtor selecionado não pertence ao escopo desta equipe e artista.');
+          }
+        }
+      } else {
+        nextResponsibleId = null;
+      }
     } else {
+      nextTeamId = null;
       nextResponsibleId = null;
     }
-  } else {
-    nextTeamId = null;
-    nextResponsibleId = null;
+
   }
 
   const nextFinanceMode: ProductionMode = cmd.financeMode ?? show.financeMode;
   let nextFinanceTeamId: string | null =
     cmd.financeTeamId !== undefined ? cmd.financeTeamId : show.financeTeamId;
-  if (cmd.financeMode !== undefined || cmd.financeTeamId !== undefined) {
+  if (editFinance) {
+    if (!canChangeResponsibilityTeam(session.identity.nineAdmin, session.teamId, show.financeTeamId, nextFinanceTeamId)) throw forbidden();
     if (!session.identity.nineAdmin && nextFinanceTeamId && nextFinanceTeamId !== session.teamId) {
       throw new Problem(403, 'Mudança de escopo financeiro para outra equipe exige ADMIN Nine.');
     }
@@ -987,13 +1000,9 @@ export async function assignProduction(
     }
   }
 
-  const unchanged =
-    show.productionMode === nextMode &&
-    show.productionTeamId === nextTeamId &&
-    show.productionResponsiblePersonId === nextResponsibleId &&
-    show.financeMode === nextFinanceMode &&
-    show.financeTeamId === nextFinanceTeamId;
-  if (unchanged) return { id: show.id, revision: show.revision };
+  const productionChanged = show.productionMode !== nextMode || show.productionTeamId !== nextTeamId || show.productionResponsiblePersonId !== nextResponsibleId;
+  const financeChanged = show.financeMode !== nextFinanceMode || show.financeTeamId !== nextFinanceTeamId;
+  if (!productionChanged && !financeChanged) return { id: show.id, revision: show.revision };
 
   const updated = await tx.show.update({
     where: { id: show.id },
@@ -1010,6 +1019,7 @@ export async function assignProduction(
       revision: true,
       productionResponsiblePerson: { select: { name: true } },
       productionTeam: { select: { name: true } },
+      financeTeam: { select: { name: true } },
     },
   });
 
@@ -1020,11 +1030,17 @@ export async function assignProduction(
       ? `Produção · ${updated.productionTeam.name}`
       : PRODUCTION_MODE_LABELS[nextMode]);
 
-  await recordProductionHistory(tx, session, {
+  if (productionChanged) await recordProductionHistory(tx, session, {
     showId: show.id,
     teamId: nextTeamId ?? show.productionTeamId ?? session.teamId,
     label: 'Responsabilidade de Produção alterada',
     detail: `${beforeDesc} → ${afterDesc}`,
+  });
+  if (financeChanged) await recordProductionHistory(tx, session, {
+    showId: show.id,
+    teamId: nextFinanceTeamId ?? show.financeTeamId ?? session.teamId,
+    label: 'Responsabilidade financeira alterada',
+    detail: `${show.financeTeam?.name ?? PRODUCTION_MODE_LABELS[show.financeMode]} → ${updated.financeTeam?.name ?? PRODUCTION_MODE_LABELS[nextFinanceMode]}`,
   });
 
   await auditLog(tx, session, {
