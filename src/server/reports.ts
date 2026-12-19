@@ -14,6 +14,7 @@ import {
   computeTeamFeeSummary,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
+  resolveShowFinanceTeamId, historicalBooks, onlyBook,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -169,18 +170,6 @@ function extractOutcomeDate(
   if (effectivePhase === 'CANCELED') return extractCanceledDate(show.termRevisions) ?? toCivilSaoPaulo(show.updatedAt);
   if (effectivePhase === 'EXPIRED') return show.commercialDate ?? toCivilSaoPaulo(show.updatedAt);
   return null;
-}
-
-function resolveShowFinanceTeamIdLocal(show: {
-  financeMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';
-  financeTeamId: string | null;
-  productionMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';
-  productionTeamId: string | null;
-  artistTeamId: string;
-}): string {
-  if (show.financeMode !== 'UNASSIGNED' && show.financeMode !== 'NONE' && show.financeTeamId) return show.financeTeamId;
-  if (show.productionMode !== 'UNASSIGNED' && show.productionMode !== 'NONE' && show.productionTeamId) return show.productionTeamId;
-  return show.artistTeamId;
 }
 
 export function allowedReportViewModes(session: Session): ReportViewMode[] {
@@ -643,11 +632,11 @@ export async function getReportsPayload(
   const hasShowFinanceScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
     if (isAdmin) return true;
     if (!isTeam || !activeTeamId) return false;
-    const finTeamId = resolveShowFinanceTeamIdLocal(show);
+    const finTeamId = resolveShowFinanceTeamId(show);
     if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
       return finTeamId === nineTeamId || deal.teamId === nineTeamId || show.artistTeamId === nineTeamId;
     }
-    return finTeamId === activeTeamId && teamFinanceArtists.has(show.artistId);
+    return teamFinanceArtists.has(show.artistId) && (finTeamId === activeTeamId || historicalBooks(show).has(activeTeamId));
   };
 
   const hasShowCommercialScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
@@ -662,7 +651,7 @@ export async function getReportsPayload(
   const hasShowProductionScope = (deal: typeof dealsRaw[number], show: typeof dealsRaw[number]['shows'][number]): boolean => {
     if (isAdmin) return true;
     if (!isTeam || !activeTeamId) return false;
-    const finTeamId = resolveShowFinanceTeamIdLocal(show);
+    const finTeamId = resolveShowFinanceTeamId(show);
     if (session.identity.nineAdmin && activeTeamId === nineTeamId) {
       return show.productionTeamId === nineTeamId || finTeamId === nineTeamId || show.artistTeamId === nineTeamId;
     }
@@ -785,7 +774,7 @@ export async function getReportsPayload(
       receipts: receiptInputs,
     });
 
-    const showFinanceTeamMap = new Map(deal.shows.map(s => [s.id, resolveShowFinanceTeamIdLocal(s)]));
+    const showFinanceTeamMap = new Map(deal.shows.map(s => [s.id, resolveShowFinanceTeamId(s)]));
     const dealShowIds = deal.shows.map(s => s.id);
     const showById = new Map(deal.shows.map(s => [s.id, s]));
 
@@ -818,7 +807,7 @@ export async function getReportsPayload(
             : deal.priceMode === 'INDIVIDUAL'
               ? resolveShowValue(s)
               : (priceAttrMap?.[s.id] ?? resolveShowValue(s));
-        const book = isAdmin ? resolveShowFinanceTeamIdLocal(s) : activeTeamId;
+        const book = isAdmin ? resolveShowFinanceTeamId(s) : activeTeamId;
         const cache = reportCache(s, gross, s.economicTerms.find(t => t.teamId === book));
         rankingSellerFacts.push({
           sellerPersonId: deal.ownerPersonId,
@@ -840,7 +829,7 @@ export async function getReportsPayload(
     // Coleta Minhas Comissões (UX4-COM-01 + G08 + E74-R01 paridade canônica por livro!)
     for (const s of deal.shows) {
       if (!s.confirmedEvidenceId) continue;
-      const finTeamId = resolveShowFinanceTeamIdLocal(s);
+      const finTeamId = resolveShowFinanceTeamId(s);
       const effPhase = resolveEffectiveShowPhase(s, today);
       const saleDate =
         s.confirmedEvidence?.paidAt && isCivilDate(s.confirmedEvidence.paidAt)
@@ -861,14 +850,17 @@ export async function getReportsPayload(
 
       const operatingTeamId =
         matchingTerms?.teamId ??
-        matchingPayments[0]?.teamId ??
-        finTeamId;
+        onlyBook(new Set(matchingPayments.map(p => p.teamId))) ??
+        finTeamId ?? onlyBook(historicalBooks(s));
+      if (!operatingTeamId) continue;
       const isOperatingNine = operatingTeamId === nineTeamId;
       const termsForTeam = s.economicTerms.find(t => t.teamId === operatingTeamId) ?? null;
       const firstSignal = receiptAccount.signals.find(sig => sig.scopeShowIds.includes(s.id));
       const ruleDate = resolveShowEconomicRuleDate({
         latestTermsSoldDate: termsForTeam?.soldDate,
         confirmedAt: s.confirmedAt,
+        confirmedCivilDate: s.confirmedCivilDate,
+        closureSnapshot: s.financialClosures.find(c => c.teamId === operatingTeamId)?.snapshot,
         firstSignalPaidAt: firstSignal?.paidAt,
         createdAt: s.createdAt,
       });
@@ -878,14 +870,7 @@ export async function getReportsPayload(
         ruleDate,
         termsForTeam?.explicitRule ? termsForTeam.careerRuleId : null,
       );
-      const defaultScope: ProductionMode =
-        s.financeMode !== 'UNASSIGNED'
-          ? s.financeMode
-          : s.productionMode !== 'UNASSIGNED'
-            ? s.productionMode
-            : isOperatingNine
-              ? 'INTERNAL'
-              : 'EXTERNAL';
+      const defaultScope = s.financeMode;
       const effectiveScope = termsForTeam?.scope ?? defaultScope;
       const payerIsNineOrg = termsForTeam ? termsForTeam.payerIsNineOrg : isOperatingNine && !activeRule?.defaultPayerPersonId;
       const payerPersonId = termsForTeam
@@ -929,7 +914,7 @@ export async function getReportsPayload(
           removed: false,
           payments: e.payments.map(p => ({ amountCents: p.amountCents, divergence: p.divergence, voided: false, alreadyPaid: p.alreadyPaid })),
         }));
-      const isExtManaged = s.financeMode === 'EXTERNAL' || (s.financeMode === 'UNASSIGNED' && s.artistTeamId !== nineTeamId);
+      const isExtManaged = (s.financeMode === 'EXTERNAL' && !!finTeamId) || s.teamFeeEntries.length > 0 || !!s.teamFeeRules[0]?.debtorTeamId;
       const calcBaseOwn =
         termsForTeam?.compositionMode === 'FEE' || termsForTeam?.compositionMode === 'CLIENT_LOGISTICS'
           ? gross
@@ -1074,7 +1059,7 @@ export async function getReportsPayload(
 
     const dealShowsInput: ReportShowInput[] = [];
     for (const s of visibleShowsForDeal) {
-      const finTeamId = resolveShowFinanceTeamIdLocal(s);
+      const finTeamId = resolveShowFinanceTeamId(s);
       const effPhase = resolveEffectiveShowPhase(s, today);
       const saleDate =
         s.confirmedEvidence?.paidAt && isCivilDate(s.confirmedEvidence.paidAt)
@@ -1087,12 +1072,12 @@ export async function getReportsPayload(
       const isFullNineArtist = s.artistTeamId === nineTeamId;
       const isNineSold = deal.commercialOrigin === 'NINE' || deal.teamId === nineTeamId;
       const isNineManagedFinance = finTeamId === nineTeamId;
-      const operatingTeamId = isAdmin ? finTeamId : (activeTeamId ?? finTeamId);
+      const operatingTeamId = isAdmin ? finTeamId ?? onlyBook(historicalBooks(s)) : activeTeamId;
       const isOperatingNine = operatingTeamId === nineTeamId;
       const showFinCap = hasShowFinanceScope(deal, s);
       const showCommCap = hasShowCommercialScope(deal, s);
       const showProdCap = hasShowProductionScope(deal, s);
-      const hasBookAccess = isAdmin || (isTeam && showFinCap && operatingTeamId === finTeamId);
+      const hasBookAccess = !!operatingTeamId && (isAdmin || (isTeam && showFinCap));
 
       const gross =
         deal.shows.length === 1
@@ -1106,6 +1091,8 @@ export async function getReportsPayload(
       const ruleDate = resolveShowEconomicRuleDate({
         latestTermsSoldDate: latestTerms?.soldDate,
         confirmedAt: s.confirmedAt,
+        confirmedCivilDate: s.confirmedCivilDate,
+        closureSnapshot: s.financialClosures.find(c => c.teamId === operatingTeamId)?.snapshot,
         firstSignalPaidAt: firstSignal?.paidAt,
         createdAt: s.createdAt,
       });
@@ -1143,8 +1130,7 @@ export async function getReportsPayload(
       })();
 
       const isExternalManagedShow =
-        s.financeMode === 'EXTERNAL' ||
-        (s.financeMode === 'UNASSIGNED' && s.artistTeamId !== nineTeamId);
+        (s.financeMode === 'EXTERNAL' && !!finTeamId) || s.teamFeeEntries.length > 0 || !!s.teamFeeRules[0]?.debtorTeamId;
 
       // Taxa externa (T03 — paridade com src/server/finance.ts L690-742)
       const teamFeeSummary = !isNineManagedFinance
@@ -1181,14 +1167,7 @@ export async function getReportsPayload(
           )
         : computeTeamFeeSummary(null, null, [], false);
 
-      const defaultScope: ProductionMode =
-        s.financeMode !== 'UNASSIGNED'
-          ? s.financeMode
-          : s.productionMode !== 'UNASSIGNED'
-            ? s.productionMode
-            : isOperatingNine
-              ? 'INTERNAL'
-              : 'EXTERNAL';
+      const defaultScope = s.financeMode;
       const effectiveScope = latestTerms?.scope ?? defaultScope;
       const payerIsNineOrg = latestTerms ? latestTerms.payerIsNineOrg : isOperatingNine && !activeRule?.defaultPayerPersonId;
       const payerPersonId = latestTerms
@@ -1307,7 +1286,7 @@ export async function getReportsPayload(
       const canSeeShowDealTotal =
         !isProducer && (isAdmin || (isTeam && hasFullDealReadScope(deal)) || (isSeller && deal.ownerPersonId === personId));
       const canSeeShowGross = !isProducer && (isAdmin || isSeller || isArtist || (isTeam && (showFinCap || showCommCap)));
-      const canSeeShowFinanceData = isAdmin || (isTeam && showFinCap);
+      const canSeeShowFinanceData = hasBookAccess;
       const canSeeTaxData = isAdmin || (isTeam && ((activeTeamId === nineTeamId && session.identity.nineAdmin) || (showFinCap && activeTeamId === finTeamId)));
       const canSeeShowCostsData = isAdmin || (isProducer && showProdCap) || (isTeam && (showFinCap || showProdCap));
 
@@ -1322,9 +1301,9 @@ export async function getReportsPayload(
         artistId: s.artistId,
         artistName: s.artist.name,
         artistTeamId: s.artistTeamId,
-        artistTeamName: s.artistTeam.name,
+        artistTeamName: s.artistTeam?.name ?? 'Gestão a definir',
         financeTeamId: finTeamId,
-        financeTeamName: teamNameMap.get(finTeamId) ?? s.artistTeam.name,
+        financeTeamName: (finTeamId && teamNameMap.get(finTeamId)) || (s.financeMode === 'NONE' ? 'Não se aplica' : 'A definir'),
         productionTeamId: s.productionTeamId,
         isFullNineArtist,
         isNineSold,
@@ -1465,7 +1444,7 @@ export async function getReportsPayload(
             venueId: s.venueId,
             venueName,
             debtorTeamId: te.debtorTeamId ?? finTeamId,
-            debtorTeamName: te.debtorTeam?.name ?? teamNameMap.get(finTeamId) ?? 'Equipe externa',
+            debtorTeamName: te.debtorTeam?.name ?? (finTeamId && teamNameMap.get(finTeamId)) ?? 'Equipe externa',
             kind,
             status,
             amountCents: te.amountCents,
@@ -1490,8 +1469,8 @@ export async function getReportsPayload(
               city,
               venueId: s.venueId,
               venueName,
-              debtorTeamId: finTeamId,
-              debtorTeamName: teamNameMap.get(finTeamId) ?? 'Equipe externa',
+              debtorTeamId: lastEntry.debtorTeamId ?? finTeamId,
+              debtorTeamName: lastEntry.debtorTeam?.name ?? (finTeamId && teamNameMap.get(finTeamId)) ?? 'Equipe externa',
               kind: 'EXCESS',
               status: 'CONFIRMED',
               amountCents: excessAmt,

@@ -39,8 +39,6 @@ export type FormOptions = {
     id: string;
     teamId: string;
     name: string;
-    phone: string | null;
-    email: string | null;
     city: string | null;
     region: string | null;
     country: string | null;
@@ -127,6 +125,58 @@ function ContextAddress({ value, onChange }: { value: AddressDraft; onChange: (n
     ['street', 'Endereço / logradouro', 180], ['addressNumber', 'Número', 30], ['complement', 'Complemento', 100],
   ] as const;
   return <div className="fields grid">{fields.map(([key, label, maxLength]) => <label key={key}>{label}<input value={value[key]} maxLength={maxLength} onChange={e => onChange({ ...value, [key]: e.target.value })} /></label>)}</div>;
+}
+
+function PickerSearch<T extends FormOptions['venues'][number]>({ kind, teamId = '', owner = '', choose }: {
+  kind: 'client' | 'venue'; teamId?: string; owner?: string; choose: (item: T) => void;
+}) {
+  const [q, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [rows, setRows] = useState<T[]>([]);
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({ kind, q, teamId, owner, page: String(page) });
+      try {
+        const response = await fetch('/api/foundation/picker?' + params, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const matches: T[] = await response.json();
+        if (controller.signal.aborted) return;
+        setRows(matches);
+        setStatus(matches.length ? '' : 'Nenhum resultado nesta página.');
+      } catch {
+        if (!controller.signal.aborted) setStatus('Não foi possível buscar. Tente novamente.');
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [kind, teamId, owner, q, page]);
+  function search(value: string, next: number) {
+    setRows([]);
+    setStatus('Buscando…');
+    setQuery(value);
+    setPage(next);
+  }
+  return <div className="stack">
+    <label>Buscar {kind === 'client' ? 'cliente' : 'local'} por nome
+      <input type="search" maxLength={160} value={q} onChange={e => search(e.target.value, 0)}
+        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
+    </label>
+    <small role="status">{status}</small>
+    {!!rows.length && <label>Resultados · página {page + 1}
+      <select value="" onChange={e => {
+        const item = rows.find(row => row.id === e.target.value);
+        if (item) choose(item);
+      }}>
+        <option value="">Selecionar</option>
+        {rows.map(r => <option key={r.id} value={r.id}>{[r.name, r.city, r.region].filter(Boolean).join(' · ')}</option>)}
+      </select>
+    </label>}
+    <div className="actions">
+      {page > 0 && <button type="button" className="button small" onClick={() => search(q, page - 1)}>Anterior</button>}
+      {rows.length === 200 && <button type="button" className="button small" onClick={() => search(q, page + 1)}>Próxima</button>}
+    </div>
+  </div>;
 }
 
 export function NewShowForm({ options, context, isAdmin, currentPersonId, currentPersonName }: Props) {
@@ -342,10 +392,10 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
     setDirty(true);
   }
 
-  function handleVenueChange(nextVenueId: string) {
+  function handleVenueChange(nextVenueId: string, selected?: FormOptions['venues'][number]) {
     setVenueId(nextVenueId);
     setDirty(true);
-    const v = venues.find(item => item.id === nextVenueId);
+    const v = selected ?? venues.find(item => item.id === nextVenueId);
     if (v) {
       setCity(v.city ?? '');
       setRegion(v.region ?? '');
@@ -687,7 +737,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                     required
                     onChange={e => { setClientId(e.target.value); setDirty(true); }}
                   >
-                    <option value="">Selecione um cliente da carteira</option>
+                    <option value="">Selecionar</option>
                     {filteredClients.map(c => (
                       <option key={c.id} value={c.id}>
                         {c.name}{c.city ? ` · ${c.city}` : ''}
@@ -698,7 +748,15 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 <button type="button" className="button" onClick={() => { setNcError(''); setClientModalOpen(true); }}>
                   + Novo cliente
                 </button>
+                {clientId && <small>{filteredClients.find(c => c.id === clientId)?.name}</small>}
               </div>
+              {options.clients.length >= 200 && <PickerSearch<FormOptions['clients'][number]>
+                key={teamId + ownerPersonId} kind="client" teamId={teamId} owner={ownerPersonId}
+                choose={item => {
+                  setClients(prev => [item, ...prev.filter(c => c.id !== item.id)]);
+                  setClientId(item.id);
+                  setDirty(true);
+                }} />}
               {isAdmin && (
                 <details className="sub-card" open={!teamId ? true : undefined}>
                   <summary>Responsabilidade comercial · {options.teams.find(t => t.id === teamId)?.name ?? 'A definir'}</summary>
@@ -780,6 +838,11 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                   + Novo local
                 </button>
               </div>
+              {options.venues.length >= 200 && <PickerSearch<FormOptions['venues'][number]> kind="venue"
+                choose={item => {
+                  setVenues(prev => [item, ...prev.filter(v => v.id !== item.id)]);
+                  handleVenueChange(item.id, item);
+                }} />}
               </div>
 
               <div className="fields grid">

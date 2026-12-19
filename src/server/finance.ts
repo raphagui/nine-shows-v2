@@ -22,6 +22,7 @@ import {
   RATE_SCALE,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
+  resolveShowFinanceTeamId, historicalBooks,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -307,18 +308,6 @@ async function* financeShowsInOrder(tx: Tx, ids: string[]) {
   }
 }
 
-function resolveShowFinanceTeamId(show: {
-  financeMode: ProductionMode;
-  financeTeamId: string | null;
-  productionMode: ProductionMode;
-  productionTeamId: string | null;
-  artistTeamId: string;
-}): string {
-  if (show.financeTeamId) return show.financeTeamId;
-  if (show.productionTeamId) return show.productionTeamId;
-  return show.artistTeamId;
-}
-
 function dealShowAuthSubject(deal: FullFinanceShow['deal'], s: FullFinanceShow['deal']['shows'][number], today: string) {
   return toProductionAuthShow({ ...s, deal: { teamId: deal.teamId } }, today);
 }
@@ -405,7 +394,10 @@ function assertReceiptAuthority(
 
 function dealTeamIdsOf(full: FullFinanceShow): string[] {
   const ids = new Set<string>([full.deal.teamId]);
-  for (const s of full.deal.shows) ids.add(resolveShowFinanceTeamId(s));
+  for (const s of full.deal.shows) {
+    const team = resolveShowFinanceTeamId(s);
+    if (team) ids.add(team);
+  }
   for (const r of full.deal.receipts) if (r.holderTeamId) ids.add(r.holderTeamId);
   for (const t of full.deal.teamTransfers) {
     ids.add(t.fromTeamId);
@@ -498,6 +490,8 @@ async function computeShowContextState(
   const soldDate = resolveShowEconomicRuleDate({
     latestTermsSoldDate: latestTerms?.soldDate,
     confirmedAt: show.confirmedAt,
+    confirmedCivilDate: show.confirmedCivilDate,
+    closureSnapshot: show.financialClosures.find(c => c.teamId === operatingTeamId)?.snapshot,
     firstSignalPaidAt: firstSignal?.paidAt,
     createdAt: show.createdAt,
   });
@@ -509,15 +503,7 @@ async function computeShowContextState(
     latestTerms?.explicitRule ? latestTerms.careerRuleId : null,
   );
 
-  const defaultScope: ProductionMode =
-    show.financeMode !== 'UNASSIGNED'
-      ? show.financeMode
-      : show.productionMode !== 'UNASSIGNED'
-        ? show.productionMode
-        : isNineContext
-          ? 'INTERNAL'
-          : 'EXTERNAL';
-
+  const defaultScope = show.financeMode;
   const effectiveScope: ProductionMode = latestTerms?.scope ?? defaultScope;
   const payerIsNineOrg = latestTerms ? latestTerms.payerIsNineOrg : isNineContext && !careerRule?.defaultPayerPersonId;
   const payerPersonId = latestTerms
@@ -571,7 +557,7 @@ async function computeShowContextState(
   // Custódia, atribuição de recebimentos e repasses para este Show (helper canônico E74-R01)
   const isSharedDeal = deal.shows.length > 1;
   const showFinanceTeamMap = new Map(deal.shows.map(s => [s.id, resolveShowFinanceTeamId(s)]));
-  const distinctFinanceTeams = new Set(deal.shows.map(s => showFinanceTeamMap.get(s.id)).filter(Boolean));
+  const distinctFinanceTeams = new Set(deal.shows.map(s => showFinanceTeamMap.get(s.id)));
   const isMixedMultiTeamDeal = isSharedDeal && distinctFinanceTeams.size > 1;
   const activeTransfers = deal.teamTransfers.filter(t => t.voidedAt === null);
   const {
@@ -600,15 +586,14 @@ async function computeShowContextState(
 
   // Taxa Nine Shows (somente se gerido por equipe externa)
   const isExternalManaged =
-    show.financeMode === 'EXTERNAL' ||
-    (show.financeMode === 'UNASSIGNED' && show.artistTeamId !== nineTeamId);
+    (show.financeMode === 'EXTERNAL' && !!show.financeTeamId) || show.teamFeeEntries.length > 0 || !!show.teamFeeRules[0]?.debtorTeamId;
   const latestTeamFeeRule = show.teamFeeRules[0] ?? null;
   const effectiveTeamFeeRule = latestTeamFeeRule
     ? {
         mode: latestTeamFeeRule.mode,
         fixedAmountCents: latestTeamFeeRule.fixedAmountCents,
         percentUnits: latestTeamFeeRule.percentUnits,
-        debtorTeamId: latestTeamFeeRule.debtorTeamId ?? show.financeTeamId ?? show.artistTeamId,
+        debtorTeamId: latestTeamFeeRule.debtorTeamId ?? resolveShowFinanceTeamId(show),
         source: 'SHOW_OVERRIDE' as const,
       }
     : careerRule && careerRule.defaultExternalFeeMode !== 'EXEMPT'
@@ -616,14 +601,14 @@ async function computeShowContextState(
           mode: careerRule.defaultExternalFeeMode,
           fixedAmountCents: careerRule.defaultExternalFeeAmountCents,
           percentUnits: careerRule.defaultExternalFeePercentUnits,
-          debtorTeamId: show.financeTeamId ?? show.artistTeamId,
+          debtorTeamId: resolveShowFinanceTeamId(show),
           source: 'ARTIST_DEFAULT' as const,
         }
       : {
           mode: 'EXEMPT' as const,
           fixedAmountCents: null,
           percentUnits: null,
-          debtorTeamId: show.financeTeamId ?? show.artistTeamId,
+          debtorTeamId: resolveShowFinanceTeamId(show),
           source: 'EXEMPT' as const,
         };
 
@@ -996,10 +981,15 @@ export async function listFinanceShows(
     const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
     artistMap.set(full.artistId, full.artist.name);
 
+    const managedTeam = resolveShowFinanceTeamId(full);
+    const hasOwnFacts = historicalBooks(full).has(operatingTeamId) ||
+      full.deal.receipts.some(r => !r.voidedAt && r.holderTeamId === operatingTeamId &&
+        (r.originShowId === full.id || full.deal.shows.length === 1));
+    if (!managedTeam && !hasOwnFacts) continue;
     const isExternalOnlyInNine = st.isNineContext && st.isExternalManaged && st.effectiveScope === 'EXTERNAL';
 
     // Métricas UX-01-A (sem duplicar acordos de pacote nem misturar caixa externo no caixa Nine!)
-    if (st.effectivePhase !== 'CANCELED') {
+    if (st.effectivePhase !== 'CANCELED' && (managedTeam === operatingTeamId || hasOwnFacts)) {
       if (!isExternalOnlyInNine) {
         if (st.position.grossCents !== null) totalContractedCents += st.position.grossCents;
         else hasUnknownContracted = true;
@@ -1792,7 +1782,8 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
       if (termTeam) candidateTeams.add(termTeam);
       for (const pt of paymentTeams) candidateTeams.add(pt);
       if (candidateTeams.size === 0) {
-        candidateTeams.add(resolveShowFinanceTeamId(full) || nineTeamId);
+        const current = resolveShowFinanceTeamId(full);
+        if (current) candidateTeams.add(current);
       }
 
       for (const teamId of candidateTeams) {
@@ -3468,14 +3459,15 @@ export async function overrideShowTeamFeeRule(
     throw new Problem(422, 'Informe o percentual da Taxa Nine Shows maior que zero.');
   }
 
-  const debtorTeamId = cmd.debtorTeamId ?? full.financeTeamId ?? full.artistTeamId;
+  const debtorTeamId = cmd.debtorTeamId ?? resolveShowFinanceTeamId(full);
+  if (!debtorTeamId) throw new Problem(422, 'Defina a equipe devedora para esta taxa.');
   const priorRule = full.teamFeeRules[0] ?? null;
   const materialRuleChange =
     !priorRule ||
     priorRule.mode !== cmd.mode ||
     (priorRule.fixedAmountCents ?? null) !== (cmd.mode === 'FIXED' ? fixedAmountCents : null) ||
     (priorRule.percentUnits ?? null) !== (cmd.mode === 'PERCENT' ? percentUnits : null) ||
-    (priorRule.debtorTeamId ?? full.financeTeamId ?? full.artistTeamId) !== debtorTeamId;
+    (priorRule.debtorTeamId ?? resolveShowFinanceTeamId(full)) !== debtorTeamId;
   // CF04 / T03: alteração material na regra de taxa de Show externo já fechado abre revisão contextual apenas na equipe devedora (v1/PDF preservados)!
   if (materialRuleChange) {
     await guardAndHandleClosureImpact(tx, session, {

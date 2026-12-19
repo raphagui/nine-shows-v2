@@ -49,9 +49,9 @@ export type ReportShowInput = {
   dealTeamName: string;
   artistId: string;
   artistName: string;
-  artistTeamId: string;
+  artistTeamId: string | null;
   artistTeamName: string;
-  financeTeamId: string;
+  financeTeamId: string | null;
   financeTeamName: string;
   productionTeamId: string | null;
   isFullNineArtist: boolean;
@@ -233,7 +233,7 @@ export type ReportTeamFeeEntryFact = {
   city: string;
   venueId: string | null;
   venueName: string;
-  debtorTeamId: string;
+  debtorTeamId: string | null;
   debtorTeamName: string;
   kind: 'DECLARATION' | 'RECEIPT' | 'EXCESS';
   status: 'PENDING' | 'CONFIRMED' | 'NOT_LOCATED';
@@ -1642,7 +1642,7 @@ function buildCoreMetrics(
         city: t.city,
         venueId: t.venueId,
         venueName: t.venueName,
-        teamId: t.debtorTeamId,
+        teamId: t.debtorTeamId ?? '',
         showTitle: t.showTitle,
         isFullNineArtist: false,
         isNineSold: false,
@@ -1661,7 +1661,7 @@ function buildCoreMetrics(
     kind: labelKind,
     amountCents: t.amountCents,
     unitCount: 1,
-    groupKey: t.debtorTeamId,
+    groupKey: t.debtorTeamId ?? 'sem-equipe',
     artistId: t.artistId,
     artistName: t.artistName,
     sellerName: t.ownerName,
@@ -2085,13 +2085,13 @@ function buildCoreMetrics(
     feeOpen: makeSumMetric('feeOpen', 'M24', 'Fee pendente na coorte', 'Fee pendente', 'Saldo vigente ainda não acertado da coorte.', feeOpenEntries, { dateBasis: 'cohort_position', forceStatus: canSeeFinance && !isExternalScope ? 'ok' : 'na', neutralDelta: true }),
     taxPaid: makeSumMetric('taxPaid', 'M25', 'Taxas de equipes confirmadas', 'Taxas conf.', 'Recebimentos de taxa externa efetivamente confirmados pela Nine.', taxConfirmedList.map(t => toTaxEntry(t, 'Taxa confirmada')), { forceStatus: taxNa ? 'na' : 'ok' }),
     taxDue: makeSumMetric('taxDue', 'M25', 'Taxas de equipes devidas (coorte)', 'Taxas devidas', 'Obrigações pactuadas para Shows externos no período.', taxDueCohort.map(s => ({
-      id: `taxd:${s.id}`, showId: s.id, dealId: s.dealId, label: `${s.artistName} · ${s.title}`, sublabel: s.financeTeamName, date: s.saleDate, kind: 'Taxa devida', amountCents: s.taxDueCents, unitCount: 1, groupKey: s.financeTeamId, artistId: s.artistId, artistName: s.artistName, sellerName: s.ownerName, teamName: s.financeTeamName, uf: s.uf, city: s.city, venueName: s.venueName, href: `/financeiro/${s.id}`,
+      id: `taxd:${s.id}`, showId: s.id, dealId: s.dealId, label: `${s.artistName} · ${s.title}`, sublabel: s.financeTeamName, date: s.saleDate, kind: 'Taxa devida', amountCents: s.taxDueCents, unitCount: 1, groupKey: s.financeTeamId ?? 'sem-equipe', artistId: s.artistId, artistName: s.artistName, sellerName: s.ownerName, teamName: s.financeTeamName, uf: s.uf, city: s.city, venueName: s.venueName, href: `/financeiro/${s.id}`,
     })), { dateBasis: 'cohort_position', forceStatus: taxNa ? 'na' : 'ok' }),
     taxDeclared: makeSumMetric('taxDeclared', 'M25', 'Taxas declaradas (a conferir)', 'Declaradas', 'Declarações informadas pela equipe externa ainda pendentes de conferência Nine.', taxDeclaredList.map(t => toTaxEntry(t, 'Taxa declarada')), { forceStatus: taxNa ? 'na' : 'ok', neutralDelta: true }),
     taxNotLocated: makeSumMetric('taxNotLocated', 'M25', 'Taxas não localizadas', 'Não localiz.', 'Declarações marcadas como não localizadas pela Nine (sem gerar dívida duplicada).', taxNotLocatedList.map(t => toTaxEntry(t, 'Não localizada')), { forceStatus: taxNa ? 'na' : 'ok', neutralDelta: true }),
     taxExcess: makeSumMetric('taxExcess', 'M25', 'Excedente de taxa externa', 'Excedente taxa', 'Pagamentos acima da taxa pactuada.', taxExcessList.map(t => toTaxEntry(t, 'Excedente')), { forceStatus: taxNa ? 'na' : 'ok', neutralDelta: true }),
     taxOpen: makeSumMetric('taxOpen', 'M25', 'Taxas a receber (coorte)', 'Taxas a rec.', 'Saldo em aberto da coorte comercial.', taxOpenCohort.map(s => ({
-      id: `taxo:${s.id}`, showId: s.id, dealId: s.dealId, label: `${s.artistName} · ${s.title}`, sublabel: s.financeTeamName, date: s.saleDate, kind: 'Taxa a receber', amountCents: s.taxOpenCents, unitCount: 1, groupKey: s.financeTeamId, artistId: s.artistId, artistName: s.artistName, sellerName: s.ownerName, teamName: s.financeTeamName, uf: s.uf, city: s.city, venueName: s.venueName, href: `/financeiro/${s.id}`,
+      id: `taxo:${s.id}`, showId: s.id, dealId: s.dealId, label: `${s.artistName} · ${s.title}`, sublabel: s.financeTeamName, date: s.saleDate, kind: 'Taxa a receber', amountCents: s.taxOpenCents, unitCount: 1, groupKey: s.financeTeamId ?? 'sem-equipe', artistId: s.artistId, artistName: s.artistName, sellerName: s.ownerName, teamName: s.financeTeamName, uf: s.uf, city: s.city, venueName: s.venueName, href: `/financeiro/${s.id}`,
     })), { dateBasis: 'cohort_position', forceStatus: taxNa ? 'na' : 'ok', neutralDelta: true }),
     commEstimated: makeSumMetric(
       'commEstimated', 'M26',
@@ -2431,7 +2431,7 @@ export function buildReportsModel(dataset: ReportDataset, f: ReportFiltersInput)
   for (const s of dataset.shows) {
     artistOpts.set(s.artistId, s.artistName);
     if (f.view === 'admin' || f.view === 'team') sellerOpts.set(s.ownerPersonId, s.ownerName);
-    teamOpts.set(s.financeTeamId, s.financeTeamName);
+    if (s.financeTeamId) teamOpts.set(s.financeTeamId, s.financeTeamName);
     if (s.uf) ufs.add(s.uf);
     if (s.city) cities.add(s.city);
     if (s.venueId && s.venueName) venueOpts.set(s.venueId, s.venueName);

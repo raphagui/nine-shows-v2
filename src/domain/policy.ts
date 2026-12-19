@@ -121,13 +121,13 @@ export type DealAuthSubject = {
   commercialOrigin: 'NINE' | 'EXTERNAL_TEAM';
   ownerPersonId: string;
   createdByPersonId: string;
-  shows: ReadonlyArray<{ id: string; artistId: string; artistTeamId: string }>;
+  shows: ReadonlyArray<{ id: string; artistId: string; artistTeamId: string | null }>;
 };
 
 export type ShowAuthSubject = {
   id: string;
   artistId: string;
-  artistTeamId: string;
+  artistTeamId: string | null;
 };
 
 export function canReadShowCommercial(
@@ -248,7 +248,7 @@ export type ProductionShowAuthSubject = {
   dealTeamId: string;
   artistId: string;
   artistPersonId: string | null;
-  artistTeamId: string;
+  artistTeamId: string | null;
   confirmed: boolean;
   phase: 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
   productionMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';

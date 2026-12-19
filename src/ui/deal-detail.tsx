@@ -88,7 +88,7 @@ export type DealDetailData = {
     revision: number;
     artistId: string;
     artistName: string;
-    artistTeamId: string;
+    artistTeamId: string | null;
     artistTeamName: string;
     title: string;
     commercialDate: string | null;

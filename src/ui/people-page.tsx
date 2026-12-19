@@ -1,7 +1,7 @@
 import { canActOnArtist, canManageArtistCareerRule, roleLabels, type Role } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
-import { artistOptions, audit, organizations, readers } from '@/server/catalog';
+import { participant, artistOptions, audit, organizations, readers } from '@/server/catalog';
 import { getArtistCareerRules } from '@/server/finance';
 import { getArtistResponsibilitySettings } from '@/server/responsibilities';
 import { missing } from '@/server/problems';
@@ -207,6 +207,13 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
         }),
       ])
     : [null, []];
+  const management = session.identity.nineAdmin && !session.teamId
+    ? await tx.artist.findUnique({
+        where: { id: item.id },
+        select: { managementTeamId: true, managementRevision: true,
+          teams: { where: { team: participant }, select: { team: { select: { id: true, name: true } } }, orderBy: { team: { name: 'asc' } } } },
+      })
+    : null;
   const link = '/artistas/' + item.id;
   return <>
     <Back href="/artistas">Artistas</Back>
@@ -218,6 +225,24 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
         <ActionForm action="artist.update" fixed={{ context: session.teamId, id: item.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
           <TextField name="name" label="Nome artístico" value={item.name} required />
         </ActionForm>
+      </Panel>}
+      {management && <Panel title="Gestão do artista">
+        <div className="section-head">
+          <strong>{management.teams.find(t => t.team.id === management.managementTeamId)?.team.name ?? 'Gestão a definir'}</strong>
+          <small>Vincular outra equipe para vendas mantém a gestão atual.</small>
+        </div>
+        {(management.teams.length > 1 || !management.managementTeamId) && <details className="field-group">
+          <summary>{management.managementTeamId ? 'Alterar gestão' : 'Definir gestão'}</summary>
+          <ActionForm key={management.managementRevision} action="artist.management"
+            fixed={{ context: null, artistId: item.id, revision: management.managementRevision }}
+            next={link} label="Salvar gestão" success="cadastro">
+            <label>Equipe gestora<select name="teamId" required defaultValue={management.managementTeamId ?? ''}>
+              <option value="" disabled>Escolha uma equipe vinculada</option>
+              {management.teams.map(({ team }) => <option key={team.id} value={team.id}>{team.name}</option>)}
+            </select></label>
+            <p className="muted">Vale para novas apresentações. Shows anteriores, Produção e Financeiro permanecem como estão.</p>
+          </ActionForm>
+        </details>}
       </Panel>}
       <ArtistCommercialSection
         artistId={item.id}
@@ -246,7 +271,7 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
 const eventLabels: Record<string, string> = {
   'person.create': 'Pessoa cadastrada', 'person.update': 'Pessoa atualizada', 'team.create': 'Equipe cadastrada',
   'team.update': 'Equipe atualizada', 'artist.create': 'Artista cadastrado', 'artist.update': 'Artista atualizado',
-  'artist.link': 'Artista vinculado', 'artist.responsibilities.update': 'Responsabilidades padrão do artista alteradas', 'membership.set': 'Vínculo ajustado', 'account.active': 'Situação da conta alterada',
+  'artist.management': 'Gestão do artista alterada', 'artist.link': 'Artista vinculado', 'artist.responsibilities.update': 'Responsabilidades padrão do artista alteradas', 'membership.set': 'Vínculo ajustado', 'account.active': 'Situação da conta alterada',
   'client.create': 'Cliente cadastrado', 'client.update': 'Cliente atualizado', 'wallet.set': 'Carteira ajustada',
   'venue.create': 'Local cadastrado', 'venue.update': 'Local atualizado', context: 'Ambiente aberto',
   'deal.create': 'Negociação comercial criada', 'deal.pricing.update': 'Negociação atualizada',

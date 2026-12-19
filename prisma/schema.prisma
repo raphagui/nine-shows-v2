@@ -165,6 +165,7 @@ model Team {
   facts        HistoricalFact[]
   deals        Deal[]
   artistShows  Show[] @relation("ShowArtistTeam")
+  managedArtists Artist[] @relation("ArtistManagement")
   ownedPeople  Person[] @relation("PersonOwnerTeam")
   productionShows Show[] @relation("ShowProductionTeam")
   financeShows Show[] @relation("ShowFinanceTeam")
@@ -187,6 +188,9 @@ model Team {
 }
 
 model Artist {
+  managementTeamId String? @db.Char(36)
+  managementTeam Team? @relation("ArtistManagement", fields: [managementTeamId], references: [id], onDelete: Restrict)
+  managementRevision Int @default(0)
   id                   String @id @default(uuid()) @db.Char(36)
   name                 String @db.VarChar(160)
   personId             String? @db.Char(36)
@@ -456,13 +460,14 @@ model Deal {
 }
 
 model Show {
+  confirmedCivilDate String? @db.Char(10)
   id                            String @id @default(uuid()) @db.Char(36)
   dealId                        String @db.Char(36)
   deal                          Deal @relation(fields: [dealId], references: [id], onDelete: Restrict)
   artistId                      String @db.Char(36)
   artist                        Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
-  artistTeamId                  String @db.Char(36)
-  artistTeam                    Team @relation("ShowArtistTeam", fields: [artistTeamId], references: [id], onDelete: Restrict)
+  artistTeamId                  String? @db.Char(36)
+  artistTeam                    Team? @relation("ShowArtistTeam", fields: [artistTeamId], references: [id], onDelete: Restrict)
   venueId                       String? @db.Char(36)
   venue                         Venue? @relation(fields: [venueId], references: [id], onDelete: Restrict)
   title                         String @db.VarChar(160)

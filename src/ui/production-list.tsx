@@ -1,9 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { normalizeSearchText } from '@/domain/production';
 import { formatDateBr, formatMoney, formatShowTiming, postCommand } from './format';
 
 export type ProductionListItem = {
@@ -49,6 +48,9 @@ type Availability = {
 };
 
 type Props = {
+  filters: { q: string; artistId?: string; status?: string };
+  next?: string;
+  previous?: string;
   context: string | null;
   available: Availability[];
   summary: { total: number; inProduction: number; delivered: number };
@@ -90,30 +92,53 @@ function AvailableShow({ show, context }: { show: Availability; context: string 
   );
 }
 
-export function ProductionList({ summary, artists, items, available, context }: Props) {
-  const [query, setQuery] = useState('');
-  const [artistId, setArtistId] = useState('');
-  const [status, setStatus] = useState('');
-
-  const filtered = useMemo(() => {
-    const needle = normalizeSearchText(query);
-    return items.filter(item => {
-      if (artistId && item.artistId !== artistId) return false;
-      if (status && item.statusKey !== status) return false;
-      if (needle) {
-        const hay = normalizeSearchText(
-          [item.artistName, item.title, item.city, item.venueName, item.productionResponsibleName]
-            .filter(Boolean)
-            .join(' '),
-        );
-        if (!hay.includes(needle)) return false;
-      }
-      return true;
-    });
-  }, [items, query, artistId, status]);
-
+export function ProductionList({ summary, artists, items, available, filters, next, previous, context }: Props) {
+  function href(after: string) {
+    const params = new URLSearchParams();
+    if (filters.q) params.set('q', filters.q);
+    if (filters.artistId) params.set('artistId', filters.artistId);
+    if (filters.status) params.set('filter', filters.status);
+    if (after) params.set('after', after);
+    return '/producao?' + params;
+  }
   return (
     <div className="stack">
+        <form method="get" action="/producao" className="filters-row">
+          <label>
+            Buscar show
+            <input
+              type="search"
+              name="q" defaultValue={filters.q}
+              maxLength={160}
+              placeholder="Artista, evento, cidade ou responsável"
+            />
+          </label>
+          <label>
+            Artista
+            <select name="artistId" defaultValue={filters.artistId} onChange={e => e.target.form?.requestSubmit()}>
+              <option value="">Todos os artistas</option>
+              {artists.map(a => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Situação
+            <select name="filter" defaultValue={filters.status} onChange={e => e.target.form?.requestSubmit()}>
+              <option value="">Todas as situações</option>
+              <option value="AVAILABLE">Em aberto para assumir</option>
+              <option value="OPEN">Em produção</option>
+              <option value="DELIVERED">Entregue</option>
+              <option value="EXTERNAL">Produção externa</option>
+              <option value="UNASSIGNED">A definir</option>
+              <option value="NONE">Não aplicável</option>
+            </select>
+          </label>
+          <button type="submit" className="button">Buscar</button>
+        </form>
+
       {available.length > 0 && (
         <section className="stack" aria-label="Produção em aberto">
           <div>
@@ -140,43 +165,9 @@ export function ProductionList({ summary, artists, items, available, context }: 
       </section>
 
       <section className="panel inset stack" aria-label="Filtros e lista de shows em Produção">
-        <div className="filters-row">
-          <label>
-            Buscar show
-            <input
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Artista, evento, cidade ou responsável"
-            />
-          </label>
-          <label>
-            Artista
-            <select value={artistId} onChange={e => setArtistId(e.target.value)}>
-              <option value="">Todos os artistas</option>
-              {artists.map(a => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Situação
-            <select value={status} onChange={e => setStatus(e.target.value)}>
-              <option value="">Todas as situações</option>
-              <option value="OPEN">Em produção</option>
-              <option value="DELIVERED">Entregue</option>
-              <option value="EXTERNAL">Produção externa</option>
-              <option value="UNASSIGNED">A definir</option>
-              <option value="NONE">Não aplicável</option>
-            </select>
-          </label>
-        </div>
-
-        {filtered.length > 0 ? (
+        {items.length > 0 ? (
           <div className="panel" style={{ overflow: 'hidden' }}>
-            {filtered.map(item => (
+            {items.map(item => (
               <Link key={item.id} href={`/producao/${item.id}`} prefetch={false} className="prod-row">
                 <div>
                   <strong>
@@ -220,6 +211,10 @@ export function ProductionList({ summary, artists, items, available, context }: 
         )}
       </section>
       </>}
+      <div className="actions">
+        {previous !== undefined && <Link className="button" href={href(previous)}>Anterior</Link>}
+        {next && <Link className="button" href={href(next)}>Próxima página</Link>}
+      </div>
     </div>
   );
 }

@@ -16,6 +16,7 @@ const expected = [
   '202612180008_e7_3_cfix',
   '202612180009_e7_5_notifications',
   '202612180010_artist_responsibility_defaults',
+  '202612190011_artist_management',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -60,7 +61,7 @@ try {
     assert.equal(prior.defaultResponsibilityRevision, 0);
     assert.equal(prior.defaultProductionMode, 'UNASSIGNED');
     assert.equal(prior.defaultFinanceMode, 'UNASSIGNED');
-    for (const column of ['defaultProductionTeamId', 'defaultProducerPersonId', 'defaultFinanceTeamId']) {
+    for (const column of ['defaultProductionTeamId', 'defaultProducerPersonId', 'defaultFinanceTeamId', 'managementTeamId']) {
       assert.equal(prior[column], null);
       await assert.rejects(db.query(`UPDATE Artist SET ${column} = ? WHERE id = ?`, ['e7000000-0000-4000-8000-000000000099', prior.id]), { errno: 1452 });
     }

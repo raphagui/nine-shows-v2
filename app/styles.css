@@ -1095,7 +1095,7 @@ dialog.fin-dialog::backdrop {
   .topbar nav { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-block: 3px; }
   .topbar nav a { flex: none; }
 }
-@media (max-width: 360px) {
+@media (max-width: 480px) {
   .form-card .show-picker { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1132,3 +1132,10 @@ dialog.fin-dialog::backdrop {
 .crew-actions[open] summary, .crew-actions summary:hover { background: var(--soft); }
 .crew-member .crew-actions summary { position: absolute; right: 0; top: 8px; }
 .crew-actions .actions { margin-top: 6px; }
+
+@media (min-width: 1200px) {
+  .topbar-inner { padding-inline: 22px; column-gap: 12px; }
+  .topbar nav { gap: 2px; }
+  .topbar nav a { padding-inline: 7px; font-size: 14px; }
+}
+.show-picker small { grid-column: 1 / -1; overflow-wrap: anywhere; }

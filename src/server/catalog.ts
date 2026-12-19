@@ -19,7 +19,7 @@ async function matchedIds(tx: Prisma.TransactionClient, table: SearchTable, q: s
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM ${tables[table]} WHERE ${clause}`);
   return rows.map(row => row.id);
 }
-async function named(tx: Prisma.TransactionClient, table: SearchTable, q: string) {
+export async function named(tx: Prisma.TransactionClient, table: SearchTable, q: string) {
   return q ? { id: { in: await matchedIds(tx, table, q) } } : {};
 }
 const sorted = [{ name: 'asc' }, { id: 'asc' }] as const;

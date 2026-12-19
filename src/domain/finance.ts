@@ -11,7 +11,7 @@ import {
   type EntryCalculationInput,
   type ProductionMode,
 } from './production';
-import type { PricingComposition } from './commercial';
+import { todaySaoPaulo, isCivilDate, type PricingComposition } from './commercial';
 export type FinanceShowPhase = 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
 
 export const RATE_SCALE = 1_000_000n;
@@ -687,7 +687,7 @@ export type ShowEconomicInput = Readonly<{
   pendingInboundTransferCents: bigint;
   divergentInboundTransferCents: bigint;
   teamFeeSummary: TeamFeeSummary;
-  operatingTeamId: string;
+  operatingTeamId: string | null;
   isNineContext: boolean;
 }>;
 
@@ -713,25 +713,37 @@ export type ObligationLineSummary = Readonly<{
   directQuote: string | null;
 }>;
 
-/**
- * Data canônica de vigência da regra econômica/carreira (paridade Financeiro ↔ Relatórios).
- */
+// Gestão atual e titularidade de um lançamento histórico são informações distintas.
+export function resolveShowFinanceTeamId(show: {
+  financeMode: ProductionMode;
+  financeTeamId: string | null;
+}): string | null {
+  return show.financeMode === 'EXTERNAL' || show.financeMode === 'INTERNAL'
+    ? show.financeTeamId : null;
+}
+
+function economicDay(value: Date | string) {
+  if (typeof value === 'string' && isCivilDate(value)) return value;
+  return todaySaoPaulo(typeof value === 'string' ? new Date(value) : value);
+}
+
+// S45: termos versionados e fechamento do próprio livro precedem a referência
+// da confirmação. Um sinal posterior nunca desloca uma confirmação já registrada.
 export function resolveShowEconomicRuleDate(input: {
   latestTermsSoldDate: string | null | undefined;
+  closureSnapshot?: unknown;
+  confirmedCivilDate?: string | null;
   confirmedAt: Date | string | null | undefined;
   firstSignalPaidAt: string | null | undefined;
   createdAt: Date | string;
 }): string {
   if (input.latestTermsSoldDate) return input.latestTermsSoldDate;
-  if (input.confirmedAt) {
-    return typeof input.confirmedAt === 'string'
-      ? input.confirmedAt.slice(0, 10)
-      : input.confirmedAt.toISOString().slice(0, 10);
-  }
-  if (input.firstSignalPaidAt) return input.firstSignalPaidAt;
-  return typeof input.createdAt === 'string'
-    ? input.createdAt.slice(0, 10)
-    : input.createdAt.toISOString().slice(0, 10);
+  const snapshot = input.closureSnapshot;
+  if (snapshot && typeof snapshot === 'object' && 'soldDate' in snapshot &&
+      typeof snapshot.soldDate === 'string' && isCivilDate(snapshot.soldDate)) return snapshot.soldDate;
+  if (input.confirmedCivilDate) return input.confirmedCivilDate;
+  if (input.confirmedAt) return economicDay(input.confirmedAt);
+  return input.firstSignalPaidAt || economicDay(input.createdAt);
 }
 
 export type ShowAttributedReceiptInput = {
@@ -751,7 +763,7 @@ export type ShowAttributedReceiptInput = {
 export function resolveShowReceiptAndTransferInputs(input: {
   showId: string;
   dealShowIds: readonly string[];
-  showFinanceTeams: ReadonlyMap<string, string>;
+  showFinanceTeams: ReadonlyMap<string, string | null>;
   receiptInputs: readonly ReceiptInput[];
   signals: readonly ComputedSignal[];
   activeTransfers: readonly {
@@ -760,7 +772,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
     amountCents: bigint;
     holderDivergent: boolean;
   }[];
-  operatingTeamId: string;
+  operatingTeamId: string | null;
   nineTeamId: string;
   effectiveScope: ProductionMode;
   payerIsNineOrg: boolean;
@@ -779,7 +791,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
   const isNineContext = input.operatingTeamId === input.nineTeamId;
   const isSharedDeal = input.dealShowIds.length > 1;
   const distinctFinanceTeams = new Set(
-    input.dealShowIds.map(id => input.showFinanceTeams.get(id)).filter(Boolean),
+    input.dealShowIds.map(id => input.showFinanceTeams.get(id)),
   );
   const isMixedMultiTeamDeal = isSharedDeal && distinctFinanceTeams.size > 1;
 
@@ -1053,7 +1065,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
   const externalTeamFeeDeducted =
     !input.isNineContext &&
     input.teamFeeSummary.applicable &&
-    input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
+    input.operatingTeamId !== null && input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
     input.teamFeeSummary.dueCents !== null
       ? input.teamFeeSummary.dueCents
       : 0n;
@@ -1332,7 +1344,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     }
   }
   // Taxa Nine Shows aplicável a equipe externa (D05.5: autonomia externa ao informar 100% sem divergência!)
-  if (!input.isNineContext && input.teamFeeSummary.applicable && input.teamFeeSummary.debtorTeamId === input.operatingTeamId) {
+  if (!input.isNineContext && input.teamFeeSummary.applicable && input.operatingTeamId !== null && input.teamFeeSummary.debtorTeamId === input.operatingTeamId) {
     const tf = input.teamFeeSummary;
     if (tf.dueCents === null) issues.push('Base da Taxa Nine Shows ainda não definida.');
     if (tf.excessConfirmedCents > 0n || tf.excessDeclaredCents > 0n) {
@@ -1358,7 +1370,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     obligationsDueCents +
     (!input.isNineContext &&
     input.teamFeeSummary.applicable &&
-    input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
+    input.operatingTeamId !== null && input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
     input.teamFeeSummary.remainingToInformCents !== null
       ? input.teamFeeSummary.remainingToInformCents
       : 0n);
@@ -1408,7 +1420,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     teamFeeAwaitingNineConfirmation: Boolean(
       !input.isNineContext &&
         input.teamFeeSummary.applicable &&
-        input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
+        input.operatingTeamId !== null && input.teamFeeSummary.debtorTeamId === input.operatingTeamId &&
         input.teamFeeSummary.declaredPendingCents > 0n &&
         (input.teamFeeSummary.remainingToConfirmCents ?? 0n) > 0n,
     ),
@@ -1423,4 +1435,23 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
 // Helper reutilizável para validar pagamentos de custos (já usados em Production)
 export function settledCostAmount(entry: EntryCalculationInput): bigint {
   return sumSettledPayments(entry.payments);
+}
+
+// S37: ter fatos próprios preserva a consulta do livro, não transfere a gestão.
+export function historicalBooks(show: {
+  economicTerms?: readonly { teamId: string }[];
+  financialClosures?: readonly { teamId: string }[];
+  obligationPayments?: readonly { teamId: string }[];
+  productionEntries?: readonly { ownerTeamId: string }[];
+}) {
+  return new Set([
+    ...(show.economicTerms ?? []).map(t => t.teamId),
+    ...(show.financialClosures ?? []).map(c => c.teamId),
+    ...(show.obligationPayments ?? []).map(p => p.teamId),
+    ...(show.productionEntries ?? []).map(e => e.ownerTeamId),
+  ]);
+}
+
+export function onlyBook(books: ReadonlySet<string>): string | null {
+  return books.size === 1 ? [...books][0] : null;
 }

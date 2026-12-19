@@ -52,17 +52,17 @@ try {
     ] });
     await tx.artist.createMany({ skipDuplicates: true, data: [
       {
-        id: artist.nine, name: 'Sol da Serra', personId: key(103),
+        id: artist.nine, managementTeamId: workspace.nine, name: 'Sol da Serra', personId: key(103),
         minimumFeeCents: 500000n, defaultRiderTitle: 'Rider técnico padrão · Sol da Serra',
         defaultRiderText: 'Palco mínimo 8x6m, sistema de PA estéreo e mesa digital 32 canais (dados fictícios).',
       },
       {
-        id: artist.nineSecond, name: 'Banda Horizonte',
+        id: artist.nineSecond, managementTeamId: workspace.nine, name: 'Banda Horizonte',
         minimumFeeCents: 400000n, defaultRiderTitle: 'Rider técnico padrão · Banda Horizonte',
         defaultRiderText: 'Monitoração in-ear, bateria completa e iluminação frontal (dados fictícios).',
       },
-      { id: artist.external, name: 'Maré Alta', minimumFeeCents: 350000n, defaultRiderTitle: 'Rider de palco · Maré Alta' },
-      { id: artist.outside, name: 'Artista fora do ambiente' },
+      { id: artist.external, managementTeamId: workspace.external, name: 'Maré Alta', minimumFeeCents: 350000n, defaultRiderTitle: 'Rider de palco · Maré Alta' },
+      { id: artist.outside, managementTeamId: workspace.outside, name: 'Artista fora do ambiente' },
     ] });
     // Preserva alterações já feitas no perfil do artista, preenchendo mínimo/rider apenas quando ainda nulos.
     await tx.artist.updateMany({

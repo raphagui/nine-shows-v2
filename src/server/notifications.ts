@@ -35,11 +35,6 @@ function parseMoneyMap(raw: Prisma.JsonValue | null | undefined): Record<string,
   return out;
 }
 
-// Somente para referências de demonstrativo e débito já existentes.
-function resolveShowFinanceTeamIdLocal(show: { financeTeamId: string | null; artistTeamId: string }): string {
-  return show.financeTeamId ?? show.artistTeamId;
-}
-
 export async function deriveNotificationCandidates(
   tx: Tx,
   session: Session,
@@ -168,8 +163,7 @@ export async function deriveNotificationCandidates(
             },
           },
           financialClosures: {
-            orderBy: [{ version: 'desc' }],
-            take: 1,
+            orderBy: [{ closedAt: 'desc' }, { version: 'desc' }],
             select: {
               id: true,
               teamId: true,
@@ -177,6 +171,7 @@ export async function deriveNotificationCandidates(
               closedAt: true,
               reviewOpen: true,
               artistDocumentId: true,
+              artistPayeePersonId: true,
               closedByPerson: { select: { name: true } },
             },
           },
@@ -325,7 +320,7 @@ export async function deriveNotificationCandidates(
 
     // 3) Eventos por apresentação (deduplicados por pessoa mesmo com múltiplos papéis!)
     for (const s of deal.shows) {
-      const finTeamId = resolveShowFinanceTeamIdLocal(s);
+      const finTeamId = financeNotificationTeam(s);
       const effPhase = resolveEffectiveShowPhase(s, today);
       const finAllowed = canSeeDealFinance(s);
       const commAllowed = canSeeDealCommercial(s);
@@ -404,7 +399,7 @@ export async function deriveNotificationCandidates(
           actorName: commAllowed ? deal.owner.name : null,
           occurredAt: s.confirmedAt ? todaySaoPaulo(s.confirmedAt) : null,
           dueDate: s.commercialDate,
-          href: available ? `/producao#disponivel-${s.id}` : prodAllowed
+          href: available ? `/producao?focus=${s.id}#disponivel-${s.id}` : prodAllowed
             ? `/producao/${s.id}`
             : finAllowed
               ? `/financeiro/${s.id}`
@@ -440,7 +435,7 @@ export async function deriveNotificationCandidates(
       }
 
       // 3c) Taxa Nine Shows de equipe externa (declarada / não localizada)
-      const isExternalManaged = s.financeMode === 'EXTERNAL' || (s.financeMode === 'UNASSIGNED' && s.artistTeamId !== nineTeamId);
+      const isExternalManaged = (s.financeMode === 'EXTERNAL' && !!finTeamId) || s.teamFeeEntries.length > 0;
       if (isExternalManaged && (isNineFinance || finAllowed)) {
         const tfRule = s.teamFeeRules[0]
           ? {
@@ -490,20 +485,21 @@ export async function deriveNotificationCandidates(
       }
 
       // 3d) Demonstrativo fechado do Artista disponível
-      if (artistAllowed && latestClosure?.artistDocumentId) {
+      const statement = s.financialClosures.find(c => c.artistDocumentId && c.artistPayeePersonId === personId);
+      if (artistAllowed && statement?.artistDocumentId) {
         candidates.push({
-          eventKey: `statement:${latestClosure.id}`,
+          eventKey: `statement:${statement.id}`,
           category: 'ARTIST',
           urgency: 'info',
-          title: `Demonstrativo fechado v${latestClosure.version} disponível`,
+          title: `Demonstrativo fechado v${statement.version} disponível`,
           contextLabel: `${s.artist.name} · ${s.title}`,
           reason: 'O demonstrativo PDF desta apresentação está pronto para consulta.',
-          actorName: latestClosure.closedByPerson.name,
-          occurredAt: todaySaoPaulo(latestClosure.closedAt),
+          actorName: statement.closedByPerson.name,
+          occurredAt: todaySaoPaulo(statement.closedAt),
           dueDate: s.commercialDate,
-          href: `/api/foundation/documents/${latestClosure.artistDocumentId}`,
+          href: `/api/foundation/documents/${statement.artistDocumentId}`,
           resolved: true,
-          safeEmailSubject: `Demonstrativo v${latestClosure.version} disponível`,
+          safeEmailSubject: `Demonstrativo v${statement.version} disponível`,
           safeEmailSummary: `O demonstrativo fechado da apresentação "${s.artist.name}" está disponível no sistema.`,
         });
       }

@@ -51,7 +51,7 @@ import {
 } from '@/domain/policy';
 import { resolveProductionStatus } from '@/domain/production';
 import type { Session } from './access';
-import { participant } from './catalog';
+import { participant, named } from './catalog';
 import { changed, forbidden, missing, Problem } from './problems';
 import { listProductionShows, toProductionAuthShow } from './production';
 import { guardAndHandleClosureImpact, listArtistStatements, listFinanceShows } from './finance';
@@ -207,7 +207,7 @@ function toAuthDeal(deal: {
   commercialOrigin: 'NINE' | 'EXTERNAL_TEAM';
   ownerPersonId: string;
   createdByPersonId: string;
-  shows: ReadonlyArray<{ id: string; artistId: string; artistTeamId: string }>;
+  shows: ReadonlyArray<{ id: string; artistId: string; artistTeamId: string | null }>;
 }): DealAuthSubject {
   return {
     teamId: deal.teamId,
@@ -522,7 +522,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
   const inherited = await loadInheritedResponsibilities(tx, artistRows);
   const preparedShows = cmd.shows.map(showInput => {
     const artist = artistMap.get(showInput.artistId)!;
-    const artistTeamId = artist.teams.some(t => t.teamId === team.id) ? team.id : artist.teams[0].teamId;
+    const artistTeamId = artist.managementTeamId;
     const venue = showInput.venueId ? venueMap.get(showInput.venueId)! : null;
     const schedule = parseSchedule(showInput);
     const quote = parseShowQuote(showInput);
@@ -1148,7 +1148,7 @@ export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<C
   const schedule = parseSchedule(cmd.show);
   const quote = parseShowQuote(cmd.show);
   const cond = parseConditions(cmd.show.conditions);
-  const artistTeamId = artist.teams.some(t => t.teamId === deal.teamId) ? deal.teamId : artist.teams[0].teamId;
+  const artistTeamId = artist.managementTeamId;
 
   // CF04 / COM-FIN-01: incluir novo Show num pacote global compartilhado impacta fechamentos existentes (INDIVIDUAL não afeta irmão fechado!)
   if (deal.priceMode === 'PACKAGE' && deal.shows.length > 0 && (deal.packageTotalCents !== null || deal.packageFeeCents !== null)) {
@@ -1604,7 +1604,7 @@ export async function recordSignalEvidence(tx: Tx, session: Session, cmd: Extrac
     await tx.show.update({
       where: { id: show.id },
       data: {
-        ...(show.confirmedEvidenceId ? {} : { confirmedEvidenceId: evidence.id, confirmedAt: now }),
+        ...(show.confirmedEvidenceId ? {} : { confirmedEvidenceId: evidence.id, confirmedAt: now, confirmedCivilDate: todaySaoPaulo(now) }),
         ...(historical ? { phase: 'HISTORICAL' } : {}),
         revision: { increment: 1 },
       },
@@ -1694,7 +1694,7 @@ export async function extendSignalEvidence(tx: Tx, session: Session, cmd: Extrac
   for (const show of targets) {
     await tx.show.update({
       where: { id: show.id },
-      data: { confirmedEvidenceId: evidence.id, confirmedAt: now, revision: { increment: 1 } },
+      data: { confirmedEvidenceId: evidence.id, confirmedAt: now, confirmedCivilDate: todaySaoPaulo(now), revision: { increment: 1 } },
     });
   }
   await tx.deal.update({ where: { id: deal.id }, data: { revision: { increment: 1 } } });
@@ -1805,7 +1805,7 @@ export async function recordContractEvidence(tx: Tx, session: Session, cmd: Extr
       await tx.show.update({
         where: { id: show.id },
         data: {
-          ...(show.confirmedEvidenceId ? {} : { confirmedEvidenceId: evidence.id, confirmedAt: now }),
+          ...(show.confirmedEvidenceId ? {} : { confirmedEvidenceId: evidence.id, confirmedAt: now, confirmedCivilDate: todaySaoPaulo(now) }),
           ...(historical ? { phase: 'HISTORICAL' } : {}),
           revision: { increment: 1 },
         },
@@ -1896,7 +1896,7 @@ export async function createUnavailability(tx: Tx, session: Session, cmd: Extrac
     select: { id: true },
   });
   await auditLog(tx, session, {
-    teamId: session.teamId ?? artist.teams[0]?.teamId ?? null,
+    teamId: session.teamId ?? artist.managementTeamId,
     action: cmd.action,
     entity: 'unavailability',
     entityId: created.id,
@@ -2513,7 +2513,7 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         artistId: show.artistId,
         artistName: show.artist.name,
         artistTeamId: show.artistTeamId,
-        artistTeamName: show.artistTeam.name,
+        artistTeamName: show.artistTeam?.name ?? 'Gestão a definir',
         title: show.title,
         commercialDate: show.commercialDate,
         clockTime: show.clockTime,
@@ -2655,6 +2655,35 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
   };
 }
 
+type PickerQuery = { q?: string; teamId?: string; owner?: string; page?: number };
+const locationFields = { id: true, name: true, city: true, region: true, country: true } as const;
+type PickerLocation = { id: string; name: string; city: string | null; region: string | null; country: string | null };
+type PickerClient = PickerLocation & { teamId: string; walletPersonIds: string[] };
+export function commercialPicker(tx: Tx, session: Session, kind: 'client', query?: PickerQuery): Promise<PickerClient[]>;
+export function commercialPicker(tx: Tx, session: Session, kind: 'venue', query?: PickerQuery): Promise<PickerLocation[]>;
+export async function commercialPicker(tx: Tx, session: Session, kind: 'client' | 'venue', query: PickerQuery = {}) {
+  if (!canAct(session.identity, session.teamId, 'commercial.sell')) throw forbidden();
+  const match = await named(tx, kind, query.q?.trim().slice(0, 160) ?? '');
+  const page = query.page ?? 0;
+  const paging = { orderBy: [{ name: 'asc' as const }, { id: 'asc' as const }],
+    take: 200, skip: Number.isSafeInteger(page) && page > 0 && page <= 10000000 ? page * 200 : 0 };
+  if (kind === 'venue') return tx.venue.findMany({
+    where: { team: participant, ...match }, select: locationFields, ...paging,
+  });
+  const allowed = session.teamId ? [session.teamId] : session.teams.map(t => t.id);
+  const teamIds = allowed.filter(id => !query.teamId || query.teamId === id);
+  const owner = session.identity.nineAdmin
+    ? (query.owner === session.identity.personId ? undefined : query.owner) : session.identity.personId;
+  const clients = await tx.client.findMany({
+    where: { ...match, team: { ...participant, id: { in: teamIds } },
+      ...(owner ? { wallet: { some: { personId: owner, active: true } } } : {}) },
+    select: { ...locationFields, teamId: true,
+      wallet: { where: { active: true, ...(owner ? { personId: owner } : {}) }, select: { personId: true } } },
+    ...paging,
+  });
+  return clients.map(({ wallet, ...c }) => ({ ...c, walletPersonIds: wallet.map(w => w.personId) }));
+}
+
 export async function listCommercialFormOptions(tx: Tx, session: Session) {
   if (!canAct(session.identity, session.teamId, 'commercial.sell')) throw forbidden();
   const teamIds = session.teamId ? [session.teamId] : session.teams.map(t => t.id);
@@ -2676,47 +2705,8 @@ export async function listCommercialFormOptions(tx: Tx, session: Session) {
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     }),
-    tx.client.findMany({
-      where: {
-        team: { ...participant, id: { in: teamIds } },
-        ...(session.identity.nineAdmin ? {} : { wallet: { some: { personId: session.identity.personId, active: true } } }),
-      },
-      select: {
-        id: true,
-        teamId: true,
-        name: true,
-        phone: true,
-        email: true,
-        city: true,
-        region: true,
-        country: true,
-        street: true,
-        addressNumber: true,
-        postalCode: true,
-        documentType: true,
-        documentNumber: true,
-        wallet: { where: { active: true }, select: { personId: true } },
-      },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      take: 200,
-    }),
-    tx.venue.findMany({
-      where: { team: participant },
-      select: {
-        id: true,
-        name: true,
-        city: true,
-        region: true,
-        country: true,
-        street: true,
-        addressNumber: true,
-        postalCode: true,
-        contactName: true,
-        contactPhone: true,
-      },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      take: 200,
-    }),
+    commercialPicker(tx, session, 'client'),
+    commercialPicker(tx, session, 'venue'),
     session.identity.nineAdmin
       ? tx.membership.findMany({
           where: { teamId: { in: teamIds }, role: 'SELLER', active: true, person: { inEnvironment: true } },
@@ -2736,10 +2726,7 @@ export async function listCommercialFormOptions(tx: Tx, session: Session) {
       defaultRiderText: a.defaultRiderText,
       teamIds: a.teams.map(t => t.teamId),
     })),
-    clients: clients.map(c => ({
-      ...c,
-      walletPersonIds: c.wallet.map(w => w.personId),
-    })),
+    clients,
     venues,
     sellers: sellers.map(s => ({ teamId: s.teamId, personId: s.person.id, name: s.person.name })),
   };
@@ -2752,7 +2739,7 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
   const canFinance = canAct(session.identity, session.teamId, 'finance.read');
   const agendaData = canAgenda ? await listAgenda(tx, session) : { items: [], unavailabilities: [], artists: [] };
   const dealsData = canCommercial ? await listDeals(tx, session) : null;
-  const productionData = canProduction ? await listProductionShows(tx, session) : null;
+  const productionData = canProduction ? await listProductionShows(tx, session, { limit: 5 }) : null;
   const financeData = canFinance ? await listFinanceShows(tx, session) : null;
   const artistStatements = await listArtistStatements(tx, session);
   const today = todaySaoPaulo();

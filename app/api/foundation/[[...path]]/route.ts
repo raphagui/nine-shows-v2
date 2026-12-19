@@ -9,7 +9,7 @@ import {
   getHomeDashboard,
   getOwnCommercialHistory,
   listAgenda,
-  listCommercialFormOptions,
+  listCommercialFormOptions, commercialPicker,
   listDeals,
 } from '@/server/commercial';
 import {
@@ -102,6 +102,13 @@ export async function GET(req: NextRequest, context: Context) {
       if (area === 'own-commissions' && !record) return json(await getOwnCommissionHistory(tx, session));
       if (area === 'artist-statements' && !record) return json(await listArtistStatements(tx, session));
       if (area === 'home' && !record) return json(await getHomeDashboard(tx, session));
+      if (area === 'picker' && !record) {
+        const sp = req.nextUrl.searchParams;
+        const query = { q: sp.get('q') ?? '', teamId: sp.get('teamId') ?? '', owner: sp.get('owner') ?? '', page: Number(sp.get('page')) };
+        if (sp.get('kind') === 'client') return json(await commercialPicker(tx, session, 'client', query));
+        if (sp.get('kind') === 'venue') return json(await commercialPicker(tx, session, 'venue', query));
+        throw missing();
+      }
       if (area === 'form-options' && !record) return json(await listCommercialFormOptions(tx, session));
       if (area === 'agenda' && !record) {
         return json(
@@ -132,6 +139,7 @@ export async function GET(req: NextRequest, context: Context) {
         if (!record) {
           return json(
             await listProductionShows(tx, session, {
+              after: req.nextUrl.searchParams.get('after') ?? undefined,
               q: (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160),
               artistId: req.nextUrl.searchParams.get('artistId') ?? undefined,
               status: req.nextUrl.searchParams.get('status') ?? undefined,

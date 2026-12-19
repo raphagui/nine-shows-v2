@@ -174,7 +174,7 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       const team = await findTeam(tx, session, cmd.teamId);
       const person = cmd.personId ? await findPerson(tx, cmd.personId) : null;
       const artist = await tx.artist.create({
-        data: { name: cmd.name, personId: person?.id, teams: { create: { teamId: team.id } } },
+        data: { name: cmd.name, personId: person?.id, managementTeamId: team.id, teams: { create: { teamId: team.id } } },
         select: { id: true },
       });
       await log(tx, session, { action, teamId: team.id, entity: 'artist', entityId: artist.id, label: cmd.name, after: { name: cmd.name, personId: person?.id ?? null } });
@@ -188,6 +188,28 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
         await tx.artist.update({ where: { id: artist.id }, data: { name: cmd.name } });
         await log(tx, session, { action, entity: 'artist', entityId: artist.id, label: cmd.name, before: { name: artist.name }, after: { name: cmd.name } });
       }
+      return { id: artist.id };
+    }
+    case 'artist.management': {
+      if (!session.identity.nineAdmin || session.teamId) throw forbidden();
+      const team = await findTeam(tx, session, cmd.teamId);
+      const artist = await tx.artist.findFirst({
+        where: { id: cmd.artistId, teams: { some: { teamId: team.id } } },
+        select: { id: true, name: true, managementTeamId: true, managementRevision: true },
+      });
+      if (!artist) throw missing();
+      if (artist.managementRevision !== cmd.revision) throw changed();
+      if (artist.managementTeamId === team.id) return { id: artist.id };
+      const result = await tx.artist.updateMany({
+        where: { id: artist.id, managementRevision: cmd.revision },
+        data: { managementTeamId: team.id, managementRevision: { increment: 1 } },
+      });
+      if (!result.count) throw changed();
+      await log(tx, session, {
+        action, teamId: team.id, entity: 'artist', entityId: artist.id, label: artist.name,
+        before: { managementTeamId: artist.managementTeamId, revision: cmd.revision },
+        after: { managementTeamId: team.id, revision: cmd.revision + 1 },
+      });
       return { id: artist.id };
     }
     case 'artist.link': {

@@ -686,7 +686,7 @@ for (const openTeam of [false, true]) test(openTeam
       for (const page of [producerPage, other]) {
         const item = await notice(page);
         assert.equal(item.resolved, false);
-        assert.equal(item.href, '/producao#disponivel-' + showId);
+        assert.equal(item.href, '/producao?focus=' + showId + '#disponivel-' + showId);
         assert.equal((await page.request.get(detailUrl)).status(), 404);
         await page.goto(origin + '/notificacoes');
         await page.locator('a[href="' + item.href + '"]').first().click();
@@ -793,12 +793,34 @@ test('V81 · pacotes Nine e misto, artista externo vendido pela Nine e venda ext
     await login(outside, 'ext-vendas');
     await login(manager, 'externo');
 
+    let profile, previousDeal;
     for (const [page, ids, day] of [
       [seller, [artist.nine, artist.nineSecond], '11'],
       [admin, [artist.nine, artist.external], '12'],
       [admin, [artist.external], '13'],
       [outside, [artist.external], '14'],
+      [admin, [artist.external], '15'],
     ]) {
+      if (day === '12') {
+        await admin.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Equipes' }).click();
+        await admin.getByRole('link', { name: /Equipe Nine/ }).first().click();
+        await admin.getByText('Vincular artista cadastrado', { exact: true }).click();
+        await admin.locator('select[name=artistId]').selectOption(artist.external);
+        await admin.getByRole('button', { name: 'Vincular artista', exact: true }).click();
+        await admin.getByRole('link', { name: /Maré Alta/ }).first().click();
+        await admin.getByText('Alterar gestão', { exact: true }).click();
+        assert.equal(await admin.getByLabel('Equipe gestora').inputValue(), workspace.external);
+        profile = admin.url();
+        await capture(admin, 'A08-perfil');
+      }
+      if (day === '15') {
+        await admin.goto(profile);
+        await admin.getByText('Alterar gestão', { exact: true }).click();
+        await admin.getByLabel('Equipe gestora').selectOption(workspace.nine);
+        await admin.getByRole('button', { name: 'Salvar gestão' }).click();
+        await admin.waitForURL(/cadastro/);
+        assert.equal((await manager.request.get(previousDeal)).status(), 200);
+      }
       const title = 'Encontro das Marés ' + randomUUID().slice(0, 6);
       await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
       await page.getByRole('link', { name: '+ Novo Show' }).click();
@@ -851,6 +873,18 @@ test('V81 · pacotes Nine e misto, artista externo vendido pela Nine e venda ext
         await capture(page, 'V82-pacote-nine-390');
         continue;
       }
+      if (day === '15') {
+        assert.equal(deal.shows[0].artistTeamId, workspace.nine);
+        assert.equal((await manager.request.get(dealUrl)).status(), 404);
+        assert.equal((await manager.request.get(previousDeal)).status(), 200);
+        await admin.goto(profile);
+        await admin.getByText('Alterar gestão', { exact: true }).click();
+        await admin.getByLabel('Equipe gestora').selectOption(workspace.external);
+        await admin.getByRole('button', { name: 'Salvar gestão' }).click();
+        await admin.waitForURL(/cadastro/);
+        continue;
+      }
+      if (day === '13') previousDeal = dealUrl;
       assert.equal(deal.shows.find(s => s.artistId === artist.external).artistTeamId, workspace.external);
       const partner = await (await manager.request.get(dealUrl)).json();
       assert.deepEqual(partner.shows.map(s => s.artistId), [artist.external]);

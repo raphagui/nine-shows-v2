@@ -1,3 +1,5 @@
+import { resolveShowFinanceTeamId as financeNotificationTeam } from './finance';
+export { financeNotificationTeam };
 /**
  * Domínio puro de notificações e ações contextuais (NT01-NT05 / D09.2 / UX-03B R1).
  *
@@ -175,17 +177,6 @@ export function filterNotifications(
     }
     return true;
   });
-}
-
-// A10: um aviso operacional não define a titularidade de um livro anterior.
-export function financeNotificationTeam(show: {
-  financeMode: 'UNASSIGNED' | 'NONE' | 'INTERNAL' | 'EXTERNAL';
-  financeTeamId: string | null;
-  artistTeamId: string;
-}): string | null {
-  if (show.financeMode === 'NONE') return null;
-  if (show.financeMode === 'UNASSIGNED') return show.financeTeamId ?? show.artistTeamId;
-  return show.financeTeamId;
 }
 
 export function deliveryForReview<T extends { teamId: string }>(

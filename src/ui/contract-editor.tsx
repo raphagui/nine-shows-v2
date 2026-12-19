@@ -515,7 +515,8 @@ export function ContractEditor({ initialData, context }: Props) {
       <div className="page-head">
         <div>
           <p className="eyebrow">Comercial · Minuta opcional</p>
-          <h1>Preparar contrato · {data.commercialSnapshot.client.name}</h1>
+          <h1>Preparar contrato</h1>
+          <strong>{data.commercialSnapshot.client.name}</strong><br />
           <small className="muted">
             {data.commercialSnapshot.shows.map(s => `${s.artistName} (${s.title})`).join(' + ')}
           </small>
@@ -524,6 +525,16 @@ export function ContractEditor({ initialData, context }: Props) {
           <a href="#previa-documento" className="button small con-mobile-jump">
             Ver prévia ↓
           </a>
+          {data.canEdit && !viewingVersion && (
+            <button
+              type="button"
+              className="button primary"
+              disabled={pending || draftStale}
+              onClick={handleIssueVersion}
+            >
+              {pending ? 'Emitindo PDF…' : 'Emitir versão (PDF)'}
+            </button>
+          )}
           {data.canManageTemplates && (
             <>
               <button
@@ -657,8 +668,10 @@ export function ContractEditor({ initialData, context }: Props) {
             </div>
             {!viewingVersion && reviewItems.length > 0 && (
               <aside className="notice stack" aria-label="Revisão da minuta">
-                <strong>Antes de emitir, confira os dados em aberto</strong>
-                <ul>{reviewItems.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                <details open>
+                  <summary>Confira os dados em aberto ({reviewItems.length})</summary>
+                  <ul>{reviewItems.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                </details>
                 <small>Complete o que se aplica a este contrato. Você pode salvar o rascunho e continuar depois.</small>
                 {data.canEdit && (
                   <div className="actions">
@@ -861,14 +874,7 @@ export function ContractEditor({ initialData, context }: Props) {
                 >
                   {pending ? 'Salvando…' : 'Salvar rascunho'}
                 </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={pending || draftStale}
-                  onClick={handleIssueVersion}
-                >
-                  {pending ? 'Emitindo PDF…' : 'Emitir versão (PDF)'}
-                </button>
+
               </div>
               <small className="muted">
                 Emitir uma versão ou enviar o PDF nunca confirma o show automaticamente. A confirmação continua por sinal ou contrato assinado na Ficha Comercial.

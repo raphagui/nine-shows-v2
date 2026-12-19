@@ -41,7 +41,7 @@ const messages: Record<string, string> = {
   contrato: 'Contrato assinado registrado.',
 };
 type Query = Partial<Record<
-  'q' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
+  'q' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
   'filter' | 'category' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
@@ -93,7 +93,10 @@ export default async function Workspace({ params, searchParams }: {
                 ? await ContractPage({ tx, session, dealId: record })
                 : await CommercialPage({ tx, session, record });
               break;
-            case 'producao': content = await ProductionPage({ tx, session, record }); break;
+            case 'producao': content = await ProductionPage({ tx, session, record, filters: {
+              q, artistId: scalar(search.artistId), status: scalar(search.filter),
+              after: scalar(search.after), focus: scalar(search.focus),
+            } }); break;
             case 'financeiro': content = await FinancePage({ tx, session, record }); break;
             case 'relatorios':
               content = await ReportsPage({

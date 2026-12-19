@@ -119,6 +119,7 @@ export const command = z.discriminatedUnion('action', [
   z.strictObject({ ...action('team.update'), ...context, id, name: title }),
   z.strictObject({ ...action('artist.create'), ...context, teamId: id, name: title, personId: id.nullable() }),
   z.strictObject({ ...action('artist.update'), ...context, id, name: title }),
+  z.strictObject({ ...action('artist.management'), ...context, artistId: id, teamId: id, revision: z.number().int().nonnegative() }),
   z.strictObject({ ...action('artist.link'), ...context, teamId: id, artistId: id }),
   z.strictObject({
     ...action('artist.commercial.update'), ...context, id,

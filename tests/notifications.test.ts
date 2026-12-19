@@ -101,5 +101,5 @@ test('A10 · aviso de prestação respeita a equipe financeira e não assume a p
   assert.equal(deliveryForReview({ ...show, financeMode: 'NONE' }, [nine, ext]), null);
   assert.equal(financeNotificationTeam({ ...show, financeTeamId: null }), null);
   assert.equal(financeNotificationTeam({ ...show, financeMode: 'NONE', financeTeamId: null }), null);
-  assert.equal(deliveryForReview({ ...show, financeMode: 'UNASSIGNED', financeTeamId: null }, [nine]), nine);
+  assert.equal(deliveryForReview({ ...show, financeMode: 'UNASSIGNED', financeTeamId: null }, [nine]), null);
 });

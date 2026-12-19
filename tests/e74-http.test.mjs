@@ -310,7 +310,15 @@ test('E0 (E74-R01) · paridade Financeiro <-> Relatórios <-> CSV: retenção 15
       requestId: 'e0-r2-' + randomUUID().slice(0, 8), showIds: [s2Id],
       amount: '1000,00', paidAt: '2026-12-10',
     }));
-    // Sem override explícito: soldDate = 2026-12-10 -> regra 2026 (Fee 10% = 1.000, Comissão 5% = 500)
+    // A10 · sem equipe financeira e sem fatos não há comissão presumida.
+    const unassigned = await data(get('reports?view=seller&period=all&tab=commissions', seller));
+    assert(!unassigned.ownCommissions.rows.some(r => r.showId === s2Id));
+    const current = await data(get('deals/' + d2.id, admin));
+    await data(command(admin, 'production.assign', {
+      context: null, showId: s2Id, showRevision: current.shows[0].revision,
+      financeMode: 'INTERNAL', financeTeamId: workspace.nine,
+    }));
+    // Sem override explícito, a confirmação no exercício de 2026 aplica a regra de 2026.
     const finRule26 = await data(get('finance/' + s2Id, finance));
     const selRule26 = await data(get('reports?view=seller&period=all&tab=commissions', seller));
     assert.equal(finRule26.economics.feeCents, '100000');

@@ -10,14 +10,15 @@ import { Back, Heading } from './shared';
 export async function ProductionPage({
   tx,
   session,
-  record,
+  record, filters,
 }: {
   tx: Prisma.TransactionClient;
   session: Session;
   record?: string;
+  filters: { q: string; artistId?: string; status?: string; after?: string; focus?: string };
 }) {
   if (!record) {
-    const data = await listProductionShows(tx, session);
+    const data = await listProductionShows(tx, session, filters);
     return (
       <>
         <Heading
@@ -26,6 +27,9 @@ export async function ProductionPage({
           category="Produção"
         />
         <ProductionList
+          filters={filters}
+          next={data.next}
+          previous={data.previous}
           available={data.available}
           context={session.teamId}
           summary={data.summary}

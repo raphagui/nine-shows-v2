@@ -107,7 +107,7 @@ async function recordProductionHistory(
 export type ShowAuthInput = {
   id: string;
   artistId: string;
-  artistTeamId: string;
+  artistTeamId: string | null;
   confirmedEvidenceId: string | null;
   phase: ShowPhase;
   commercialDate: string | null;
@@ -139,7 +139,7 @@ export function toProductionAuthShow(show: ShowAuthInput, today: string): Produc
 
 export function resolveOperatingTeamId(
   session: Session,
-  show: { productionTeamId: string | null; financeTeamId: string | null; artistTeamId: string; deal: { teamId: string } },
+  show: { productionTeamId: string | null; financeTeamId: string | null; artistTeamId: string | null; deal: { teamId: string } },
 ): string {
   if (session.teamId) return session.teamId;
   // ADMIN Nine em contexto institucional (session.teamId === null) opera no livro da Nine,
@@ -254,11 +254,6 @@ async function loadShowForProduction(tx: Tx, showId: string) {
         orderBy: [{ providedAt: 'desc' }, { recordedAt: 'desc' }],
         include: { recordedByPerson: { select: { name: true } } },
       },
-      productionHistoryEvents: {
-        orderBy: [{ at: 'desc' }, { id: 'desc' }],
-        take: 100,
-        include: { actorPerson: { select: { name: true } } },
-      },
     },
   });
 }
@@ -324,7 +319,7 @@ function activePaymentsOf(entry: Pick<FullEntryRow, 'payments'>) {
 export async function listProductionShows(
   tx: Tx,
   session: Session,
-  filters: { q?: string; artistId?: string; status?: string } = {},
+  filters: { q?: string; artistId?: string; status?: string; after?: string; focus?: string; limit?: number } = {},
 ) {
   if (!canAct(session.identity, session.teamId, 'production.read')) throw forbidden();
   const today = todaySaoPaulo();
@@ -332,9 +327,13 @@ export async function listProductionShows(
   const rawShows = await tx.show.findMany({
     where: {
       deal: { team: participant },
-      ...(filters.artistId ? { artistId: filters.artistId } : {}),
+      ...(!session.identity.nineAdmin ? { artistId: { in: artistsForAction(session.identity, session.teamId, 'production.read') } } : {}),
     },
-    include: {
+    select: {
+      id: true, artistId: true, dealId: true, artistTeamId: true, confirmedEvidenceId: true,
+      phase: true, title: true, commercialDate: true, clockTime: true, effectiveDate: true, overnight: true,
+      city: true, region: true, durationMinutes: true, revision: true, productionMode: true,
+      productionResponsiblePersonId: true, productionTeamId: true, financeMode: true, financeTeamId: true,
       artist: { select: { id: true, name: true, personId: true } },
       venue: { select: { id: true, name: true, city: true, region: true } },
       deal: { select: { id: true, teamId: true } },
@@ -342,29 +341,66 @@ export async function listProductionShows(
       productionResponsiblePerson: { select: { id: true, name: true } },
       financeTeam: { select: { id: true, name: true } },
       productionDeliveries: { select: { teamId: true, deliveredAt: true } },
-      productionEntries: {
-        where: { removedAt: null },
-        select: {
-          ownerTeamId: true,
-          kind: true,
-          amountCents: true,
-          funding: true,
-          costCategory: true,
-          payeeIsNineOrg: true,
-          receiverPersonId: true,
-          payeeNameFree: true,
-          personId: true,
-          payeeNameSnapshot: true,
-          removedAt: true,
-          payments: { select: { amountCents: true, divergence: true, voidedAt: true } },
-        },
-      },
     },
     orderBy: [{ commercialDate: 'asc' }, { overnight: 'asc' }, { clockTime: 'asc' }, { id: 'asc' }],
   });
 
-  const available = rawShows.flatMap(show => {
-    if (!canClaimProduction(session.identity, session.teamId, toProductionAuthShow(show, today), show.productionDeliveries)) return [];
+  const needle = normalizeSearchText(filters.q);
+  const artistsMap = new Map<string, string>();
+  const summary = { total: 0, inProduction: 0, delivered: 0 };
+  const candidates = rawShows.flatMap(show => {
+    const subject = toProductionAuthShow(show, today);
+    const open = canOpenShowProduction(session.identity, session.teamId, subject);
+    const claim = canClaimProduction(session.identity, session.teamId, subject, show.productionDeliveries);
+    if (!open && !claim) return [];
+    const teamId = resolveOperatingTeamId(session, show);
+    const delivery = show.productionDeliveries.find(d => d.teamId === teamId);
+    const status = resolveProductionStatus(show.productionMode, !!delivery);
+    if (open) {
+      summary.total++;
+      if (status.key === 'OPEN') summary.inProduction++;
+      if (delivery) summary.delivered++;
+    }
+    artistsMap.set(show.artistId, show.artist.name);
+    if (filters.artistId && filters.artistId !== show.artistId) return [];
+    const matches = (values: (string | null | undefined)[]) =>
+      !needle || normalizeSearchText(values.filter(Boolean).join(' ')).includes(needle);
+    const shared = [show.title, show.artist.name, show.city ?? show.venue?.city, show.region ?? show.venue?.region];
+    const showClaim = claim && (!filters.status || filters.status === 'AVAILABLE' || filters.status === status.key) && matches(shared);
+    const showDetail = open && (!filters.status || filters.status === status.key) &&
+      matches([...shared, show.venue?.name, show.productionResponsiblePerson?.name, show.productionTeam?.name]);
+    if (!showClaim && !showDetail) return [];
+    return [{ show, teamId, showClaim, showDetail, artistOnly: isArtistOnlyProductionView(session.identity, session.teamId, subject) }];
+  });
+
+  const size = Math.max(1, Math.min(50, filters.limit ?? 50));
+  const selected = filters.focus ? candidates.findIndex(row => row.show.id === filters.focus) : -1;
+  const start = selected >= 0 ? Math.floor(selected / size) * size :
+    filters.after ? candidates.findIndex(row => row.show.id === filters.after) + 1 : 0;
+  const page = candidates.slice(start, start + size);
+  const next = start + size < candidates.length ? page.at(-1)?.show.id : undefined;
+  const previous = start > size ? candidates[start - size - 1]?.show.id : start ? '' : undefined;
+  const artists = [...artistsMap].map(([id, name]) => ({ id, name })).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+  // Nunca consultar custo, recebedor ou pagamento para o cartão aberto ou a visão do artista.
+  const pairs = page.filter(row => row.showDetail && !row.artistOnly)
+    .map(row => ({ showId: row.show.id, ownerTeamId: row.teamId }));
+  const entries = !pairs.length ? [] : await tx.productionEntry.findMany({
+    where: { removedAt: null, OR: pairs },
+    select: {
+      showId: true, kind: true, amountCents: true, funding: true, costCategory: true,
+      payeeIsNineOrg: true, receiverPersonId: true, payeeNameFree: true,
+      personId: true, payeeNameSnapshot: true, removedAt: true,
+      payments: { select: { amountCents: true, divergence: true, voidedAt: true } },
+    },
+  });
+  const artistPairs = page.filter(row => row.showDetail && row.artistOnly)
+    .map(row => ({ showId: row.show.id, ownerTeamId: row.teamId }));
+  const counts = !artistPairs.length ? [] : await tx.productionEntry.groupBy({
+    by: ['showId'], where: { removedAt: null, kind: 'TEAM', OR: artistPairs }, _count: true,
+  });
+  const available = page.flatMap(({ show, showClaim }) => {
+    if (!showClaim) return [];
     return [{
       id: show.id, revision: show.revision, artistName: show.artist.name, title: show.title,
       date: show.commercialDate, clockTime: show.clockTime, overnight: show.overnight,
@@ -373,15 +409,12 @@ export async function listProductionShows(
     }];
   });
 
-  const visible = rawShows
-    .map(show => {
+  const items = page.filter(row => row.showDetail)
+    .map(({show, teamId: operatingTeamId, artistOnly}) => {
       const authShow = toProductionAuthShow(show, today);
-      if (!canOpenShowProduction(session.identity, session.teamId, authShow)) return null;
-      const operatingTeamId = resolveOperatingTeamId(session, show);
-      const artistOnly = isArtistOnlyProductionView(session.identity, session.teamId, authShow);
       const delivery = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
       const status = resolveProductionStatus(show.productionMode, Boolean(delivery));
-      const teamEntries = show.productionEntries.filter(e => e.ownerTeamId === operatingTeamId);
+      const teamEntries = entries.filter(e => e.showId === show.id);
       const calcInputs: EntryCalculationInput[] = teamEntries.map(e => ({
         kind: e.kind,
         amountCents: e.amountCents,
@@ -429,41 +462,15 @@ export async function listProductionShows(
         statusTone: status.tone,
         deliveredAt: delivery?.deliveredAt.toISOString() ?? null,
         isArtistOnly: artistOnly,
-        teamCount: totals.teamCount,
+        teamCount: artistOnly ? counts.find(row => row.showId === show.id)?._count ?? 0 : totals.teamCount,
         expenseCount: artistOnly ? 0 : totals.expenseCount,
         knownCostCents: artistOnly ? null : serializeBigInt(totals.costCents),
         dueCents: artistOnly ? null : serializeBigInt(totals.dueCents),
         paidCents: artistOnly ? null : serializeBigInt(totals.paidCents),
         unknownCount: artistOnly ? 0 : totals.unknownCount,
       };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
-
-  const summary = {
-    total: visible.length,
-    inProduction: visible.filter(i => i.statusKey === 'OPEN').length,
-    delivered: visible.filter(i => i.statusKey === 'DELIVERED').length,
-  };
-
-  const needle = normalizeSearchText(filters.q);
-  const filtered = visible.filter(item => {
-    if (filters.status && item.statusKey !== filters.status) return false;
-    if (needle) {
-      const hay = normalizeSearchText(
-        [item.artistName, item.title, item.city, item.venueName, item.productionResponsibleName].filter(Boolean).join(' '),
-      );
-      if (!hay.includes(needle)) return false;
-    }
-    return true;
-  });
-
-  const artistOptionsMap = new Map<string, string>();
-  for (const item of visible) artistOptionsMap.set(item.artistId, item.artistName);
-  const artists = [...artistOptionsMap.entries()]
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-
-  return { summary, artists, items: filtered, available };
+    });
+  return { summary, artists, items, available, next, previous, totalMatches: candidates.length };
 }
 
 export async function getProductionShowDetail(tx: Tx, session: Session, showId: string) {
@@ -601,6 +608,11 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     };
   }
 
+  const history = await tx.productionHistoryEvent.findMany({
+    where: { showId, OR: [{ teamId: null }, { teamId: operatingTeamId }] },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    include: { actorPerson: { select: { name: true } } },
+  });
   const scopedResources = show.productionResources.filter(r => r.teamId === operatingTeamId);
   const totals = computeProductionTotals(
     scopedActiveEntries.map(toCalcInput),
@@ -887,8 +899,7 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
       recordedByName: r.recordedByPerson.name,
       createdAt: r.recordedAt.toISOString(),
     })),
-    history: show.productionHistoryEvents
-      .filter(h => !h.teamId || h.teamId === operatingTeamId)
+    history: history
       .map(h => ({
         id: h.id,
         label: h.label,
@@ -981,6 +992,7 @@ export async function assignProduction(
 
     if (nextMode === 'INTERNAL') {
       nextTeamId = nextTeamId ?? session.teamId ?? show.artistTeamId;
+      if (!nextTeamId) throw new Problem(422, 'Selecione a equipe de Produção.');
       const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true, name: true } });
       if (!team) throw new Problem(404, 'Selecione uma equipe participante válida.');
       if (nextResponsibleId) {

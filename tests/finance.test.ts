@@ -641,3 +641,35 @@ test('D05.5 · buildArtistStatementPdf gera PDF 1.4 determinístico com WinAnsi 
   assert.match(text, /373,37/);
   assert.doesNotMatch(text, /@pix\.example/i, 'Jamais incluir chaves Pix no demonstrativo do Artista');
 });
+
+import { resolveShowEconomicRuleDate, resolveShowFinanceTeamId, historicalBooks, onlyBook } from '../src/domain/finance';
+
+test('A04 · fronteira civil em São Paulo, sinal tardio e referências preservadas por livro', () => {
+  const base = { createdAt: '2026-02-01', confirmedAt: '2026-03-01T02:59:59.999Z',
+    firstSignalPaidAt: '2026-03-06', latestTermsSoldDate: null };
+  for (const time of ['00:00:00','02:59:59.999']) {
+    assert.equal(resolveShowEconomicRuleDate({ ...base, confirmedAt: new Date('2026-03-01T' + time + 'Z') }), '2026-02-28');
+  }
+  assert.equal(resolveShowEconomicRuleDate({ ...base, confirmedAt: '2026-03-01T03:00:00Z' }), '2026-03-01');
+  assert.equal(resolveShowEconomicRuleDate({ ...base, confirmedAt: null }), '2026-03-06');
+  assert.equal(resolveShowEconomicRuleDate({ ...base, confirmedAt: null, firstSignalPaidAt: null }), base.createdAt);
+  const paid = { ...base, confirmedCivilDate: '2026-03-01' };
+  assert.equal(resolveShowEconomicRuleDate(paid), '2026-03-01');
+  const closed = { ...paid, closureSnapshot: { soldDate: '2026-02-26' } };
+  assert.equal(resolveShowEconomicRuleDate(closed), '2026-02-26');
+  assert.equal(resolveShowEconomicRuleDate({ ...closed, latestTermsSoldDate: '2026-02-27' }), '2026-02-27');
+});
+
+test('A10 · gestão corrente não escolhe nem transfere o livro histórico', () => {
+  const previous = { obligationPayments: [{ teamId: 'A' }], productionEntries: [{ ownerTeamId: 'A' }] };
+  for (const financeMode of ['NONE', 'UNASSIGNED'] as const) {
+    assert.equal(resolveShowFinanceTeamId({ financeMode, financeTeamId: 'A' }), null);
+  }
+  for (const financeMode of ['INTERNAL', 'EXTERNAL'] as const) {
+    assert.equal(resolveShowFinanceTeamId({ financeMode, financeTeamId: null }), null);
+    assert.equal(resolveShowFinanceTeamId({ financeMode, financeTeamId: 'B' }), 'B');
+  }
+  assert.equal(onlyBook(historicalBooks(previous)), 'A');
+  assert.equal(onlyBook(historicalBooks({ ...previous, financialClosures: [{ teamId: 'B' }] })), null);
+  assert.equal(onlyBook(historicalBooks({})), null);
+});
