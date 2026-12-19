@@ -7,6 +7,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
 | [Recuperação V82](../reviews/E7_5_QUALITY_RECOVERY_V82.md) | Matriz de correções, ensaios sintéticos, comparações e limites da branch corretiva |
+| [Revisão independente V83](../reviews/E7_5_QUALITY_RECOVERY_V83_REVIEW.md) | Revisão de evidência, unitários repetidos, recuperação da gestão artística, A04/A10, UX residual e gate de continuidade |
 | [Revisita transversal PF](../reviews/PRODUCT_RECONCILIATION_PF.md) | Reafirmação humana Fee/comissão no fluxo comum, fontes de aceites/rejeições, origem da trava P03, reconciliação D01–D09 e proposta técnica focal; não homologação ou portão final E5 |
 | [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
 | [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |
