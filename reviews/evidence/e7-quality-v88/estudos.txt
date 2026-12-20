@@ -1,0 +1,36 @@
+01_A 1440 false gável · dados fictícios · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de Veredas
+01_A 1024 false  · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de Veredas Confirmado Luna Vale ·
+01_A 390 false  · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de Veredas Confirmado Luna Vale ·
+01_A 320 false  · alterações só nesta sessão Reiniciar teste ‹ Financeiro FICHA FINANCEIRA Noite de Veredas Confirmado Luna Vale ·
+02_A_R5_2 1440 false X-02A-R5.2 · estudo navegável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o que j
+02_A_R5_2 1024 false gável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o que já está combinado. Comple
+02_A_R5_2 390 false gável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o que já está combinado. Comple
+02_A_R5_2 320 false gável · dados fictícios Reiniciar ‹ Comercial CADASTRO COMERCIAL Novo Show Registre o que já está combinado. Comple
+02_A_HARMONIA 1440 false a Costa · ADMIN UX-02A · Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Prisma ·
+02_A_HARMONIA 1024 false  Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Prisma · Pavilhão Aurora · São Pa
+02_A_HARMONIA 390 false  Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Prisma · Pavilhão Aurora · São Pa
+02_A_HARMONIA 320 false  Harmonia comercial · dados fictícios FICHA COMERCIAL Festival Horizonte Coletivo Prisma · Pavilhão Aurora · São Pa
+02_B_R2 1440 false egável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Ver
+02_B_R2 1024 false s Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Veredas Em produção Luna V
+02_B_R2 390 false s Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Veredas Em produção Luna V
+02_B_R2 320 false s Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Veredas Em produção Luna V
+02_B_R2_1 1440 false avegável · dados fictícios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de V
+02_B_R2_1 1024 false ios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Veredas Em produção Luna
+02_B_R2_1 390 false ios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Veredas Em produção Luna
+02_B_R2_1 320 false ios Simular perfil ADMIN Produtor Artista Financeiro ‹ Produção FICHA DE PRODUÇÃO Noite de Veredas Em produção Luna
+03_A 1440 false Costa UX-03A · estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vendedor · Nine Prod
+03_A 1024 false estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vendedor · Nine Produtor · Nine Fin
+03_A 390 false estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vendedor · Nine Produtor · Nine Fin
+03_A 320 false estudo navegável de cenários · dados fictícios Experimentar perfil ADMIN · Nine Vendedor · Nine Produtor · Nine Fin
+03_B 1440 false quipes Pessoas 6 MC Marina ADMIN UX-03B · demonstração com dados fictícios Nine Shows Trocar usuário NINE SHOWS Olá
+03_B 1024 false quipes Pessoas 6 MC Marina ADMIN UX-03B · demonstração com dados fictícios Nine Shows Trocar usuário NINE SHOWS Olá
+03_B 390 false quipes Pessoas 6 MC UX-03B · demonstração com dados fictícios Nine Shows Trocar usuário NINE SHOWS Olá, Marina. Sua
+03_B 320 false quipes Pessoas 6 MC UX-03B · demonstração com dados fictícios Nine Shows Trocar usuário NINE SHOWS Olá, Marina. Sua
+04_REPORTS_R3 1440 false quipes Relatórios NSEstudo de UX Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Base de ensaio Bas
+04_REPORTS_R3 1024 false quipes Relatórios Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Base de ensaio Base ampliada Amos
+04_REPORTS_R3 390 false quipes Relatórios Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Base de ensaio Base ampliada Amos
+04_REPORTS_R3 320 false quipes Relatórios Estudo de experiência · 1229 apresentações fictícias · UX-04 R3 Base de ensaio Base ampliada Amos
+R4 1440 false o fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENTOS DO SHOW Contrato Luna Vale
+R4 1024 false o fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENTOS DO SHOW Contrato Luna Vale
+R4 390 false o fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENTOS DO SHOW Contrato Luna Vale
+R4 320 false o fictício Sem dados reais, assinatura ou envio ‹ Voltar ao show COMERCIAL / DOCUMENTOS DO SHOW Contrato Luna Vale

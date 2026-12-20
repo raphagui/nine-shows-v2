@@ -12,6 +12,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Revisão independente V85](../reviews/E7_5_QUALITY_RECOVERY_V85_REVIEW.md) | Gate financeiro por livro/ação, repetição segura, paridade residual e critérios de conclusão |
 | [Recuperação V86](../reviews/E7_5_QUALITY_RECOVERY_V86.md) | Autorização por operação, conciliação em dois livros, falha de rede, jornadas, medidas e limites |
 | [Revisão independente V87](../reviews/E7_5_QUALITY_RECOVERY_V87_REVIEW.md) | Ensaio positivo de dois livros, riscos concretos, critérios de conclusão da recuperação |
+| [Conclusão técnica V88](../reviews/E7_5_QUALITY_RECOVERY_V88.md) | Conciliação positiva S37/S76, D07, acervo, comparações e limites da candidata experimental |
 | [Revisita transversal PF](../reviews/PRODUCT_RECONCILIATION_PF.md) | Reafirmação humana Fee/comissão no fluxo comum, fontes de aceites/rejeições, origem da trava P03, reconciliação D01–D09 e proposta técnica focal; não homologação ou portão final E5 |
 | [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
 | [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |

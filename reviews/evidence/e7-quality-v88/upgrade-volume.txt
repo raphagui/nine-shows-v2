@@ -1,0 +1,89 @@
+c18e0a32c5d6d3e8f9e744d59f44962dfd55de92
+prisma/migrations/202612170001_initial/migration.sql
+prisma/migrations/202612170002_person_reference/migration.sql
+prisma/migrations/202612170003_access_revision/migration.sql
+prisma/migrations/202612170004_e7_1_commercial_agenda/migration.sql
+prisma/migrations/202612180005_e7_2_production_contracts/migration.sql
+prisma/migrations/202612180006_e7_2_bfix_document_owner_team/migration.sql
+prisma/migrations/202612180007_e7_3_financeiro/migration.sql
+prisma/migrations/202612180008_e7_3_cfix/migration.sql
+prisma/migrations/202612180009_e7_5_notifications/migration.sql
+prisma/migrations/202612180010_artist_responsibility_defaults/migration.sql
+prisma/migrations/202612190011_artist_management/migration.sql
+Preservada Account 12
+Preservada Artist 4
+Preservada ArtistCareerRule 3
+Preservada ArtistScope 11
+Preservada ArtistUnavailability 1
+Preservada AuditEvent 0
+Preservada AuthorityGate 1
+Preservada Client 4
+Preservada CommercialEvidence 1
+Preservada ContractDocumentVersion 0
+Preservada ContractTemplate 6
+Preservada ContractTemplateVersion 6
+Preservada Deal 3
+Preservada DealContractDraft 0
+Preservada DealInstallment 5
+Preservada DealReceipt 0
+Preservada DealReceiptAttribution 0
+Preservada DealShowPriceAttribution 0
+Preservada DealTeamTransfer 0
+Preservada DealTermRevision 3
+Preservada EvidenceScope 1
+Preservada HistoricalFact 3
+Preservada LegacyIdentity 1
+Preservada LoginWindow 0
+Preservada Membership 11
+Preservada NotificationDelivery 0
+Preservada NotificationRead 0
+Preservada Organization 3
+Preservada Person 14
+Preservada PrivateDocument 0
+Preservada ProductionDelivery 0
+Preservada ProductionEntry 0
+Preservada ProductionEntryRevision 0
+Preservada ProductionHistoryEvent 0
+Preservada ProductionPayment 0
+Preservada ProductionResource 0
+Preservada Session 0
+Preservada Show 4
+Preservada ShowEconomicTerms 0
+Preservada ShowFinancialClosure 0
+Preservada ShowObligationPayment 0
+Preservada ShowTeamFeeEntry 0
+Preservada ShowTeamFeeRule 0
+Preservada SignalConferenceEvent 0
+Preservada Team 4
+Preservada TeamArtist 4
+Preservada Venue 2
+Preservada WalletGrant 4
+0012 OK CommandIntent vazia
+Volume e vigência
+Produção 2 × 50 1247 ms 155 SELECT 353 MiB RSS
+Financeiro 2.000 recibos de R$ 200,00 1890 ms 498 SELECT 447 MiB RSS
+Relatórios 2.000 vendas 1579 ms 47 SELECT 568 MiB RSS
+Financeiro, comissão própria e D07 1 2026-12-31 5000 centavos
+Financeiro, comissão própria e D07 2 2027-01-01 10000 centavos
+Financeiro, comissão própria e D07 101 2027-01-01 10000 centavos
+2.000 comissões próprias, 19.995.000 centavos, inclusive a mais antiga.
+Extrato do artista, versão original na posição 106 de 132 com hash preservado.
+Artista 390, pesquisa e página 5, download v1 HTTP 200 PDF
+ADMIN largura, altura do cabeçalho e excesso horizontal em px
+Pessoas 1440 81 0
+Pessoas 1024 118 0
+Pessoas 390 161 0
+Pessoas 320 161 0
+Equipes 1440 81 0
+Equipes 1024 118 0
+Equipes 390 161 0
+Equipes 320 161 0
+Agenda 1440 81 0
+Agenda 1024 118 0
+Agenda 390 161 0
+Agenda 320 161 0
+abertos 28
+Financeiro 1440 81 0
+Financeiro 1024 118 0
+Financeiro 390 161 0
+Financeiro 320 161 0
