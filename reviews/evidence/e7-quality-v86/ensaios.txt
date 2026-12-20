@@ -1,0 +1,43 @@
+Antes de ampliar o lote de leitura
+Produção 2 × 50 1903 ms 283 SELECT 349 MiB RSS
+Financeiro 2.000 recibos de R$ 200,00 2617 ms 1962 SELECT 402 MiB RSS
+Relatórios 2.000 vendas 1648 ms 47 SELECT 547 MiB RSS
+Ensaio intermediário
+Produção 2 × 50 1330 ms 155 SELECT 337 MiB RSS
+Financeiro 2.000 recibos de R$ 200,00 1580 ms 498 SELECT 417 MiB RSS
+Relatórios 2.000 vendas 1535 ms 47 SELECT 539 MiB RSS
+HEAD funcional
+Produção 2 × 50 1375 ms 155 SELECT 304 MiB RSS
+Financeiro 2.000 recibos de R$ 200,00 2189 ms 498 SELECT 384 MiB RSS
+Relatórios 2.000 vendas 2899 ms 47 SELECT 449 MiB RSS
+Medição de largura (px) no HEAD funcional
+Pessoas 1440 0
+Pessoas 1024 0
+Pessoas 390 0
+Pessoas 320 0
+Equipes 1440 0
+Equipes 1024 0
+Equipes 390 0
+Equipes 320 0
+Agenda 1440 0
+Agenda 1024 0
+Agenda 390 0
+Agenda 320 0
+abertos 22
+Financeiro 1440 0
+Financeiro 1024 0
+Financeiro 390 0
+Financeiro 320 0
+Ensaio de perda adicional
+Resposta descartada após HTTP 200 deal.pricing.update
+Resposta descartada após HTTP 200 finance.teamFee.entry.record
+Resposta descartada após HTTP 200 finance.teamFee.entry.review
+✔ V86 adicional · perda depois de ajustar cachê, informar e confirmar taxa (20212.738019ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21264.518641

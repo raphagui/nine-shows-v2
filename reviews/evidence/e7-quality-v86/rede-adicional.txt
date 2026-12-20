@@ -1,0 +1,67 @@
+import { chromium } from 'playwright';
+import { newShow } from './show-journey.mjs';
+
+test('V86 adicional · perda depois de ajustar cachê, informar e confirmar taxa', async () => {
+  await ensureSessions();
+  const browser = await chromium.launch({executablePath: process.env.E7_CHROMIUM});
+  const lost = [];
+  async function open(user) {
+    const p = await browser.newPage();
+    p.setDefaultTimeout(12000);
+    await p.goto(origin + '/login');
+    await p.getByLabel('E-mail').fill(user + '@nine.example');
+    await p.getByLabel('Senha').fill(password);
+    await p.getByRole('button', { name: 'Entrar' }).click();
+    await p.waitForURL(origin + '/inicio');
+    await p.route('**/api/foundation/command', async route => {
+      const action = route.request().postDataJSON().action;
+      if (!['deal.pricing.update', 'finance.teamFee.entry.record', 'finance.teamFee.entry.review'].includes(action)) return route.continue();
+      assert.equal((await route.fetch()).status(), 200);
+      lost.push(action);
+      console.log('Resposta descartada após HTTP 200', action);
+      await route.abort('connectionreset');
+    });
+    return p;
+  }
+  try {
+    const page = await open('vendedor');
+    await newShow(page, { title: 'Ajuste ' + randomUUID().slice(0, 6), date: '2028-06-13', time: '22:00', price: '1500,00' });
+    await page.getByRole('button', { name: 'Editar negociação' }).click();
+    const modal = page.locator('dialog[open]');
+    await modal.getByLabel('Cachê (R$)', {exact:true}).fill('1555,00');
+    await modal.getByRole('button', { name: 'Salvar negociação' }).click();
+    await page.getByText(/operação anterior já foi salva/i).first().waitFor();
+    await page.reload();
+    await page.getByText(/1\.555,00/).first().waitFor();
+    await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.external]);
+    const title = 'Taxa V86 ' + randomUUID().slice(0, 6);
+    const {showId} = await createConfirmedShowForFinance({
+      title, commercialDate: '2028-05-01', artistId: artist.external, fee: '7000,00',
+      actor: extSeller, teamId: workspace.external, clientId: client.external,
+    });
+    await data(command(admin, 'finance.teamFee.override', {
+      context: null, showId, mode: 'PERCENT', percent: '5', reason: 'Taxa contratual externa',
+    }));
+    const ext = await open('externo');
+    const nav = p => p.getByRole('navigation', {name:'Navegação principal'}).getByRole('link', {name:'Financeiro',exact:true}).click();
+    await nav(ext);
+    await ext.getByRole('link').filter({hasText:title}).first().click();
+    await ext.getByRole('tab', {name:'Pagamentos',exact:true}).click();
+    await ext.getByRole('button', {name:'Informar pagamento da taxa'}).click();
+    await ext.locator('dialog[open]').getByRole('button', {name:'Confirmar',exact:true}).click();
+    await ext.getByText(/informado para conferência da Nine/).first().waitFor();
+    const fin = await open('financeiro');
+    await nav(fin);
+    await fin.getByRole('tab',{name:/Taxas de equipes/}).click();
+    await fin.locator('tr').filter({hasText:title}).getByRole('button',{name:/Confirmar/}).click();
+    await fin.getByText(/Recebimento da Taxa Nine Shows confirmado/).first().waitFor();
+    const {teamFee} = await data(get('finance/' + showId, extManager));
+    assert.equal(teamFee.entries.length, 1);
+    assert.equal(teamFee.entries[0].amountCents, '35000');
+    assert.equal(teamFee.entries[0].conferenceStatus, 'CONFIRMED');
+    assert.equal(lost.length, 3);
+  } finally {
+    await browser.close();
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+  }
+});

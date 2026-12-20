@@ -1,0 +1,133 @@
+022ca50b331627e08fb2497c932b11cb5132acba
+v24.22.3
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+Alvo sintético confirmado: 12.3.4-MariaDB-ubu2404
+Error: Failed to fetch sha256 checksum at https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/debian-openssl-3.0.x/schema-engine.gz.sha256 - 403 Forbidden
+MariaDB descartável pronto em loopback.
+prisma/migrations/202612170001_initial/migration.sql
+prisma/migrations/202612170002_person_reference/migration.sql
+prisma/migrations/202612170003_access_revision/migration.sql
+prisma/migrations/202612170004_e7_1_commercial_agenda/migration.sql
+prisma/migrations/202612180005_e7_2_production_contracts/migration.sql
+prisma/migrations/202612180006_e7_2_bfix_document_owner_team/migration.sql
+prisma/migrations/202612180007_e7_3_financeiro/migration.sql
+prisma/migrations/202612180008_e7_3_cfix/migration.sql
+prisma/migrations/202612180009_e7_5_notifications/migration.sql
+prisma/migrations/202612180010_artist_responsibility_defaults/migration.sql
+prisma/migrations/202612190011_artist_management/migration.sql
+prisma/migrations/202612190012_command_intent/migration.sql
+Contas e cadastros fictícios disponíveis. Novas execuções preservam correções e revogações.
+
+> nine-shows-v2@0.1.0 lint
+> eslint .
+
+
+> nine-shows-v2@0.1.0 typecheck
+> tsc --noEmit
+
+
+> nine-shows-v2@0.1.0 build
+> npm run generate && next build
+
+
+> nine-shows-v2@0.1.0 generate
+> node scripts/generate.mjs
+
+Prisma schema loaded from prisma/schema.prisma.
+Prisma Client gerado na versão 7.10.1 (compilador TypeScript do Prisma, sem engine nativo).
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 47ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1368ms
+  Running TypeScript ...
+  Finished TypeScript in 10.0s ...
+  Collecting page data using 1 worker ...
+  Generating static pages using 1 worker (0/4) ...
+  Generating static pages using 1 worker (1/4)
+  Generating static pages using 1 worker (2/4)
+  Generating static pages using 1 worker (3/4)
+✓ Generating static pages using 1 worker (4/4) in 174ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /[section]/[[...record]]
+├ ƒ /api/foundation/[[...path]]
+├ ƒ /api/foundation/documents
+├ ƒ /api/foundation/documents/[id]
+└ ƒ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> nine-shows-v2@0.1.0 test:unit
+> node --import tsx --test tests/policy.test.ts tests/commercial.test.ts tests/production.test.ts tests/contracts.test.ts tests/finance.test.ts tests/reports.test.ts tests/notifications.test.ts
+
+✔ S97: teto exato, diferença de um centavo, plano parcial e total desconhecido (1.321851ms)
+✔ HARM-H01: diferença contextual de preço sem alterar parcelas (3.177075ms)
+✔ S97: divergência antiga não piora e não impede reparo (0.437118ms)
+✔ S97: percentual exato, arredondamento e desconhecido distinto de zero (0.146841ms)
+✔ S80: madrugada é explícita, não altera data comercial e não inventa horário (0.531741ms)
+✔ S80/S89: datas e horários inválidos não viram datas válidas por normalização (0.517159ms)
+✔ S97/S98: parsing exato em centavos, serialização BigInt e resíduo de 100% nas parcelas (0.758392ms)
+✔ S99 / HARM-C01 / HARM-C02-G1: composições, total ativo, parcial, pactos e guarda contra payload contraditório (0.437489ms)
+✔ S80/S81/S82/S92/S27: radar não bloqueante em datas adjacentes, indisponibilidade, mínimo e expiração (0.562177ms)
+✔ E71-R01 (S27): carência D+7/D+8, virada de mês/bissexto/ano, D+1, confirmados/adiados/sem data e pacote parcial (0.37892ms)
+✔ E71-R02 (S82 V54): bloqueio governado pela data comercial independe da ordem dos registros e preserva radar efetivo (0.23195ms)
+✔ E71-R01b: histórico não confirma irmão aberto e terminal misto não volta às ativas (0.220993ms)
+✔ E71-R01b: volume confirmado ativo sem rateio, dupla contagem ou zero presumido (0.318129ms)
+✔ V79: escopo parcial considera somente preços individuais conhecidos e não atribui valor desconhecido (0.150717ms)
+✔ V79: dia comercial São Paulo não avança às 21h locais e D+1 permanece explícito (3.754305ms)
+✔ Contratos R4 · 6 modelos contextuais distintos, 9 assuntos semânticos e biblioteca de 21 cláusulas (2.663202ms)
+✔ Contratos R4 · ordenação semântica, anexo A (Rider) separado e prevenção de duplicidade (1.189572ms)
+✔ Contratos R4 · sugestão contextual e enriquecimento com condições do Show (0.565722ms)
+✔ Contratos R4 · buildContractPdf gera PDF 1.4 determinístico, válido, com WinAnsi pt-BR e Anexo A (11.990351ms)
+✔ D04 / S41-S44 · 10k = 7k cachê + 3k logística: déficit logístico 3,5k (-500) não duplica dedução e protege base 7k; sobra fica na carreira (3.056694ms)
+✔ PF-H12 · 1.500 cachê, custos 603,26 sem classificação obrigatória, Fee/Com 75 cada => carreira 746,74 (373,37 + 373,37) (1.057713ms)
+✔ S50 · exactShares maior resto, 1 centavo, estabilidade por permutação e RF-04 zero repasse negativo (0.506884ms)
+✔ PF-C07 / D05.2 · sinal confirmado abate parcela elegível sem duplicar caixa e preserva cotação da parcela seguinte (0.69707ms)
+✔ UX-03B T03 · Taxa Nine Shows isenta sem dívida R$ 0, % sobre cachê original (nunca logística) e autonomia externa (0.29227ms)
+✔ ADV17 + RF-04/V55 · cancelamento com devolução total zera comissão; negativo legítimo fecha sem lembrete anterior (0.494665ms)
+✔ V67 CF02 + CF03 + CF05 · devolução por parcela, OTHER_PAID fora do caixa titular e precisão BigInt (0.708758ms)
+✔ D05.5 · buildArtistStatementPdf gera PDF 1.4 determinístico com WinAnsi pt-BR e sem Pix de terceiros (9.328191ms)
+✔ A04 · fronteira civil em São Paulo, sinal tardio e referências preservadas por livro (0.910286ms)
+✔ A10 · gestão corrente não escolhe nem transfere o livro histórico (0.498171ms)
+✔ A10 · a taxa não troca de devedor ao alterar o Financeiro (0.224238ms)
+✔ NT01-NT04 · deduplicação multipapel, ordenação por urgência/pendência e sanitização EMAIL_MOCK (1.374401ms)
+✔ D08 · pacote sintético versionado, dry-run não mutante, idempotência, homônimos e zero segredos (1.809145ms)
+✔ A10 · aviso de prestação respeita a equipe financeira e não assume a primeira entrega (0.182144ms)
+✔ papéis acumulam no ambiente e lista artística vazia permanece vazia (1.660892ms)
+✔ ADMIN institucional precisa de identidade ativa e ambiente participante (0.157027ms)
+✔ G08 preserva autoria e benefício próprios após revogação, com conta ativa (0.361464ms)
+✔ R03: autorização por papel+artista+ação não mistura escopo de Produtor com Comercial (0.23263ms)
+✔ R03/D03: pacote misto, vendedor alheio e gestor externo respeitam limites por apresentação (0.451981ms)
+✔ D01-DISPONIBILIDADE/S82: somente próprio Artista ou ADMIN Nine gerem indisponibilidade (0.185068ms)
+✔ E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, financeiro e gestão separados (0.87635ms)
+✔ E7.2 Contratos R4 (D01-CON-01 / R03): modelos exclusivos ADMIN Nine e minuta exige escopo integral do acordo (0.184457ms)
+✔ V86 S37 · matriz por livro, vínculo, artista, fase e responsabilidade explícita (0.528967ms)
+✔ UX-02B R2 B-H06: estados de busca de profissional sem mensagens contraditórias (8.332391ms)
+✔ S56/S57 · equipe 1.050 + despesas 150 = custo 1.200 sem duplicação (0.672393ms)
+✔ S59 · custo 2.380, pendência 380 e recurso disponibilizado (100) nunca infla o custo (0.224438ms)
+✔ PF-C01 / G07 · divergência entre Pix do lançamento e cadastro atual bloqueia baixa direta (0.431761ms)
+✔ UX-02B R2.1 B-H09 · conferência pré-entrega informativa e resolução de status (0.249505ms)
+✔ V80 H77-01: padrões explícitos independentes por artista, sem atribuição alfabética ou ampliação de escopo (2.247886ms)
+Escala sintética Relatórios: 1.200 apresentações processadas em 32.8 ms (ambiente local, não certificação de carga).
+✔ S60 · 300k acompanhado / 270k vendido Nine / 180k full / 90k intermediação / 30k externo + 12k Fee / 1k taxa (6.846894ms)
+✔ S61 · venda outubro 30k, previsão futura 10k x3 e caixa real out 10k / dez 20k (0.812915ms)
+✔ S62 + S63 + S64 · cancelamento/devolução, tickets separados sem rateio e conversão 18/27 = 66,7% (4.902981ms)
+✔ V55 ranking por cachê, ordem invariante, beneficiários homônimos, CSV escape e BigInt (1.533831ms)
+✔ Escala sintética isolada · 1.200 apresentações reconciliadas em centavos BigInt (36.10831ms)
+✔ E0 (E74-R01/R02) · paridade ADV17 retenção 1500 (2000-500), fatias 600/400 e ordem invariante (6.639331ms)
+✔ G71-02 · mesma base de cachê no ranking e no ticket sem imputar logística ou global (0.322236ms)
+ℹ tests 55
+ℹ suites 0
+ℹ pass 55
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1349.687392
