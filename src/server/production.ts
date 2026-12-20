@@ -1245,7 +1245,7 @@ export async function saveProductionEntry(
     (show.financeMode === 'EXTERNAL' && show.financeTeamId !== operatingTeamId) ||
     show.financeMode === 'NONE';
   const assignedFinance = cmd.area === 'financeiro' && show.financeTeamId === operatingTeamId &&
-    (show.financeMode === 'INTERNAL' || show.financeMode === 'EXTERNAL');
+    show.financeMode === 'EXTERNAL';
   if (!existing && !assignedFinance && needsNineAck && cmd.nineCost !== true) {
     throw new Problem(422, 'Confirme a responsabilidade da Nine por este custo específico.');
   }
