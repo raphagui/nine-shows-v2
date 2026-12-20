@@ -10,6 +10,7 @@
     "generate": "node scripts/generate.mjs",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "npm run generate && next build",
+    "build:lab-v93": "npm run build && node scripts/upgrade-v93-lab.mjs",
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
