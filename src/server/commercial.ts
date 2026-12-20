@@ -2770,7 +2770,7 @@ export async function getHomeDashboard(tx: Tx, session: Session) {
     pendingConfirmations,
     productionShows,
     financeShows: financeData ? financeData.items.slice(0, 5) : [],
-    artistStatements: artistStatements.slice(0, 5),
+    artistStatements,
   };
 }
 

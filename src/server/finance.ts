@@ -438,6 +438,20 @@ function resolveShowIndividualGross(
 
 type PaymentPerson = { id: string; name: string; paymentDestination: string | null; paymentDestinationType: string | null };
 
+// Escopo de uma única leitura. Nem mesmo o ADMIN reutiliza os
+// dados de destino de pagamento de uma equipe em outra.
+function paymentPeopleByTeam() {
+  const cache = new Map<string, Map<string, PaymentPerson>>();
+  return (teamId: string) => {
+    let people = cache.get(teamId);
+    if (!people) {
+      people = new Map<string, PaymentPerson>();
+      cache.set(teamId, people);
+    }
+    return people;
+  };
+}
+
 async function computeShowContextState(
   tx: Tx,
   show: FullFinanceShow,
@@ -984,7 +998,7 @@ export async function listFinanceShows(
   const items = [];
   const artistMap = new Map<string, string>();
 
-  const people = new Map<string, PaymentPerson>();
+  const people = paymentPeopleByTeam();
   for await (const full of financeShowsInOrder(tx, authorizedIds)) {
     const operatingTeamId = financeBook(session, full);
 
@@ -993,7 +1007,7 @@ export async function listFinanceShows(
     const hasOwnFacts = books.has(operatingTeamId);
     if (!canOpenShowFinance(session.identity, session.teamId, toProductionAuthShow(full, today), books)) continue;
     if (!managedTeam && !hasOwnFacts) continue;
-    const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId, people);
+    const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId, people(operatingTeamId));
     artistMap.set(full.artistId, full.artist.name);
     const isExternalOnlyInNine = st.isNineContext && st.isExternalManaged && st.effectiveScope === 'EXTERNAL';
 
@@ -1268,6 +1282,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     isNineContext: st.isNineContext,
     isExternalManaged: st.isExternalManaged,
     canEdit, canReconcile, canSettle, custodianTeams,
+    showOperatingTeam: supervisor || !canEdit,
     ownsEconomics: st.scope.ownsEconomics,
     canManageTeamFeeRule: session.identity.nineAdmin,
     canReviewTeamFeeEntry: canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId),
@@ -1713,6 +1728,7 @@ export async function listArtistStatements(tx: Tx, session: Session) {
       },
     },
     include: {
+      team: { select: { name: true } },
       show: {
         select: {
           id: true,
@@ -1738,6 +1754,7 @@ export async function listArtistStatements(tx: Tx, session: Session) {
     )
     .map(c => ({
       closureId: c.id,
+      teamName: c.team.name,
       showId: c.showId,
       showTitle: c.show.title,
       artistName: c.show.artist.name,
@@ -1779,6 +1796,7 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
 
   const nineTeamId = await resolveNineTeamId(tx);
   const rows = [];
+  const people = paymentPeopleByTeam();
   const ids = deals.flatMap(deal => deal.shows.filter(s => s.confirmedEvidenceId).map(s => s.id));
   for await (const full of financeShowsInOrder(tx, ids)) {
       const deal = full.deal;
@@ -1790,7 +1808,7 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
         deal.ownerPersonId, owner);
 
       for (const teamId of candidateTeams) {
-        const st = await computeShowContextState(tx, full, teamId, nineTeamId);
+        const st = await computeShowContextState(tx, full, teamId, nineTeamId, people(teamId));
         const commLine = st.position.lines.find(
           l => l.kind === 'COMMISSION' && l.creditorPersonId === personId,
         );
@@ -3801,8 +3819,10 @@ export async function closeShowFinancial(
     : st.position.grossCents!;
   const pdfBaseFeeCents = st.position.baseFeeCents ?? 0n;
 
+  const closingTeam = await tx.team.findUniqueOrThrow({ where: { id: operatingTeamId }, select: { name: true } });
   const pdfBytes = buildArtistStatementPdf({
     closureId,
+    teamName: closingTeam.name,
     ownsEconomics: st.scope.ownsEconomics,
     custodyCents: st.settlement.custody,
     outgoingCents: st.settlement.outgoing,

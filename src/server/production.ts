@@ -1139,6 +1139,33 @@ export async function assignProduction(
   return { id: updated.id, revision: updated.revision };
 }
 
+// A ficha institucional acompanha o lançamento escolhido. Uma despesa
+// explicitamente assumida pela Nine continua pertencendo à Nine (ADV10).
+function costTeam(session: Session, show: LoadedShow, entryId?: string | null, useFinance = false) {
+  if (!session.teamId && session.identity.nineAdmin) {
+    const owner = entryId && show.productionEntries.find(row => row.id === entryId)?.ownerTeamId;
+    if (owner) return owner;
+    if (useFinance && show.financeTeamId && ['INTERNAL', 'EXTERNAL'].includes(show.financeMode)) return show.financeTeamId;
+  }
+  return resolveOperatingTeamId(session, show);
+}
+
+async function protectClosedResult(tx: Tx, showId: string, teamId: string) {
+  const closures = await tx.showFinancialClosure.findMany({
+    where: { showId, teamId: { not: teamId } }, orderBy: { version: 'desc' },
+    select: { teamId: true, snapshot: true, reviewOpen: true },
+  });
+  const seen = new Set<string>();
+  for (const row of closures) {
+    if (seen.has(row.teamId)) continue;
+    seen.add(row.teamId);
+    const owner = (row.snapshot as { economicTeamId?: string } | null)?.economicTeamId;
+    if (owner === row.teamId && !row.reviewOpen) {
+      throw new Problem(409, 'O custo altera um resultado já fechado. Abra a revisão na equipe responsável pela apuração.');
+    }
+  }
+}
+
 async function assertShowFinanceNotClosed(tx: Tx, showId: string, teamId: string) {
   const latest = await tx.showFinancialClosure.findFirst({
     where: { showId, teamId },
@@ -1184,7 +1211,7 @@ export async function saveProductionEntry(
   if (!show) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(show, today);
-  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const operatingTeamId = costTeam(session, show, cmd.entryId, cmd.area === 'financeiro' && !cmd.nineCost);
   const delivery = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
   const hasTeamDelivery = Boolean(delivery);
 
@@ -1217,7 +1244,9 @@ export async function saveProductionEntry(
     !isOwnActiveProductionTeam ||
     (show.financeMode === 'EXTERNAL' && show.financeTeamId !== operatingTeamId) ||
     show.financeMode === 'NONE';
-  if (!existing && needsNineAck && cmd.nineCost !== true) {
+  const assignedFinance = cmd.area === 'financeiro' && show.financeTeamId === operatingTeamId &&
+    (show.financeMode === 'INTERNAL' || show.financeMode === 'EXTERNAL');
+  if (!existing && !assignedFinance && needsNineAck && cmd.nineCost !== true) {
     throw new Problem(422, 'Confirme a responsabilidade da Nine por este custo específico.');
   }
 
@@ -1301,6 +1330,10 @@ export async function saveProductionEntry(
     throw new Problem(409, 'Confira o pagamento registrado antes de alterar a finalidade.');
   }
 
+  if ((!existing || existing.amountCents !== amountCents || existing.costCategory !== nextCostCategory) &&
+      (nextCostCategory !== 'EXTERNAL_CLIENT' || (existing && existing.costCategory !== 'EXTERNAL_CLIENT'))) {
+    await protectClosedResult(tx, show.id, operatingTeamId);
+  }
   const catalog = await loadAuthorizedPeopleCatalog(tx, operatingTeamId);
   const catalogMap = new Map(catalog.map(p => [p.id, p]));
 
@@ -1724,7 +1757,7 @@ export async function removeProductionEntry(
   if (!show) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(show, today);
-  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const operatingTeamId = costTeam(session, show, cmd.entryId);
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
@@ -1734,6 +1767,7 @@ export async function removeProductionEntry(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
   );
   if (!entry) throw new Problem(404, 'Lançamento indisponível.');
+  if (entry.costCategory !== 'EXTERNAL_CLIENT') await protectClosedResult(tx, show.id, operatingTeamId);
   if (entry.revision !== cmd.entryRevision) throw changed();
   if (activePaymentsOf(entry).length > 0 || !isExternalDue(toCalcInput(entry)) || entry.funding === 'REFUND') {
     throw new Problem(409, 'Há um fato de pagamento informado ou o custo já foi retirado. Use a correção contextual.');
@@ -1880,6 +1914,7 @@ export async function importProductionTeam(
 
   requireCostEditor(session, authShow, 'producao', hasTeamDelivery);
   await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
+  await protectClosedResult(tx, show.id, operatingTeamId);
   if (show.productionMode !== 'INTERNAL' || show.productionTeamId !== operatingTeamId) {
     throw new Problem(422, 'Registre individualmente o custo de responsabilidade da Nine.');
   }
@@ -2202,7 +2237,7 @@ async function recordPaymentInternal(
         new Set(show.productionEntries.filter(e => e.id === cmd.entryId).map(e => e.ownerTeamId)))) {
     throw new Problem(403, 'Registro de pagamentos é exclusivo do Financeiro autorizado ou ADMIN Nine.');
   }
-  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const operatingTeamId = costTeam(session, show, cmd.entryId);
   await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
@@ -2416,7 +2451,7 @@ export async function markProductionEntryPaid(
         new Set(show.productionEntries.filter(e => e.id === cmd.entryId).map(e => e.ownerTeamId)))) {
     throw new Problem(403, 'Baixa de pagamento é exclusiva do Financeiro autorizado ou ADMIN Nine.');
   }
-  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const operatingTeamId = costTeam(session, show, cmd.entryId);
   await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
@@ -2478,7 +2513,7 @@ export async function voidProductionPayment(
         new Set(show.productionEntries.filter(e => e.id === cmd.entryId).map(e => e.ownerTeamId)))) {
     throw new Problem(403, 'Apenas Financeiro autorizado ou ADMIN Nine pode desfazer anotação de pagamento.');
   }
-  const operatingTeamId = resolveOperatingTeamId(session, show);
+  const operatingTeamId = costTeam(session, show, cmd.entryId);
   await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,

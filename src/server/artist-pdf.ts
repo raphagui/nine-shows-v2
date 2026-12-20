@@ -35,6 +35,7 @@ const RGB = {
 } as const;
 
 export type ArtistStatementPdfInput = Readonly<{
+  teamName?: string;
   ownsEconomics?: boolean;
   outgoingCents?: bigint;
   inboundCents?: bigint;
@@ -135,6 +136,7 @@ export function buildArtistStatementPdf(doc: ArtistStatementPdfInput): Buffer {
   );
   line(`Emitido em ${formatCivilDate(todaySaoPaulo(new Date(doc.closedAtIso)))} · Show ${doc.showId}`, 9, false, 'muted');
   line(`Fechamento ${doc.closureId}`, 9, false, 'muted');
+  if (doc.teamName) line(`Equipe responsável pelo demonstrativo · ${doc.teamName}`, 10, true);
 
   section('Recebimentos atribuídos ao Show');
   for (const r of doc.receipts) amountRow(formatCivilDate(r.date), r.amountCents);

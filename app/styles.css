@@ -1172,12 +1172,13 @@ dialog.fin-dialog::backdrop {
   .topbar .account:not([open]) summary strong { font-size: 12px; max-width: 26vw; }
   .topbar .topbar-right { gap: 3px; }
   .topbar nav { gap: 1px 2px; padding-block: 0; }
-  .topbar nav a { min-height: 34px; padding: 4px 6px; font-size: 13px; }
+  .topbar nav a { min-height: 34px; padding: 4px; font-size: 12.5px; }
   .wrap { padding-top: 10px; }
   .context-strip { margin-bottom: 8px; }
   .wrap .page-head { gap: 8px; margin-bottom: 0; }
   .wrap .page-head h1 { font-size: 25px; line-height: 1.12; }
   .wrap .stack:has(> .page-head), .fin-actions { gap: 12px; }
+  .fin-actions .fin-breadcrumbs { margin: 0; }
   .fin-actions .fin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fin-actions .fin-metric { padding: 10px; overflow-wrap: anywhere; }
   .fin-actions .fin-metric > strong { font-size: 18px; }

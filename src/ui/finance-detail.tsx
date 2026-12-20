@@ -457,7 +457,7 @@ export function FinanceDetail({
           destination: fDestination || null,
           destinationType: fDestType,
           destinationProvided: Boolean(fDestination),
-          nineCost: true,
+          nineCost: detail.isNineContext,
           note: fNote || null,
         },
         'Complemento de custo registrado no Financeiro.',
@@ -659,6 +659,7 @@ export function FinanceDetail({
         <div>
           <p className="eyebrow">
             {detail.artistName} · {detail.clientName}
+            {detail.showOperatingTeam && ' · ' + (detail.participatingTeams.find(t => t.id === detail.operatingTeamId)?.name ?? 'Financeiro')}
             {detail.isSharedDeal ? ` · Pacote (${detail.siblingShows.length} Shows)` : ''}
           </p>
           <h1>{detail.title}</h1>

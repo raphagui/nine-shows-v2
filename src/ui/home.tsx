@@ -219,10 +219,10 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         <h2>Meus demonstrativos fechados</h2>
         <p className="muted">Acesse o PDF individual de cada apresentação já concluída no Financeiro.</p>
         <div className="stack">
-          <Archive rows={dashboard.artistStatements.map(r => ({ label: [r.showTitle, r.artistName, formatDateBr(r.commercialDate)].join(" ") }))}>{dashboard.artistStatements.map(st => (
+          <Archive rows={dashboard.artistStatements.map(r => ({ label: [r.showTitle, r.artistName, r.teamName, formatDateBr(r.commercialDate)].join(" ") }))}>{dashboard.artistStatements.map(st => (
             <div className="sub-card fin-line-row" key={st.closureId}>
               <div>
-                <strong>{st.showTitle} · Fechamento v{st.version}</strong>
+                <strong>{st.showTitle} · {st.teamName} · Fechamento v{st.version}</strong>
                 <small className="muted">
                   {st.artistName} · {formatDateBr(st.commercialDate)} · Sua participação: {formatMoney(st.ownShareCents)}
                 </small>
