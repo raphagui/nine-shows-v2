@@ -1401,3 +1401,70 @@ test('V86 · sinal em custódia externa, troca de gestão, repasse individual e 
     await setMembership(key(107), workspace.external, 'FINANCE', false, []);
   }
 });
+
+test('V86 · devolução integral e v1 e v2 em dois livros', async () => {
+  await ensureSessions();
+  await data(command(admin, 'artist.link', { context: null, teamId: workspace.external, artistId: artist.nine }));
+  await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.nine]);
+  try {
+    const { showId, dealId } = await createConfirmedShowForFinance({
+      title: 'Custódia ' + randomUUID().slice(0, 6), fee: '10000,00', signalAmount: '2000,00', commercialDate: '2028-01-16',
+    });
+    const change = async (financeMode, financeTeamId) => {
+      const deal = await data(get('deals/' + dealId, admin));
+      await data(command(admin, 'production.assign', {
+        context: null, showId, showRevision: deal.shows[0].revision, financeMode, financeTeamId,
+      }));
+    };
+    await change('EXTERNAL', workspace.external);
+    const ext = { context: workspace.external, showId };
+    const nine = { context: workspace.nine, showId };
+    const initial = await data(get('finance/' + showId, extManager));
+    await data(command(extManager, 'finance.signal.review', {
+      ...ext, evidenceId: initial.signals[0].evidenceId, status: 'CONFIRMED', book: 'EXTERNAL', holderTeamId: workspace.external,
+    }));
+    await data(command(extManager, 'finance.terms.save', {
+      ...ext, scope: 'EXTERNAL', feePercent: '0', commissionPercent: '0',
+    }));
+    await data(command(extManager, 'finance.receipt.save', {
+      ...ext, kind: 'REFUND', amount: '2000,00', date: '2027-08-10',
+      book: 'EXTERNAL', holderTeamId: workspace.external, note: 'Devolução integral ao contratante',
+    }));
+    await change('INTERNAL', workspace.nine);
+    await data(command(finance, 'finance.terms.save', { ...nine, feePercent: '0', commissionPercent: '0' }));
+    const sale = await data(get('deals/' + dealId, seller));
+    await data(command(seller, 'show.phase.set', {
+      context: workspace.nine, id: showId, revision: sale.shows[0].revision, phase: 'CANCELED', note: 'Cancelamento com devolução',
+    }));
+    const docs = new Set();
+    for (const version of [1, 2]) {
+      for (const [actor, payload] of [[extManager, ext], [finance, nine]]) {
+        const detail = await data(get('finance/' + showId, actor));
+        assert.equal(detail.receiptsSummary.pendingInboundTransferCents, '0');
+        assert.equal(detail.receiptsSummary.attributedToShowCents, '0');
+        assert.equal(detail.closures.length, version - 1);
+        if (version === 2) await data(command(actor, 'finance.show.review.open', { ...payload, reason: 'Conferência do estorno' }));
+        const closed = await data(command(actor, 'finance.show.close', payload));
+        assert.equal(closed.version, version);
+        assert.equal((await downloadDoc(actor, closed.artistDocumentId)).status, 200);
+        docs.add(closed.artistDocumentId);
+      }
+    }
+    assert.equal(docs.size, 4);
+    const query = '?view=admin&scope=all&period=all&drillMetric=sharesClosed';
+    const report = await data(get('reports' + query, admin));
+    const entries = metric => report.metrics[metric].entries.filter(row => row.showId === showId);
+    assert.equal(entries('closedShows').length, 1);
+    assert.equal(entries('sharesClosed').length, 2);
+    assert.equal(new Set(entries('sharesClosed').map(row => row.teamName)).size, 2);
+    for (const row of entries('sharesClosed')) {
+      assert.match(row.sublabel, /v2/);
+      assert.equal(row.amountCents, '0');
+    }
+    const csv = await get('reports/export' + query, admin);
+    assert.equal(csv.status, 200);
+    assert.equal((await csv.text()).split('\n').filter(line => line.includes(sale.shows[0].title)).length, 2);
+  } finally {
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+  }
+});

@@ -737,7 +737,11 @@ dialog.n-dialog::backdrop {
 .fin-line-row > div:first-child {
   display: grid; gap: 3px; min-width: 0; flex: 1 1 240px;
 }
-.fin-line-row .row-actions { flex: 0 0 auto; align-items: center; }
+.fin-actions .row-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+}
+.fin-actions .row-actions > * { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.fin-line-row .row-actions { flex: 0 1 auto; }
 .fin-line-row .row-actions select { width: auto; min-width: 132px; }
 .sub-card > div:first-child > small.muted { display: block; margin-top: 2px; }
 .fin-voided { opacity: .62; }

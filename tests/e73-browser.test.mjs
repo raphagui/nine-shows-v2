@@ -99,6 +99,11 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     await checkAccessibilityAndLayout(page, 'E73 Financeiro Show aberto 1440');
     await shot(page, 'E73-03-financeiro-show-1440.png');
 
+    await page.setViewportSize({ width: 320, height: 800 });
+    await checkAccessibilityAndLayout(page, 'V86 Financeiro aberto com ações de sinal 320');
+    await shot(page, 'V86-financeiro-aberto-320.png');
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // Confirma sinal 500 -> Parcela 2 libera "Marcar recebido" (1.000) -> clica "Marcar recebido"
     await page.getByRole('button', { name: 'Confirmar sinal' }).click();
     await page.getByText(/Sinal confirmado/).waitFor();
@@ -118,6 +123,15 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     const state = await checked.json();
     assert.equal(state.receiptsSummary.netReceivedCents, '150000');
     assert.equal(state.receipts.filter(r => r.amountCents === '100000').length, 1);
+
+    // Descartar a resposta de cada comando até a v2. Qualquer reenvio muda a sequência.
+    const lost = [];
+    await page.route('**/api/foundation/command', async route => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      lost.push(route.request().postDataJSON().action);
+      await route.abort('connectionreset');
+    });
 
     // Paga custo da Produção (300,00) via modal nativo <dialog>
     await page.getByRole('tab', { name: 'Pagamentos', exact: true }).click();
@@ -168,6 +182,11 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     await page.getByText(/Revisão contextual aberta/).waitFor();
     await closeBtn.click();
     await page.getByText(/Fechamento v2 concluído/).waitFor();
+    assert.deepEqual(lost, [
+      'production.payment.record', 'finance.terms.save',
+      ...Array(4).fill('finance.obligation.payment.markPaid'),
+      'finance.show.close', 'finance.show.review.open', 'finance.show.close',
+    ]);
     await ctx.close();
 
     // 2) Artista (Sol da Serra) vê "Meus demonstrativos fechados" no /inicio e baixa seu próprio PDF!

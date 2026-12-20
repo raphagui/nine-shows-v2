@@ -635,7 +635,7 @@ export function FinanceDetail({
           );
 
   return (
-    <div className="stack">
+    <div className="stack fin-actions">
       <div className="fin-breadcrumbs">
         <Link href="/financeiro" prefetch={false} className="back">
           ‹ Voltar ao Financeiro
