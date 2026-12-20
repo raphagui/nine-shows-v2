@@ -33,7 +33,7 @@ const COST_CAT_LABELS: Record<string, string> = {
 
 const RECEIPT_KIND_LABELS: Record<string, string> = {
   RECEIPT: 'Recebimento',
-  REFUND: 'Devolução (ADV17)',
+  REFUND: 'Devolução',
   FINE_RECEIVED: 'Multa recebida',
   FINE_PAID: 'Multa paga',
 };
@@ -152,7 +152,14 @@ export function FinanceDetail({
     setFNote('');
     setFReason('');
     setFDate(todayIso());
-    if (next?.kind === 'receipt') {
+    if (next?.kind === 'transfer') {
+      const [source] = detail.custodianTeams;
+      const single = detail.custodianTeams.length === 1;
+      setTrFromTeam(single ? source : '');
+      setTrToTeam(detail.operatingTeamId);
+      setFAmount(single && detail.receiptsSummary.pendingInboundTransferCents !== '0'
+        ? centsToInput(detail.receiptsSummary.pendingInboundTransferCents) : '');
+    } else if (next?.kind === 'receipt') {
       setFAmount('');
       setFBook(detail.isNineContext ? 'INTERNAL' : 'EXTERNAL');
       setFHolderTeamId(detail.operatingTeamId);
@@ -532,7 +539,15 @@ export function FinanceDetail({
     }
   }
 
+  const parts = ([
+    ['Custos', detail.economics.totalCostCents, '#89978a'],
+    ['Fee', detail.economics.feeCents, '#9886bc'],
+    ['Comissão', detail.economics.commissionCents, '#d1ad52'],
+    ['Taxa Nine', detail.economics.externalTeamFeeDeductedCents, '#bf7556'],
+    ['Carreira', detail.economics.resultCents, '#a4ce50'],
+  ] as const).filter(([label, value]) => value !== null && (label !== 'Taxa Nine' || value !== '0'));
   const latestClosure = detail.closures[0] ?? null;
+  const reconcileOpen = detail.canReconcile && !detail.isClosed;
   const editableOpen = detail.canEdit && !detail.isClosed;
 
   const teamFeeSection = (detail.isExternalManaged || detail.teamFee.applicable) && (
@@ -551,7 +566,7 @@ export function FinanceDetail({
                       Configurar taxa (ADMIN)
                     </button>
                   )}
-                  {detail.teamFee.applicable && detail.canEdit && (
+                  {detail.teamFee.applicable && detail.canReconcile && (
                     <button type="button" className="button small" onClick={() => openModal({ kind: 'teamFeeEntry' })}>
                       {detail.canReviewTeamFeeEntry ? '+ Registrar recebimento' : 'Informar pagamento da taxa'}
                     </button>
@@ -659,12 +674,12 @@ export function FinanceDetail({
           ) : (
             <span className="pill negotiation">Em andamento</span>
           )}
-          {detail.canEdit && detail.isClosed && (
+          {detail.canReconcile && detail.isClosed && (
             <button type="button" className="button quiet small" onClick={() => openModal({ kind: 'openReview' })}>
               Abrir revisão
             </button>
           )}
-          {editableOpen && detail.economics.closeable && (
+          {detail.canSettle && !detail.isClosed && detail.economics.closeable && (
             <button type="button" className="button small" disabled={busy} onClick={closeShowNow}>
               Fechar apresentação (v{(latestClosure?.version ?? 0) + 1})
             </button>
@@ -672,6 +687,9 @@ export function FinanceDetail({
         </div>
       </header>
 
+      {!detail.canEdit && detail.canReconcile && (
+        <p className="notice">Histórico da sua equipe. Você pode conferir e corrigir os lançamentos anteriores. Novos lançamentos ficam com o Financeiro responsável.</p>
+      )}
       {feedback && (
         <p className={`notice ${feedback.kind === 'ok' ? 'success' : 'error'}`} role="status">
           {feedback.text}
@@ -704,7 +722,7 @@ export function FinanceDetail({
       {detail.phase === 'CANCELED' && (
         <div className="notice fin-banner" role="status">
           <div>
-            <strong>Show cancelado (ADV17):</strong> concilie devoluções, eventuais multas efetivas e custos reais nesta mesma mesa.
+            <strong>Show cancelado:</strong> concilie devoluções, eventuais multas efetivas e custos reais nesta mesma mesa.
             Nenhuma retenção, multa ou comissão é presumida automaticamente.
           </div>
         </div>
@@ -722,11 +740,11 @@ export function FinanceDetail({
           </span>
         </div>
         <div className="fin-metric">
-          <small>Recebido atribuído</small>
+          <small>Recebido no Show</small>
           <strong>{formatMoney(detail.receiptsSummary.attributedToShowCents)}</strong>
           <span className="fin-metric-sub">
             {detail.receiptsSummary.netReceivedCents !== null ? `Acordo: ${formatMoney(detail.receiptsSummary.netReceivedCents)}` : 'Valor global restrito'}
-            {detail.receiptsSummary.refundedCents !== '0' ? ` · Dev. ${formatMoney(detail.receiptsSummary.refundedCents)}` : ''}
+            {detail.receiptsSummary.refundedCents && detail.receiptsSummary.refundedCents !== '0' ? ` · Dev. ${formatMoney(detail.receiptsSummary.refundedCents)}` : ''}
           </span>
           {detail.receiptsSummary.dealRemainingCents !== null && <span className="fin-metric-sub"><strong className="fin-restante-label">Falta receber (acordo):</strong> {formatMoney(detail.receiptsSummary.dealRemainingCents)}</span>}
         </div>
@@ -748,12 +766,20 @@ export function FinanceDetail({
           <strong className={detail.economics.negativeResult ? 'fin-result-negative' : ''}>{detail.economics.resultCents === null ? 'A apurar' : formatMoney(detail.economics.resultCents)}</strong>
           {detail.economics.negativeResult && <small className="muted">Resultado negativo neste Show</small>}
         </div>
-        <dl className="fin-result-breakdown">
-          <div><dt>Custos</dt><dd>{formatMoney(detail.economics.totalCostCents)}</dd></div>
-          <div><dt>Fee</dt><dd>{formatMoney(detail.economics.feeCents)}</dd></div>
-          <div><dt>Comissão</dt><dd>{formatMoney(detail.economics.commissionCents)}</dd></div>
-          {detail.economics.externalTeamFeeDeductedCents !== '0' && <div><dt>Taxa Nine</dt><dd>{formatMoney(detail.economics.externalTeamFeeDeductedCents)}</dd></div>}
-        </dl>
+        <div className="fin-composition">
+          <strong>Composição financeira</strong>
+          {!detail.economics.negativeResult && detail.economics.resultCents !== null && parts.length > 0 && (
+            <div className="fin-strip" aria-hidden="true">
+              {parts.map(([label, amount, color]) => <span key={label} style={{ flex: Number(amount), background: color }} />)}
+            </div>
+          )}
+          <dl className="fin-result-breakdown">
+            {parts.map(([label, amount, color]) => <div key={label}>
+              <dt><span className="fin-dot" style={{ background: color }} />{label}</dt>
+              <dd>{formatMoney(amount)}</dd>
+            </div>)}
+          </dl>
+        </div>
       </section>
 
       <div className="fin-desk-grid">
@@ -777,7 +803,7 @@ export function FinanceDetail({
             <div className="section-head">
               <div>
                 <h2>Recebimentos e conferência de sinal</h2>
-                <p className="muted">Fatos canônicos de entrada no acordo. Conferir um sinal nunca duplica o caixa.</p>
+                <p className="muted">Se o sinal já entrou, confirme aqui. Não precisa lançar de novo.</p>
               </div>
               {editableOpen && (
                 <div className="row-actions">
@@ -893,9 +919,9 @@ export function FinanceDetail({
                       </small>
                       {r.voided && <small className="error-text">Desfeito: {r.voidedReason}</small>}
                     </div>
-                    {!r.voided && editableOpen && (
+                    {!r.voided && reconcileOpen && (
                       <div className="row-actions">
-                        {detail.isSharedDeal && (
+                        {editableOpen && detail.isSharedDeal && (
                           <button type="button" className="button quiet small" onClick={() => openModal({ kind: 'attribute', receipt: r })}>
                             Atribuir
                           </button>
@@ -927,7 +953,7 @@ export function FinanceDetail({
             </div>
 
             {/* Repasses entre equipes (pacote misto) */}
-            {detail.isMixedMultiTeamDeal && (
+            {(detail.isMixedMultiTeamDeal || detail.custodianTeams.length > 0 || detail.transfers.length > 0) && (
               <div className="stack">
                 <div className="section-head">
                   <h3>Repasses reais entre equipes</h3>
@@ -967,7 +993,7 @@ export function FinanceDetail({
           <section className="panel inset stack" aria-label="Custos e pagamentos da Produção">
             <div className="section-head">
               <div>
-                <h2>Custos da Produção (fonte canônica)</h2>
+                <h2>Custos da Produção</h2>
                 <p className="muted">
                   Mesmos lançamentos da Produção, sem duplicar despesas.
                   {detail.delivery ? ` Prestação entregue em ${formatDateBr(todaySaoPaulo(new Date(detail.delivery.deliveredAt)))} (${formatMoney(detail.delivery.costCents)}).` : ' Prestação ainda em aberto.'}
@@ -1033,7 +1059,7 @@ export function FinanceDetail({
                             </select>
                           </label>
                         )}
-                        {editableOpen && bal > 0n && (
+                        {reconcileOpen && bal > 0n && (
                           <button type="button" className="button small" onClick={() => openModal({ kind: 'costPay', cost })}>
                             Pagar
                           </button>
@@ -1109,7 +1135,7 @@ export function FinanceDetail({
                         {rem <= 0n && !line.hasDivergence ? (
                           <span className="pill confirmed">{line.ownFee ? 'Acertado' : 'Pago'}</span>
                         ) : (
-                          editableOpen && (
+                          detail.canSettle && !detail.isClosed && (
                             <>
                               {line.directQuote && (
                                 <button
@@ -1362,7 +1388,7 @@ export function FinanceDetail({
                         onChange={e => setTCanceledConfirmed(e.target.checked)}
                         style={{ width: 'auto' }}
                       />
-                      Confirmar resolução econômica deste cancelamento (ADV17)
+                      Confirmar resolução econômica deste cancelamento
                     </label>
                     {tCanceledConfirmed && (
                       <div className="grid-2">
@@ -1518,7 +1544,8 @@ export function FinanceDetail({
                 <div className="grid-2">
                   <label>
                     Equipe pagadora
-                    <select value={trFromTeam} onChange={e => setTrFromTeam(e.target.value)}>
+                    <select required value={trFromTeam} onChange={e => setTrFromTeam(e.target.value)}>
+                      <option value="">Selecione a equipe</option>
                       {detail.participatingTeams.map(t => (
                         <option key={t.id} value={t.id}>{t.name}</option>
                       ))}

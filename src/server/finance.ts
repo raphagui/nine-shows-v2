@@ -22,7 +22,7 @@ import {
   RATE_SCALE,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
-  resolveShowFinanceTeamId, historicalBooks, teamFeeDebtor,
+  resolveShowFinanceTeamId, historicalBooks, commissionBooks, teamFeeDebtor,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -31,6 +31,7 @@ import {
   type ReceiptInput,
 } from '@/domain/finance';
 import {
+  artistsForAction,
   canAccessTeamFeesTab,
   canDownloadArtistStatement,
   canEditShowFinance,
@@ -296,7 +297,7 @@ async function loadShowFullFinance(tx: Tx, showId: string) {
 
 // Carregar as relações em lotes após a autorização. IN não garante a ordem do calendário.
 async function* financeShowsInOrder(tx: Tx, ids: string[]) {
-  const size = 64;
+  const size = 256;
   for (let start = 0; start < ids.length; start += size) {
     const batch = ids.slice(start, start + size);
     const rows = await loadFinanceBatch(tx, batch);
@@ -369,19 +370,20 @@ function assertReceiptAuthority(
   const hasFull = canEditAllDealShowsFinance(session, full, today);
   const isNineContext = operatingTeamId === nineTeamId;
   // Não permitir que outra equipe altere/anule movimento do livro de terceiro!
-  if (receipt.book === 'INTERNAL' && !isNineContext && !hasFull) {
+  if (receipt.holderTeamId && receipt.holderTeamId !== operatingTeamId) throw forbidden();
+  if (receipt.book === 'INTERNAL' && !isNineContext) {
     throw new Problem(403, 'Movimento pertence ao caixa interno da Nine Shows.');
   }
-  if (receipt.book === 'EXTERNAL' && receipt.holderTeamId && receipt.holderTeamId !== operatingTeamId && !hasFull) {
+  if (receipt.book === 'EXTERNAL' && receipt.holderTeamId !== operatingTeamId) {
     throw new Problem(403, 'Movimento pertence ao caixa de outra equipe.');
   }
-  if (receipt.originShowId) {
+  if (receipt.originShowId && receipt.originShowId !== full.id) {
     assertShowFinanceEditScope(session, full, receipt.originShowId, today);
   }
   const attr = parseMoneyMapJson(receipt.attributions[0]?.values);
   if (attr && !hasFull) {
     for (const [sid, amt] of Object.entries(attr)) {
-      if (amt > 0n) assertShowFinanceEditScope(session, full, sid, today);
+      if (amt > 0n && sid !== full.id) assertShowFinanceEditScope(session, full, sid, today);
     }
   }
   const isMixed = full.deal.shows.length > 1 && new Set(full.deal.shows.map(resolveShowFinanceTeamId)).size > 1;
@@ -390,6 +392,10 @@ function assertReceiptAuthority(
       throw new Problem(403, 'Apenas o responsável pelo registro ou ADMIN Nine pode editar este movimento pendente do pacote.');
     }
   }
+}
+
+function obligationBooks(full: FullFinanceShow) {
+  return new Set([...full.economicTerms, ...full.financialClosures, ...full.obligationPayments].map(row => row.teamId));
 }
 
 function dealTeamIdsOf(full: FullFinanceShow): string[] {
@@ -535,7 +541,7 @@ async function computeShowContextState(
   for (const id of personIdsToFetch) if (personMap.has(id)) personIdsToFetch.delete(id);
   const fetchedPeople = personIdsToFetch.size
     ? await tx.person.findMany({
-        where: { id: { in: [...personIdsToFetch] } },
+        where: { id: { in: [...personIdsToFetch] }, OR: [{ ownerTeamId: null }, { ownerTeamId: operatingTeamId }] },
         select: { id: true, name: true, paymentDestination: true, paymentDestinationType: true },
       })
     : [];
@@ -544,7 +550,7 @@ async function computeShowContextState(
   const payerPerson = payerPersonId ? personMap.get(payerPersonId) ?? null : null;
   const holderPerson = holderPersonId ? personMap.get(holderPersonId) ?? null : null;
   const feePerson = feePersonId ? personMap.get(feePersonId) ?? null : null;
-  const commPerson = commissionPersonId ? personMap.get(commissionPersonId) ?? deal.owner : deal.owner;
+  const commPerson = commissionPersonId ? personMap.get(commissionPersonId) ?? null : null;
 
   const careerPayeeMeta = new Map<string, { name: string; destination: string | null; destinationType: string | null }>();
   if (careerRule) {
@@ -589,8 +595,8 @@ async function computeShowContextState(
   });
 
   // Taxa Nine Shows (somente se gerido por equipe externa)
-  const isExternalManaged =
-    (show.financeMode === 'EXTERNAL' && !!show.financeTeamId) || show.teamFeeEntries.length > 0 || !!show.teamFeeRules[0]?.debtorTeamId;
+  const isExternalManaged = (isNineContext || teamFeeDebtor(show) === operatingTeamId) && (
+    (show.financeMode === 'EXTERNAL' && !!show.financeTeamId) || show.teamFeeEntries.length > 0 || !!show.teamFeeRules[0]?.debtorTeamId);
   const latestTeamFeeRule = show.teamFeeRules[0] ?? null;
   const debtorTeamId = teamFeeDebtor(show);
   const effectiveTeamFeeRule = latestTeamFeeRule
@@ -628,9 +634,9 @@ async function computeShowContextState(
   })();
 
   const teamFeeSummary = computeTeamFeeSummary(
-    effectiveTeamFeeRule,
+    isExternalManaged ? effectiveTeamFeeRule : null,
     calcBaseForTeamFee,
-    show.teamFeeEntries.map(e => ({
+    show.teamFeeEntries.filter(e => e.debtorTeamId === debtorTeamId).map(e => ({
       id: e.id,
       amountCents: e.amountCents,
       status: e.status,
@@ -885,7 +891,7 @@ export async function guardAndHandleClosureImpact(
       session.identity.nineAdmin && (session.teamId === null || session.teamId === closure.teamId);
     const isFinanceAllowed =
       session.teamId === closure.teamId &&
-      canEditShowFinance(session.identity, session.teamId, authShow);
+      canEditShowFinance(session.identity, session.teamId, authShow, new Set([closure.teamId]));
     if (!isAdminAllowed && !isFinanceAllowed) {
       throw new Problem(
         409,
@@ -940,6 +946,7 @@ export async function listFinanceShows(
   const today = todaySaoPaulo();
   const rawShows = await tx.show.findMany({
     where: {
+      ...(!session.identity.nineAdmin ? { artistId: { in: artistsForAction(session.identity, session.teamId, 'finance.read') } } : {}),
       confirmedEvidenceId: { not: null },
       deal: { team: participant },
       // Não hidratar o livro de uma apresentação sem gestão e sem fatos.
@@ -947,37 +954,16 @@ export async function listFinanceShows(
         { financeMode: { in: ['INTERNAL', 'EXTERNAL'] }, financeTeamId: { not: null } },
         { economicTerms: { some: {} } }, { financialClosures: { some: {} } },
         { obligationPayments: { some: {} } }, { productionEntries: { some: {} } },
-        { originReceipts: { some: { voidedAt: null } } },
-        { deal: { receipts: { some: { voidedAt: null, originShowId: null } } } },
+        { productionResources: { some: {} } }, { teamFeeRules: { some: {} } },
+        { teamFeeEntries: { some: {} } },
+        { deal: { receipts: { some: {} } } }, { deal: { teamTransfers: { some: {} } } },
       ],
-      ...(filters.artistId ? { artistId: filters.artistId } : {}),
+      AND: filters.artistId ? { artistId: filters.artistId } : {},
     },
-    select: {
-      id: true,
-      dealId: true,
-      artistId: true,
-      artistTeamId: true,
-      confirmedEvidenceId: true,
-      phase: true,
-      commercialDate: true,
-      productionMode: true,
-      productionTeamId: true,
-      productionResponsiblePersonId: true,
-      financeMode: true,
-      financeTeamId: true,
-      artist: { select: { personId: true } },
-      deal: { select: { teamId: true } },
-    },
+    select: { id: true },
     orderBy: [{ commercialDate: 'asc' }, { id: 'asc' }],
   });
-
-  const authorizedIds: string[] = [];
-  for (const s of rawShows) {
-    const authShow = toProductionAuthShow(s, today);
-    if (canOpenShowFinance(session.identity, session.teamId, authShow)) {
-      authorizedIds.push(s.id);
-    }
-  }
+  const authorizedIds = rawShows.map(s => s.id);
 
   let totalContractedCents = 0n;
   let totalReceivedCents = 0n;
@@ -994,24 +980,27 @@ export async function listFinanceShows(
     const operatingTeamId = resolveOperatingTeamId(session, full);
 
     const managedTeam = resolveShowFinanceTeamId(full);
-    const hasOwnFacts = historicalBooks(full).has(operatingTeamId) ||
-      full.deal.receipts.some(r => !r.voidedAt && r.holderTeamId === operatingTeamId &&
-        (r.originShowId === full.id || full.deal.shows.length === 1));
+    const books = historicalBooks(full, full.deal);
+    const hasOwnFacts = books.has(operatingTeamId);
+    if (!canOpenShowFinance(session.identity, session.teamId, toProductionAuthShow(full, today), books)) continue;
     if (!managedTeam && !hasOwnFacts) continue;
     const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId, people);
     artistMap.set(full.artistId, full.artist.name);
     const isExternalOnlyInNine = st.isNineContext && st.isExternalManaged && st.effectiveScope === 'EXTERNAL';
 
+    const current = managedTeam === operatingTeamId;
+    const hasSettlement = current || obligationBooks(full).has(operatingTeamId);
+    const due = hasSettlement ? st.position.totalToPayCents : st.position.costsDueCents;
     // Métricas UX-01-A (sem duplicar acordos de pacote nem misturar caixa externo no caixa Nine!)
     if (st.effectivePhase !== 'CANCELED' && (managedTeam === operatingTeamId || hasOwnFacts)) {
       if (!isExternalOnlyInNine) {
-        if (st.position.grossCents !== null) totalContractedCents += st.position.grossCents;
-        else hasUnknownContracted = true;
+        totalToPayCents += due;
+        if (current && st.position.grossCents !== null) totalContractedCents += st.position.grossCents;
+        else if (current) hasUnknownContracted = true;
         totalReceivedCents += st.position.netAttributedReceived;
-        if (st.position.grossCents !== null && st.position.grossCents > st.position.netAttributedReceived) {
+        if (current && st.position.grossCents !== null && st.position.grossCents > st.position.netAttributedReceived) {
           totalRemainingToReceiveCents += st.position.grossCents - st.position.netAttributedReceived;
         }
-        totalToPayCents += st.position.totalToPayCents;
       } else if (!seenDealsForMetrics.has(full.dealId)) {
         seenDealsForMetrics.add(full.dealId);
       }
@@ -1054,9 +1043,9 @@ export async function listFinanceShows(
       scope: st.effectiveScope,
       grossCents: serializeBigInt(st.position.grossCents),
       receivedCents: st.position.netAttributedReceived.toString(),
-      toPayCents: isExternalOnlyInNine ? null : st.position.totalToPayCents.toString(),
-      resultCents: serializeBigInt(st.position.resultCents),
-      negativeResult: st.position.negativeResult,
+      toPayCents: isExternalOnlyInNine ? null : due.toString(),
+      resultCents: hasSettlement ? serializeBigInt(st.position.resultCents) : null,
+      negativeResult: hasSettlement && st.position.negativeResult,
       statusKey,
       statusLabel,
       statusTone,
@@ -1100,12 +1089,15 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
   if (!full) return null;
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canOpenShowFinance(session.identity, session.teamId, authShow)) return null;
+  const books = historicalBooks(full, full.deal);
+  if (!canOpenShowFinance(session.identity, session.teamId, authShow, books)) return null;
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   const canEdit = canEditShowFinance(session.identity, session.teamId, authShow);
+  const canSettle = canEdit || canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full));
+  const canReconcile = canEditShowFinance(session.identity, session.teamId, authShow, books);
 
   // Isolamento ADV01 / CF01: em pacote misto, filtrar estritamente valores, atribuições, irmãos e totais de terceiros!
   const canViewAllShows = canViewAllDealShowsFinance(session, full, today);
@@ -1121,15 +1113,15 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
   // Sempre incluir o show atual aberto
   authorizedShowIds.add(full.id);
 
+  const supervisor = session.identity.nineAdmin && session.teamId === null;
   const visibleReceipts = full.deal.receipts
     .filter(r => {
-      if (canViewAllShows) return true;
+      if (supervisor) return true;
+      const holder = r.holderTeamId ?? (r.book === 'INTERNAL' ? nineTeamId : null);
+      if (holder !== operatingTeamId && !(r.book === 'UNKNOWN' && canViewAllShows)) return false;
       const attr = parseMoneyMapJson(r.attributions[0]?.values);
-      const attributedToAuthorized = Boolean(attr && Object.entries(attr).some(([sid, amt]) => amt > 0n && authorizedShowIds.has(sid)));
-      const heldByMe = r.holderTeamId === operatingTeamId;
-      const originMine = Boolean(r.originShowId && authorizedShowIds.has(r.originShowId));
-      const unallocatedSingleDeal = !st.isSharedDeal;
-      return unallocatedSingleDeal || heldByMe || attributedToAuthorized || originMine;
+      return canViewAllShows || !st.isSharedDeal || Boolean(r.originShowId && authorizedShowIds.has(r.originShowId)) ||
+        !!attr && Object.entries(attr).some(([id, amount]) => amount > 0n && authorizedShowIds.has(id));
     })
     .map(r => {
       const attr = parseMoneyMapJson(r.attributions[0]?.values);
@@ -1147,7 +1139,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
         revision: r.revision,
         kind: r.kind,
         signalEvidenceId: r.signalEvidenceId,
-        installmentId: canViewAllShows || !st.isMixedMultiTeamDeal ? r.installmentId : null,
+        installmentId: canViewAllShows ? r.installmentId : null,
         amountCents: r.amountCents.toString(),
         receivedAt: r.receivedAt,
         book: r.book,
@@ -1167,7 +1159,8 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     });
 
   const visibleTransfers = full.deal.teamTransfers
-    .filter(t => canViewAllShows || t.fromTeamId === operatingTeamId || t.toTeamId === operatingTeamId)
+    .filter(t => supervisor || ((!t.showId || authorizedShowIds.has(t.showId)) &&
+      (t.fromTeamId === operatingTeamId || t.toTeamId === operatingTeamId)))
     .map(t => ({
       id: t.id,
       revision: t.revision,
@@ -1211,13 +1204,18 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     take: 300,
   });
 
+  const custodianTeams = canEdit ? [...new Set(st.attributedReceipts.flatMap(r =>
+    r.holderTeamId && r.holderTeamId !== operatingTeamId ? [r.holderTeamId] : []))] : [];
   const allowedTeamIdsForUi = new Set<string>([operatingTeamId, full.deal.teamId]);
+  if (full.financeTeamId) allowedTeamIdsForUi.add(full.financeTeamId);
+  for (const id of custodianTeams) allowedTeamIdsForUi.add(id);
+  for (const receipt of visibleReceipts) if (receipt.holderTeamId) allowedTeamIdsForUi.add(receipt.holderTeamId);
   for (const t of visibleTransfers) {
     allowedTeamIdsForUi.add(t.fromTeamId);
     allowedTeamIdsForUi.add(t.toTeamId);
   }
   const participatingTeams = await tx.team.findMany({
-    where: canViewAllShows ? participant : { ...participant, id: { in: [...allowedTeamIdsForUi] } },
+    where: supervisor ? participant : { ...participant, id: { in: [...allowedTeamIdsForUi] } },
     select: { id: true, name: true, organization: { select: { name: true } } },
     orderBy: [{ name: 'asc' }],
   });
@@ -1256,12 +1254,12 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     isMixedMultiTeamDeal: st.isMixedMultiTeamDeal,
     canViewAllDealShows: canViewAllShows,
     dealPriceMode: full.deal.priceMode,
-    dealTotalCents: canViewAllShows || !st.isMixedMultiTeamDeal ? serializeBigInt(st.dealTotal) : null,
+    dealTotalCents: canViewAllShows ? serializeBigInt(st.dealTotal) : null,
     operatingTeamId,
     nineTeamId,
     isNineContext: st.isNineContext,
     isExternalManaged: st.isExternalManaged,
-    canEdit,
+    canEdit, canReconcile, canSettle, custodianTeams,
     canManageTeamFeeRule: session.identity.nineAdmin,
     canReviewTeamFeeEntry: canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId),
     canManageCareerRule: canManageArtistCareerRule(session.identity, session.teamId, full.artistId),
@@ -1314,7 +1312,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       careerRuleId: st.careerRule?.id ?? null,
       careerRuleVersion: st.careerRule?.version ?? null,
       careerRuleEffectiveDate: st.careerRule?.effectiveDate ?? null,
-      careerShares: st.careerRule
+      careerShares: canSettle && st.careerRule
         ? st.careerRule.shares.map(s => ({
             personId: s.personId,
             name: s.name,
@@ -1323,21 +1321,21 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           }))
         : [],
     },
-    availableCareerRules: st.careerRules.map(r => ({
+    availableCareerRules: (canSettle ? st.careerRules : []).map(r => ({
       id: r.id,
       version: r.version,
       effectiveDate: r.effectiveDate,
       sharesCount: r.shares.length,
     })),
     receiptsSummary: {
-      grossReceivedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.grossReceivedCents.toString() : null,
-      refundedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.refundedCents.toString() : null,
-      unlinkedRefundedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.unlinkedRefundedCents.toString() : null,
-      netReceivedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.netReceivedCents.toString() : null,
-      finesReceivedCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.finesReceivedCents.toString() : null,
-      finesPaidCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.finesPaidCents.toString() : null,
-      dealRemainingCents: canViewAllShows || !st.isMixedMultiTeamDeal ? serializeBigInt(st.receiptAccount.dealRemainingCents) : null,
-      dealExcessCents: canViewAllShows || !st.isMixedMultiTeamDeal ? st.receiptAccount.dealExcessCents.toString() : null,
+      grossReceivedCents: canViewAllShows ? st.receiptAccount.grossReceivedCents.toString() : null,
+      refundedCents: canViewAllShows ? st.receiptAccount.refundedCents.toString() : null,
+      unlinkedRefundedCents: canViewAllShows ? st.receiptAccount.unlinkedRefundedCents.toString() : null,
+      netReceivedCents: canViewAllShows ? st.receiptAccount.netReceivedCents.toString() : null,
+      finesReceivedCents: canViewAllShows ? st.receiptAccount.finesReceivedCents.toString() : null,
+      finesPaidCents: canViewAllShows ? st.receiptAccount.finesPaidCents.toString() : null,
+      dealRemainingCents: canViewAllShows ? serializeBigInt(st.receiptAccount.dealRemainingCents) : null,
+      dealExcessCents: canViewAllShows ? st.receiptAccount.dealExcessCents.toString() : null,
       attributedToShowCents: st.position.netAttributedReceived.toString(),
       refundedForShowCents: st.refundedForShowCents.toString(),
       finesReceivedForShowCents: st.finesReceivedForShowCents.toString(),
@@ -1348,21 +1346,21 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       divergentInboundTransferCents: st.divergentInboundCents.toString(),
     },
     signals: st.receiptAccount.signals
-      .filter(s => canViewAllShows || s.scopeShowIds.includes(full.id))
+      .filter(s => canViewAllShows || (canEdit && s.scopeShowIds.includes(full.id)))
       .map(s => ({
         evidenceId: s.evidenceId,
         amountCents: s.amountCents.toString(),
         paidAt: s.paidAt,
         scopeShowIds: canViewAllShows ? s.scopeShowIds : s.scopeShowIds.filter(sid => authorizedShowIds.has(sid)),
         status: s.status,
-        linkedReceiptIds: canViewAllShows
+        linkedReceiptIds: supervisor
           ? s.linkedReceiptIds
           : s.linkedReceiptIds.filter(rid => visibleReceipts.some(r => r.id === rid)),
         incoherent: s.incoherent,
         incoherentReason: s.incoherentReason,
-        note: s.note,
+        note: supervisor || (canViewAllShows && s.linkedReceiptIds.every(id => visibleReceipts.some(r => r.id === id))) ? s.note : null,
       })),
-    installments: canViewAllShows || !st.isMixedMultiTeamDeal
+    installments: canViewAllShows
       ? st.receiptAccount.installments.map(i => ({
           id: i.id,
           position: i.position,
@@ -1419,7 +1417,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
         hasDivergence: hasPaymentDivergence(calc),
         paymentDetails,
         proofDocument:
-          e.proofDocument && (session.identity.nineAdmin || e.proofDocument.ownerTeamId === operatingTeamId)
+          e.proofDocument && (supervisor || e.proofDocument.ownerTeamId === operatingTeamId)
             ? { id: e.proofDocument.id, originalName: e.proofDocument.originalName, byteSize: e.proofDocument.byteSize }
             : null,
         payments: e.payments.map(p => ({
@@ -1458,8 +1456,8 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       resultCents: serializeBigInt(st.position.resultCents),
       negativeResult: st.position.negativeResult,
       costsDueCents: st.position.costsDueCents.toString(),
-      obligationsDueCents: st.position.obligationsDueCents.toString(),
-      totalToPayCents: st.position.totalToPayCents.toString(),
+      obligationsDueCents: canSettle ? st.position.obligationsDueCents.toString() : "0",
+      totalToPayCents: (canSettle ? st.position.totalToPayCents : st.position.costsDueCents).toString(),
       externalPaidTotalCents: st.position.externalPaidTotalCents.toString(),
       ownSettledTotalCents: st.position.ownSettledTotalCents.toString(),
       coveredTotalCents: st.position.coveredTotalCents.toString(),
@@ -1471,7 +1469,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       issues: st.position.issues,
       closeable: st.position.closeable,
     },
-    obligations: st.position.lines.map(l => ({
+    obligations: (canSettle ? st.position.lines : []).map(l => ({
       key: l.key,
       kind: l.kind,
       label: l.label,
@@ -1526,7 +1524,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       remainingToInformCents: serializeBigInt(st.teamFeeSummary.remainingToInformCents),
       remainingToConfirmCents: serializeBigInt(st.teamFeeSummary.remainingToConfirmCents),
       status: st.teamFeeSummary.status,
-      entries: full.teamFeeEntries.map(e => ({
+      entries: full.teamFeeEntries.filter(e => supervisor || st.isNineContext || e.debtorTeamId === operatingTeamId).map(e => ({
         id: e.id,
         amountCents: e.amountCents.toString(),
         paidAt: e.paidAt,
@@ -1569,7 +1567,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           }
         : null,
     })),
-    peopleOptions,
+    peopleOptions: canSettle ? peopleOptions : [],
     participatingTeams: participatingTeams.map(t => ({
       id: t.id,
       name: t.name,
@@ -1628,6 +1626,7 @@ export async function listTeamFees(
       commercialDate: full.commercialDate,
       phase: st.effectivePhase,
       debtorTeamId: tf.debtorTeamId ?? debtorTeam?.id ?? null,
+      canOpenBook: canOpenShowFinance(session.identity, session.teamId, toProductionAuthShow(full, todaySaoPaulo()), historicalBooks(full, full.deal)),
       debtorTeamName: debtorTeam?.name ?? 'Equipe externa',
       applicable: tf.applicable,
       mode: tf.mode,
@@ -1640,7 +1639,7 @@ export async function listTeamFees(
       remainingToConfirmCents: serializeBigInt(tf.remainingToConfirmCents),
       status: tf.status,
       entries: full.teamFeeEntries
-        .filter(e => e.voidedAt === null)
+        .filter(e => e.voidedAt === null && e.debtorTeamId === tf.debtorTeamId)
         .map(e => ({
           id: e.id,
           amountCents: e.amountCents.toString(),
@@ -1714,7 +1713,7 @@ export async function listArtistStatements(tx: Tx, session: Session) {
       },
       artistDocument: { select: { id: true, originalName: true, byteSize: true, sha256: true } },
     },
-    orderBy: [{ closedAt: 'desc' }],
+    orderBy: [{ closedAt: 'desc' }, { id: 'desc' }],
     take: 100,
   });
 
@@ -1764,49 +1763,32 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
         { shows: { some: { obligationPayments: { some: { creditorPersonId: personId, obligationKind: 'COMMISSION' } } } } },
       ],
     },
-    include: {
-      shows: {
-        include: {
-          artist: { select: { name: true } },
-          economicTerms: { orderBy: [{ version: 'desc' }], take: 5 },
-          obligationPayments: {
-            where: { obligationKind: 'COMMISSION', creditorPersonId: personId, voidedAt: null },
-            orderBy: [{ paidAt: 'asc' }],
-          },
-        },
-      },
-    },
-    orderBy: [{ createdAt: 'desc' }],
+    select: { shows: { select: { id: true, confirmedEvidenceId: true }, orderBy: { id: 'asc' } } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 100,
   });
 
   const nineTeamId = await resolveNineTeamId(tx);
   const rows = [];
-  for (const deal of deals) {
-    for (const s of deal.shows) {
-      if (!s.confirmedEvidenceId) continue;
-      const full = await loadShowFullFinance(tx, s.id);
-      if (!full) continue;
-      // CF05 / G08: identifica a equipe responsável real a partir dos termos econômicos, pagamentos históricos ou gestão financeira do Show — sem presumir Nine para toda venda!
-      const termTeam = full.economicTerms.find(t => t.commissionPersonId === personId)?.teamId ?? null;
-      const paymentTeams = [...new Set(s.obligationPayments.map(p => p.teamId))];
-      const candidateTeams = new Set<string>();
-      if (termTeam) candidateTeams.add(termTeam);
-      for (const pt of paymentTeams) candidateTeams.add(pt);
-      if (candidateTeams.size === 0) {
-        const current = resolveShowFinanceTeamId(full);
-        if (current) candidateTeams.add(current);
-      }
+  const ids = deals.flatMap(deal => deal.shows.filter(s => s.confirmedEvidenceId).map(s => s.id));
+  for await (const full of financeShowsInOrder(tx, ids)) {
+      const deal = full.deal;
+      const s = full;
+      const payments = full.obligationPayments.filter(p => p.obligationKind === 'COMMISSION' &&
+        !p.voidedAt && (p.creditorPersonId === personId || p.recipientPersonId === personId));
+      const candidateTeams = commissionBooks(full.economicTerms, payments, personId,
+        deal.ownerPersonId, resolveShowFinanceTeamId(full));
 
       for (const teamId of candidateTeams) {
         const st = await computeShowContextState(tx, full, teamId, nineTeamId);
         const commLine = st.position.lines.find(
           l => l.kind === 'COMMISSION' && l.creditorPersonId === personId,
         );
-        const teamPayments = s.obligationPayments.filter(p => p.teamId === teamId);
+        const teamPayments = payments.filter(p => p.teamId === teamId);
         if (!commLine && teamPayments.length === 0) continue;
         rows.push({
           showId: s.id,
+          teamId,
           dealId: deal.id,
           title: s.title,
           artistName: s.artist.name,
@@ -1823,7 +1805,6 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
           })),
         });
       }
-    }
   }
   return rows;
 }
@@ -2284,7 +2265,7 @@ export async function saveDealReceipt(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, cmd.receiptId ? historicalBooks(full, full.deal) : undefined)) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -2313,10 +2294,11 @@ export async function saveDealReceipt(
   if (!amountCents || amountCents <= 0n) throw new Problem(422, 'Informe um valor maior que zero.');
   if (!receivedAt) throw new Problem(422, 'Informe a data efetiva do movimento.');
 
+  if (cmd.installmentId && !canEditAllDealShowsFinance(session, full, today)) throw forbidden();
   if (cmd.installmentId && !full.deal.installments.some(i => i.id === cmd.installmentId)) {
     throw new Problem(404, 'Parcela selecionada indisponível neste acordo.');
   }
-  if (cmd.originShowId) {
+  if (cmd.originShowId && !(cmd.receiptId && cmd.originShowId === full.id)) {
     assertShowFinanceEditScope(session, full, cmd.originShowId, today);
   }
 
@@ -2339,11 +2321,10 @@ export async function saveDealReceipt(
   }
   // CF01: impedir que equipe externa grave movimento no livro interno da Nine ou no caixa de outra equipe externa
   if (!session.identity.nineAdmin || session.teamId !== null) {
-    const hasFull = canEditAllDealShowsFinance(session, full, today);
-    if (book === 'INTERNAL' && !st.isNineContext && !hasFull) {
+    if (book === 'INTERNAL' && !st.isNineContext) {
       throw new Problem(403, 'Apenas o Financeiro Nine ou ADMIN Nine pode lançar movimentos no caixa interno da Nine.');
     }
-    if (book === 'EXTERNAL' && holderTeamId && holderTeamId !== operatingTeamId && !hasFull) {
+    if (book === 'EXTERNAL' && holderTeamId && holderTeamId !== operatingTeamId) {
       throw new Problem(403, 'Apenas a própria equipe recebedora ou ADMIN Nine pode lançar movimentos em seu caixa.');
     }
   }
@@ -2543,7 +2524,7 @@ export async function voidDealReceipt(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -2743,18 +2724,19 @@ export async function reviewSignalConference(
     throw new Problem(404, 'Sinal comercial indisponível neste acordo.');
   }
   const computedSig = st.receiptAccount.signals.find(s => s.evidenceId === evidence.id);
-  if (!computedSig) throw missing();
+  if (!computedSig || !computedSig.scopeShowIds.includes(full.id)) throw missing();
   if (computedSig.incoherent) {
     throw new Problem(409, computedSig.incoherentReason ?? 'Confira o vínculo incoerente antes de conferir.');
   }
 
   // Idempotência: se já confirmado e pedem CONFIRMED de novo, retorna sem duplicar caixa!
   if (cmd.status === 'CONFIRMED' && computedSig.status === 'CONFIRMED') {
-    return { evidenceId: evidence.id, status: 'CONFIRMED', receiptId: computedSig.linkedReceiptIds[0] ?? null };
+    return { evidenceId: evidence.id, status: 'CONFIRMED', receiptId: canEditAllDealShowsFinance(session, full, today) ? computedSig.linkedReceiptIds[0] ?? null : null };
   }
 
   if (cmd.status === 'CONFIRMED') {
     // D0: validar pertencimento de parcela ao acordo ANTES de qualquer escrita (inclusive ADMIN!)
+    if (cmd.installmentId && !canEditAllDealShowsFinance(session, full, today)) throw forbidden();
     if (cmd.installmentId && !full.deal.installments.some(i => i.id === cmd.installmentId)) {
       throw new Problem(404, 'Parcela selecionada indisponível neste acordo.');
     }
@@ -2815,11 +2797,10 @@ export async function reviewSignalConference(
         if (!tExists) throw new Problem(404, 'Equipe recebedora indisponível.');
       }
       if (!session.identity.nineAdmin || session.teamId !== null) {
-        const hasFull = canEditAllDealShowsFinance(session, full, today);
-        if (book === 'INTERNAL' && !st.isNineContext && !hasFull) {
+        if (book === 'INTERNAL' && !st.isNineContext) {
           throw new Problem(403, 'Apenas o Financeiro Nine ou ADMIN Nine pode confirmar sinal no caixa interno da Nine.');
         }
-        if (book === 'EXTERNAL' && holderTeamId && holderTeamId !== operatingTeamId && !hasFull) {
+        if (book === 'EXTERNAL' && holderTeamId && holderTeamId !== operatingTeamId) {
           throw new Problem(403, 'Apenas a própria equipe recebedora ou ADMIN Nine pode confirmar sinal em seu caixa.');
         }
       }
@@ -2935,7 +2916,7 @@ export async function saveDealTeamTransfer(
   if (cmd.fromTeamId === cmd.toTeamId) {
     throw new Problem(422, 'Origem e destino do repasse devem ser equipes distintas.');
   }
-  if (!session.identity.nineAdmin && operatingTeamId !== cmd.fromTeamId && operatingTeamId !== cmd.toTeamId) {
+  if (!(session.identity.nineAdmin && session.teamId === null) && operatingTeamId !== cmd.fromTeamId && operatingTeamId !== cmd.toTeamId) {
     throw new Problem(403, 'Esta equipe não participa deste repasse.');
   }
   // CF01: validar equipes participantes do acordo e pertencimento de targetShowId ao Deal!
@@ -2990,9 +2971,10 @@ export async function saveDealTeamTransfer(
   if (cmd.transferId) {
     const prior = full.deal.teamTransfers.find(t => t.id === cmd.transferId && t.voidedAt === null);
     if (!prior) throw new Problem(404, 'Repasse indisponível para correção.');
-    if (!session.identity.nineAdmin && operatingTeamId !== prior.fromTeamId && operatingTeamId !== prior.toTeamId) {
+    if (!(session.identity.nineAdmin && session.teamId === null) && operatingTeamId !== prior.fromTeamId && operatingTeamId !== prior.toTeamId) {
       throw new Problem(403, 'Esta equipe não participa deste repasse.');
     }
+    if (prior.showId && prior.showId !== full.id) assertShowFinanceEditScope(session, full, prior.showId, today);
     if (cmd.transferRevision !== undefined && cmd.transferRevision !== null && prior.revision !== cmd.transferRevision) {
       throw changed();
     }
@@ -3081,7 +3063,7 @@ export async function voidDealTeamTransfer(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -3089,8 +3071,9 @@ export async function voidDealTeamTransfer(
   assertNotClosed(st);
 
   const transfer = full.deal.teamTransfers.find(t => t.id === cmd.transferId && t.voidedAt === null);
+  if (transfer?.showId && transfer.showId !== full.id) assertShowFinanceEditScope(session, full, transfer.showId, today);
   if (!transfer) throw new Problem(404, 'Repasse indisponível.');
-  if (!session.identity.nineAdmin && operatingTeamId !== transfer.fromTeamId && operatingTeamId !== transfer.toTeamId) {
+  if (!(session.identity.nineAdmin && session.teamId === null) && operatingTeamId !== transfer.fromTeamId && operatingTeamId !== transfer.toTeamId) {
     throw new Problem(403, 'Esta equipe não participa deste repasse.');
   }
   await assertNoAffectedClosedShows(
@@ -3128,7 +3111,7 @@ export async function recordObligationPayment(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -3358,7 +3341,7 @@ export async function markObligationPaid(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -3408,7 +3391,7 @@ export async function voidObligationPayment(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -3528,7 +3511,7 @@ export async function recordShowTeamFeeEntry(
   const isNineActor = canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId);
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  const isDebtorExternal = !isNineActor && canEditShowFinance(session.identity, session.teamId, authShow);
+  const isDebtorExternal = !isNineActor && canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal));
 
   if (!isNineActor && (!isDebtorExternal || teamFeeDebtor(full) !== operatingTeamId)) {
     throw forbidden();
@@ -3554,7 +3537,7 @@ export async function recordShowTeamFeeEntry(
   if (!paidAt) throw new Problem(422, 'Informe a data do pagamento.');
 
   const st = await computeShowContextState(tx, full, isNineActor ? nineTeamId : operatingTeamId, nineTeamId);
-  if (!st.teamFeeSummary.applicable) {
+  if (!st.teamFeeSummary.applicable || !st.teamFeeSummary.debtorTeamId) {
     throw new Problem(422, 'Este Show está isento de Taxa Nine Shows.');
   }
 
@@ -3569,7 +3552,7 @@ export async function recordShowTeamFeeEntry(
     data: {
       requestId: cmd.requestId ?? null,
       showId: full.id,
-      debtorTeamId: st.teamFeeSummary.debtorTeamId ?? operatingTeamId,
+      debtorTeamId: st.teamFeeSummary.debtorTeamId,
       amountCents,
       paidAt,
       status: isNineActor ? 'CONFIRMED' : 'DECLARED',
@@ -3692,14 +3675,14 @@ export async function voidShowTeamFeeEntry(
   const isNineActor = canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId);
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  const isExternalActor = !isNineActor && canEditShowFinance(session.identity, session.teamId, authShow);
+  const isExternalActor = !isNineActor && canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal));
   if (!isNineActor && !isExternalActor) throw forbidden();
 
   const entry = full.teamFeeEntries.find(e => e.id === cmd.entryId && e.voidedAt === null);
   if (!entry) throw new Problem(404, 'Registro de Taxa Nine Shows indisponível.');
   if (isExternalActor) {
     const operatingTeamId = resolveOperatingTeamId(session, full);
-    if (entry.debtorTeamId && entry.debtorTeamId !== operatingTeamId) {
+    if (entry.debtorTeamId !== operatingTeamId) {
       throw new Problem(403, 'Este registro de Taxa Nine Shows pertence a outra equipe.');
     }
     if (entry.status === 'CONFIRMED') {
@@ -3738,7 +3721,7 @@ export async function closeShowFinancial(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
   const operatingTeamId = resolveOperatingTeamId(session, full);
@@ -3942,7 +3925,7 @@ export async function openShowFinancialReview(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const operatingTeamId = resolveOperatingTeamId(session, full);
   const latest = full.financialClosures.find(c => c.teamId === operatingTeamId);

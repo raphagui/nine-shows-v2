@@ -28,7 +28,7 @@ import {
 } from '@/server/finance';
 import { buildReportsCsv, getReportsPayload } from '@/server/reports';
 import { listNotifications } from '@/server/notifications';
-import { apply } from '@/server/commands';
+import { apply, reconcileIntent } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
 
@@ -285,10 +285,13 @@ export async function POST(req: NextRequest, context: Context) {
       response.cookies.set(cookieName, '', { ...cookieOptions, maxAge: 0, secure });
       return response;
     }
+    const intent = req.headers.get('x-command-intent') ?? undefined;
+    if (intent !== undefined && !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(intent)) throw missing();
+    if (path[0] === 'reconcile' && intent) return json(await reconcileIntent(token, intent));
     if (path[0] !== 'command') throw missing();
     const parsed = command.safeParse(await body(req));
     if (!parsed.success) throw new Problem(422, 'Confira os campos e tente novamente.');
-    return json(await apply(token, parsed.data));
+    return json(await apply(token, parsed.data, intent));
   } catch (error) {
     return failed(error);
   }

@@ -767,6 +767,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
   receiptInputs: readonly ReceiptInput[];
   signals: readonly ComputedSignal[];
   activeTransfers: readonly {
+    fromTeamId: string;
     toTeamId: string;
     showId: string | null;
     amountCents: bigint;
@@ -790,20 +791,20 @@ export function resolveShowReceiptAndTransferInputs(input: {
 } {
   const isNineContext = input.operatingTeamId === input.nineTeamId;
   const isSharedDeal = input.dealShowIds.length > 1;
-  const distinctFinanceTeams = new Set(
-    input.dealShowIds.map(id => input.showFinanceTeams.get(id)),
-  );
-  const isMixedMultiTeamDeal = isSharedDeal && distinctFinanceTeams.size > 1;
+  const managing = input.showFinanceTeams.get(input.showId) === input.operatingTeamId;
 
   const receiptIssues: string[] = [];
   const attributedReceipts: ShowAttributedReceiptInput[] = [];
   let refundedForShowCents = 0n;
   let finesReceivedForShowCents = 0n;
   let finesPaidForShowCents = 0n;
-  let externalHeldForThisShowCents = 0n;
+  const custody = new Map<string, bigint>();
 
   for (const r of input.receiptInputs) {
     if (r.voided) continue;
+    // A gestão concilia o saldo do cliente. A equipe anterior só conserva sua custódia.
+    const custodianTeam = r.holderTeamId ?? (r.book === 'INTERNAL' ? input.nineTeamId : null);
+    if (!managing && custodianTeam !== input.operatingTeamId) continue;
     // CF02: devoluções e multas em pacotes usam atribuição explícita ou originShowId; nunca são imputadas 100% em cada irmão!
     if (r.kind === 'REFUND' || r.kind === 'FINE_RECEIVED' || r.kind === 'FINE_PAID') {
       let amountForShow = 0n;
@@ -824,7 +825,12 @@ export function resolveShowReceiptAndTransferInputs(input: {
       } else {
         receiptIssues.push('Há devolução ou multa do pacote com atribuição pendente entre as apresentações.');
       }
-      if (r.kind === 'REFUND') refundedForShowCents += amountForShow;
+      if (r.kind === 'REFUND') {
+        refundedForShowCents += amountForShow;
+        if (custodianTeam && custodianTeam !== input.operatingTeamId) {
+          custody.set(custodianTeam, (custody.get(custodianTeam) ?? 0n) - amountForShow);
+        }
+      }
       else if (r.kind === 'FINE_RECEIVED') finesReceivedForShowCents += amountForShow;
       else finesPaidForShowCents += amountForShow;
       continue;
@@ -866,12 +872,9 @@ export function resolveShowReceiptAndTransferInputs(input: {
     }
 
     if (credit > 0n) {
-      const custodianTeam = r.holderTeamId ?? (r.book === 'INTERNAL' ? input.nineTeamId : null);
-      const isCrossCustody = Boolean(isMixedMultiTeamDeal && custodianTeam && custodianTeam !== input.operatingTeamId);
+      const isCrossCustody = Boolean(custodianTeam && custodianTeam !== input.operatingTeamId);
       if (r.book === 'UNKNOWN') {
         receiptIssues.push('Confira onde o recebimento foi recebido (caixa interno ou externo).');
-      } else if (isNineContext && input.effectiveScope === 'INTERNAL' && r.book === 'EXTERNAL' && !isMixedMultiTeamDeal) {
-        receiptIssues.push('Entrada comprovada fora do caixa interno. Concilie o titular antes do fechamento.');
       } else if (isNineContext && input.effectiveScope === 'INTERNAL' && !isCrossCustody) {
         const holderMatches = input.payerIsNineOrg
           ? r.holderIsNineOrg
@@ -880,8 +883,8 @@ export function resolveShowReceiptAndTransferInputs(input: {
           receiptIssues.push('Confira o titular efetivo do recebimento em relação ao pagador do Show.');
         }
       }
-      if (isCrossCustody) {
-        externalHeldForThisShowCents += credit;
+      if (isCrossCustody && custodianTeam) {
+        custody.set(custodianTeam, (custody.get(custodianTeam) ?? 0n) + credit);
       }
       attributedReceipts.push({
         receiptId: r.id,
@@ -896,6 +899,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
   }
 
   for (const sig of input.signals) {
+    if (!managing) continue;
     if (sig.scopeShowIds.includes(input.showId) && sig.status === 'PENDING') {
       receiptIssues.push('Confira o sinal informado antes do fechamento.');
     }
@@ -905,7 +909,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
   }
 
   const inboundToOperating = input.activeTransfers.filter(
-    t => t.toTeamId === input.operatingTeamId && (!t.showId || t.showId === input.showId),
+    t => t.toTeamId === input.operatingTeamId && (t.showId === input.showId || (!t.showId && !isSharedDeal)),
   );
   const inboundTransferToShowCents = inboundToOperating
     .filter(t => !t.holderDivergent)
@@ -913,10 +917,16 @@ export function resolveShowReceiptAndTransferInputs(input: {
   const divergentInboundTransferCents = inboundToOperating
     .filter(t => t.holderDivergent)
     .reduce((acc, t) => acc + t.amountCents, 0n);
-  const pendingInboundTransferCents =
-    externalHeldForThisShowCents > inboundTransferToShowCents
-      ? externalHeldForThisShowCents - inboundTransferToShowCents
-      : 0n;
+  // O repasse de uma equipe não quita a custódia de outra.
+  let externalHeldForThisShowCents = 0n;
+  let pendingInboundTransferCents = 0n;
+  for (const [teamId, held] of custody) {
+    if (held <= 0n) continue;
+    externalHeldForThisShowCents += held;
+    const repassed = inboundToOperating.reduce((sum, t) =>
+      !t.holderDivergent && t.fromTeamId === teamId ? sum + t.amountCents : sum, 0n);
+    if (held > repassed) pendingInboundTransferCents += held - repassed;
+  }
 
   return {
     attributedReceipts,
@@ -1439,17 +1449,45 @@ export function settledCostAmount(entry: EntryCalculationInput): bigint {
 
 // S37: ter fatos próprios preserva a consulta do livro, não transfere a gestão.
 export function historicalBooks(show: {
+  id?: string;
+  productionResources?: readonly { teamId: string }[];
+  teamFeeRules?: readonly { debtorTeamId: string | null }[];
+  teamFeeEntries?: readonly { debtorTeamId: string | null }[];
   economicTerms?: readonly { teamId: string }[];
   financialClosures?: readonly { teamId: string }[];
   obligationPayments?: readonly { teamId: string }[];
   productionEntries?: readonly { ownerTeamId: string }[];
+}, deal?: {
+  shows: readonly unknown[];
+  receipts: readonly { originShowId: string | null; holderTeamId: string | null; attributions: readonly { values: unknown }[] }[];
+  teamTransfers: readonly { showId: string | null; fromTeamId: string; toTeamId: string }[];
 }) {
-  return new Set([
+  const books = new Set([
     ...(show.economicTerms ?? []).map(t => t.teamId),
     ...(show.financialClosures ?? []).map(c => c.teamId),
     ...(show.obligationPayments ?? []).map(p => p.teamId),
     ...(show.productionEntries ?? []).map(e => e.ownerTeamId),
+    ...(show.productionResources ?? []).map(r => r.teamId),
   ]);
+  for (const row of [...show.teamFeeRules ?? [], ...show.teamFeeEntries ?? []]) {
+    if (row.debtorTeamId) books.add(row.debtorTeamId);
+  }
+  if (deal && show.id) {
+    for (const receipt of deal.receipts) {
+      const values = receipt.attributions[0]?.values;
+      const assigned = values && typeof values === 'object' && Object.hasOwn(values, show.id) &&
+        Number((values as Record<string, unknown>)[show.id]) > 0;
+      if (receipt.holderTeamId && (deal.shows.length === 1 || receipt.originShowId === show.id || assigned)) {
+        books.add(receipt.holderTeamId);
+      }
+    }
+    for (const transfer of deal.teamTransfers) {
+      if (transfer.showId !== show.id && (transfer.showId || deal.shows.length !== 1)) continue;
+      books.add(transfer.fromTeamId);
+      books.add(transfer.toTeamId);
+    }
+  }
+  return books;
 }
 
 export function onlyBook(books: ReadonlySet<string>): string | null {
@@ -1469,4 +1507,25 @@ export function teamFeeDebtor(show: {
   const entries = show.teamFeeEntries.filter(e => !e.voidedAt);
   if (entries.length) return onlyBook(new Set(entries.flatMap(e => e.debtorTeamId ? [e.debtorTeamId] : [])));
   return show.financeMode === 'EXTERNAL' ? show.financeTeamId : null;
+}
+
+
+// Termos chegam em ordem decrescente de versão. Uma mudança administrativa
+// não cria uma segunda comissão implícita para a mesma venda.
+export function commissionBooks(
+  terms: readonly { teamId: string; commissionPersonId: string | null }[],
+  payments: readonly { teamId: string }[],
+  personId: string,
+  ownerId: string | null,
+  current: string | null,
+) {
+  const books = new Set(payments.map(p => p.teamId));
+  const seen = new Set<string>();
+  for (const term of terms) {
+    if (seen.has(term.teamId)) continue;
+    seen.add(term.teamId);
+    if ((term.commissionPersonId ?? ownerId) === personId) books.add(term.teamId);
+  }
+  if (!books.size && !terms.length && current && ownerId === personId) books.add(current);
+  return books;
 }

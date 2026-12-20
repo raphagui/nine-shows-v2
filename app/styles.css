@@ -1141,3 +1141,21 @@ dialog.fin-dialog::backdrop {
 .show-picker small { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .picker-search summary { color: var(--ink); font-weight: 650; text-decoration: underline; cursor: pointer; }
 .picker-search[open] summary { margin-bottom: 10px; }
+
+@media (max-width: 740px) {
+  .topbar nav { flex-wrap: wrap; gap: 3px; overflow: visible; }
+  .topbar nav a { min-height: 40px; display: inline-flex; align-items: center; }
+  .account summary strong, .account summary small {
+    white-space: normal; overflow-wrap: anywhere; max-width: 28vw; overflow: visible;
+  }
+}
+.fin-composition { min-width: 0; display: grid; gap: 10px; }
+.fin-strip { display: flex; overflow: hidden; border-radius: 8px; height: 10px; }
+.fin-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+.fin-composition .fin-result-breakdown > div { background: transparent; padding: 0; }
+@media (max-width: 740px) {
+  .topbar-right:has(.account[open]) { flex-basis: 100%; align-items: flex-start; }
+  .account[open] { flex: 1; }
+  .account[open] .account-content { position: static; width: 100%; margin-top: 8px; }
+  .account[open] summary strong, .account[open] summary small { max-width: none; }
+}

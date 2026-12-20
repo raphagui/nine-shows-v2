@@ -800,10 +800,11 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
       {/* Cabeçalho da Ficha de Produção */}
       <div className="page-head">
         <div>
-          <p className="eyebrow">Produção · Ficha do Show</p>
-          <h1>
-            {detail.artistName} · {detail.title}
-          </h1>
+          <p className="eyebrow">Ficha de Produção</p>
+          <h1 aria-label={detail.artistName + ' · ' + detail.title}>{detail.title}</h1>
+          <p className="muted">{[detail.artistName, detail.venue?.name, detail.city ?? detail.venue?.city,
+            formatShowTiming(detail.commercialDate, detail.clockTime, detail.overnight, detail.effectiveDate)]
+            .filter(Boolean).join(' · ')}</p>
           <div className="actions" style={{ marginTop: 6 }}>
             <span className={`pill ${detail.statusTone}`}>{detail.statusLabel}</span>
             {detail.overnight && <span className="pill night">D+1 · {formatDateBr(detail.effectiveDate)}</span>}
@@ -966,7 +967,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
                         {effectiveArea === 'financeiro' && entry.paymentDetails.divergent && (
                           <div className="prod-diff-box" role="status">
-                            <strong>Divergência de dados de recebimento (PF-C01):</strong>
+                            <strong>Divergência de dados de recebimento:</strong>
                             <span>Dados informados no lançamento: {entry.paymentDetails.recorded.destination || 'Vazio'}</span>
                             <span>Cadastro atual da pessoa: {entry.paymentDetails.current.destination || 'Vazio'}</span>
                             <small>Baixa direta bloqueada até confirmar qual destino efetivo foi utilizado.</small>
@@ -1122,7 +1123,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
                       {effectiveArea === 'financeiro' && entry.paymentDetails?.divergent && (
                         <div className="prod-diff-box" role="status">
-                          <strong>Divergência de dados de recebimento (PF-C01):</strong>
+                          <strong>Divergência de dados de recebimento:</strong>
                           <span>Dados informados no lançamento: {entry.paymentDetails.recorded.destination || 'Vazio'}</span>
                           <span>Cadastro atual da pessoa: {entry.paymentDetails.current.destination || 'Vazio'}</span>
                         </div>
@@ -2136,7 +2137,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
 
           {modal?.kind === 'payment' && !modal.payment && modal.entry.paymentDetails?.divergent ? (
             <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend style={{ fontWeight: 700, fontSize: 13 }}>Escolha o destino efetivo utilizado (PF-C01)</legend>
+              <legend style={{ fontWeight: 700, fontSize: 13 }}>Escolha o destino efetivo utilizado</legend>
               <label className="h-checkcard">
                 <input
                   type="radio"

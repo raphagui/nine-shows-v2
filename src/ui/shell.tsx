@@ -44,7 +44,7 @@ export function Shell({
   const context = session.team?.name ?? (session.identity.nineAdmin ? 'Nine Shows' : 'Sem equipe ativa');
   return <>
     <a className="skip" href="#conteudo">Ir para o conteúdo</a>
-    <div className="topbar">
+    <div className="topbar" data-account={session.accountId}>
       <div className="topbar-inner">
         <DraftLink href="/inicio" className="brand-link"><Brand /></DraftLink>
         <MainNavigation current={current}>

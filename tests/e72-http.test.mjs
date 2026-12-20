@@ -927,7 +927,7 @@ test('E72-R01 · isolamento de comprovante por ownerTeamId com duas equipes no m
       amount: '90,00',
       nineCost: true,
       proofDocumentId: proofExt.id,
-    }), 404);
+    }), 403); // A10 rejeita o lançamento novo antes de consultar o documento.
 
     //    - Equipe externa anexa o próprio comprovante -> 200 OK
     await data(command(extManager, 'production.entry.save', {
@@ -964,6 +964,7 @@ test('E72-R01 · isolamento de comprovante por ownerTeamId com duas equipes no m
     assert(detailExt.entries.some(e => e.proofDocument?.id === proofExt.id));
     assert(!detailExt.entries.some(e => e.proofDocument?.id === proofNine.id));
     const detailNine = await data(get('production/' + showId, finance));
+    assert.equal(detailNine.canEditFinance, false);
     assert(detailNine.entries.some(e => e.proofDocument?.id === proofNine.id));
     assert(!detailNine.entries.some(e => e.proofDocument?.id === proofExt.id));
 

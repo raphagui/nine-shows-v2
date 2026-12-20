@@ -1401,3 +1401,11 @@ model NotificationDelivery {
   @@index([personId, status])
   @@index([status, updatedAt])
 }
+
+// Marcador transacional sem dados da operação. Uma consulta pode cancelar um envio atrasado.
+model CommandIntent {
+  id String @id @db.Char(36)
+  accountId String @db.VarChar(64)
+  committed Boolean
+  createdAt DateTime @default(now()) @db.DateTime(3)
+}

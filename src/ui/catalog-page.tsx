@@ -5,7 +5,7 @@ import { readers, walletOptions } from '@/server/catalog';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
 import { AddLink, Back, Empty, Heading, Panel, Row, TextField } from './shared';
-import { Search } from './search';
+import { Search, CatalogPages } from './search';
 
 type Area = 'clients' | 'venues';
 const labels = {
@@ -75,12 +75,13 @@ function Display({ record }: { record: CatalogRecord }) {
     : <Empty>Este cadastro ainda não tem dados complementares.</Empty>;
 }
 
-export async function CatalogPage({ tx, session, area, record, q, editing }: {
-  tx: Prisma.TransactionClient; session: Session; area: Area; record?: string; q: string; editing: boolean;
+export async function CatalogPage({ tx, session, area, record, q, page, editing }: {
+  tx: Prisma.TransactionClient; session: Session; area: Area; record?: string; q: string; page: number; editing: boolean;
 }) {
   const ui = labels[area];
   if (!record) {
-    const rows = await readers[area].list(tx, session, q);
+    const result = await readers[area].list(tx, session, q, page);
+    const rows = result.slice(0, 50);
     return <>
       <Heading title={ui.list} detail={ui.desc} category="Comercial">
         {session.teams.length > 0 && <AddLink href={ui.slug + '/novo'}>{ui.new}</AddLink>}
@@ -91,6 +92,7 @@ export async function CatalogPage({ tx, session, area, record, q, editing }: {
         {rows.length ? rows.map(row => <Row key={row.id} href={ui.slug + '/' + row.id} name={row.name} sub={[row.city, row.country].filter(Boolean).join(' · ')} />)
           : <Empty>{q ? 'Nenhum resultado para esta busca.' : 'Nenhum cadastro disponível neste ambiente.'}</Empty>}
       </section>
+      <CatalogPages href={ui.slug} query={q} page={page} more={result.length > 50} />
     </>;
   }
   if (record === 'novo') {

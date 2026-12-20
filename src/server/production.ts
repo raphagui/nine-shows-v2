@@ -17,8 +17,10 @@ import {
   canClaimProduction,
   artistsForAction,
   canDeliverShowProduction,
+  canEditShowFinance,
   canEditShowFinanceHandoff,
   canEditShowProduction,
+  canOpenShowFinance,
   canOpenShowFinanceHandoff,
   canOpenShowProduction,
   isArtistOnlyProductionView,
@@ -324,9 +326,12 @@ export async function listProductionShows(
   if (!canAct(session.identity, session.teamId, 'production.read')) throw forbidden();
   const today = todaySaoPaulo();
 
-  const rawShows = await tx.show.findMany({
+  const batch = (cursor?: string, ids?: string[]) => tx.show.findMany({
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    take: 256,
     where: {
       deal: { team: participant },
+      ...(ids ? { id: { in: ids } } : {}),
       ...(!session.identity.nineAdmin ? { artistId: { in: artistsForAction(session.identity, session.teamId, 'production.read') } } : {}),
     },
     select: {
@@ -348,7 +353,7 @@ export async function listProductionShows(
   const needle = normalizeSearchText(filters.q);
   const artistsMap = new Map<string, string>();
   const summary = { total: 0, inProduction: 0, delivered: 0 };
-  const candidates = rawShows.flatMap(show => {
+  function select(show: Awaited<ReturnType<typeof batch>>[number], count: boolean) {
     const subject = toProductionAuthShow(show, today);
     const open = canOpenShowProduction(session.identity, session.teamId, subject);
     const claim = canClaimProduction(session.identity, session.teamId, subject, show.productionDeliveries);
@@ -356,7 +361,7 @@ export async function listProductionShows(
     const teamId = resolveOperatingTeamId(session, show);
     const delivery = show.productionDeliveries.find(d => d.teamId === teamId);
     const status = resolveProductionStatus(show.productionMode, !!delivery);
-    if (open) {
+    if (open && count) {
       summary.total++;
       if (status.key === 'OPEN') summary.inProduction++;
       if (delivery) summary.delivered++;
@@ -371,15 +376,22 @@ export async function listProductionShows(
       matches([...shared, show.venue?.name, show.productionResponsiblePerson?.name, show.productionTeam?.name]);
     if (!showClaim && !showDetail) return [];
     return [{ show, teamId, showClaim, showDetail, artistOnly: isArtistOnlyProductionView(session.identity, session.teamId, subject) }];
-  });
-
+  }
+  const candidates: string[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const rows = await batch(cursor);
+    for (const row of rows) if (select(row, true).length) candidates.push(row.id);
+    if (rows.length < 256) break;
+    cursor = rows.at(-1)!.id;
+  }
   const size = Math.max(1, Math.min(50, filters.limit ?? 50));
-  const selected = filters.focus ? candidates.findIndex(row => row.show.id === filters.focus) : -1;
+  const selected = filters.focus ? candidates.indexOf(filters.focus) : -1;
   const start = selected >= 0 ? Math.floor(selected / size) * size :
-    filters.after ? candidates.findIndex(row => row.show.id === filters.after) + 1 : 0;
-  const page = candidates.slice(start, start + size);
+    filters.after ? candidates.indexOf(filters.after) + 1 : 0;
+  const page = (await batch(undefined, candidates.slice(start, start + size))).flatMap(row => select(row, false));
   const next = start + size < candidates.length ? page.at(-1)?.show.id : undefined;
-  const previous = start > size ? candidates[start - size - 1]?.show.id : start ? '' : undefined;
+  const previous = start > size ? candidates[start - size - 1] : start ? '' : undefined;
   const artists = [...artistsMap].map(([id, name]) => ({ id, name })).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
 
   // Nunca consultar custo, recebedor ou pagamento para o cartão aberto ou a visão do artista.
@@ -479,7 +491,9 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
   if (!show) return null;
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(show, today);
-  if (!canOpenShowProduction(session.identity, session.teamId, authShow)) return null;
+  const ownedCosts = new Set(show.productionEntries.map(e => e.ownerTeamId));
+  const ownFinance = canOpenShowFinance(session.identity, session.teamId, authShow, ownedCosts);
+  if (!canOpenShowProduction(session.identity, session.teamId, authShow) && !ownFinance) return null;
 
   const operatingTeamId = resolveOperatingTeamId(session, show);
   const artistOnly = isArtistOnlyProductionView(session.identity, session.teamId, authShow);
@@ -501,7 +515,7 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     hasTeamDelivery,
     effectiveDeliverTeamId,
   );
-  const canOpenFinance = !artistOnly && canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
+  const canOpenFinance = !artistOnly && (ownFinance || canOpenShowFinanceHandoff(session.identity, session.teamId, authShow));
   const canEditFinance = !artistOnly && canEditShowFinanceHandoff(session.identity, session.teamId, authShow);
 
   const isOwnActiveProductionTeam =
@@ -646,7 +660,7 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
       nineCost: e.nineResponsibilityConfirmed,
       note: e.note,
       proofDocument:
-        e.proofDocument && (session.identity.nineAdmin || e.proofDocument.ownerTeamId === operatingTeamId)
+        e.proofDocument && ((session.identity.nineAdmin && session.teamId === null) || e.proofDocument.ownerTeamId === operatingTeamId)
           ? {
               id: e.proofDocument.id,
               originalName: e.proofDocument.originalName,
@@ -1795,7 +1809,7 @@ export async function deliverProduction(
   const snapshotEntries = scopedEntries.map(e => {
     const details = resolveEntryPaymentDetails(toDestSnapshotInput(e));
     const safeProof =
-      e.proofDocument && (session.identity.nineAdmin || e.proofDocument.ownerTeamId === operatingTeamId)
+      e.proofDocument && ((session.identity.nineAdmin && session.teamId === null) || e.proofDocument.ownerTeamId === operatingTeamId)
         ? e.proofDocument
         : null;
     return {
@@ -2183,7 +2197,9 @@ async function recordPaymentInternal(
   if (!show) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(show, today);
-  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow) &&
+      !canEditShowFinance(session.identity, session.teamId, authShow,
+        new Set(show.productionEntries.filter(e => e.id === cmd.entryId).map(e => e.ownerTeamId)))) {
     throw new Problem(403, 'Registro de pagamentos é exclusivo do Financeiro autorizado ou ADMIN Nine.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);
@@ -2395,7 +2411,9 @@ export async function markProductionEntryPaid(
   if (!show) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(show, today);
-  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow) &&
+      !canEditShowFinance(session.identity, session.teamId, authShow,
+        new Set(show.productionEntries.filter(e => e.id === cmd.entryId).map(e => e.ownerTeamId)))) {
     throw new Problem(403, 'Baixa de pagamento é exclusiva do Financeiro autorizado ou ADMIN Nine.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);
@@ -2455,7 +2473,9 @@ export async function voidProductionPayment(
   if (!show) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(show, today);
-  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow)) {
+  if (!canEditShowFinanceHandoff(session.identity, session.teamId, authShow) &&
+      !canEditShowFinance(session.identity, session.teamId, authShow,
+        new Set(show.productionEntries.filter(e => e.id === cmd.entryId).map(e => e.ownerTeamId)))) {
     throw new Problem(403, 'Apenas Financeiro autorizado ou ADMIN Nine pode desfazer anotação de pagamento.');
   }
   const operatingTeamId = resolveOperatingTeamId(session, show);

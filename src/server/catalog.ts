@@ -58,11 +58,15 @@ const venueFields = {
 } as const;
 const artistFields = { id: true, name: true } as const;
 
+function windowFor(page?: number) {
+  return page ? { skip: (page - 1) * 50, take: 51 } : { skip: 0, take: 100 };
+}
+
 export const readers = {
   clients: {
-    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
       return tx.client.findMany({
-        where: { AND: [clientScope(session), await named(tx, 'client', q)] }, orderBy: [...sorted], take: 100,
+        where: { AND: [clientScope(session), await named(tx, 'client', q)] }, orderBy: [...sorted], ...windowFor(page),
         select: { id: true, name: true, city: true, country: true, team: { select: { name: true } } },
       });
     },
@@ -71,9 +75,9 @@ export const readers = {
     },
   },
   venues: {
-    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
       return tx.venue.findMany({
-        where: { AND: [venueScope(session), await named(tx, 'venue', q)] }, orderBy: [...sorted], take: 100,
+        where: { AND: [venueScope(session), await named(tx, 'venue', q)] }, orderBy: [...sorted], ...windowFor(page),
         select: { id: true, name: true, city: true, country: true },
       });
     },
@@ -82,8 +86,8 @@ export const readers = {
     },
   },
   artists: {
-    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
-      return tx.artist.findMany({ where: { AND: [artistScope(session), await named(tx, 'artist', q)] }, select: artistFields, orderBy: [...sorted], take: 100 });
+    async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
+      return tx.artist.findMany({ where: { AND: [artistScope(session), await named(tx, 'artist', q)] }, select: artistFields, orderBy: [...sorted], ...windowFor(page) });
     },
     detail(tx: Prisma.TransactionClient, session: Session, id: string) {
       const scope = artistScope(session);
@@ -101,7 +105,7 @@ export const readers = {
     },
   },
   people: {
-    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
       requireArea(session, 'people');
       const [persons, teams, artists] = q ? await Promise.all([
         matchedIds(tx, 'person', q), matchedIds(tx, 'team', q), matchedIds(tx, 'artist', q),
@@ -117,7 +121,7 @@ export const readers = {
             } } },
           ] } : {}),
         },
-        orderBy: [...sorted], take: 100,
+        orderBy: [...sorted], ...windowFor(page),
         select: {
           id: true, name: true, reference: true, account: { select: { active: true, nineAdmin: true } },
           memberships: { where: { active: true, team: teamScope(session) }, select: { team: { select: { name: true } } } },
@@ -140,10 +144,10 @@ export const readers = {
     },
   },
   teams: {
-    async list(tx: Prisma.TransactionClient, session: Session, q: string) {
+    async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
       requireArea(session, 'teams');
       return tx.team.findMany({
-        where: { AND: [teamScope(session), await named(tx, 'team', q)] }, orderBy: [...sorted], take: 100,
+        where: { AND: [teamScope(session), await named(tx, 'team', q)] }, orderBy: [...sorted], ...windowFor(page),
         select: { id: true, name: true, organization: { select: { name: true } } },
       });
     },
@@ -189,7 +193,7 @@ export function walletOptions(tx: Prisma.TransactionClient, session: Session, cl
   });
 }
 
-export function audit(tx: Prisma.TransactionClient, session: Session) {
+export function audit(tx: Prisma.TransactionClient, session: Session, page?: number) {
   requireArea(session, 'audit');
   return tx.auditEvent.findMany({
     where: session.teamId ? { teamId: session.teamId } : {},
@@ -197,7 +201,7 @@ export function audit(tx: Prisma.TransactionClient, session: Session) {
       id: true, at: true, action: true, entity: true, entityId: true, before: true, after: true, reason: true,
       actor: { select: { person: { select: { name: true } } } }, team: { select: { name: true } },
     },
-    orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 50,
+    orderBy: [{ at: 'desc' }, { id: 'desc' }], skip: ((page ?? 1) - 1) * 50, take: page ? 51 : 50,
   });
 }
 

@@ -198,10 +198,10 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         )}
         {ownCommissions.length > 0 && (
           <section className="panel inset stack" aria-label="Suas comissões preservadas">
-            <h2>Suas comissões preservadas (G08)</h2>
+            <h2>Suas comissões preservadas</h2>
             <p className="muted">Seus direitos e pagamentos próprios de comissão permanecem disponíveis para consulta.</p>
             {ownCommissions.map(item => (
-              <div className="sub-card" key={item.showId}>
+              <div className="sub-card" key={item.teamId + item.showId}>
                 <strong>{item.artistName} · {item.title}</strong>
                 <small className="muted">
                   {formatDateBr(item.commercialDate)} · Devido: {formatMoney(item.dueCents)} · Pago: {formatMoney(item.paidCents)}
@@ -256,10 +256,10 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         )}
         {ownCommissions.length > 0 && (
           <section className="panel inset stack" aria-label="Suas comissões preservadas">
-            <h2>Suas comissões preservadas (G08)</h2>
+            <h2>Suas comissões preservadas</h2>
             <p className="muted">Seus direitos e pagamentos próprios de comissão permanecem disponíveis para consulta.</p>
             {ownCommissions.map(item => (
-              <div className="sub-card" key={item.showId}>
+              <div className="sub-card" key={item.teamId + item.showId}>
                 <strong>{item.artistName} · {item.title}</strong>
                 <small className="muted">
                   {formatDateBr(item.commercialDate)} · Devido: {formatMoney(item.dueCents)} · Pago: {formatMoney(item.paidCents)}

@@ -950,6 +950,7 @@ function showHref(s: ReportShowInput, prefer: 'commercial' | 'production' | 'fin
 }
 
 export type ReportDataset = {
+  bookPositions?: ReportShowInput[];
   deals: ReportDealInput[];
   shows: ReportShowInput[];
   receipts: ReportReceiptFact[];
@@ -1191,7 +1192,10 @@ function buildCoreMetrics(
   const canceledCohort = confirmedInSale.filter(s => s.effectivePhase === 'CANCELED');
   const canceledEvents = shows.filter(s => s.effectivePhase === 'CANCELED' && inRange(s.canceledDate, range));
   const scheduled = shows.filter(s => s.effectivePhase !== 'CANCELED' && s.confirmed && inRange(s.showDate, range));
-  const closedInPeriod = shows.filter(s => s.closedDate !== null && inRange(s.closedDate, range));
+  const positions = dataset.bookPositions?.filter(s => showMatchesFilters(s, f)) ?? shows;
+  const confirmedBooks = positions.filter(s => s.confirmedEver && inRange(s.saleDate, range));
+  const closedBooks = positions.filter(s => s.closedDate !== null && inRange(s.closedDate, range));
+  const closedInPeriod = [...new Map(closedBooks.map(s => [s.id, s])).values()];
 
   // D07.5 conversão (limitada às negociações cadastradas com desfecho)
   const confirmedEverOutcome = shows.filter(s => s.confirmedEver && inRange(s.saleDate ?? s.outcomeDate, range));
@@ -1580,10 +1584,10 @@ function buildCoreMetrics(
       venueName: p.venueName,
       href: canSeeFinance ? `/financeiro/${p.showId}` : null,
     }));
-  const feeDueEntries: ReportEntry[] = confirmedInSale
+  const feeDueEntries: ReportEntry[] = confirmedBooks
     .filter(s => (s.isNineManagedFinance || s.feeDueCents !== null) && (s.effectivePhase !== 'CANCELED' || (s.feeDueCents ?? 0n) > 0n))
     .map(s => ({
-      id: `feedue:${s.id}`,
+      id: `feedue:${s.id}:${s.financeTeamId}`,
       showId: s.id,
       dealId: s.dealId,
       label: `${s.artistName} · ${s.title}`,
@@ -1602,14 +1606,14 @@ function buildCoreMetrics(
       venueName: s.venueName,
       href: canSeeFinance ? `/financeiro/${s.id}` : null,
     }));
-  const feeOpenEntries: ReportEntry[] = confirmedInSale
+  const feeOpenEntries: ReportEntry[] = confirmedBooks
     .filter(
       s =>
         (s.isNineManagedFinance || s.feeOpenCents !== null) &&
         (s.effectivePhase !== 'CANCELED' ? (s.feeOpenCents === null || s.feeOpenCents > 0n) : (s.feeOpenCents ?? 0n) > 0n),
     )
     .map(s => ({
-      id: `feeopen:${s.id}`,
+      id: `feeopen:${s.id}:${s.financeTeamId}`,
       showId: s.id,
       dealId: s.dealId,
       label: `${s.artistName} · ${s.title}`,
@@ -1698,10 +1702,10 @@ function buildCoreMetrics(
   }));
 
   const commDueEntries: ReportEntry[] = (dataset.canViewAllCommissions
-    ? confirmedInSale.filter(s => s.commissionDueCents !== null && (s.effectivePhase !== 'CANCELED' || s.commissionDueCents > 0n))
+    ? confirmedBooks.filter(s => s.commissionDueCents !== null && (s.effectivePhase !== 'CANCELED' || s.commissionDueCents > 0n))
     : []
   ).map(s => ({
-    id: `commdue:${s.id}`,
+    id: `commdue:${s.id}:${s.financeTeamId}`,
     showId: s.id,
     dealId: s.dealId,
     label: `${s.artistName} · ${s.title}`,
@@ -1722,10 +1726,10 @@ function buildCoreMetrics(
   }));
 
   const commEstEntries: ReportEntry[] = (dataset.canViewAllCommissions
-    ? confirmedInSale.filter(s => s.commissionEstimatedCents !== null && (s.effectivePhase !== 'CANCELED' || s.commissionEstimatedCents > 0n))
+    ? confirmedBooks.filter(s => s.commissionEstimatedCents !== null && (s.effectivePhase !== 'CANCELED' || s.commissionEstimatedCents > 0n))
     : []
   ).map(s => ({
-    id: `commest:${s.id}`,
+    id: `commest:${s.id}:${s.financeTeamId}`,
     showId: s.id,
     dealId: s.dealId,
     label: `${s.artistName} · ${s.title}`,
@@ -1815,8 +1819,8 @@ function buildCoreMetrics(
       venueName: p.venueName,
       href: isArtist ? null : `/financeiro/${p.showId}`,
     }));
-  const sharesClosedEntries: ReportEntry[] = closedInPeriod.map(s => ({
-    id: `sharec:${s.id}`,
+  const sharesClosedEntries: ReportEntry[] = closedBooks.map(s => ({
+    id: `sharec:${s.id}:${s.financeTeamId}`,
     showId: s.id,
     dealId: s.dealId,
     label: `${s.artistName} · ${s.title}`,
@@ -2099,7 +2103,7 @@ function buildCoreMetrics(
       'Com. previstas',
       'Previsão sobre apresentações vigentes (não somar com pagas ou saldos).',
       isSeller
-        ? ownCommEstRows.map(c => ({ id: `oc-est:${c.showId}`, showId: c.showId, dealId: null, label: `${c.artistName} · ${c.showTitle}`, sublabel: c.teamName, date: c.saleDate, kind: 'Prevista', amountCents: c.estimatedCents, unitCount: 1, groupKey: c.teamId, artistId: null, artistName: c.artistName, sellerName: null, teamName: c.teamName, uf: '', city: '', venueName: '', href: c.canOpenFinance ? `/financeiro/${c.showId}` : null }))
+        ? ownCommEstRows.map(c => ({ id: `oc-est:${c.teamId}:${c.showId}`, showId: c.showId, dealId: null, label: `${c.artistName} · ${c.showTitle}`, sublabel: c.teamName, date: c.saleDate, kind: 'Prevista', amountCents: c.estimatedCents, unitCount: 1, groupKey: c.teamId, artistId: null, artistName: c.artistName, sellerName: null, teamName: c.teamName, uf: '', city: '', venueName: '', href: c.canOpenFinance ? `/financeiro/${c.showId}` : null }))
         : commEstEntries,
       { dateBasis: 'cohort_position', forceStatus: dataset.canViewAllCommissions || isSeller ? 'ok' : 'na' },
     ),
@@ -2109,7 +2113,7 @@ function buildCoreMetrics(
       'Com. devidas',
       'Obrigações devidas ao beneficiário canônico.',
       isSeller
-        ? ownCommDueRows.map(c => ({ id: `oc-due:${c.showId}`, showId: c.showId, dealId: null, label: `${c.artistName} · ${c.showTitle}`, sublabel: c.teamName, date: c.saleDate, kind: 'Devida', amountCents: c.dueCents, unitCount: 1, groupKey: c.teamId, artistId: null, artistName: c.artistName, sellerName: null, teamName: c.teamName, uf: '', city: '', venueName: '', href: c.canOpenFinance ? `/financeiro/${c.showId}` : null }))
+        ? ownCommDueRows.map(c => ({ id: `oc-due:${c.teamId}:${c.showId}`, showId: c.showId, dealId: null, label: `${c.artistName} · ${c.showTitle}`, sublabel: c.teamName, date: c.saleDate, kind: 'Devida', amountCents: c.dueCents, unitCount: 1, groupKey: c.teamId, artistId: null, artistName: c.artistName, sellerName: null, teamName: c.teamName, uf: '', city: '', venueName: '', href: c.canOpenFinance ? `/financeiro/${c.showId}` : null }))
         : commDueEntries,
       { dateBasis: 'cohort_position', forceStatus: dataset.canViewAllCommissions || isSeller ? 'ok' : 'na' },
     ),
@@ -2119,7 +2123,7 @@ function buildCoreMetrics(
       'Com. pagas',
       'Pagamentos efetivamente ocorridos ao beneficiário real na data do pagamento.',
       isSeller
-        ? dataset.ownCommissions.filter(c => c.paidCents > 0n && inRange(c.lastPaidDate, range)).map(c => ({ id: `oc-paid:${c.showId}`, showId: c.showId, dealId: null, label: `${c.artistName} · ${c.showTitle}`, sublabel: c.teamName, date: c.lastPaidDate, kind: 'Paga', amountCents: c.paidCents, unitCount: 1, groupKey: c.teamId, artistId: null, artistName: c.artistName, sellerName: null, teamName: c.teamName, uf: '', city: '', venueName: '', href: c.canOpenFinance ? `/financeiro/${c.showId}` : null }))
+        ? dataset.ownCommissions.filter(c => c.paidCents > 0n && inRange(c.lastPaidDate, range)).map(c => ({ id: `oc-paid:${c.teamId}:${c.showId}`, showId: c.showId, dealId: null, label: `${c.artistName} · ${c.showTitle}`, sublabel: c.teamName, date: c.lastPaidDate, kind: 'Paga', amountCents: c.paidCents, unitCount: 1, groupKey: c.teamId, artistId: null, artistName: c.artistName, sellerName: null, teamName: c.teamName, uf: '', city: '', venueName: '', href: c.canOpenFinance ? `/financeiro/${c.showId}` : null }))
         : commPaidEntries,
       { forceStatus: dataset.canViewAllCommissions || isSeller ? 'ok' : 'na' },
     ),

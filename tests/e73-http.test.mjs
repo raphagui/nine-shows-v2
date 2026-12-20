@@ -1307,3 +1307,97 @@ test('V68 D0 · mapa parcial preserva irmão fechado, atribuição implícita→
     await setMembership(key(107), workspace.external, 'PRODUCER', false, []);
   }
 });
+
+test('V86 · venda e Produção não concedem caixa, titular histórico corrige sem lançar e revogação prevalece', async () => {
+  await ensureSessions();
+  await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.external]);
+  try {
+    const { showId, dealId } = await createConfirmedShowForFinance({
+      title: 'Titularidade ' + randomUUID().slice(0, 6), artistId: artist.external,
+      actor: extSeller, teamId: workspace.external, clientId: client.external, commercialDate: '2028-01-14',
+    });
+    const change = async (financeMode, financeTeamId) => {
+      const deal = await data(get('deals/' + dealId, admin));
+      await data(command(admin, 'production.assign', {
+        context: null, showId, showRevision: deal.shows[0].revision, financeMode, financeTeamId,
+      }));
+    };
+    const ctx = { context: workspace.external, showId };
+    const pay = { ...ctx, amount: '123,45', date: '2027-12-01', book: 'EXTERNAL', holderTeamId: workspace.external };
+    await change('INTERNAL', workspace.nine);
+    await data(get('finance/' + showId, extManager), 404);
+    await data(command(extManager, 'finance.receipt.save', pay), 403);
+    await data(command(extManager, 'finance.terms.save', { ...ctx, scope: 'EXTERNAL' }), 403);
+    await change('EXTERNAL', workspace.external);
+    await data(command(extManager, 'finance.receipt.save', { ...pay, book: 'INTERNAL', holderTeamId: workspace.nine }), 403);
+    const first = await data(command(extManager, 'finance.receipt.save', pay));
+    await change('INTERNAL', workspace.nine);
+    await data(command(admin, 'finance.receipt.save', {
+      context: null, showId, amount: '98,76', date: '2027-12-02', book: 'INTERNAL', note: 'Caixa reservado Nine',
+    }));
+    const old = await data(get('finance/' + showId, extManager));
+    assert.equal(old.canEdit, false);
+    assert.equal(old.canReconcile, true);
+    assert.deepEqual(old.receipts.map(r => r.id), [first.id]);
+    assert.equal(old.receipts[0].amountCents, '12345');
+    assert(!JSON.stringify(old).includes('Caixa reservado Nine'));
+    await data(command(extManager, 'finance.receipt.save', pay), 403);
+    await change('NONE', null);
+    await data(command(extManager, 'finance.receipt.void', {
+      ...ctx, receiptId: first.id, onlyWrongRecord: true, reason: 'Correção na equipe de origem',
+    }));
+    await data(command(extManager, 'finance.receipt.save', pay), 403);
+  } finally {
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+  }
+  await data(get('finance', extManager), 403);
+});
+
+test('V86 · sinal em custódia externa, troca de gestão, repasse individual e chegada tardia', async () => {
+  await ensureSessions();
+  await data(command(admin, 'artist.link', { context: null, teamId: workspace.external, artistId: artist.nine }));
+  await setMembership(key(107), workspace.external, 'FINANCE', true, [artist.nine]);
+  try {
+    const { showId, dealId } = await createConfirmedShowForFinance({
+      title: 'Custódia ' + randomUUID().slice(0, 6), fee: '10000,00', signalAmount: '2000,00', commercialDate: '2028-01-16',
+    });
+    const change = async (financeMode, financeTeamId) => {
+      const deal = await data(get('deals/' + dealId, admin));
+      await data(command(admin, 'production.assign', {
+        context: null, showId, showRevision: deal.shows[0].revision, financeMode, financeTeamId,
+      }));
+    };
+    await change('EXTERNAL', workspace.external);
+    const external = await data(get('finance/' + showId, extManager));
+    await data(command(extManager, 'finance.signal.review', {
+      context: workspace.external, showId, evidenceId: external.signals[0].evidenceId,
+      status: 'CONFIRMED', book: 'EXTERNAL', holderTeamId: workspace.external,
+    }));
+    await change('INTERNAL', workspace.nine);
+    const before = await data(get('finance/' + showId, finance));
+    assert.deepEqual(before.custodianTeams, [workspace.external]);
+    assert.equal(before.receiptsSummary.pendingInboundTransferCents, '200000');
+    assert.equal(before.receiptsSummary.dealRemainingCents, '800000');
+    const body = JSON.stringify({
+      action: 'finance.transfer.save', context: workspace.nine, showId, targetShowId: showId,
+      fromTeamId: workspace.external, toTeamId: workspace.nine, amount: '2000,00', date: '2027-12-02', holderIsNineOrg: true,
+    });
+    const headers = { origin, cookie: finance, 'content-type': 'application/json', 'x-command-intent': randomUUID() };
+    const check = () => request('reconcile', { method: 'POST', headers });
+    const send = () => request('command', { method: 'POST', headers, body });
+    assert.equal((await data(check())).committed, false);
+    await data(send(), 409);
+    headers['x-command-intent'] = randomUUID();
+    await data(send());
+    assert.equal((await data(check())).committed, true);
+    await data(send(), 409);
+    await data(request('reconcile', { method: 'POST', headers: { ...headers, cookie: extManager } }), 403);
+    const after = await data(get('finance/' + showId, finance));
+    assert.equal(after.transfers.length, 1);
+    assert.equal(after.receiptsSummary.pendingInboundTransferCents, '0');
+    assert.equal(after.receiptsSummary.netReceivedCents, '200000');
+    assert.equal(after.receiptsSummary.dealRemainingCents, '800000');
+  } finally {
+    await setMembership(key(107), workspace.external, 'FINANCE', false, []);
+  }
+});

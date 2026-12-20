@@ -165,20 +165,49 @@ export function makeRequestId(prefix: string): string {
 }
 
 export async function postCommand<T = Record<string, unknown>>(payload: Record<string, unknown>): Promise<T> {
-  const uncertain = 'Não foi possível confirmar o envio. Verifique sua conexão e confira se a alteração foi salva antes de tentar novamente.';
-  const res = await fetch('/api/foundation/command', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).catch(() => { throw new Error(uncertain); });
-  // Uma resposta interrompida também pode ocorrer após a gravação no servidor.
-  // Não repetir o comando nem tratar uma resposta ilegível como sucesso.
-  const body = (await res.json().catch(() => { throw new Error(uncertain); })) as T & { message?: string };
-  if (!res.ok) {
-    throw new Error(body.message ?? 'Não foi possível concluir a ação.');
+  if (sending) throw new Error('Aguarde a confirmação da operação em andamento.');
+  sending = true;
+  try {
+    const key = 'nine.pending.' + document.querySelector<HTMLElement>('[data-account]')?.dataset.account;
+    const pending = sessionStorage.getItem(key);
+    const intent = pending ?? crypto.randomUUID();
+    const headers = { 'content-type': 'application/json', 'x-command-intent': intent };
+    if (!pending) {
+      sessionStorage.setItem(key, intent);
+      const response = await fetch('/api/foundation/command', {
+        method: 'POST', headers, body: JSON.stringify(payload),
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null);
+      if (response?.ok && data && typeof data === 'object') {
+        sessionStorage.removeItem(key);
+        return data as T;
+      }
+      if (response && response.status >= 400 && response.status < 500 && data?.message) {
+        sessionStorage.removeItem(key);
+        throw new Error(data.message);
+      }
+    }
+    // Não reproduzir comandos nem guardar dados financeiros no navegador.
+    const check = await fetch('/api/foundation/reconcile', { method: 'POST', headers }).catch(() => null);
+    const result = check?.ok ? await check.json().catch(() => null) : null;
+    if (typeof result?.committed !== 'boolean') {
+      throw new Error('Não foi possível confirmar o envio. Ao tentar novamente, vamos conferir a operação anterior antes de enviar qualquer alteração.');
+    }
+    sessionStorage.removeItem(key);
+    if (result.committed) {
+      // Estes fluxos buscam a ficha novamente e não dependem do corpo perdido.
+      if (!pending && /^(finance|production|evidence|show)\./.test(String(payload.action))) {
+        return { ok: true } as T;
+      }
+      throw new Error('A operação anterior já foi salva. Nenhuma alteração adicional foi enviada. Confira a ficha antes de iniciar outra operação.');
+    }
+    throw new Error('Não foi possível confirmar o envio. Nada foi gravado. Confira os dados e tente novamente.');
+  } finally {
+    sending = false;
   }
-  return body;
 }
+
+let sending = false;
 
 export async function sendCommand<T = Record<string, unknown>>(
   action: string,

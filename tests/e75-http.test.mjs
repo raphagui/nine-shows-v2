@@ -231,6 +231,18 @@ test('E7.5 Jornada integrada ponta a ponta · Deal -> Sinal -> Produção/Entreg
     context: workspace.nine, dealId: deal.id, dealRevision: deal.revision,
     requestId: 'je75-sig-' + tag, showIds: [showId], amount: '500,00', paidAt: '2026-12-16',
   }));
+  await data(get('finance/' + showId, finance), 404);
+  const dealAfterSig = await data(get('deals/' + created.id, admin));
+  await data(command(admin, 'production.assign', {
+    context: null,
+    showId,
+    showRevision: dealAfterSig.shows[0].revision,
+    productionMode: 'INTERNAL',
+    productionTeamId: workspace.nine,
+    productionResponsiblePersonId: key(102),
+    financeMode: 'INTERNAL',
+    financeTeamId: workspace.nine,
+  }));
   const fin0 = await data(get('finance/' + showId, finance));
   const sigId = fin0.signals[0].evidenceId;
 
@@ -245,17 +257,6 @@ test('E7.5 Jornada integrada ponta a ponta · Deal -> Sinal -> Produção/Entreg
   }));
 
   // Produção: atribui equipe interna, lança custo e entrega prestação -> notificação aparece para Financeiro!
-  const dealAfterSig = await data(get('deals/' + created.id, admin));
-  await data(command(admin, 'production.assign', {
-    context: null,
-    showId,
-    showRevision: dealAfterSig.shows[0].revision,
-    productionMode: 'INTERNAL',
-    productionTeamId: workspace.nine,
-    productionResponsiblePersonId: key(102),
-    financeMode: 'INTERNAL',
-    financeTeamId: workspace.nine,
-  }));
   await data(command(admin, 'production.entry.save', {
     context: null, showId, area: 'producao', kind: 'EXPENSE',
     description: 'Transporte jornada ' + tag, amount: '500,00', funding: 'DUE',

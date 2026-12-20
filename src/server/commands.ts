@@ -467,6 +467,26 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
   }
 }
 
-export function apply(token: string | undefined, cmd: Command) {
-  return withAuthority(async tx => mutate(tx, await requireSession(tx, token), cmd));
+// O mesmo AuthorityGate serializa a consulta com um POST ainda em trânsito.
+// Se a consulta chegar primeiro, a marca negativa impede o POST tardio.
+export function reconcileIntent(token: string | undefined, id: string) {
+  return withAuthority(async tx => {
+    const { accountId } = await requireSession(tx, token);
+    const marker = await tx.commandIntent.upsert({
+      where: { id }, update: {}, create: { id, accountId, committed: false },
+    });
+    if (marker.accountId !== accountId) throw forbidden();
+    return { committed: marker.committed };
+  });
+}
+
+export function apply(token: string | undefined, cmd: Command, id?: string) {
+  return withAuthority(async tx => {
+    const session = await requireSession(tx, token);
+    if (id) {
+      if (await tx.commandIntent.findUnique({ where: { id } })) throw changed();
+      await tx.commandIntent.create({ data: { id, accountId: session.accountId, committed: true } });
+    }
+    return mutate(tx, session, cmd);
+  });
 }

@@ -667,25 +667,6 @@ export function ContractEditor({ initialData, context }: Props) {
                 Ajustar na Ficha Comercial ›
               </Link>
             </div>
-            {!viewingVersion && reviewItems.length > 0 && (
-              <aside className="notice stack" aria-label="Revisão da minuta">
-                <details open>
-                  <summary>Confira os dados em aberto ({reviewItems.length})</summary>
-                  <ul>{reviewItems.map((item, index) => <li key={index}>{item}</li>)}</ul>
-                </details>
-                <small>Complete o que se aplica a este contrato. Você pode salvar o rascunho e continuar depois.</small>
-                {data.canEdit && (
-                  <div className="actions">
-                    <Link className="button small" target="_blank" rel="noopener" prefetch={false}
-                      href={`/clientes/${data.commercialSnapshot.client.id}?editar=1`}>Completar cadastro ↗</Link>
-                    <button type="button" className="button small" disabled={pending}
-                      onClick={() => ensureDraftAndSave({ syncCommercial: true, successMsg: 'Rascunho atualizado. Confira a prévia.' })}>
-                      Salvar e atualizar dados
-                    </button>
-                  </div>
-                )}
-              </aside>
-            )}
             <dl className="info-grid">
               <div>
                 <dt>Contratante</dt>
@@ -704,6 +685,25 @@ export function ContractEditor({ initialData, context }: Props) {
                 <dd>{data.commercialSnapshot.installments.length}</dd>
               </div>
             </dl>
+            {!viewingVersion && reviewItems.length > 0 && (
+              <aside className="notice stack" aria-label="Revisão da minuta">
+                <details>
+                  <summary>Confira os dados em aberto ({reviewItems.length})</summary>
+                  <ul>{reviewItems.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                </details>
+                <small>Complete o que se aplica a este contrato. Você pode salvar o rascunho e continuar depois.</small>
+                {data.canEdit && (
+                  <div className="actions">
+                    <Link className="button small" target="_blank" rel="noopener" prefetch={false}
+                      href={`/clientes/${data.commercialSnapshot.client.id}?editar=1`}>Completar cadastro ↗</Link>
+                    <button type="button" className="button small" disabled={pending}
+                      onClick={() => ensureDraftAndSave({ syncCommercial: true, successMsg: 'Rascunho atualizado. Confira a prévia.' })}>
+                      Salvar e atualizar dados
+                    </button>
+                  </div>
+                )}
+              </aside>
+            )}
             <details className="prod-opt-details">
               <summary>+ Conferir dados preenchidos</summary>
               <div className="stack">

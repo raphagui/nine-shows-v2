@@ -11,10 +11,10 @@ import { ArtistResponsibilitiesPanel } from './artist-responsibilities-panel';
 import { CareerRulePanel } from './career-rule-panel';
 import { MembershipForm } from './membership-form';
 import { AddLink, Back, Empty, Heading, Monogram, Panel, Row, TextField } from './shared';
-import { Search } from './search';
+import { Search, CatalogPages } from './search';
 
 type Props = {
-  tx: Prisma.TransactionClient; session: Session; record?: string; q: string;
+  tx: Prisma.TransactionClient; session: Session; record?: string; q: string; page: number;
   editing: boolean; team?: string; role?: Role;
 };
 
@@ -25,9 +25,10 @@ const personStatus = (account: { active: boolean; nineAdmin: boolean } | null, h
   return hasActiveLink ? 'Conta ativa · com vínculo' : 'Conta ativa · sem vínculo neste ambiente';
 };
 
-export async function PeoplePage({ tx, session, record, q, editing, team, role }: Props) {
+export async function PeoplePage({ tx, session, record, q, page, editing, team, role }: Props) {
   if (!record) {
-    const rows = await readers.people.list(tx, session, q);
+    const result = await readers.people.list(tx, session, q, page);
+    const rows = result.slice(0, 50);
     return <>
       <Heading title="Pessoas e vínculos" detail="Cadastre a pessoa uma vez e defina seu acesso por equipe." category="Gestão">
         <AddLink href="/pessoas/novo">Nova pessoa</AddLink>
@@ -38,6 +39,7 @@ export async function PeoplePage({ tx, session, record, q, editing, team, role }
         {rows.length ? rows.map(person => <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={person.reference} badge={personStatus(person.account, person.memberships.length > 0)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />)
           : <Empty>Nenhuma pessoa encontrada.</Empty>}
       </section>
+      <CatalogPages href="/pessoas" query={q} page={page} more={result.length > 50} />
     </>;
   }
   if (record === 'novo') return <>
@@ -94,9 +96,10 @@ export async function PeoplePage({ tx, session, record, q, editing, team, role }
   </>;
 }
 
-export async function TeamsPage({ tx, session, record, q, editing }: Props) {
+export async function TeamsPage({ tx, session, record, q, page, editing }: Props) {
   if (!record) {
-    const rows = await readers.teams.list(tx, session, q);
+    const result = await readers.teams.list(tx, session, q, page);
+    const rows = result.slice(0, 50);
     return <>
       <Heading title="Equipes" detail="Acompanhe os artistas e a organização de cada equipe." category="Gestão">
         {!session.teamId && <AddLink href="/equipes/novo">Nova equipe</AddLink>}
@@ -106,6 +109,7 @@ export async function TeamsPage({ tx, session, record, q, editing }: Props) {
         {rows.length ? rows.map(team => <Row key={team.id} href={'/equipes/' + team.id} name={team.name} sub={team.organization.name} />)
           : <Empty>Nenhuma equipe encontrada.</Empty>}
       </section>
+      <CatalogPages href="/equipes" query={q} page={page} more={result.length > 50} />
     </>;
   }
   if (record === 'novo') {
@@ -152,9 +156,10 @@ export async function TeamsPage({ tx, session, record, q, editing }: Props) {
   </>;
 }
 
-export async function ArtistsPage({ tx, session, record, q, team, editing }: Props) {
+export async function ArtistsPage({ tx, session, record, q, page, team, editing }: Props) {
   if (!record) {
-    const rows = await readers.artists.list(tx, session, q);
+    const result = await readers.artists.list(tx, session, q, page);
+    const rows = result.slice(0, 50);
     return <>
       <Heading title="Artistas" detail="Artistas disponíveis no seu ambiente.">
         {can(session, 'teams') && <AddLink href="/artistas/novo">Novo artista</AddLink>}
@@ -169,6 +174,7 @@ export async function ArtistsPage({ tx, session, record, q, team, editing }: Pro
           </a>)}
         </div> : <div className="panel"><Empty>{q ? 'Nenhum artista encontrado.' : 'Nenhum artista disponível neste ambiente.'}</Empty></div>}
       </section>
+      <CatalogPages href="/artistas" query={q} page={page} more={result.length > 50} />
     </>;
   }
   if (record === 'novo' && can(session, 'teams')) {
@@ -330,8 +336,9 @@ function auditLabel(value: Prisma.JsonValue) {
   return null;
 }
 
-export async function AuditPage({ tx, session }: Props) {
-  const events = await audit(tx, session);
+export async function AuditPage({ tx, session, page }: Props) {
+  const rows = await audit(tx, session, page);
+  const events = rows.slice(0, 50);
   return <>
     <Heading title="Histórico de alterações" detail="Confira quem alterou cadastros e acessos." category="Gestão" />
     <section className="panel listing" aria-label="Alterações recentes">
@@ -348,5 +355,6 @@ export async function AuditPage({ tx, session }: Props) {
         </div>
       </details>) : <Empty>Nenhuma alteração registrada neste ambiente.</Empty>}
     </section>
+    <CatalogPages href="/historico" query="" page={page} more={rows.length > 50} />
   </>;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useId, useMemo, useRef, useState } from 'react';
 import { formatDateBr, formatMoney, sendCommand } from './format';
 
@@ -43,6 +43,7 @@ export type TeamFeeRowItem = {
   commercialDate: string | null;
   phase: string;
   debtorTeamId: string | null;
+  canOpenBook: boolean;
   debtorTeamName: string;
   applicable: boolean;
   mode: 'EXEMPT' | 'FIXED' | 'PERCENT';
@@ -114,7 +115,8 @@ export function FinanceList({
 }: FinanceListProps) {
   const router = useRouter();
   const baseId = useId();
-  const [tab, setTab] = useState<'shows' | 'teamFees'>('shows');
+  const params = useSearchParams();
+  const [tab, setTab] = useState<'shows' | 'teamFees'>(canAccessTeamFees && params.get('aba') === 'taxas' ? 'teamFees' : 'shows');
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [artistFilter, setArtistFilter] = useState('');
@@ -410,9 +412,9 @@ export function FinanceList({
                       return (
                         <tr key={row.showId}>
                           <th scope="row">
-                            <Link href={`/financeiro/${row.showId}`} prefetch={false} className="link">
+                            {row.canOpenBook ? <Link href={`/financeiro/${row.showId}`} prefetch={false} className="link">
                               {row.title}
-                            </Link>
+                            </Link> : row.title}
                             <div className="muted" style={{ fontSize: 12 }}>
                               {row.artistName} · {formatDateBr(row.commercialDate)}
                             </div>
@@ -449,9 +451,9 @@ export function FinanceList({
                                   )}
                                 </span>
                               ))}
-                              <Link href={`/financeiro/${row.showId}`} prefetch={false} className="button quiet small">
+                              {row.canOpenBook ? <Link href={`/financeiro/${row.showId}`} prefetch={false} className="button quiet small">
                                 Abrir Show ›
-                              </Link>
+                              </Link> : null}
                             </div>
                           </td>
                         </tr>

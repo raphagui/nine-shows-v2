@@ -436,7 +436,7 @@ export async function deriveNotificationCandidates(
 
       // 3c) Taxa Nine Shows de equipe externa (declarada / não localizada)
       const isExternalManaged = (s.financeMode === 'EXTERNAL' && !!finTeamId) || s.teamFeeEntries.length > 0;
-      if (isExternalManaged && (isNineFinance || (finAllowed && activeTeamId && teamFeeDebtor(s) === activeTeamId))) {
+      if (isExternalManaged && (isNineFinance || (activeTeamId && teamFinArtists.has(s.artistId) && teamFeeDebtor(s) === activeTeamId))) {
         const tfRule = s.teamFeeRules[0]
           ? {
               mode: s.teamFeeRules[0].mode,
@@ -449,7 +449,7 @@ export async function deriveNotificationCandidates(
         const tfSummary = computeTeamFeeSummary(
           tfRule,
           s.feeCents ?? s.priceCents,
-          s.teamFeeEntries.map(e => ({
+          s.teamFeeEntries.filter(e => e.debtorTeamId === teamFeeDebtor(s)).map(e => ({
             id: e.id,
             amountCents: e.amountCents,
             status: e.status,
@@ -463,7 +463,7 @@ export async function deriveNotificationCandidates(
         );
         if (tfSummary.applicable && (tfSummary.notLocatedPendingCents > 0n || tfSummary.declaredPendingCents > 0n)) {
           const notLoc = tfSummary.notLocatedPendingCents > 0n;
-          const latestEntry = s.teamFeeEntries[0];
+          const latestEntry = s.teamFeeEntries.find(e => e.debtorTeamId === teamFeeDebtor(s));
           candidates.push({
             eventKey: `teamfee:${s.id}:${notLoc ? 'NOT_LOCATED' : 'DECLARED'}`,
             category: 'TEAM_FEE',
@@ -476,7 +476,7 @@ export async function deriveNotificationCandidates(
             actorName: latestEntry?.declaredByPerson?.name ?? null,
             occurredAt: latestEntry ? todaySaoPaulo(latestEntry.declaredAt) : null,
             dueDate: s.commercialDate,
-            href: `/financeiro/${s.id}`,
+            href: isNineFinance && !finAllowed ? '/financeiro?aba=taxas' : `/financeiro/${s.id}`,
             resolved: false,
             safeEmailSubject: notLoc ? 'Taxa externa não localizada' : 'Taxa externa informada',
             safeEmailSummary: `Atualização de taxa referente à apresentação de "${s.artist.name}".`,

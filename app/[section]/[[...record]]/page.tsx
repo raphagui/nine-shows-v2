@@ -41,7 +41,7 @@ const messages: Record<string, string> = {
   contrato: 'Contrato assinado registrado.',
 };
 type Query = Partial<Record<
-  'q' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
+  'q' | 'pagina' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
   'filter' | 'category' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
@@ -82,7 +82,7 @@ export default async function Workspace({ params, searchParams }: {
         const editing = scalar(search.editar) === '1';
         const chosenRole = scalar(search.funcao) as Role | undefined;
         const props = {
-          tx, session, record, q, editing, team: scalar(search.equipe),
+          tx, session, record, q, page: Math.max(1, Math.min(1000000, Math.floor(Number(scalar(search.pagina))) || 1)), editing, team: scalar(search.equipe),
           role: chosenRole && roles.includes(chosenRole) ? chosenRole : undefined,
         };
         try {

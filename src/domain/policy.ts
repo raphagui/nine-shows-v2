@@ -323,7 +323,7 @@ export function canOpenShowProduction(
   const financeArtists = artistsForAction(identity, teamId, 'finance.handoff');
   if (
     financeArtists.includes(show.artistId) &&
-    (show.financeTeamId === teamId || show.productionTeamId === teamId || show.artistTeamId === teamId)
+    managesFinance(show, teamId)
   ) {
     return true;
   }
@@ -411,7 +411,7 @@ export function canOpenShowFinanceHandoff(
   const financeArtists = artistsForAction(identity, teamId, 'finance.handoff');
   return (
     financeArtists.includes(show.artistId) &&
-    (show.financeTeamId === teamId || show.productionTeamId === teamId || show.artistTeamId === teamId)
+    managesFinance(show, teamId)
   );
 }
 
@@ -421,6 +421,7 @@ export function canEditShowFinanceHandoff(
   show: ProductionShowAuthSubject,
 ): boolean {
   if (!canOpenShowFinanceHandoff(identity, teamId, show)) return false;
+  if (show.financeMode === 'NONE' || show.financeMode === 'UNASSIGNED' || !show.financeTeamId) return false;
   // ADV17 / V67 CF03: Financeiro autorizado pode lançar e quitar obrigações reais de Show cancelado na mesma mesa;
   // Produção comum permanece bloqueada e adiado/expirado não recebem tratamento de cancelado por analogia.
   return isProductionOpenPhase(show.phase) || show.phase === 'CANCELED';
@@ -462,29 +463,35 @@ export function canManageContractForDeal(
 // E7.3 · Política de Financeiro (D03/D04/D05/UX-03B R1/G08)
 // ============================================================================
 
+function managesFinance(show: ProductionShowAuthSubject, teamId: string) {
+  return (show.financeMode === 'INTERNAL' || show.financeMode === 'EXTERNAL') && show.financeTeamId === teamId;
+}
+
 export function canOpenShowFinance(
   identity: Identity,
   teamId: string | null,
   show: ProductionShowAuthSubject,
+  books?: ReadonlySet<string>,
 ): boolean {
   if (!identity.active || !show.confirmed) return false;
-  if (identity.nineAdmin) {
-    if (teamId === null) return true;
-    return isShowInTeamScope(show, teamId);
-  }
-  if (!teamId) return false;
-  const financeArtists = artistsForAction(identity, teamId, 'finance.read');
-  return financeArtists.includes(show.artistId) && isShowInTeamScope(show, teamId);
+  if (identity.nineAdmin && teamId === null) return true;
+  if (!teamId || !(managesFinance(show, teamId) || books?.has(teamId))) return false;
+  return identity.nineAdmin || artistsForAction(identity, teamId, 'finance.read').includes(show.artistId);
 }
 
+// Sem fatos explícitos, só autoriza lançamento novo na gestão vigente.
+// Para correção o chamador ainda verifica a titularidade do alvo exato.
 export function canEditShowFinance(
   identity: Identity,
   teamId: string | null,
   show: ProductionShowAuthSubject,
+  books?: ReadonlySet<string>,
 ): boolean {
-  if (!canOpenShowFinance(identity, teamId, show)) return false;
-  // Permite conciliação ADV17 em cancelados e adiados na mesma mesa Financeiro (sem fechar show cancelado).
-  return show.phase !== 'EXPIRED';
+  if (show.phase === 'EXPIRED' || !canOpenShowFinance(identity, teamId, show, books)) return false;
+  if (identity.nineAdmin && teamId === null) {
+    return !!books?.size || (!!show.financeTeamId && managesFinance(show, show.financeTeamId));
+  }
+  return true;
 }
 
 export function canAccessTeamFeesTab(

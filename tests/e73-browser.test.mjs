@@ -102,8 +102,22 @@ test('E7.3 Browser E2E · Mesa Financeiro (UX-01-A), Conferência de Sinal, Baix
     // Confirma sinal 500 -> Parcela 2 libera "Marcar recebido" (1.000) -> clica "Marcar recebido"
     await page.getByRole('button', { name: 'Confirmar sinal' }).click();
     await page.getByText(/Sinal confirmado/).waitFor();
+    // A07: o servidor conclui a transação, mas o navegador perde somente a resposta.
+    let committed = 0;
+    await page.route('**/api/foundation/command', async route => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      committed++;
+      await route.abort('connectionreset');
+    }, { times: 1 });
     await page.getByRole('button', { name: 'Marcar recebido' }).click();
     await page.getByText(/Parcela 2 marcada como recebida/).waitFor();
+
+    assert.equal(committed, 1);
+    const checked = await page.request.get(origin + '/api/foundation/finance/' + showId);
+    const state = await checked.json();
+    assert.equal(state.receiptsSummary.netReceivedCents, '150000');
+    assert.equal(state.receipts.filter(r => r.amountCents === '100000').length, 1);
 
     // Paga custo da Produção (300,00) via modal nativo <dialog>
     await page.getByRole('tab', { name: 'Pagamentos', exact: true }).click();

@@ -44,6 +44,18 @@ async function setMembership(admin, personId, teamId, role, active, artistIds) {
   }));
 }
 
+async function assignBooks(admin, dealId) {
+  const deal = await data(get('deals/' + dealId, admin));
+  for (const show of deal.shows) {
+    const external = show.artistId === artist.external;
+    await data(command(admin, 'production.assign', {
+      context: null, showId: show.id, showRevision: show.revision,
+      financeMode: external ? 'EXTERNAL' : 'INTERNAL',
+      financeTeamId: external ? workspace.external : workspace.nine,
+    }));
+  }
+}
+
 test('E7.4 Relatórios HTTP · privacidade V55, Financeiro sem extrato geral, G08 revogado, Artista/Produtor e CSV seguro', async () => {
   // 1. Não autenticado -> 401
   assert.equal((await get('reports')).status, 401);
@@ -80,6 +92,7 @@ test('E7.4 Relatórios HTTP · privacidade V55, Financeiro sem extrato geral, G0
     requestId: 'r4-el-' + randomUUID().slice(0, 8), showIds: [elisaDetail.shows[0].id],
     amount: '2000,00', paidAt: '2026-12-10',
   }));
+  await assignBooks(admin, elisaDeal.id);
   await data(command(finance, 'finance.terms.save', {
     context: workspace.nine, showId: elisaDetail.shows[0].id, compositionMode: 'FEE',
     feePercent: '10', commissionPercent: '5',
@@ -185,6 +198,7 @@ test('E7.4 Relatórios HTTP · devolução pendente de atribuição em pacote mi
     requestId: 'rep-psig-' + randomUUID().slice(0, 8), showIds: [deal.shows[0].id, deal.shows[1].id],
     amount: '3000,00', paidAt: '2026-12-01',
   }));
+  await assignBooks(admin, deal.id);
   await data(command(admin, 'finance.receipt.save', {
     context: null, showId: showA.id, amount: '3000,00', date: '2026-12-02',
     book: 'INTERNAL', holderIsNineOrg: true,
@@ -228,6 +242,7 @@ test('E0 (E74-R01) · paridade Financeiro <-> Relatórios <-> CSV: retenção 15
     requestId: 'e0-sig-' + randomUUID().slice(0, 8), showIds: [showId],
     amount: '2000,00', paidAt: '2026-12-10',
   }));
+  await assignBooks(admin, d1.id);
   await data(command(finance, 'finance.receipt.save', {
     context: workspace.nine, showId, amount: '2000,00', date: '2026-12-11',
     book: 'INTERNAL', holderIsNineOrg: true,
@@ -396,6 +411,7 @@ test('E0 (E74-R02/R03) · pacote misto 600/400, parcela global não imputada e e
     requestId: 'e0-msig-' + randomUUID().slice(0, 8), showIds: [showA.id, showB.id],
     amount: '1000,00', paidAt: '2026-12-05',
   }));
+  await assignBooks(admin, deal.id);
   const recSaved = await data(command(admin, 'finance.receipt.save', {
     context: null, showId: showA.id, amount: '1000,00', date: '2026-12-06',
     book: 'INTERNAL', holderIsNineOrg: true,

@@ -42,3 +42,13 @@ export function Search({ href, endpoint, label, value }: { href: string; endpoin
       </ul>}
   </form>;
 }
+
+export function CatalogPages({ href, query, page, more }: { href: string; query: string; page: number; more: boolean }) {
+  if (!more && page === 1) return null;
+  const url = (n: number) => href + '?' + new URLSearchParams({ q: query, pagina: String(n) });
+  return <nav className="row-actions" aria-label="Páginas de cadastros">
+    {page > 1 && <Link className="button quiet" prefetch={false} href={url(page - 1)}>Anterior</Link>}
+    <span>Página {page}</span>
+    {more && <Link className="button quiet" prefetch={false} href={url(page + 1)}>Próxima</Link>}
+  </nav>;
+}

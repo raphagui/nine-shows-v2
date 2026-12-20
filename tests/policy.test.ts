@@ -9,6 +9,8 @@ import {
   canClaimProduction,
   canDeliverShowProduction,
   canEditShowFinanceHandoff,
+  canOpenShowFinance,
+  canEditShowFinance,
   canEditShowLocal,
   canEditShowProduction,
   canManageAgreementScope,
@@ -244,4 +246,28 @@ test('E7.2 Contratos R4 (D01-CON-01 / R03): modelos exclusivos ADMIN Nine e minu
   assert.equal(canManageContractForDeal(seller, 'nine', singleDeal), true);
   assert.equal(canManageContractForDeal(seller, 'nine', mixedDeal), false);
   assert.equal(canManageContractForDeal(admin, 'nine', mixedDeal), true);
+});
+
+test('V86 S37 · matriz por livro, vínculo, artista, fase e responsabilidade explícita', () => {
+  const show: ProductionShowAuthSubject = {
+    id: 's', dealTeamId: 'venda', artistTeamId: 'gestão', artistId: 'a', artistPersonId: null,
+    confirmed: true, phase: 'ACTIVE', productionMode: 'INTERNAL', productionTeamId: 'produção',
+    productionResponsiblePersonId: null, financeMode: 'EXTERNAL', financeTeamId: 'financeiro',
+  };
+  for (const teamId of ['venda', 'gestão', 'produção', 'financeiro', 'anterior', 'terceira']) {
+    const identity: Identity = { active: true, nineAdmin: false, personId: 'p',
+      memberships: [{ teamId, active: true, role: 'FINANCE', artists: [{ artistId: 'a' }] }] };
+    const books = new Set(['anterior']);
+    const current = teamId === 'financeiro';
+    assert.equal(canOpenShowFinance(identity, teamId, show, books), current || teamId === 'anterior');
+    assert.equal(canEditShowFinance(identity, teamId, show), current);
+    assert.equal(canEditShowFinanceHandoff(identity, teamId, show), current);
+    assert(!canOpenShowFinance({ ...identity, active: false }, teamId, show, books));
+    assert(!canOpenShowFinance({ ...identity, memberships: [] }, teamId, show, books));
+    assert(!canOpenShowFinance(identity, teamId, { ...show, artistId: 'b' }, books));
+    assert(!canEditShowFinance(identity, teamId, { ...show, phase: 'EXPIRED' }, books));
+    for (const financeMode of ['NONE', 'UNASSIGNED'] as const) {
+      assert(!canEditShowFinance(identity, teamId, { ...show, financeMode }));
+    }
+  }
 });
