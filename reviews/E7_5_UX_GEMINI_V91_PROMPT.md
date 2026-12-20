@@ -1,4 +1,6 @@
-# V91 — Prompt de execução Gemini Tarefas (uso após preflight)
+# V91 — Prompt de execução Gemini Tarefas (histórico, substituído)
+
+**Não executar este documento:** o alvo excedente V91 não é mais autorizado. Use exclusivamente o [prompt V93](E7_5_UX_GEMINI_V93_PROMPT.md), para o endereço habitual.
 
 **Missão independente de UX/Produto e operação real do Nine Shows 2.0.** Leia integralmente a [missão V90](E7_5_UX_GEMINI_V90_MISSION.md), que é o escopo canônico. Aplique as condições abaixo no laboratório V88 publicado. Este documento é compartilhável e não contém credenciais; o operador fornecerá a senha fictícia separadamente no canal privado da tarefa.
 

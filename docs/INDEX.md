@@ -15,8 +15,10 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Conclusão técnica V88](../reviews/E7_5_QUALITY_RECOVERY_V88.md) | Conciliação positiva S37/S76, D07, acervo, comparações e limites da candidata experimental |
 | [Revisão independente V89](../reviews/E7_5_QUALITY_RECOVERY_V89_REVIEW.md) | Gate positivo confirmado, recomendação de laboratório isolado e roteiro humano em lote |
 | [V90 — missão independente de UX (Gemini Tarefas)](../reviews/E7_5_UX_GEMINI_V90_MISSION.md) | Proposta de revisão prática por papel, tarefa e paridade; depende de laboratório autorizado, não substitui aceite humano |
-| [V91 — laboratório V88 e preflight](../reviews/E7_5_V91_LAB_PREFLIGHT.md) | Ambiente isolado publicado, prova de acessos, armazenamento, limites e próximo gate |
-| [V91 — prompt operacional Gemini](../reviews/E7_5_UX_GEMINI_V91_PROMPT.md) | Instrução pronta para execução independente de V90, URL, perfis e referências; senha apenas privada |
+| [V93 — laboratório habitual, consolidação e limpeza](../reviews/E7_5_V93_EXISTING_LAB.md) | V88 publicada no ambiente anterior com backup, upgrade nativo e preflight, duplicatas V91 excluídas; nenhum aceite humano |
+| [V93 — prompt operacional Gemini](../reviews/E7_5_UX_GEMINI_V93_PROMPT.md) | Único alvo vigente e execução independente V90, senha fictícia separada |
+| [V91 — laboratório V88 e preflight](../reviews/E7_5_V91_LAB_PREFLIGHT.md) | Histórico; ambiente excedente removido no V93, evidência original preservada |
+| [V91 — prompt operacional Gemini](../reviews/E7_5_UX_GEMINI_V91_PROMPT.md) | Histórico; substituído pelo prompt V93 |
 | [Revisita transversal PF](../reviews/PRODUCT_RECONCILIATION_PF.md) | Reafirmação humana Fee/comissão no fluxo comum, fontes de aceites/rejeições, origem da trava P03, reconciliação D01–D09 e proposta técnica focal; não homologação ou portão final E5 |
 | [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
 | [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |
