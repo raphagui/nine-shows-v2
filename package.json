@@ -10,6 +10,7 @@
     "generate": "node scripts/generate.mjs",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "npm run generate && next build",
+    "build:lab-v88": "npm run generate && node scripts/prepare-v88-lab.mjs && next build",
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

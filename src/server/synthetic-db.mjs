@@ -1,8 +1,9 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { hostname } from 'node:os';
 
-const homologationDb = 'u652709005_nine_e7_hom';
-const homologationUser = 'u652709005_ninee7hom';
+const homologationDb = 'u652709005_nine_e7_v88';
+const homologationUser = 'u652709005_ninee7v88';
+const homologationOrigin = 'https://civic-darkturquoise-anteater-66.hostingersite.com';
 const homologationServer = 'br-asc-web1939.main-hosting.eu';
 const homologationSocket = '/var/lib/mysql/mysql.sock';
 
@@ -44,7 +45,7 @@ export function dbConfig() {
   if (hostingerMode()) {
     const password = process.env.E7_DB_PASSWORD;
     const origin = process.env.E7_ORIGIN ?? '';
-    if (!/^https:\/\/[a-z0-9-]+\.hostingersite\.com$/.test(origin)) {
+    if (origin !== homologationOrigin) {
       throw new Error('Origem HTTPS da homologação inválida.');
     }
     if (process.env.E7_SYNTHETIC !== 'yes' ||
