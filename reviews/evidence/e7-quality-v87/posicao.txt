@@ -1,0 +1,22 @@
+V87 | 20/12/2026 BRT | Ensaio de domínio independente
+HEAD e45e66453461f949b70b3bdbb9cd080261f8c8d0 (código 022ca50)
+Node v24.24.0; sem servidor, DB ou dados reais.
+Executar da raiz do checkout com deps instaladas:
+node --import tsx --input-type=module - <<'JS'
+import * as f from './src/domain/finance.ts';
+const {computeShowFinancePosition,computeTeamFeeSummary,resolveShowReceiptAndTransferInputs,RATE_ONE_PERCENT}=f.default??f;
+const rec=(id,amountCents,team)=>({id,kind:'RECEIPT',amountCents,receivedAt:'2027-01-01',book:team==='nine'?'INTERNAL':'EXTERNAL',holderIsNineOrg:team==='nine',holderPersonId:null,holderTeamId:team,originShowId:'s',voided:false,attributions:null,signalEvidenceId:null,installmentId:null,splitGroupId:null,note:null});
+for(const team of ['external','nine']){
+ const nine=team==='nine';
+ const scope=nine?'INTERNAL':'EXTERNAL';
+ const facts=resolveShowReceiptAndTransferInputs({showId:'s',dealShowIds:['s'],showFinanceTeams:new Map([['s','nine']]),receiptInputs:[rec('old',200000n,'external'),rec('new',800000n,'nine')],signals:[],activeTransfers:[{fromTeamId:'external',toTeamId:'nine',showId:'s',amountCents:200000n,holderDivergent:false}],operatingTeamId:team,nineTeamId:'nine',effectiveScope:scope,payerIsNineOrg:nine,payerPersonId:null});
+ const st=computeShowFinancePosition({showId:'s',phase:'ACTIVE',confirmed:true,grossCents:1000000n,commercialComposition:'FEE',commercialFeeCents:1000000n,commercialLogisticsCents:0n,terms:{scope,payerIsNineOrg:nine,payerPersonId:null,payerName:team,holderIsNineOrg:nine,holderPersonId:null,holderName:team,feeUnits:0n,feeIsNineOrg:true,feePersonId:null,feeCreditorName:'Nine',feeCreditorDestination:null,feeCreditorDestinationType:null,feeSpecific:false,commissionUnits:10n*RATE_ONE_PERCENT,commissionPersonId:'seller',commissionCreditorName:'seller',commissionCreditorDestination:null,commissionCreditorDestinationType:null,commissionSpecific:false,compositionMode:null,baseFeeCents:null,logisticsBudgetCents:null,canceledTermsConfirmed:false,canceledFeeCents:null,canceledCommissionCents:null},careerRule:null,careerPayeeMeta:new Map(),costs:[],obligationPayments:[],...facts,teamFeeSummary:computeTeamFeeSummary(null,1000000n,[],false),operatingTeamId:team,isNineContext:nine});
+ console.log(JSON.stringify({team,attributed:st.netAttributedReceived,commission:st.commissionCents,result:st.resultCents,pendingTransfer:facts.pendingInboundTransferCents,issues:st.issues},(_,v)=>typeof v==='bigint'?v.toString():v));
+}
+JS
+
+Saída:
+{"team":"external","attributed":"200000","commission":"100000","result":"900000","pendingTransfer":"0","issues":["Recebimento individual ainda incompleto.","Configure a regra de participação de carreira (100%) do artista.","Falta pagar · seller (Comissão (10%))"]}
+{"team":"nine","attributed":"1000000","commission":"100000","result":"900000","pendingTransfer":"0","issues":["Configure a regra de participação de carreira (100%) do artista.","Falta pagar · seller (Comissão (10%))"]}
+
+Valores em centavos. Entradas de teste representam termos do titular anterior e padrão aplicável no novo contexto, não decisão de Produto de pagar duas comissões. O teste invoca os helpers, não reproduz a transação/fluxo HTTP nem efetiva pagamentos. Ver análise de chamadores em V87.
