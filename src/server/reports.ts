@@ -14,7 +14,7 @@ import {
   computeTeamFeeSummary,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
-  resolveShowFinanceTeamId, historicalBooks, commissionBooks, teamFeeDebtor,
+  resolveShowFinanceTeamId, economicScope, historicalBooks, commissionBooks, teamFeeDebtor,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -462,6 +462,7 @@ export async function getReportsPayload(
             economicTerms: {
               orderBy: [{ version: 'desc' }],
               select: {
+                createdAt: true,
                 teamId: true,
                 scope: true,
                 soldDate: true,
@@ -492,6 +493,7 @@ export async function getReportsPayload(
               select: {
                 id: true,
                 teamId: true,
+                recordedAt: true,
                 obligationKind: true,
                 obligationKey: true,
                 settlementType: true,
@@ -837,7 +839,8 @@ export async function getReportsPayload(
       const matchingPayments = s.obligationPayments.filter(
         p => p.obligationKind === 'COMMISSION' && (p.creditorPersonId === personId || p.recipientPersonId === personId),
       );
-      const teams = commissionBooks(s.economicTerms, matchingPayments, personId, deal.ownerPersonId, finTeamId);
+      const owner = economicScope(s, finTeamId, null).economicTeamId;
+      const teams = commissionBooks(s.economicTerms.filter(t => t.teamId === owner), matchingPayments, personId, deal.ownerPersonId, owner);
       for (const operatingTeamId of teams) {
         const isOperatingNine = operatingTeamId === nineTeamId;
         const termsForTeam = s.economicTerms.find(t => t.teamId === operatingTeamId) ?? null;
@@ -947,6 +950,7 @@ export async function getReportsPayload(
           : computeTeamFeeSummary(null, null, [], false);
 
         const pos = computeShowFinancePosition({
+          scope: economicScope(s, finTeamId, operatingTeamId), settlement: canonicalFacts.settlement,
           showId: s.id,
           phase: effPhase,
           confirmed: true,
@@ -1187,6 +1191,7 @@ export async function getReportsPayload(
         // Cálculo canônico completo via computeShowFinancePosition (mesma função e mesmos fatos do Financeiro!)
         const scopedOblPays = s.obligationPayments.filter(p => p.teamId === operatingTeamId);
         const pos = computeShowFinancePosition({
+          scope: economicScope(s, finTeamId, operatingTeamId), settlement: canonicalFacts.settlement,
           showId: s.id,
           phase: effPhase,
           confirmed: s.confirmedEvidenceId !== null,
@@ -1350,7 +1355,7 @@ export async function getReportsPayload(
           costsKnown: canSeeShowCostsData ? costsKnown : false,
           expensesDueCents: canSeeShowCostsData && (isAdmin || hasBookAccess || isProducer || showProdCap) ? expensesDue : null,
           careerKnown: !isProducer && !isSeller && (isAdmin || (isTeam && showFinCap) || isArtist) && pos.baseFeeCents !== null && !pos.canceledNeedsResolution,
-          sharesProvisionalCents: canSeeShowFinanceData ? pos.resultCents : null,
+          sharesProvisionalCents: canSeeShowFinanceData && pos.ownsEconomics ? pos.resultCents : null,
           closedDate: (canSeeShowFinanceData || isArtist) && latestClosure ? toCivilSaoPaulo(latestClosure.closedAt) : null,
           closedVersion: (canSeeShowFinanceData || isArtist) ? (latestClosure?.version ?? null) : null,
           closedReviewOpen: (canSeeShowFinanceData || isArtist) ? (latestClosure?.reviewOpen ?? false) : false,
@@ -1365,7 +1370,7 @@ export async function getReportsPayload(
           canOpenProduction: (isAdmin || isProducer || isTeam) && canOpenShowProduction(session.identity, activeTeamId, toProductionAuthShow({ ...s, deal }, today)),
           canOpenFinance: isAdmin || (hasFinanceRole && teamFinanceArtists.has(s.artistId) && showFinCap),
         };
-        if (operatingTeamId && (economicBooks.has(operatingTeamId) || (!economicBooks.size && operatingTeamId === finTeamId))) {
+        if (operatingTeamId && (economicBooks.has(operatingTeamId) || operatingTeamId === finTeamId)) {
           bookPositions.push({
             ...showInput,
             financeTeamId: operatingTeamId,

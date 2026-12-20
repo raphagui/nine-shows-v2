@@ -3,6 +3,7 @@ import { canAct } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { getHomeDashboard, getOwnCommercialHistory } from '@/server/commercial';
+import { Archive } from './archive';
 import { getOwnCommissionHistory } from '@/server/finance';
 import { listNotifications } from '@/server/notifications';
 import { formatDateBr, formatMoney, formatShowTiming, statusMeta } from './format';
@@ -200,14 +201,14 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
           <section className="panel inset stack" aria-label="Suas comissões preservadas">
             <h2>Suas comissões preservadas</h2>
             <p className="muted">Seus direitos e pagamentos próprios de comissão permanecem disponíveis para consulta.</p>
-            {ownCommissions.map(item => (
+            <Archive rows={ownCommissions.map(r => ({ label: [r.title, r.artistName, formatDateBr(r.commercialDate)].join(" "), due: r.dueCents, paid: r.paidCents }))}>{ownCommissions.map(item => (
               <div className="sub-card" key={item.teamId + item.showId}>
                 <strong>{item.artistName} · {item.title}</strong>
                 <small className="muted">
                   {formatDateBr(item.commercialDate)} · Devido: {formatMoney(item.dueCents)} · Pago: {formatMoney(item.paidCents)}
                 </small>
               </div>
-            ))}
+            ))}</Archive>
           </section>
         )}
       </div>
@@ -218,7 +219,7 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         <h2>Meus demonstrativos fechados</h2>
         <p className="muted">Acesse o PDF individual de cada apresentação já concluída no Financeiro.</p>
         <div className="stack">
-          {dashboard.artistStatements.map(st => (
+          <Archive rows={dashboard.artistStatements.map(r => ({ label: [r.showTitle, r.artistName, formatDateBr(r.commercialDate)].join(" ") }))}>{dashboard.artistStatements.map(st => (
             <div className="sub-card fin-line-row" key={st.closureId}>
               <div>
                 <strong>{st.showTitle} · Fechamento v{st.version}</strong>
@@ -232,7 +233,7 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
                 </a>
               )}
             </div>
-          ))}
+          ))}</Archive>
         </div>
       </section>
     )}
@@ -244,28 +245,28 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
           <section className="panel inset stack" aria-label="Seu histórico comercial próprio">
             <h2>Seu histórico comercial preservado</h2>
             <p className="muted">Mesmo sem equipe ativa no momento, suas negociações próprias permanecem registradas para consulta.</p>
-            {ownHistory.map(item => (
+            <Archive rows={ownHistory.map(item => ({ label: item.shows.map(s => [s.artistName, s.title, formatDateBr(s.commercialDate)].join(' ')).join(' ') }))}>{ownHistory.map(item => (
               <div className="sub-card" key={item.id}>
                 <strong>{item.shows.map(s => `${s.artistName} · ${s.title}`).join(' / ')}</strong>
                 <small className="muted">
                   {item.shows.map(s => `${formatDateBr(s.commercialDate)} (${s.confirmed ? 'Confirmado' : 'Em negociação'})`).join(' · ')}
                 </small>
               </div>
-            ))}
+            ))}</Archive>
           </section>
         )}
         {ownCommissions.length > 0 && (
           <section className="panel inset stack" aria-label="Suas comissões preservadas">
             <h2>Suas comissões preservadas</h2>
             <p className="muted">Seus direitos e pagamentos próprios de comissão permanecem disponíveis para consulta.</p>
-            {ownCommissions.map(item => (
+            <Archive rows={ownCommissions.map(r => ({ label: [r.title, r.artistName, formatDateBr(r.commercialDate)].join(" "), due: r.dueCents, paid: r.paidCents }))}>{ownCommissions.map(item => (
               <div className="sub-card" key={item.teamId + item.showId}>
                 <strong>{item.artistName} · {item.title}</strong>
                 <small className="muted">
                   {formatDateBr(item.commercialDate)} · Devido: {formatMoney(item.dueCents)} · Pago: {formatMoney(item.paidCents)}
                 </small>
               </div>
-            ))}
+            ))}</Archive>
           </section>
         )}
       </div>

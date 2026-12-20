@@ -1839,10 +1839,10 @@ function buildCoreMetrics(
     venueName: s.venueName,
     href: s.closedDocumentId ? `/api/foundation/documents/${s.closedDocumentId}` : showHref(s, 'finance'),
   }));
-  const sharesProvEntries: ReportEntry[] = soldActive
-    .filter(s => s.closedDate === null || s.closedReviewOpen)
+  const sharesProvEntries: ReportEntry[] = confirmedBooks
+    .filter(s => s.effectivePhase !== 'CANCELED' && (s.closedDate === null || s.closedReviewOpen) && s.sharesProvisionalCents !== null)
     .map(s => ({
-      id: `sharepr:${s.id}`,
+      id: `sharepr:${s.id}:${s.financeTeamId}`,
       showId: s.id,
       dealId: s.dealId,
       label: `${s.artistName} · ${s.title}`,

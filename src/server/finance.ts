@@ -22,7 +22,7 @@ import {
   RATE_SCALE,
   resolveActiveCareerRule,
   resolveShowEconomicRuleDate,
-  resolveShowFinanceTeamId, historicalBooks, commissionBooks, teamFeeDebtor,
+  resolveShowFinanceTeamId, economicScope, historicalBooks, commissionBooks, teamFeeDebtor,
   resolveShowReceiptAndTransferInputs,
   type CareerRuleSnapshot,
   type CareerShareRuleItem,
@@ -394,6 +394,12 @@ function assertReceiptAuthority(
   }
 }
 
+// No institucional, a ficha acompanha o responsável financeiro explícito.
+// O seletor de ambiente conserva o acesso ADMIN aos outros livros.
+function financeBook(session: Session, show: FullFinanceShow) {
+  return session.teamId ?? resolveShowFinanceTeamId(show) ?? resolveOperatingTeamId(session, show);
+}
+
 function obligationBooks(full: FullFinanceShow) {
   return new Set([...full.economicTerms, ...full.financialClosures, ...full.obligationPayments].map(row => row.teamId));
 }
@@ -494,6 +500,7 @@ async function computeShowContextState(
   });
 
   // Termos econômicos vigentes na equipe operadora (PF-C09: inicialização natural sem saveTerms manual!)
+  const scope = economicScope(show, resolveShowFinanceTeamId(show), operatingTeamId);
   const latestTerms = show.economicTerms.find(t => t.teamId === operatingTeamId) ?? null;
   const firstSignal = signals.find(s => s.scopeShowIds.includes(show.id));
   const soldDate = resolveShowEconomicRuleDate({
@@ -512,7 +519,8 @@ async function computeShowContextState(
     latestTerms?.explicitRule ? latestTerms.careerRuleId : null,
   );
 
-  const defaultScope = show.financeMode;
+  const defaultScope = resolveShowFinanceTeamId(show) !== operatingTeamId
+    ? (isNineContext ? 'INTERNAL' : 'EXTERNAL') : show.financeMode;
   const effectiveScope: ProductionMode = latestTerms?.scope ?? defaultScope;
   const payerIsNineOrg = latestTerms ? latestTerms.payerIsNineOrg : isNineContext && !careerRule?.defaultPayerPersonId;
   const payerPersonId = latestTerms
@@ -571,7 +579,7 @@ async function computeShowContextState(
   const isMixedMultiTeamDeal = isSharedDeal && distinctFinanceTeams.size > 1;
   const activeTransfers = deal.teamTransfers.filter(t => t.voidedAt === null);
   const {
-    attributedReceipts,
+    settlement, attributedReceipts,
     refundedForShowCents,
     finesReceivedForShowCents,
     finesPaidForShowCents,
@@ -675,6 +683,7 @@ async function computeShowContextState(
   const scopedObligationPayments = show.obligationPayments.filter(p => p.teamId === operatingTeamId);
 
   const position = computeShowFinancePosition({
+    scope, settlement,
     showId: show.id,
     phase: effectivePhase,
     confirmed: show.confirmedEvidenceId !== null,
@@ -771,7 +780,7 @@ async function computeShowContextState(
     feeCreditorName: feeIsNineOrg ? 'Nine Shows' : (feePerson?.name ?? 'Nine Shows'),
     commissionPersonId,
     commissionCreditorName: commPerson?.name ?? deal.owner.name,
-    receiptAccount,
+    receiptAccount, scope, settlement,
     attributedReceipts,
     refundedForShowCents,
     finesReceivedForShowCents,
@@ -977,7 +986,7 @@ export async function listFinanceShows(
 
   const people = new Map<string, PaymentPerson>();
   for await (const full of financeShowsInOrder(tx, authorizedIds)) {
-    const operatingTeamId = resolveOperatingTeamId(session, full);
+    const operatingTeamId = financeBook(session, full);
 
     const managedTeam = resolveShowFinanceTeamId(full);
     const books = historicalBooks(full, full.deal);
@@ -997,7 +1006,7 @@ export async function listFinanceShows(
         totalToPayCents += due;
         if (current && st.position.grossCents !== null) totalContractedCents += st.position.grossCents;
         else if (current) hasUnknownContracted = true;
-        totalReceivedCents += st.position.netAttributedReceived;
+        totalReceivedCents += st.settlement.custody;
         if (current && st.position.grossCents !== null && st.position.grossCents > st.position.netAttributedReceived) {
           totalRemainingToReceiveCents += st.position.grossCents - st.position.netAttributedReceived;
         }
@@ -1042,7 +1051,7 @@ export async function listFinanceShows(
       phase: st.effectivePhase,
       scope: st.effectiveScope,
       grossCents: serializeBigInt(st.position.grossCents),
-      receivedCents: st.position.netAttributedReceived.toString(),
+      receivedCents: st.settlement.custody.toString(),
       toPayCents: isExternalOnlyInNine ? null : due.toString(),
       resultCents: hasSettlement ? serializeBigInt(st.position.resultCents) : null,
       negativeResult: hasSettlement && st.position.negativeResult,
@@ -1093,9 +1102,9 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
   if (!canOpenShowFinance(session.identity, session.teamId, authShow, books)) return null;
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
-  const canEdit = canEditShowFinance(session.identity, session.teamId, authShow);
+  const canEdit = !!resolveShowFinanceTeamId(full) && canEditShowFinance(session.identity, session.teamId, authShow);
   const canSettle = canEdit || canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full));
   const canReconcile = canEditShowFinance(session.identity, session.teamId, authShow, books);
 
@@ -1204,8 +1213,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     take: 300,
   });
 
-  const custodianTeams = canEdit ? [...new Set(st.attributedReceipts.flatMap(r =>
-    r.holderTeamId && r.holderTeamId !== operatingTeamId ? [r.holderTeamId] : []))] : [];
+  const custodianTeams = canEdit ? st.settlement.pendingTeams : [];
   const allowedTeamIdsForUi = new Set<string>([operatingTeamId, full.deal.teamId]);
   if (full.financeTeamId) allowedTeamIdsForUi.add(full.financeTeamId);
   for (const id of custodianTeams) allowedTeamIdsForUi.add(id);
@@ -1260,6 +1268,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
     isNineContext: st.isNineContext,
     isExternalManaged: st.isExternalManaged,
     canEdit, canReconcile, canSettle, custodianTeams,
+    ownsEconomics: st.scope.ownsEconomics,
     canManageTeamFeeRule: session.identity.nineAdmin,
     canReviewTeamFeeEntry: canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId),
     canManageCareerRule: canManageArtistCareerRule(session.identity, session.teamId, full.artistId),
@@ -1328,6 +1337,8 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       sharesCount: r.shares.length,
     })),
     receiptsSummary: {
+      custodyCents: st.settlement.custody.toString(),
+      outgoingCents: st.settlement.outgoing.toString(),
       grossReceivedCents: canViewAllShows ? st.receiptAccount.grossReceivedCents.toString() : null,
       refundedCents: canViewAllShows ? st.receiptAccount.refundedCents.toString() : null,
       unlinkedRefundedCents: canViewAllShows ? st.receiptAccount.unlinkedRefundedCents.toString() : null,
@@ -1714,7 +1725,6 @@ export async function listArtistStatements(tx: Tx, session: Session) {
       artistDocument: { select: { id: true, originalName: true, byteSize: true, sha256: true } },
     },
     orderBy: [{ closedAt: 'desc' }, { id: 'desc' }],
-    take: 100,
   });
 
   return closures
@@ -1765,7 +1775,6 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
     },
     select: { shows: { select: { id: true, confirmedEvidenceId: true }, orderBy: { id: 'asc' } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: 100,
   });
 
   const nineTeamId = await resolveNineTeamId(tx);
@@ -1776,8 +1785,9 @@ export async function getOwnCommissionHistory(tx: Tx, session: Session) {
       const s = full;
       const payments = full.obligationPayments.filter(p => p.obligationKind === 'COMMISSION' &&
         !p.voidedAt && (p.creditorPersonId === personId || p.recipientPersonId === personId));
-      const candidateTeams = commissionBooks(full.economicTerms, payments, personId,
-        deal.ownerPersonId, resolveShowFinanceTeamId(full));
+      const owner = economicScope(full, resolveShowFinanceTeamId(full), null).economicTeamId;
+      const candidateTeams = commissionBooks(full.economicTerms.filter(t => t.teamId === owner), payments, personId,
+        deal.ownerPersonId, owner);
 
       for (const teamId of candidateTeams) {
         const st = await computeShowContextState(tx, full, teamId, nineTeamId);
@@ -1981,7 +1991,7 @@ export async function saveDealShowPrices(
   }
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -2112,13 +2122,14 @@ export async function saveShowEconomicTerms(
   if (!full) throw missing();
   const today = todaySaoPaulo();
   const authShow = toProductionAuthShow(full, today);
-  if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
+  if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
+  if (!resolveShowFinanceTeamId(full) && !st.latestTerms) throw forbidden();
   let soldDate = st.soldDate;
   let feeUnits = st.position.feeUnits;
   let commissionUnits = st.position.commissionUnits;
@@ -2196,6 +2207,9 @@ export async function saveShowEconomicTerms(
   }
 
   const nextVersion = (st.latestTerms?.version ?? 0) + 1;
+  if (!st.scope.ownsEconomics && (feeUnits || commissionUnits || canceledCommissionCents || canceledFeeCents)) {
+    throw new Problem(409, 'A remuneração desta venda pertence à equipe de origem. Confira as condições naquele ambiente.');
+  }
   const created = await tx.showEconomicTerms.create({
     data: {
       showId: full.id,
@@ -2268,7 +2282,7 @@ export async function saveDealReceipt(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, cmd.receiptId ? historicalBooks(full, full.deal) : undefined)) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -2480,7 +2494,7 @@ export async function markInstallmentReceived(
   if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -2527,7 +2541,7 @@ export async function voidDealReceipt(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -2609,7 +2623,7 @@ export async function attributeDealReceipt(
   if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -2715,7 +2729,7 @@ export async function reviewSignalConference(
   if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -2909,7 +2923,7 @@ export async function saveDealTeamTransfer(
   if (!canEditShowFinance(session.identity, session.teamId, authShow)) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -3066,7 +3080,7 @@ export async function voidDealTeamTransfer(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -3114,7 +3128,7 @@ export async function recordObligationPayment(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -3137,6 +3151,9 @@ export async function recordObligationPayment(
   if (!amountCents || amountCents <= 0n) throw new Problem(422, 'Informe um valor maior que zero.');
   if (!paidAt) throw new Problem(422, 'Informe a data real do pagamento.');
 
+  if (st.scope.conflictingTerms) {
+    throw new Problem(409, 'Confira as condições de remuneração registradas em mais de uma equipe antes da baixa.');
+  }
   const line = st.position.lines.find(l => l.key === cmd.obligationKey && l.kind === cmd.obligationKind);
   const ownFeeMode = Boolean(cmd.ownFeeSettlement || (line?.ownFee && cmd.obligationKind === 'FEE'));
 
@@ -3344,7 +3361,7 @@ export async function markObligationPaid(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -3356,6 +3373,9 @@ export async function markObligationPaid(
     }
   }
 
+  if (st.scope.conflictingTerms) {
+    throw new Problem(409, 'Confira as condições de remuneração registradas em mais de uma equipe antes da baixa.');
+  }
   const line = st.position.lines.find(l => l.key === cmd.obligationKey && l.kind === cmd.obligationKind);
   if (!line || !line.directQuote || line.directQuote !== cmd.quote || line.remainingCents <= 0n) {
     throw new Problem(409, 'O saldo ou destino desta obrigação mudou. Atualize a tela antes de marcar como pago.');
@@ -3394,7 +3414,7 @@ export async function voidObligationPayment(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
   assertNotClosed(st);
 
@@ -3724,7 +3744,7 @@ export async function closeShowFinancial(
   if (!canEditShowFinance(session.identity, session.teamId, authShow, obligationBooks(full))) throw forbidden();
 
   const nineTeamId = await resolveNineTeamId(tx);
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const st = await computeShowContextState(tx, full, operatingTeamId, nineTeamId);
 
   if (cmd.requestId) {
@@ -3783,6 +3803,11 @@ export async function closeShowFinancial(
 
   const pdfBytes = buildArtistStatementPdf({
     closureId,
+    ownsEconomics: st.scope.ownsEconomics,
+    custodyCents: st.settlement.custody,
+    outgoingCents: st.settlement.outgoing,
+    inboundCents: st.inboundValidCents,
+    otherCostsCents: st.scope.otherCostsCents,
     showId: full.id,
     version,
     closedAtIso: closedAt.toISOString(),
@@ -3871,6 +3896,11 @@ export async function closeShowFinancial(
         artistShareUnits: ownShareLine?.units ?? null,
         artistDocumentId: doc.id,
         snapshot: {
+          economicTeamId: st.scope.economicTeamId,
+          custodyCents: st.settlement.custody.toString(),
+          outgoingCents: st.settlement.outgoing.toString(),
+          inboundCents: st.inboundValidCents.toString(),
+          otherCostsCents: st.scope.otherCostsCents.toString(),
           version,
           showTitle: full.title,
           artistName: full.artist.name,
@@ -3927,7 +3957,7 @@ export async function openShowFinancialReview(
   const authShow = toProductionAuthShow(full, today);
   if (!canEditShowFinance(session.identity, session.teamId, authShow, historicalBooks(full, full.deal))) throw forbidden();
 
-  const operatingTeamId = resolveOperatingTeamId(session, full);
+  const operatingTeamId = financeBook(session, full);
   const latest = full.financialClosures.find(c => c.teamId === operatingTeamId);
   if (!latest) throw new Problem(404, 'Este Show ainda não possui fechamento financeiro registrado.');
   if (latest.reviewOpen) return { id: latest.id, version: latest.version, reviewOpen: true };

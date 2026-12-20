@@ -22,6 +22,7 @@ type ActiveModal =
   | { kind: 'transfer' }
   | { kind: 'teamFeeRule' }
   | { kind: 'teamFeeEntry' }
+  | { kind: 'voidPayment'; paymentId: string; label: string }
   | { kind: 'openReview' };
 
 const COST_CAT_LABELS: Record<string, string> = {
@@ -530,6 +531,10 @@ export function FinanceDetail({
           ? 'Recebimento da Taxa Nine Shows registrado e confirmado.'
           : 'Pagamento da Taxa Nine Shows informado para conferência da Nine.',
       );
+    } else if (modal.kind === 'voidPayment') {
+      await runAction('finance.obligation.payment.void', {
+        showId: detail.id, paymentId: modal.paymentId, reason: fReason, onlyWrongRecord: true,
+      }, 'Registro desfeito. Confira o saldo antes de registrar a correção.');
     } else if (modal.kind === 'openReview') {
       await runAction(
         'finance.show.review.open',
@@ -746,6 +751,9 @@ export function FinanceDetail({
             {detail.receiptsSummary.netReceivedCents !== null ? `Acordo: ${formatMoney(detail.receiptsSummary.netReceivedCents)}` : 'Valor global restrito'}
             {detail.receiptsSummary.refundedCents && detail.receiptsSummary.refundedCents !== '0' ? ` · Dev. ${formatMoney(detail.receiptsSummary.refundedCents)}` : ''}
           </span>
+          {(detail.transfers.length > 0 || detail.custodianTeams.length > 0) && (
+            <span className="fin-metric-sub">Custódia após repasses: {formatMoney(detail.receiptsSummary.custodyCents)}</span>
+          )}
           {detail.receiptsSummary.dealRemainingCents !== null && <span className="fin-metric-sub"><strong className="fin-restante-label">Falta receber (acordo):</strong> {formatMoney(detail.receiptsSummary.dealRemainingCents)}</span>}
         </div>
         <div className="fin-metric">
@@ -760,6 +768,7 @@ export function FinanceDetail({
         </div>
       </section>
 
+      {!detail.ownsEconomics ? <p className="notice">Comissão, Fee e resultado permanecem na equipe de origem. Confira aqui o caixa e os pagamentos da sua equipe.</p> :
       <section className="panel inset fin-result-summary" aria-label="Resultado da carreira e composição financeira">
         <div className="fin-result-main">
           <small>Resultado da carreira</small>
@@ -780,7 +789,7 @@ export function FinanceDetail({
             </div>)}
           </dl>
         </div>
-      </section>
+      </section>}
 
       <div className="fin-desk-grid">
         {/* COLUNA PRINCIPAL */}
@@ -1082,7 +1091,7 @@ export function FinanceDetail({
                 <h2>Fee, comissão e divisão da carreira</h2>
                 <p className="muted">Registre os valores já pagos ou acertados.</p>
               </div>
-              {editableOpen && (
+              {detail.ownsEconomics && detail.canSettle && !detail.isClosed && (
                 <button type="button" className="button quiet small" onClick={() => openModal({ kind: 'terms' })}>
                   Editar condições econômicas
                 </button>
@@ -1118,6 +1127,19 @@ export function FinanceDetail({
                           {line.ownFee ? 'Acertado' : 'Pago'}: <strong>{formatMoney(line.paidCents)}</strong> · Falta:{' '}
                           <strong>{formatMoney(line.remainingCents)}</strong>
                         </small>
+                        {line.payments.length > 0 && <details>
+                          <summary>Histórico de pagamentos</summary>
+                          {line.payments.map(payment => <div className="row-actions" key={payment.id}>
+                            <small>{formatDateBr(payment.paidAt)} · {formatMoney(payment.amountCents)}
+                              {payment.voided && ' · Desfeito · ' + payment.voidedReason}
+                            </small>
+                            {detail.canSettle && !detail.isClosed && !payment.voided && !payment.divergence &&
+                              <button type="button" className="button quiet small" onClick={() => openModal({
+                                kind: 'voidPayment', paymentId: payment.id,
+                                label: line.label + ' · ' + formatMoney(payment.amountCents),
+                              })}>Desfazer registro</button>}
+                          </div>)}
+                        </details>}
                         {line.destination && (
                           <div className="row-actions">
                             <code className="pix-code">{line.destination}</code>
@@ -1164,7 +1186,7 @@ export function FinanceDetail({
               </div>
             ) : (
               <p className="muted">
-                Configure cachê original, percentuais aplicáveis ou regra de carreira do artista para calcular as obrigações.
+                {detail.ownsEconomics ? 'Configure cachê original, percentuais aplicáveis ou regra de carreira do artista para calcular as obrigações.' : 'Nenhuma obrigação de carreira nesta equipe.'}
               </p>
             )}
           </section>
@@ -1260,6 +1282,7 @@ export function FinanceDetail({
                 {modal.kind === 'transfer' && 'Registrar repasse real entre equipes'}
                 {modal.kind === 'teamFeeRule' && 'Configurar Taxa Nine Shows (ADMIN Nine)'}
                 {modal.kind === 'teamFeeEntry' && 'Registrar pagamento da Taxa Nine Shows'}
+                {modal.kind === 'voidPayment' && 'Desfazer registro incorreto'}
                 {modal.kind === 'openReview' && 'Abrir revisão contextual pós-fechamento'}
               </h2>
               <button type="button" className="button quiet small" onClick={requestClose}>
@@ -1625,6 +1648,13 @@ export function FinanceDetail({
               </>
             )}
 
+            {modal.kind === 'voidPayment' && <>
+              <p>{modal.label}</p>
+              <label>Motivo da correção
+                <textarea value={fReason} onChange={e => setFReason(e.target.value)} required maxLength={240} autoFocus />
+              </label>
+              <label><input type="checkbox" required /> Só o registro está incorreto. O dinheiro não foi devolvido.</label>
+            </>}
             {modal.kind === 'openReview' && (
               <label>
                 Motivo da revisão contextual pós-fechamento

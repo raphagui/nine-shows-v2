@@ -630,7 +630,45 @@ export type ObligationPaymentInput = Readonly<{
   voided: boolean;
 }>;
 
+// S37. A troca de gestão muda a cobrança, mas não reabre a venda.
+// Só fatos econômicos fixam a origem. Receber um sinal ou pagar um custo
+// por conta do Show, isoladamente, não cria comissão ou participação.
+export function economicScope(show: {
+  economicTerms: readonly { teamId: string; createdAt: Date; feeUnits?: bigint | null; commissionUnits?: bigint | null }[];
+  obligationPayments: readonly { teamId: string; recordedAt: Date }[];
+  financialClosures: readonly { teamId: string; closedAt: Date; snapshot: unknown }[];
+  productionEntries: readonly { ownerTeamId: string; amountCents: bigint | null; costCategory: string; removedAt?: Date | null }[];
+}, current: string | null, team: string | null) {
+  const facts = [
+    ...show.economicTerms.map(t => ({ team: t.teamId, date: t.createdAt })),
+    ...show.obligationPayments.map(t => ({ team: t.teamId, date: t.recordedAt })),
+    ...show.financialClosures.map(t => {
+      const saved = (t.snapshot as { economicTeamId?: string } | null)?.economicTeamId;
+      return { team: saved ?? t.teamId, date: t.closedAt };
+    }),
+  ].sort((a,b) => a.date.getTime() - b.date.getTime());
+  const economicTeamId = facts[0]?.team ?? current;
+  const ownsEconomics = team !== null && team === economicTeamId;
+  // Termos em ordem de versão decrescente. Não liquidar automaticamente
+  // remunerações concorrentes do legado sem uma contrapartida definida.
+  const latest = new Map([...show.economicTerms].reverse().map(t => [t.teamId, t]));
+  const conflictingTerms = [...latest.values()].some(t =>
+    t.teamId !== economicTeamId && (t.feeUnits || t.commissionUnits));
+  const others = ownsEconomics ? show.productionEntries.filter(e =>
+    e.ownerTeamId !== team && !e.removedAt && e.costCategory !== 'EXTERNAL_CLIENT') : [];
+  return {
+    economicTeamId, ownsEconomics, conflictingTerms,
+    otherCostsCents: others.reduce((sum, e) => sum + (e.amountCents ?? 0n), 0n),
+    otherCostUnknown: others.some(e => e.amountCents === null),
+  };
+}
+
 export type ShowEconomicInput = Readonly<{
+  scope?: ReturnType<typeof economicScope>;
+  settlement?: {
+    contractNet: bigint; fines: bigint; outgoing: bigint; custody: bigint;
+    localAdjustments: bigint; commonPending: boolean; pendingTeams: string[];
+  };
   showId: string;
   phase: FinanceShowPhase;
   confirmed: boolean;
@@ -779,6 +817,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
   payerIsNineOrg: boolean;
   payerPersonId: string | null;
 }): {
+  settlement: NonNullable<ShowEconomicInput['settlement']>;
   attributedReceipts: ShowAttributedReceiptInput[];
   refundedForShowCents: bigint;
   finesReceivedForShowCents: bigint;
@@ -793,6 +832,7 @@ export function resolveShowReceiptAndTransferInputs(input: {
   const isSharedDeal = input.dealShowIds.length > 1;
   const managing = input.showFinanceTeams.get(input.showId) === input.operatingTeamId;
 
+  let localAdjustments = 0n;
   const receiptIssues: string[] = [];
   const attributedReceipts: ShowAttributedReceiptInput[] = [];
   let refundedForShowCents = 0n;
@@ -824,6 +864,9 @@ export function resolveShowReceiptAndTransferInputs(input: {
         amountForShow = r.originShowId === input.showId ? r.amountCents : 0n;
       } else {
         receiptIssues.push('Há devolução ou multa do pacote com atribuição pendente entre as apresentações.');
+      }
+      if (custodianTeam === input.operatingTeamId) {
+        localAdjustments += r.kind === 'FINE_RECEIVED' ? amountForShow : -amountForShow;
       }
       if (r.kind === 'REFUND') {
         refundedForShowCents += amountForShow;
@@ -920,16 +963,49 @@ export function resolveShowReceiptAndTransferInputs(input: {
   // O repasse de uma equipe não quita a custódia de outra.
   let externalHeldForThisShowCents = 0n;
   let pendingInboundTransferCents = 0n;
-  for (const [teamId, held] of custody) {
-    if (held <= 0n) continue;
-    externalHeldForThisShowCents += held;
-    const repassed = inboundToOperating.reduce((sum, t) =>
-      !t.holderDivergent && t.fromTeamId === teamId ? sum + t.amountCents : sum, 0n);
-    if (held > repassed) pendingInboundTransferCents += held - repassed;
+  const pendingTeams: string[] = [];
+  if (managing) {
+    // Uma segunda troca de gestão não desfaz o repasse anterior.
+    for (const t of input.activeTransfers) {
+      if (t.holderDivergent || (t.showId ? t.showId !== input.showId : isSharedDeal)) continue;
+      if (t.toTeamId !== input.operatingTeamId) {
+        custody.set(t.toTeamId, (custody.get(t.toTeamId) ?? 0n) + t.amountCents);
+      }
+    }
+    for (const [teamId, held] of custody) {
+      if (held <= 0n) continue;
+      externalHeldForThisShowCents += held;
+      const repassed = input.activeTransfers.reduce((sum, t) =>
+        !t.holderDivergent && t.fromTeamId === teamId &&
+        (t.showId === input.showId || (!t.showId && !isSharedDeal)) ? sum + t.amountCents : sum, 0n);
+      if (held > repassed) {
+        pendingInboundTransferCents += held - repassed;
+        pendingTeams.push(teamId);
+      }
+    }
   }
 
+  const outgoing = input.activeTransfers.reduce((sum, t) =>
+    t.fromTeamId === input.operatingTeamId && (t.showId === input.showId || (!t.showId && !isSharedDeal))
+      ? sum + t.amountCents : sum, 0n);
+  const custodyNet = attributedReceipts.reduce((sum, r) =>
+    r.holderTeamId === input.operatingTeamId ? sum + r.amountCents : sum, localAdjustments);
+  const current = input.showFinanceTeams.get(input.showId);
+  // A consulta histórica conserva só as próprias linhas, compartilhando
+  // a condição de quitação da apresentação, sem copiar recibos de terceiros.
+  const shared = !managing && current ? resolveShowReceiptAndTransferInputs({
+    ...input, operatingTeamId: current,
+  }).settlement : null;
+  const settlement = {
+    contractNet: shared?.contractNet ?? attributedReceipts.reduce((sum,r) => sum + r.amountCents, -refundedForShowCents),
+    fines: shared?.fines ?? (finesReceivedForShowCents - finesPaidForShowCents),
+    pendingTeams, outgoing, localAdjustments, custody: custodyNet + inboundTransferToShowCents - outgoing,
+    commonPending: shared?.commonPending ?? (pendingInboundTransferCents > 0n || divergentInboundTransferCents > 0n ||
+      input.signals.some(s => s.scopeShowIds.includes(input.showId) && (s.status === 'PENDING' || s.incoherent))),
+  };
+
   return {
-    attributedReceipts,
+    settlement, attributedReceipts,
     refundedForShowCents,
     finesReceivedForShowCents,
     finesPaidForShowCents,
@@ -948,11 +1024,13 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
   // Recebimentos atribuídos líquidos
   const rawAttributedReceived = input.attributedReceipts.reduce((acc, r) => acc + r.amountCents, 0n);
   const netAttributedReceived = rawAttributedReceived - input.refundedForShowCents;
+  const ownsEconomics = input.scope?.ownsEconomics ?? true;
+  const contractNet = input.settlement?.contractNet ?? netAttributedReceived;
   const activeCosts = input.costs.filter(c => !c.removed && c.costCategory !== 'EXTERNAL_CLIENT');
   const activeObPays = input.obligationPayments.filter(p => !p.voided);
   const isCanceledFullyRefunded =
     isCanceled &&
-    netAttributedReceived <= 0n &&
+    contractNet <= 0n &&
     input.finesReceivedForShowCents === 0n;
   const canceledNoMovement =
     isCanceled &&
@@ -963,12 +1041,12 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     activeCosts.length === 0 &&
     activeObPays.length === 0;
   const canceledNeedsResolution =
-    isCanceled &&
+    ownsEconomics && isCanceled &&
     !canceledNoMovement &&
     !isCanceledFullyRefunded &&
     !terms.canceledTermsConfirmed;
   const effectiveGrossForResult = isCanceled
-    ? netAttributedReceived + input.finesReceivedForShowCents - input.finesPaidForShowCents
+    ? contractNet + (input.settlement?.fines ?? (input.finesReceivedForShowCents - input.finesPaidForShowCents))
     : grossCents;
 
   // 1) Cachê original & Verba logística protegida (D04 / PF-H12 / S42-S44 / ADV17)
@@ -1071,6 +1149,13 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     commissionCents = baseFeeCents !== null ? percentOfCents(baseFeeCents, commissionUnits) : 0n;
   }
 
+  if (!ownsEconomics) {
+    feeUnits = 0n;
+    commissionUnits = 0n;
+    feeCents = 0n;
+    commissionCents = 0n;
+  }
+
   // Taxa Nine Shows devida pela equipe externa quando operando seu próprio financeiro
   const externalTeamFeeDeducted =
     !input.isNineContext &&
@@ -1081,16 +1166,16 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
       : 0n;
 
   // 4) Resultado da carreira (D04/PF-H12/RF-04/ADV17): diferença logística entra EXATAMENTE UMA VEZ!
-  const resultCents =
+  const resultCents = !ownsEconomics ? 0n :
     effectiveGrossForResult !== null && baseFeeCents !== null
-      ? effectiveGrossForResult - totalCostCents - feeCents - commissionCents - externalTeamFeeDeducted
+      ? effectiveGrossForResult - totalCostCents - (input.scope?.otherCostsCents ?? 0n) - feeCents - commissionCents - (input.teamFeeSummary.dueCents ?? 0n)
       : null;
 
   const negativeResult = resultCents !== null && resultCents < 0n;
 
   // 5) Divisão da carreira (100% determinística por maior resto; zero se resultado <= 0 ou cancelado sem resolução!)
   const careerShares: CareerShareResult[] =
-    resultCents !== null && !canceledNeedsResolution && input.careerRule && input.careerRule.shares.length > 0
+    ownsEconomics && resultCents !== null && !canceledNeedsResolution && input.careerRule && input.careerRule.shares.length > 0
       ? exactShares(resultCents, input.careerRule.shares)
       : [];
 
@@ -1127,7 +1212,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
 
   const internalHolderReceivedCents =
     terms.scope === 'INTERNAL' && sameHolderAndPayer
-      ? directHolderReceivedCents + input.inboundTransferToShowCents - input.refundedForShowCents - input.finesPaidForShowCents + input.finesReceivedForShowCents
+      ? directHolderReceivedCents + input.inboundTransferToShowCents - (input.settlement?.outgoing ?? 0n) + (input.settlement?.localAdjustments ?? (-input.refundedForShowCents - input.finesPaidForShowCents + input.finesReceivedForShowCents))
       : 0n;
 
   const availableCashBeforeOwnFee =
@@ -1300,14 +1385,14 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
   if (!isCanceled) {
     if (grossCents === null) {
       issues.push('Defina o valor individual desta apresentação antes de fechar.');
-    } else if (netAttributedReceived !== grossCents) {
+    } else if (contractNet !== grossCents) {
       issues.push(
-        netAttributedReceived > grossCents
+        contractNet > grossCents
           ? 'Recebimento atribuído excede o valor individual do Show.'
           : 'Recebimento individual ainda incompleto.',
       );
     }
-    if (grossCents !== null && baseFeeCents === null) {
+    if (ownsEconomics && grossCents !== null && baseFeeCents === null) {
       issues.push('Defina cachê original e verba logística antes do fechamento.');
     }
     if (
@@ -1331,7 +1416,14 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
       issues.push(`Custo pendente · ${c.name}`);
     }
   }
-  if (!isCanceledFullyRefunded && (!isCanceled || (resultCents !== null && resultCents > 0n))) {
+  if (input.scope?.conflictingTerms) {
+    issues.push('Existem condições de remuneração registradas em mais de uma equipe. Confira a origem antes de fechar.');
+  }
+  if (input.scope?.otherCostUnknown) issues.push('Há custos da apresentação ainda sem valor.');
+  if (input.settlement?.commonPending && !input.pendingInboundTransferCents && !input.divergentInboundTransferCents) {
+    issues.push('Há sinal ou repasse da apresentação a conferir.');
+  }
+  if (ownsEconomics && !isCanceledFullyRefunded && (!isCanceled || (resultCents !== null && resultCents > 0n))) {
     if (!input.careerRule) {
       issues.push('Configure a regra de participação de carreira (100%) do artista.');
     } else if (!input.careerRule.artistPayeePersonId) {
@@ -1393,6 +1485,7 @@ export function computeShowFinancePosition(input: ShowEconomicInput) {
     isCanceled,
     isCanceledFullyRefunded,
     canceledNoMovement,
+    ownsEconomics, contractNet,
     canceledNeedsResolution,
     effectiveGrossForResult,
     grossCents,

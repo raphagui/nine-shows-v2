@@ -276,3 +276,186 @@ test('V84 · venda, sinal conferido, cancelamento e devolução parcial por inte
     await shot(finance, 'V84-retencao-390.png');
   } finally { await browser.close(); }
 });
+
+test('V88 S37 · venda única, duas custódias, comissão na origem, v1/v2 e D07', {timeout:150000}, async () => {
+  const {artist, key, workspace} = await import('../scripts/fixture-ids.mjs');
+  const browser = await openBrowser();
+  const admin = await browser.newPage();
+  const get = async (p,path) => {
+    const res = await p.request.get(origin + '/api/foundation/' + path);
+    assert.equal(res.status(),200,path);
+    return res.json();
+  };
+  const configure = async payload => {
+    const res = await admin.request.post(origin + '/api/foundation/command', {
+      headers:{origin}, data:{context:null,...payload},
+    });
+    assert.equal(res.status(),200, payload.action);
+  };
+  const membership = async (active,artistIds) => {
+    const p = await get(admin,'people/' + key(107));
+    const prev = p.memberships.find(m=>m.teamId === workspace.external && m.role === 'FINANCE');
+    await configure({action:'membership.set',personId:key(107),teamId:workspace.external,role:'FINANCE',
+      active,artistIds,expectedRevision:prev?.revision ?? null,reason:'Laboratório S37'});
+  };
+  const button = (p,name) => p.getByRole('button',{name,exact:typeof name==='string'}).first();
+  const dialog = p => p.locator('dialog[open]');
+  const confirm = async p => {
+    await button(dialog(p),'Confirmar').click();
+    await dialog(p).waitFor({state:'detached'});
+  };
+  const pages = [];
+  let configured = false;
+  try {
+    await signIn(admin,'admin');
+    await configure({action:'artist.link',teamId:workspace.external,artistId:artist.nine});
+    await membership(true,[artist.nine]);
+    configured = true;
+    for (const role of ['vendedor','externo','financeiro']) {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(12000);
+      await signIn(page,role);
+      pages.push(page);
+    }
+    const [seller,external,nine] = pages;
+    const title = 'Virada de Gestão ' + randomUUID().slice(0,7);
+    await newShow(seller,{title,date:'2028-08-12',time:'21:00',price:'10000,00'});
+    const id = await signalAndAssign(seller,admin,title,'2000,00','2027-10-01');
+    const detail = p => get(p,'finance/'+id);
+    const assign = async team => {
+      await button(admin,'Alterar financeiro').click();
+      await dialog(admin).getByLabel('Equipe responsável pelo financeiro').selectOption('team:'+team);
+      await button(dialog(admin),'Salvar responsabilidade').click();
+      await dialog(admin).waitFor({state:'detached'});
+    };
+    const open = async p => {
+      await p.getByRole('navigation',{name:'Navegação principal'}).getByRole('link',{name:'Financeiro',exact:true}).click();
+      await p.locator('a[href="/financeiro/'+id+'"]').click();
+      await p.getByRole('heading',{name:title}).waitFor();
+    };
+    await assign(workspace.external);
+    assert.equal((await detail(admin)).operatingTeamId,workspace.external);
+    await open(external);
+    await button(external,'Confirmar sinal').click();
+    await external.getByText(/Sinal confirmado e consolidado/).waitFor();
+    await external.getByRole('tab',{name:'Pagamentos',exact:true}).click();
+    await button(external,'Editar condições econômicas').click();
+    await dialog(external).getByLabel('Fee Nine (%)').fill('0');
+    await dialog(external).getByLabel('Comissão (%)').fill('10');
+    await confirm(external);
+    assert.equal((await detail(external)).economics.commissionCents,'100000');
+    await assign(workspace.nine);
+    await open(nine);
+    const before = await detail(nine);
+    const provisional = await get(admin,'reports?view=admin&scope=all&period=all');
+    assert.equal(provisional.metrics.sharesProvisional.entries.filter(r=>r.showId===id)
+      .reduce((v,r)=>v+BigInt(r.amountCents),0n),900000n);
+    assert.equal(before.terms.version,0);
+    assert.equal(before.receiptsSummary.dealRemainingCents,'800000');
+    assert.equal(before.receiptsSummary.custodyCents,'0');
+    assert.equal(before.economics.commissionCents,'0');
+    assert.equal(before.economics.resultCents,'0');
+    // Falha após commit e também na reconciliação. A aba recarregada
+    // deve verificar a intenção anterior antes de aceitar um segundo valor.
+    let sent = 0;
+    await nine.route('**/api/foundation/command', async route => {
+      sent++;
+      if (sent > 1) return route.continue();
+      assert.equal((await route.fetch()).status(),200);
+      await route.abort('connectionreset');
+    });
+    await nine.route('**/api/foundation/reconcile', route => route.abort('connectionreset'), {times:1});
+    await button(nine,'+ Recebimento').click();
+    await dialog(nine).getByLabel('Valor (R$)').fill('3000,00');
+    await button(dialog(nine),'Confirmar').click();
+    await nine.getByText(/não foi possível confirmar o envio/i).first().waitFor();
+    assert.equal(await dialog(nine).getByLabel('Valor (R$)').inputValue(),'3000,00');
+    await nine.reload();
+    await button(nine,'+ Recebimento').click();
+    await dialog(nine).getByLabel('Valor (R$)').fill('5000,00');
+    await button(dialog(nine),'Confirmar').click();
+    await nine.getByText(/operação anterior já foi salva/i).first().waitFor();
+    assert.equal(sent,1);
+    assert.equal((await detail(nine)).receiptsSummary.dealRemainingCents,'500000');
+    await confirm(nine);
+    assert.equal(sent,2);
+    await button(nine,'+ Registrar repasse').click();
+    await confirm(nine);
+    await nine.getByText(/Repasse real entre equipes registrado/).waitFor();
+    await external.reload();
+    const own = (await get(seller,'own-commissions')).filter(r=>r.showId===id);
+    assert.equal(own.length,1);
+    assert.equal(own[0].dueCents,'100000');
+    const old = await detail(external);
+    assert.equal(old.canEdit,false);
+    assert.equal(old.receiptsSummary.custodyCents,'0');
+    assert.equal(old.receiptsSummary.outgoingCents,'200000');
+    assert.equal(old.economics.resultCents,'900000');
+    assert.equal((await detail(nine)).receiptsSummary.custodyCents,'1000000');
+    await external.getByRole('tab',{name:'Pagamentos',exact:true}).click();
+    const pay = external.getByRole('button',{name:'Marcar como pago',exact:true});
+    for(let left=old.obligations.length; left>0; left--) {
+      await pay.first().click();
+      await external.waitForFunction(n => [...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Marcar como pago').length===n,left-1);
+    }
+    await shot(external,'V88-origem.png');
+    await shot(nine,'V88-destino.png');
+    const docs = new Set();
+    for (const version of [1,2]) {
+      for (const p of [external,nine]) {
+        if(version===2) {
+          await button(p,'Abrir revisão').click();
+          await dialog(p).getByLabel(/Motivo da revisão/).fill('Conferência de titularidade');
+          await confirm(p);
+          if (p === external) {
+            await p.getByRole('tab',{name:'Pagamentos',exact:true}).click();
+            const commission = p.locator('.fin-line-row').filter({hasText:'Comissão ('}).first();
+            await commission.locator('summary').click();
+            await button(commission,'Desfazer registro').click();
+            await dialog(p).getByLabel('Motivo da correção').fill('Correção de registro da comissão');
+            await dialog(p).getByRole('checkbox').check();
+            await confirm(p);
+            await pay.first().click();
+            await pay.first().waitFor({state:'detached'});
+            const corrected = (await detail(p)).obligations.find(l=>l.kind==='COMMISSION');
+            assert.equal(corrected.payments.filter(r=>r.voided).length,1);
+            assert.equal(corrected.paidCents,'100000');
+          }
+        }
+        await button(p,/Fechar apresentação/).click();
+        await p.getByText('Fechamento v'+version+' concluído',{exact:false}).first().waitFor();
+        const closed = (await detail(p)).closures[0];
+        assert.equal(closed.version,version);
+        assert.equal(closed.commissionCents,p===external?'100000':'0');
+        assert.equal(closed.resultCents,p===external?'900000':'0');
+        assert.equal(closed.externalPaidCents,p===external?'1000000':'0');
+        docs.add(closed.artistDocument.id);
+        const pdf = await p.request.get(origin+'/api/foundation/documents/'+closed.artistDocument.id);
+        assert.equal(pdf.status(),200);
+        const content = (await pdf.body()).toString('latin1');
+        assert.equal(content.slice(0,4),'%PDF');
+        assert.match(content,/2\.000,00/);
+        if (p===external) assert.match(content,/9\.000,00/);
+        else assert.doesNotMatch(content,/9\.000,00/);
+        assert.doesNotMatch(content,/@pix\.example/);
+      }
+    }
+    assert.equal(docs.size,4);
+    const query = '?view=admin&scope=all&period=all&drillMetric=sharesClosed';
+    const report = await get(admin,'reports'+query);
+    const rows = metric => report.metrics[metric].entries.filter(r=>r.showId===id);
+    const sum = metric => rows(metric).reduce((v,r)=>v+BigInt(r.amountCents),0n);
+    assert.equal(rows('closedShows').length,1);
+    assert.equal(sum('sharesClosed'),900000n);
+    assert.equal(sum('commDue'),100000n);
+    assert.equal(sum('commPaid'),100000n);
+    const csv = await admin.request.get(origin+'/api/foundation/reports/export'+query);
+    assert.equal((await csv.text()).split('\n').filter(l=>l.includes(title)).length,2);
+    await membership(false,[]);
+    configured = false;
+    assert.notEqual((await external.request.get(origin+'/api/foundation/finance/'+id)).status(),200);
+  } finally {
+    if(configured) await membership(false,[]);
+    await browser.close();
+  }
+});

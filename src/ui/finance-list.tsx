@@ -209,7 +209,7 @@ export function FinanceList({
         <div className="fin-metric">
           <small>Recebido</small>
           <strong>{formatMoney(metrics.receivedCents)}</strong>
-          <span className="fin-metric-sub">Depósitos conferidos</span>
+          <span className="fin-metric-sub">Após devoluções e repasses</span>
         </div>
         <div className="fin-metric">
           <small>Falta receber</small>

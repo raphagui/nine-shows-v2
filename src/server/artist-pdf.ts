@@ -35,6 +35,11 @@ const RGB = {
 } as const;
 
 export type ArtistStatementPdfInput = Readonly<{
+  ownsEconomics?: boolean;
+  outgoingCents?: bigint;
+  inboundCents?: bigint;
+  custodyCents?: bigint;
+  otherCostsCents?: bigint;
   closureId: string;
   showId: string;
   version: number;
@@ -138,12 +143,17 @@ export function buildArtistStatementPdf(doc: ArtistStatementPdfInput): Buffer {
   if (doc.finesPaidCents && doc.finesPaidCents > 0n) amountRow('Multa paga', -doc.finesPaidCents);
   amountRow('Total líquido atribuído', doc.receivedCents, true);
 
+  if (doc.inboundCents) amountRow('Repasse recebido', doc.inboundCents);
+  if (doc.outgoingCents) amountRow('Repasse enviado', -doc.outgoingCents);
+  if (doc.custodyCents !== undefined) amountRow('Custódia após repasses, antes de pagamentos', doc.custodyCents);
   section('Apuração individual');
+  if (doc.ownsEconomics === false) line('Preço de referência. Comissão e resultado apurados na equipe de origem.', 9);
   const summaryRows: Array<[string, bigint | null]> = [
     [doc.canceled ? 'Base líquida da resolução' : 'Preço do Show', doc.grossCents],
     ['Cachê original', doc.baseFeeCents],
     ['Verba logística acordada', doc.logisticsBudgetCents],
     ['Custos efetivos quitados', doc.costCents],
+    ['Custos de outras equipes', doc.otherCostsCents || null],
     ['Fee Nine Shows', doc.feeCents],
     ['Comissão', doc.commissionCents],
     ['Taxa Nine Shows', doc.teamFeeCents > 0n ? doc.teamFeeCents : null],

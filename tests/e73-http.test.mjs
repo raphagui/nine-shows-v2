@@ -1468,3 +1468,65 @@ test('V86 · devolução integral e v1 e v2 em dois livros', async () => {
     await setMembership(key(107), workspace.external, 'FINANCE', false, []);
   }
 });
+
+test('V88 S76 · Nine para externa preserva custo pago, comissão e custódia em cada sentido', async () => {
+  await ensureSessions();
+  await data(command(admin, 'artist.link', {context:null,teamId:workspace.external,artistId:artist.nine}));
+  await setMembership(key(107),workspace.external,'FINANCE',true,[artist.nine]);
+  try {
+    const {showId,dealId} = await createConfirmedShowForFinance({
+      title:'Retorno '+randomUUID().slice(0,6), fee:'10000,00', signalAmount:'2000,00', commercialDate:'2028-02-02',
+    });
+    const nine = {showId,context:workspace.nine};
+    const ext = {showId,context:workspace.external};
+    const detail = p => data(get('finance/'+showId,p));
+    const assign = async patch => {
+      const deal = await data(get('deals/'+dealId,admin));
+      await data(command(admin,'production.assign',{showId,context:null,showRevision:deal.shows[0].revision,...patch}));
+    };
+    await data(command(finance,'finance.signal.review',{
+      ...nine,evidenceId:(await detail(finance)).signals[0].evidenceId,status:'CONFIRMED',book:'INTERNAL',holderIsNineOrg:true,
+    }));
+    await data(command(finance,'finance.terms.save',{...nine,feePercent:'0',commissionPercent:'10'}));
+    const cost = await data(command(finance,'production.entry.save',{
+      ...nine,area:'financeiro',kind:'EXPENSE',description:'Transporte S76',amount:'400,00',receiverId:key(102),costCategory:'UNCLASSIFIED',
+    }));
+    await data(command(finance,'production.payment.record',{...nine,entryId:cost.id,amount:'400,00',date:'2027-08-01'}));
+    await assign({productionMode:'EXTERNAL',productionTeamId:workspace.external});
+    assert.equal((await detail(finance)).economics.resultCents,'860000');
+    await assign({financeMode:'EXTERNAL',financeTeamId:workspace.external});
+    assert.equal((await detail(admin)).operatingTeamId,workspace.external);
+    await data(command(admin,'finance.terms.save',{showId,context:null,commissionPercent:'10'}),409);
+    await data(command(admin,'finance.terms.save',{showId,context:null,scope:'EXTERNAL',feePercent:'0',commissionPercent:'0'}));
+    assert.equal((await detail(extManager)).terms.version,1);
+    assert.equal((await detail(finance)).terms.version,1);
+    await data(command(extManager,'finance.receipt.save',{
+      ...ext,book:'EXTERNAL',holderTeamId:workspace.external,amount:'8000,00',date:'2027-08-01',
+    }));
+    await data(command(extManager,'finance.transfer.save',{
+      ...ext,targetShowId:showId,fromTeamId:workspace.nine,toTeamId:workspace.external,amount:'2000,00',date:'2027-08-02',
+    }));
+    const prior = await detail(finance);
+    assert.equal(prior.economics.commissionCents,'100000');
+    assert.equal(prior.economics.resultCents,'860000');
+    assert.equal(prior.receiptsSummary.custodyCents,'0');
+    assert.equal((await detail(extManager)).receiptsSummary.custodyCents,'1000000');
+    assert.equal((await detail(extManager)).economics.commissionCents,'0');
+    assert(!JSON.stringify(await detail(extManager)).includes('Transporte S76'));
+    await assign({financeMode:'INTERNAL',financeTeamId:workspace.nine});
+    const returned = await detail(finance);
+    assert.equal(returned.receiptsSummary.pendingInboundTransferCents,'1000000');
+    assert.equal(returned.receiptsSummary.dealRemainingCents,'0');
+    assert.equal(returned.economics.commissionCents,'100000');
+    await data(command(finance,'finance.transfer.save',{
+      ...nine,targetShowId:showId,fromTeamId:workspace.external,toTeamId:workspace.nine,amount:'10000,00',date:'2027-08-03',holderIsNineOrg:true,
+    }));
+    const end = await detail(finance);
+    assert.equal(end.receiptsSummary.pendingInboundTransferCents,'0');
+    assert.equal(end.receiptsSummary.custodyCents,'1000000');
+    assert.equal(end.receiptsSummary.netReceivedCents,'1000000');
+    assert.equal((await detail(extManager)).receiptsSummary.custodyCents,'0');
+  } finally {
+    await setMembership(key(107),workspace.external,'FINANCE',false,[]);
+  }
+});

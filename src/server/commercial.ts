@@ -2791,7 +2791,6 @@ export async function getOwnCommercialHistory(tx: Tx, session: Session) {
       shows: { select: { id: true, title: true, commercialDate: true, phase: true, confirmedEvidenceId: true, artist: { select: { name: true } } } },
     },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-    take: 100,
   });
   return deals
     .filter(d => canReadOwnDealHistory(session.identity, d))
