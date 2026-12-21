@@ -1,7 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { MonthPickerInput } from './date-picker';
 import { formatMoney, formatShowTiming, statusMeta } from './format';
 
 export type CommercialDealSummary = {
@@ -60,11 +62,28 @@ type Props = {
 const INACTIVE_STATUSES = new Set(['CANCELED', 'EXPIRED', 'HISTORICAL']);
 
 export function CommercialList({ summary, items }: Props) {
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState('ACTIVE_DEFAULT');
-  const [artistId, setArtistId] = useState('');
-  const [ownerId, setOwnerId] = useState('');
-  const [month, setMonth] = useState('');
+  const searchParams = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '');
+  const [status, setStatus] = useState(() => searchParams.get('status') || 'ACTIVE_DEFAULT');
+  const [artistId, setArtistId] = useState(() => searchParams.get('artista') ?? '');
+  const [ownerId, setOwnerId] = useState(() => searchParams.get('vendedor') ?? '');
+  const [month, setMonth] = useState(() => {
+    const raw = searchParams.get('mes') ?? '';
+    return /^\d{4}-\d{2}$/.test(raw) ? raw : '';
+  });
+
+  useEffect(() => {
+    const sp = new URLSearchParams();
+    if (q.trim()) sp.set('q', q.trim());
+    if (status && status !== 'ACTIVE_DEFAULT') sp.set('status', status);
+    if (artistId) sp.set('artista', artistId);
+    if (ownerId) sp.set('vendedor', ownerId);
+    if (month) sp.set('mes', month);
+    const nextUrl = sp.toString() ? `${window.location.pathname}?${sp.toString()}` : window.location.pathname;
+    if (nextUrl !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [q, status, artistId, ownerId, month]);
 
   const artistOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -167,10 +186,7 @@ export function CommercialList({ summary, items }: Props) {
               {ownerOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
-          <label>
-            Mês
-            <input type="month" value={month} onChange={e => setMonth(e.target.value)} />
-          </label>
+          <MonthPickerInput label="Mês" value={month} onChange={setMonth} />
         </div>
         <div className="actions" style={{ marginTop: 10, justifyContent: 'space-between' }}>
           <div className="actions">
@@ -186,7 +202,7 @@ export function CommercialList({ summary, items }: Props) {
             <small className="muted">
               {filtered.length} {filtered.length === 1 ? 'negociação exibida' : 'negociações exibidas'}
               {summary.expired > 0 && status === 'ACTIVE_DEFAULT'
-                ? ` · ${summary.expired} encerrada(s) fora das ativas (regra D+8)`
+                ? ` · ${summary.expired} ${summary.expired === 1 ? 'encerrada' : 'encerradas'} fora das ativas (após 7 dias sem confirmação)`
                 : ''}
             </small>
           </div>

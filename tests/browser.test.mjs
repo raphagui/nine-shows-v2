@@ -40,6 +40,11 @@ async function command(page, data) {
   const result = await page.request.post(origin + '/api/foundation/command', { headers: { origin }, data });
   assert.equal(result.status(), 200, await result.text());
 }
+async function openAdminNav(page, label) {
+  const group = page.locator('.nav-group');
+  await group.locator('summary').click();
+  await group.locator('.nav-group-menu a', { hasText: label }).first().click();
+}
 
 test('E70-H01: menu da conta fecha fora e com Escape, preserva ações internas', { timeout: 60000 }, async () => {
   const browser = await open();
@@ -92,7 +97,7 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
     await login(admin, 'admin');
     await capture(admin, 'C02-inicio-1440');
     await axe(admin);
-    await admin.getByRole('link', { name: 'Pessoas', exact: true }).click();
+    await openAdminNav(admin, 'Pessoas');
     await heading(admin, 'Pessoas e vínculos');
     await capture(admin, 'C03-pessoas-1440');
 
@@ -100,7 +105,7 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
     const team = 'Equipe Estação ' + suffix;
     const name = 'Núcleo Orvalho ' + suffix;
     const person = 'Rita da Estação ' + suffix;
-    await admin.getByRole('link', { name: 'Equipes', exact: true }).click();
+    await openAdminNav(admin, 'Equipes');
     await admin.getByRole('link', { name: 'Nova equipe' }).click();
     await admin.getByLabel('Nome da equipe').fill(team);
     await admin.getByLabel('Organização').selectOption({ label: 'Circuito Brisa' });
@@ -112,7 +117,7 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
     await admin.getByRole('button', { name: 'Salvar artista' }).click();
     await heading(admin, name);
 
-    await admin.getByRole('link', { name: 'Pessoas', exact: true }).click();
+    await openAdminNav(admin, 'Pessoas');
     await admin.getByRole('link', { name: 'Nova pessoa' }).click();
     await admin.getByLabel('Nome', { exact: true }).fill(person);
     await admin.getByRole('button', { name: 'Salvar pessoa' }).click();
@@ -162,7 +167,7 @@ test('ADMIN cadastra equipe, artista e pessoa sem login, ajusta vínculos e revo
       await seller.goto(origin + '/inicio');
       await seller.getByText(/Seu acesso à equipe anterior mudou/).waitFor();
       assert.equal(await seller.getByRole('link', { name: 'Comercial', exact: true }).count(), 0);
-      await admin.getByRole('link', { name: 'Histórico', exact: true }).click();
+      await openAdminNav(admin, 'Histórico');
       await heading(admin, 'Histórico de alterações');
       await admin.getByText('Vínculo ajustado', { exact: true }).first().waitFor();
       await capture(admin, 'C07-historico-1440');
@@ -347,8 +352,8 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     await venueDialog.waitFor({ state: 'detached' });
     assert.equal(await page.getByLabel('Nome do evento *').inputValue(), eventName);
 
-    // Etapa 03 · Agenda (Show 1 normal + Show 2 madrugada seguinte D+1)
-    const dateInputs = page.locator('section[aria-labelledby="card-03"] input[type="date"]');
+    // Etapa 03 · Agenda (Show 1 normal + Show 2 madrugada seguinte D+1 com aviso discreto H94-04)
+    const dateInputs = page.locator('section[aria-labelledby="card-03"]').getByLabel('Data comercial');
     const timeInputs = page.locator('section[aria-labelledby="card-03"] input[placeholder="A definir"]');
     const overnightBoxes = page.locator('section[aria-labelledby="card-03"] input[type="checkbox"]');
     await dateInputs.nth(0).fill('2027-07-10');
@@ -359,6 +364,8 @@ test('E7.1 desktop 1440px: Início, Agenda, Comercial, Novo Show 5 cards, Ficha 
     await timeInputs.nth(1).fill('0130');
     await timeInputs.nth(1).blur();
     assert.equal(await timeInputs.nth(1).inputValue(), '01:30');
+    await page.locator('.r52-night.night-relevant').waitFor();
+    assert.equal(await overnightBoxes.nth(1).isChecked(), false, 'H94-04: madrugada nunca marca automaticamente');
     await overnightBoxes.nth(1).check();
     await page.getByText(/11\/07\/2027/).waitFor();
 
@@ -651,7 +658,7 @@ for (const openTeam of [false, true]) test(openTeam
     await sellerPage.getByLabel('Cliente contratante *').selectOption(client.seller);
     const title = 'V80 Show natural ' + randomUUID().slice(0, 7);
     await sellerPage.getByLabel('Nome do evento *').fill(title);
-    await sellerPage.locator('section[aria-labelledby="card-03"] input[type="date"]').first().fill('2027-11-22');
+    await sellerPage.locator('section[aria-labelledby="card-03"]').getByLabel('Data comercial').first().fill('2027-11-22');
     await sellerPage.locator('section[aria-labelledby="card-03"] input[placeholder="A definir"]').first().fill('20:00');
     await sellerPage.locator('section[aria-labelledby="card-04"]').getByLabel('Valor total (R$)').first().fill('12345,67');
     await sellerPage.getByRole('button', { name: 'Salvar negociação' }).click();
@@ -809,7 +816,7 @@ test('V81 · pacotes Nine e misto, artista externo vendido pela Nine e venda ext
       [admin, [artist.external], '15'],
     ]) {
       if (day === '12') {
-        await admin.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Equipes' }).click();
+        await openAdminNav(admin, 'Equipes');
         await admin.getByRole('link', { name: /Equipe Nine/ }).first().click();
         await admin.getByText('Vincular artista cadastrado', { exact: true }).click();
         await admin.locator('select[name=artistId]').selectOption(artist.external);
@@ -853,7 +860,7 @@ test('V81 · pacotes Nine e misto, artista externo vendido pela Nine e venda ext
       if (ids.length > 1) await page.getByLabel(/Valor individual por artista/).check();
       for (const [index, id] of ids.entries()) {
         const timing = page.locator('section[aria-labelledby="card-03"]');
-        await timing.locator('input[type="date"]').nth(index).fill('2028-03-' + day);
+        await timing.getByLabel('Data comercial').nth(index).fill('2028-03-' + day);
         await timing.locator('input[placeholder="A definir"]').nth(index).fill(index ? '22:00' : '20:00');
         await page.locator('section[aria-labelledby="card-04"]').getByLabel('Valor total (R$)').nth(index)
           .fill(id === artist.nine ? '9000,00' : '6000,00');
@@ -934,5 +941,85 @@ test('V81 · pacotes Nine e misto, artista externo vendido pela Nine e venda ext
         assert.match(text, /Entrada pelo portão azul/);
       }
     }
+  } finally { await browser.close(); }
+});
+
+test('V96.1 C · Gestão agrupado (H94-09), calendário pt-BR (H94-03), CEP local com confirmação (H94-08) e filtros na URL (UX90-08)', { timeout: 90000 }, async () => {
+  const browser = await open();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+
+    // 1) Não-admin NÃO vê menu Gestão; Seller vê atalho Minhas comissões no Início (UX90-14)
+    await login(page, 'vendedor');
+    assert.equal(await page.locator('.nav-group').count(), 0, 'H94-09: Gestão oculto para não-admin');
+    await page.getByRole('link', { name: /Minhas comissões/ }).waitFor();
+
+    // 2) Comercial: MonthPicker pt-BR (H94-03) + persistência de filtros na URL (UX90-08)
+    await page.goto(origin + '/comercial');
+    await page.getByLabel('Buscar').fill('Pedra');
+    await page.getByRole('button', { name: 'Mês', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Escolher mês' }).waitFor();
+    await page.getByRole('button', { name: 'Este mês' }).click();
+    await page.waitForFunction(() => window.location.search.includes('q=Pedra') && window.location.search.includes('mes='));
+    await page.reload();
+    assert.equal(await page.getByLabel('Buscar').inputValue(), 'Pedra');
+
+    // 3) Novo Show: calendário visual pt-BR (H94-03) + endereço/CEP local com conflito explícito (H94-08)
+    await page.goto(origin + '/comercial/novo');
+    await page.getByLabel('Artista da negociação').selectOption(artist.nine);
+    const schedule = page.locator('section[aria-labelledby="card-03"]');
+    await schedule.getByRole('button', { name: 'Abrir calendário' }).click();
+    const calPop = page.getByRole('dialog', { name: 'Escolher data' });
+    await calPop.waitFor();
+    await calPop.getByRole('button', { name: 'Hoje' }).click();
+    await calPop.waitFor({ state: 'detached' });
+    assert.match(await schedule.getByLabel('Data comercial').inputValue(), /^\d{2}\/\d{2}\/\d{4}$/);
+
+    // CEP local no modal + Novo local com proteção contra sobrescrita silenciosa
+    await page.getByRole('button', { name: '+ Novo local' }).click();
+    const vModal = page.locator('dialog[open]');
+    await vModal.getByLabel('CEP ou código postal').fill('01310100');
+    await vModal.getByRole('button', { name: 'Buscar CEP' }).click();
+    assert.equal(await vModal.getByLabel('Cidade').inputValue(), 'São Paulo');
+    assert.equal(await vModal.getByLabel('Estado / região').inputValue(), 'SP');
+    // Agora tenta outro CEP -> exige confirmação explícita sem sobrescrever silenciosamente!
+    await vModal.getByLabel('CEP ou código postal').fill('30130010');
+    await vModal.getByRole('button', { name: 'Buscar CEP' }).click();
+    await vModal.getByText('Substituir endereço atual?').waitFor();
+    assert.equal(await vModal.getByLabel('Cidade').inputValue(), 'São Paulo');
+    await vModal.getByRole('button', { name: 'Substituir endereço' }).click();
+    assert.equal(await vModal.getByLabel('Cidade').inputValue(), 'Belo Horizonte');
+    assert.equal(await vModal.getByLabel('Estado / região').inputValue(), 'MG');
+    page.once('dialog', d => d.accept());
+    await vModal.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await vModal.waitFor({ state: 'detached' });
+
+    // 4) ADMIN: menu Gestão agrupado com destaque ativo, Escape e troca direta de contexto (H94-09, UX90-11)
+    await login(page, 'admin');
+    const navGroup = page.locator('.nav-group');
+    await navGroup.locator('summary').click();
+    assert.equal(await navGroup.evaluate(el => el.open), true);
+    await navGroup.locator('.nav-group-menu a', { hasText: 'Modelos de contrato' }).focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await navGroup.evaluate(el => el.open), false);
+    await openAdminNav(page, 'Modelos de contrato');
+    await heading(page, 'Modelos de contrato');
+    assert.equal(await page.locator('.nav-group').getAttribute('data-active'), 'true');
+    await verifyLayout(page);
+    await axe(page);
+
+    // Contexto direto no strip (UX90-11)
+    await page.goto(origin + '/agenda');
+    await page.getByRole('button', { name: 'Trocar ambiente rapidamente' }).click();
+    await page.getByRole('dialog', { name: 'Escolher ambiente de trabalho' }).getByRole('button', { name: 'Equipe Nine' }).click();
+    await page.locator('.context-strip strong').getByText('Equipe Nine', { exact: true }).waitFor();
+    assert.match(page.url(), /\/agenda$/);
+    await page.getByRole('button', { name: 'Trocar ambiente rapidamente' }).click();
+    await page.getByRole('dialog', { name: 'Escolher ambiente de trabalho' }).getByRole('button', { name: /Nine Shows/ }).click();
+    await page.locator('.context-strip strong').getByText('Nine Shows', { exact: true }).waitFor();
+    assert.match(page.url(), /\/agenda$/);
+
+    await ctx.close();
   } finally { await browser.close(); }
 });

@@ -288,17 +288,20 @@ export function DatePickerInput({
 }
 
 export function MonthPickerInput({
+  label,
   value,
   onChange,
   id,
   ariaLabel = 'Mês',
 }: {
+  label?: string;
   value: string; // YYYY-MM or ''
   onChange: (nextMonth: string) => void;
   id?: string;
   ariaLabel?: string;
 }) {
   const autoId = useId();
+  const btnId = id ?? autoId;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const today = useMemo(() => todaySaoPaulo(), []);
@@ -330,12 +333,13 @@ export function MonthPickerInput({
   }, [value]);
 
   return (
-    <div className="dp-wrap" ref={wrapRef}>
+    <div className={label ? 'dp-field dp-wrap' : 'dp-wrap'} ref={wrapRef}>
+      {label && <label htmlFor={btnId} className="dp-label">{label}</label>}
       <button
-        id={id ?? autoId}
+        id={btnId}
         type="button"
         className={`dp-month-btn${value ? ' active' : ''}`}
-        aria-label={ariaLabel}
+        aria-label={label ? undefined : ariaLabel}
         aria-expanded={open}
         onClick={() => {
           if (value && /^\d{4}-\d{2}$/.test(value)) setYear(Number(value.slice(0, 4)));

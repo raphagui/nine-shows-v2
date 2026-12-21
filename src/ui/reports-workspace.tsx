@@ -11,6 +11,7 @@ import type {
   ReportViewMode,
 } from '@/domain/reports';
 import type { SerializedReportPayload } from '@/server/reports';
+import { DatePickerInput } from './date-picker';
 import { ModalDialog } from './modal-dialog';
 
 type MetricDto = SerializedReportPayload['metrics'][string];
@@ -384,7 +385,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
           <p className="eyebrow">ANÁLISE E ACOMPANHAMENTO</p>
           <h1>Relatórios</h1>
           <p className="muted">
-            Fonte canônica em centavos · {data.range.label}
+            Período: {data.range.label}
             {data.compareRange?.from && data.compareRange?.to ? ` (comparado a ${formatDateBr(data.compareRange.from)}–${formatDateBr(data.compareRange.to)})` : ''}
           </p>
         </div>
@@ -500,22 +501,16 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
 
         {data.filters.period === 'custom' && (
           <div className="rep-filtergrid rep-extragrid">
-            <label>
-              De
-              <input
-                type="date"
-                defaultValue={data.filters.from ?? ''}
-                onChange={e => fetchReports({ period: 'custom', from: e.target.value || null })}
-              />
-            </label>
-            <label>
-              Até
-              <input
-                type="date"
-                defaultValue={data.filters.to ?? ''}
-                onChange={e => fetchReports({ period: 'custom', to: e.target.value || null })}
-              />
-            </label>
+            <DatePickerInput
+              label="De"
+              value={data.filters.from ?? ''}
+              onChange={nextIso => fetchReports({ period: 'custom', from: nextIso || null })}
+            />
+            <DatePickerInput
+              label="Até"
+              value={data.filters.to ?? ''}
+              onChange={nextIso => fetchReports({ period: 'custom', to: nextIso || null })}
+            />
           </div>
         )}
 
@@ -619,7 +614,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
               <div className="rep-kpi-body">
                 <small>Previstas</small>
                 <strong>{data.ownCommissions.displayEstimated}</strong>
-                <small className="muted">Coorte no período · não somar com pagas</small>
+                <small className="muted">Shows no período · não somar com pagas</small>
               </div>
             </div>
             <div className="rep-kpi">
@@ -760,7 +755,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
               <section className="panel rep-chart-card">
                 <div className="rep-sectionhead">
                   <div className="rep-insight">
-                    <small className="muted">{activeMetric.catalogId} · {activeMetric.dateBasis === 'cohort_position' ? 'Posição vigente da coorte' : 'Fluxo pela data do fato'}</small>
+                    <small className="muted">{activeMetric.dateBasis === 'cohort_position' ? 'Posição atual dos shows do período' : 'Fluxo pela data do movimento'}</small>
                     <h2>{activeMetric.label}</h2>
                     <p className="rep-big">{activeMetric.displayValue}</p>
                     <p className="muted">{activeMetric.description}</p>
@@ -775,7 +770,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
                         {allTabKeys.map(k => {
                           const spec = data.metrics[k];
                           if (!spec || spec.status === 'na') return null;
-                          return <option key={k} value={k}>{spec.catalogId} · {spec.shortLabel}</option>;
+                          return <option key={k} value={k}>{spec.shortLabel}</option>;
                         })}
                       </select>
                     </label>
@@ -800,7 +795,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
                   ) : !seriesChart ? (
                     <p className="empty">
                       {activeMetric.dateBasis === 'cohort_position'
-                        ? 'Este indicador mostra a posição vigente atual para a coorte selecionada (sem série histórica simulada).'
+                        ? 'Este indicador mostra a posição atual dos shows do período selecionado.'
                         : 'Sem pontos temporais para este recorte.'}
                     </p>
                   ) : (
@@ -1071,7 +1066,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
               <div className="rep-sectionhead">
                 <div>
                   <h2>Pagamentos e saldos por beneficiário</h2>
-                  <p className="muted">Identidade canônica (sem mesclar homônimos). Pago e em aberto ficam sempre separados.</p>
+                  <p className="muted">Cada pessoa é mantida separadamente, mesmo com nomes iguais. Pago e em aberto ficam sempre separados.</p>
                 </div>
               </div>
               <div className="rep-table-wrap">
@@ -1187,7 +1182,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
         open={modal.open}
         onClose={() => setModal(m => ({ ...m, open: false }))}
         title={modal.title || modalSpec?.label || 'Composição'}
-        subtitle={modalSpec ? `${modalSpec.catalogId} · ${modalSpec.description}` : undefined}
+        subtitle={modalSpec ? modalSpec.description : undefined}
         wide
         footer={
           <>

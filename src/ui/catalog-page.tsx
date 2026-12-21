@@ -4,6 +4,7 @@ import { can, type Session } from '@/server/access';
 import { readers, walletOptions } from '@/server/catalog';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
+import { AddressFields } from './address-fields';
 import { AddLink, Back, Empty, Heading, Panel, Row, TextField } from './shared';
 import { Search, CatalogPages } from './search';
 
@@ -12,11 +13,6 @@ const labels = {
   clients: { slug: '/clientes', list: 'Clientes', single: 'cliente', new: 'Novo cliente', desc: 'Encontre e reutilize os contatos da sua carteira.' },
   venues: { slug: '/locais', list: 'Locais', single: 'local', new: 'Novo local', desc: 'Encontre o endereço e o contato de um local já cadastrado.' },
 };
-const address = [
-  ['country', 'País', 80], ['region', 'Estado ou região', 100], ['city', 'Cidade', 120],
-  ['postalCode', 'CEP ou código postal', 30], ['street', 'Logradouro', 180],
-  ['addressNumber', 'Número', 30], ['complement', 'Complemento', 100],
-] as const;
 
 export function CommercialTabs({ session, active }: { session: Session; active: 'deals' | 'clients' | 'venues' }) {
   const items = [
@@ -50,9 +46,18 @@ function Fields({ area, record, session }: { area: Area; record?: CatalogRecord;
     </div>}
     <details className="field-group" open={area === 'venues' || (!!record?.city || !!record?.street)}>
       <summary>Endereço</summary>
-      <div className="fields grid">
-        {address.map(([name, label, limit]) => <TextField key={name} name={name} label={label} limit={limit} value={record?.[name] ?? (!record && name === 'country' ? 'Brasil' : '')} />)}
-      </div>
+      <AddressFields
+        emitNames
+        defaultValue={{
+          country: record?.country ?? (!record ? 'Brasil' : ''),
+          region: record?.region ?? '',
+          city: record?.city ?? '',
+          postalCode: record?.postalCode ?? '',
+          street: record?.street ?? '',
+          addressNumber: record?.addressNumber ?? '',
+          complement: record?.complement ?? '',
+        }}
+      />
     </details>
     {area === 'clients' && <details className="field-group" open={!!record?.documentNumber}>
       <summary>Documento</summary>

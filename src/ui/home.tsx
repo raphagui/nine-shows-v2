@@ -30,6 +30,7 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
     { show: canProduction, href: '/producao', title: 'Produção', detail: isArtistOnly ? 'Consulte a equipe confirmada e os dados de palco dos seus shows.' : 'Organize equipe, despesas e prestação de contas dos shows confirmados.' },
     { show: canFinance, href: '/financeiro', title: 'Financeiro', detail: 'Recebimentos, conferência de sinal, pagamentos, taxas e fechamento por Show.' },
     { show: session.identity.active && !hasNoActiveTeam, href: '/relatorios', title: 'Relatórios', detail: isArtistOnly ? 'Acompanhe seus shows e participações nos relatórios disponíveis.' : 'Consulte indicadores e registros disponíveis para o seu perfil.' },
+    { show: canSell && !canFinance && !hasNoActiveTeam, href: '/relatorios?tab=commissions', title: 'Minhas comissões', detail: 'Acompanhe comissões previstas, devidas, pagas e saldo em aberto.' },
     { show: can(session, 'contractTemplates'), href: '/modelos-contrato', title: 'Modelos de contrato', detail: 'Gerencie os modelos reutilizáveis de contrato da organização.' },
     { show: can(session, 'clients'), href: '/clientes', title: 'Clientes', detail: 'Encontre um cadastro na sua carteira.' },
     { show: can(session, 'venues'), href: '/locais', title: 'Locais', detail: 'Consulte endereços e contatos dos locais de shows.' },

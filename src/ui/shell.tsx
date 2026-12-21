@@ -3,6 +3,7 @@ import { can, type Session } from '@/server/access';
 import { ActionForm } from './action-form';
 import { AccountMenu } from './account-menu';
 import { DraftLink, MainNavigation } from './draft-link';
+import { AdminDropdown, ContextSwitcher, type AdminNavItem } from './nav-menus';
 import { Brand, Monogram } from './shared';
 
 export function Shell({
@@ -33,12 +34,17 @@ export function Shell({
     { slug: 'producao', href: '/producao', name: 'Produção', show: canProduction },
     { slug: 'financeiro', href: '/financeiro', name: 'Financeiro', show: canFinance },
     { slug: 'relatorios', href: '/relatorios', name: 'Relatórios', show: session.identity.active },
-    { slug: 'modelos-contrato', href: '/modelos-contrato', name: 'Modelos', show: can(session, 'contractTemplates') },
     { slug: 'artistas', href: '/artistas', name: 'Artistas', show: can(session, 'artists') },
-    { slug: 'equipes', href: '/equipes', name: 'Equipes', show: can(session, 'teams') },
-    { slug: 'pessoas', href: '/pessoas', name: 'Pessoas', show: can(session, 'people') },
-    { slug: 'historico', href: '/historico', name: 'Histórico', show: can(session, 'audit') },
   ];
+  const adminNav: AdminNavItem[] = [
+    { slug: 'modelos-contrato', href: '/modelos-contrato', name: 'Modelos de contrato', detail: 'Biblioteca institucional de minutas', show: can(session, 'contractTemplates') },
+    { slug: 'equipes', href: '/equipes', name: 'Equipes', detail: 'Organizações e artistas vinculados', show: can(session, 'teams') },
+    { slug: 'pessoas', href: '/pessoas', name: 'Pessoas', detail: 'Cadastros, contas e acessos', show: can(session, 'people') },
+    { slug: 'historico', href: '/historico', name: 'Histórico', detail: 'Registro de alterações e auditoria', show: can(session, 'audit') },
+  ]
+    .filter(item => item.show)
+    .map(({ slug, href, name, detail }) => ({ slug, href, name, detail }));
+
   const current = section === 'locais' || section === 'clientes' ? 'comercial' : section;
   const roles = session.identity.nineAdmin ? 'ADMIN' : session.roles.map(role => roleLabels[role]).join(' · ');
   const context = session.team?.name ?? (session.identity.nineAdmin ? 'Nine Shows' : 'Sem equipe ativa');
@@ -53,6 +59,7 @@ export function Shell({
               {item.name}
             </DraftLink>
           ))}
+          <AdminDropdown items={adminNav} current={current} />
         </MainNavigation>
         <div className="topbar-right">
           {session.identity.active && (
@@ -93,7 +100,12 @@ export function Shell({
       </div>
     </div>
     <main className="wrap" id="conteudo" tabIndex={-1}>
-      <div className="context-strip"><span>Ambiente de teste</span><strong>{context}</strong></div>
+      <ContextSwitcher
+        currentTeamId={session.teamId}
+        currentLabel={context}
+        isAdmin={session.identity.nineAdmin}
+        teams={session.teams.map(t => ({ id: t.id, name: t.name }))}
+      />
       {session.contextChanged && <p className="notice" role="status">Seu acesso à equipe anterior mudou. Confira o ambiente atual.</p>}
       {children}
     </main>

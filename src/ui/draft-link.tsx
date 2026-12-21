@@ -26,7 +26,7 @@ export function MainNavigation({ current, children }: { current: string; childre
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const nav = ref.current;
-    const active = nav?.querySelector('a[aria-current="page"]');
+    const active = nav?.querySelector('[aria-current="page"]');
     if (!nav || !active) return;
     function reveal() {
       if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;

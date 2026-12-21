@@ -41,7 +41,7 @@ const messages: Record<string, string> = {
   contrato: 'Contrato assinado registrado.',
 };
 type Query = Partial<Record<
-  'q' | 'pagina' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' |
+  'q' | 'pagina' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
   'filter' | 'category' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
@@ -152,10 +152,16 @@ export default async function Workspace({ params, searchParams }: {
         }
       }
       const saved = scalar(search.salvo);
+      const contextAdjusted = scalar(search.contexto) === 'ajustado';
       const badge = session.identity.active
         ? await getUnreadNotificationBadge(tx, session).catch(() => ({ unread: 0, pending: 0 }))
         : { unread: 0, pending: 0 };
       return <Shell session={session} section={section} unreadNotifications={badge.unread}>
+        {contextAdjusted && (
+          <p className="notice" role="status">
+            A página anterior não está disponível no ambiente selecionado. Você foi direcionado para o Início.
+          </p>
+        )}
         {saved && Object.hasOwn(messages, saved) && <p className="notice success" role="status">{messages[saved]}</p>}
         {content}
       </Shell>;

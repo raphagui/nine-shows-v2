@@ -612,8 +612,8 @@ function showMatchesFilters(show: ReportShowInput, f: ReportFiltersInput): boole
   if (f.artistId && show.artistId !== f.artistId) return false;
   if (f.sellerId && show.ownerPersonId !== f.sellerId) return false;
   if (f.teamId && show.financeTeamId !== f.teamId && show.dealTeamId !== f.teamId && show.artistTeamId !== f.teamId) return false;
-  if (f.uf && show.uf !== f.uf) return false;
-  if (f.city && show.city !== f.city) return false;
+  if (f.uf && normalizeText(show.uf) !== normalizeText(f.uf)) return false;
+  if (f.city && normalizeText(show.city) !== normalizeText(f.city)) return false;
   if (f.venueId && show.venueId !== f.venueId) return false;
   if (f.q) {
     const qNorm = normalizeText(f.q);
@@ -644,8 +644,8 @@ function factMatchesFilters(
   if (f.artistId && item.artistId !== f.artistId) return false;
   if (f.sellerId && item.ownerPersonId !== f.sellerId) return false;
   if (f.teamId && item.teamId !== f.teamId) return false;
-  if (f.uf && item.uf !== f.uf) return false;
-  if (f.city && item.city !== f.city) return false;
+  if (f.uf && normalizeText(item.uf) !== normalizeText(f.uf)) return false;
+  if (f.city && normalizeText(item.city) !== normalizeText(f.city)) return false;
   if (f.venueId && item.venueId !== f.venueId) return false;
   if (f.q) {
     const qNorm = normalizeText(f.q);

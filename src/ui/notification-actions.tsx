@@ -56,9 +56,11 @@ export function NotificationReadButton({
 export function NotificationToolbarActions({
   context,
   hasUnread,
+  isAdmin = false,
 }: {
   context: string | null;
   hasUnread: boolean;
+  isAdmin?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -88,26 +90,28 @@ export function NotificationToolbarActions({
           {busy === 'readAll' ? 'Marcando...' : 'Marcar todas como lidas'}
         </button>
       )}
-      <button
-        type="button"
-        className="button small quiet"
-        disabled={busy !== null}
-        onClick={async () => {
-          setBusy('sync');
-          setFeedback(null);
-          try {
-            const res = await sendCommand({ action: 'notification.syncMock', context });
-            setFeedback(`Ensaio EMAIL_MOCK: ${res.sent ?? 0} enviado(s), ${res.skippedExisting ?? 0} já processado(s), ${res.failed ?? 0} falha(s).`);
-            router.refresh();
-          } catch (e) {
-            setFeedback(e instanceof Error ? e.message : 'Falha no ensaio mock.');
-          } finally {
-            setBusy(null);
-          }
-        }}
-      >
-        {busy === 'sync' ? 'Sincronizando...' : 'Sincronizar outbox local (mock)'}
-      </button>
+      {isAdmin && (
+        <button
+          type="button"
+          className="button small quiet"
+          disabled={busy !== null}
+          onClick={async () => {
+            setBusy('sync');
+            setFeedback(null);
+            try {
+              const res = await sendCommand({ action: 'notification.syncMock', context });
+              setFeedback(`Ensaio local: ${res.sent ?? 0} enviado(s), ${res.skippedExisting ?? 0} já processado(s), ${res.failed ?? 0} falha(s).`);
+              router.refresh();
+            } catch (e) {
+              setFeedback(e instanceof Error ? e.message : 'Falha no ensaio local.');
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          {busy === 'sync' ? 'Sincronizando...' : 'Sincronizar outbox local (mock)'}
+        </button>
+      )}
       {feedback && <small className="muted" role="status">{feedback}</small>}
     </div>
   );

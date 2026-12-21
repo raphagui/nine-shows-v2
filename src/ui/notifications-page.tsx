@@ -112,7 +112,11 @@ export async function NotificationsPage({
               </Link>
             ))}
           </div>
-          <NotificationToolbarActions context={session.teamId} hasUnread={data.counts.unread > 0} />
+          <NotificationToolbarActions
+            context={session.teamId}
+            hasUnread={data.counts.unread > 0}
+            isAdmin={session.identity.nineAdmin}
+          />
         </div>
 
         <form method="get" action="/notificacoes" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'end' }}>
@@ -139,9 +143,11 @@ export async function NotificationsPage({
       </section>
 
       <section className="panel inset stack" aria-label="Lista de notificações">
-        <p className="notice" role="note">
-          Canal de e-mail em modo <strong>ensaio local (EMAIL_MOCK)</strong>: nenhum e-mail real é enviado e nenhum Pix, documento ou valor de terceiro entra no payload simulado.
-        </p>
+        {session.identity.nineAdmin && (
+          <p className="notice" role="note">
+            Modo de ensaio local (ADMIN): envios de e-mail permanecem simulados localmente sem disparos reais nem exposição de Pix ou valores de terceiros.
+          </p>
+        )}
 
         {data.items.length === 0 ? (
           <Empty>Nenhuma notificação encontrada neste filtro para o seu escopo atual.</Empty>
@@ -172,7 +178,7 @@ export async function NotificationsPage({
                       </span>{' '}
                       <span className="pill neutral">{NOTIFICATION_CATEGORY_LABELS[item.category]}</span>
                     </div>
-                    {item.deliveryStatus && (
+                    {session.identity.nineAdmin && item.deliveryStatus && (
                       <small className="muted">{DELIVERY_LABELS[item.deliveryStatus] ?? item.deliveryStatus}</small>
                     )}
                   </div>
@@ -186,7 +192,7 @@ export async function NotificationsPage({
                     {item.dueDate && item.occurredAt ? ' · ' : ''}
                     {item.occurredAt ? `Registrado em: ${formatDateBr(item.occurredAt)}` : ''}
                     {item.actorName ? ` · Por: ${item.actorName}` : ''}
-                    {item.deliveryAttempts > 0 ? ` · Tentativas mock: ${item.deliveryAttempts}` : ''}
+                    {session.identity.nineAdmin && item.deliveryAttempts > 0 ? ` · Tentativas mock: ${item.deliveryAttempts}` : ''}
                   </small>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
@@ -200,7 +206,7 @@ export async function NotificationsPage({
                       eventKey={item.eventKey}
                       read={item.read}
                     />
-                    {item.deliveryStatus === 'FAILED' && (
+                    {session.identity.nineAdmin && item.deliveryStatus === 'FAILED' && (
                       <NotificationRetryButton
                         context={session.teamId}
                         eventKey={item.eventKey}

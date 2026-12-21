@@ -22,6 +22,8 @@ import {
   validateNumericTyping,
   type CompositionValue,
 } from './format';
+import { AddressFields, EMPTY_ADDRESS, type AddressValue } from './address-fields';
+import { DatePickerInput } from './date-picker';
 import { ModalDialog } from './modal-dialog';
 import { DraftLink } from './draft-link';
 
@@ -33,6 +35,9 @@ export type FormOptions = {
     minimumFeeCents: string | null;
     defaultRiderTitle: string | null;
     defaultRiderText: string | null;
+    defaultHospitalityRiderTitle?: string | null;
+    defaultHospitalityRiderText?: string | null;
+    managementTeamName?: string | null;
     teamIds: string[];
   }>;
   clients: Array<{
@@ -69,6 +74,9 @@ type ShowDraft = {
   riderTitle: string;
   riderText: string;
   riderCustomized: boolean;
+  hospitalityRiderTitle: string;
+  hospitalityRiderText: string;
+  hospitalityRiderCustomized: boolean;
   exclusivityActive: boolean;
   exclusivityScope: string;
   exclusivityStart: string;
@@ -116,16 +124,16 @@ function tryParsePercent(raw: string): bigint | null {
   }
 }
 
-type AddressDraft = { country: string; postalCode: string; street: string; addressNumber: string; complement: string };
-const emptyAddress = (): AddressDraft => ({ country: 'Brasil', postalCode: '', street: '', addressNumber: '', complement: '' });
-const addressDirty = (a: AddressDraft) => a.country !== 'Brasil' || !!(a.postalCode || a.street || a.addressNumber || a.complement);
-function ContextAddress({ value, onChange }: { value: AddressDraft; onChange: (next: AddressDraft) => void }) {
-  const fields = [
-    ['country', 'País', 80], ['postalCode', 'CEP / código postal', 30],
-    ['street', 'Endereço / logradouro', 180], ['addressNumber', 'Número', 30], ['complement', 'Complemento', 100],
-  ] as const;
-  return <div className="fields grid">{fields.map(([key, label, maxLength]) => <label key={key}>{label}<input value={value[key]} maxLength={maxLength} onChange={e => onChange({ ...value, [key]: e.target.value })} /></label>)}</div>;
+function isMadrugadaClock(raw: string): boolean {
+  const norm = normalizeSmartTime(raw.trim());
+  const m = /^(\d{2}):(\d{2})$/.exec(norm);
+  if (!m) return false;
+  const hour = Number(m[1]);
+  return hour >= 0 && hour < 7;
 }
+
+const addressDirty = (a: AddressValue) =>
+  a.country !== 'Brasil' || Boolean(a.region || a.city || a.postalCode || a.street || a.addressNumber || a.complement);
 
 function PickerSearch<T extends FormOptions['venues'][number]>({ kind, teamId = '', owner = '', choose }: {
   kind: 'client' | 'venue'; teamId?: string; owner?: string; choose: (item: T) => void;
@@ -233,9 +241,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   const [ncName, setNcName] = useState('');
   const [ncPhone, setNcPhone] = useState('');
   const [ncEmail, setNcEmail] = useState('');
-  const [ncCity, setNcCity] = useState('');
-  const [ncRegion, setNcRegion] = useState('');
-  const [clientAddress, setClientAddress] = useState(emptyAddress);
+  const [clientAddress, setClientAddress] = useState<AddressValue>(() => ({ ...EMPTY_ADDRESS }));
   const [ncDocumentType, setNcDocumentType] = useState('');
   const [ncDocumentNumber, setNcDocumentNumber] = useState('');
   const [ncDocumentCountry, setNcDocumentCountry] = useState('');
@@ -245,9 +251,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   // Inline "+ Novo local" modal
   const [venueModalOpen, setVenueModalOpen] = useState(false);
   const [nvName, setNvName] = useState('');
-  const [nvCity, setNvCity] = useState('');
-  const [nvRegion, setNvRegion] = useState('');
-  const [venueAddress, setVenueAddress] = useState(emptyAddress);
+  const [venueAddress, setVenueAddress] = useState<AddressValue>(() => ({ ...EMPTY_ADDRESS }));
   const [nvPending, setNvPending] = useState(false);
   const [nvError, setNvError] = useState('');
 
@@ -372,6 +376,9 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         riderTitle: artist.defaultRiderTitle ?? '',
         riderText: artist.defaultRiderText ?? '',
         riderCustomized: false,
+        hospitalityRiderTitle: artist.defaultHospitalityRiderTitle ?? '',
+        hospitalityRiderText: artist.defaultHospitalityRiderText ?? '',
+        hospitalityRiderCustomized: false,
         exclusivityActive: false,
         exclusivityScope: '',
         exclusivityStart: '',
@@ -470,9 +477,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
     setNcName('');
     setNcPhone('');
     setNcEmail('');
-    setNcCity('');
-    setNcRegion('');
-    setClientAddress(emptyAddress());
+    setClientAddress({ ...EMPTY_ADDRESS });
     setNcDocumentType(''); setNcDocumentNumber(''); setNcDocumentCountry('');
   }
 
@@ -494,9 +499,13 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
           name: ncName.trim(),
           phone: ncPhone.trim() || undefined,
           email: ncEmail.trim() || undefined,
-          city: ncCity.trim() || undefined,
-          region: ncRegion.trim() || undefined,
-          ...clientAddress,
+          country: clientAddress.country.trim() || undefined,
+          region: clientAddress.region.trim() || undefined,
+          city: clientAddress.city.trim() || undefined,
+          postalCode: clientAddress.postalCode.trim() || undefined,
+          street: clientAddress.street.trim() || undefined,
+          addressNumber: clientAddress.addressNumber.trim() || undefined,
+          complement: clientAddress.complement.trim() || undefined,
           documentType: ncDocumentType.trim() || undefined,
           documentNumber: ncDocumentNumber.trim() || undefined,
           documentCountry: ncDocumentCountry.trim() || undefined,
@@ -520,9 +529,9 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         name: ncName.trim(),
         phone: ncPhone.trim() || null,
         email: ncEmail.trim() || null,
-        city: ncCity.trim() || null,
-        region: ncRegion.trim() || null,
-        country: clientAddress.country || null,
+        city: clientAddress.city.trim() || null,
+        region: clientAddress.region.trim() || null,
+        country: clientAddress.country.trim() || null,
         walletPersonIds: [currentPersonId, ownerPersonId],
       };
       setClients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
@@ -539,9 +548,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   function resetVenueModal() {
     setVenueModalOpen(false);
     setNvName('');
-    setNvCity('');
-    setNvRegion('');
-    setVenueAddress(emptyAddress());
+    setVenueAddress({ ...EMPTY_ADDRESS });
   }
 
   async function createInlineVenue(event: FormEvent) {
@@ -560,23 +567,27 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         teamId,
         data: {
           name: nvName.trim(),
-          city: nvCity.trim() || undefined,
-          region: nvRegion.trim() || undefined,
-          ...venueAddress,
+          country: venueAddress.country.trim() || undefined,
+          region: venueAddress.region.trim() || undefined,
+          city: venueAddress.city.trim() || undefined,
+          postalCode: venueAddress.postalCode.trim() || undefined,
+          street: venueAddress.street.trim() || undefined,
+          addressNumber: venueAddress.addressNumber.trim() || undefined,
+          complement: venueAddress.complement.trim() || undefined,
         },
       });
       const created = {
         id: res.id,
         name: nvName.trim(),
-        city: nvCity.trim() || null,
-        region: nvRegion.trim() || null,
-        country: venueAddress.country || null,
+        city: venueAddress.city.trim() || null,
+        region: venueAddress.region.trim() || null,
+        country: venueAddress.country.trim() || null,
       };
       setVenues(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
       setVenueId(created.id);
       setCity(created.city ?? '');
       setRegion(created.region ?? '');
-      setCountry(created.country ?? '');
+      setCountry(created.country ?? 'Brasil');
       setDirty(true);
       resetVenueModal();
     } catch (err) {
@@ -657,6 +668,9 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
             riderTitle: s.riderTitle.trim() || null,
             riderText: s.riderText.trim() || null,
             riderCustomized: s.riderCustomized,
+            hospitalityRiderTitle: s.hospitalityRiderTitle.trim() || null,
+            hospitalityRiderText: s.hospitalityRiderText.trim() || null,
+            hospitalityRiderCustomized: s.hospitalityRiderCustomized,
             exclusivityActive: s.exclusivityActive,
             exclusivityScope: s.exclusivityActive ? s.exclusivityScope.trim() || null : null,
             exclusivityStart: s.exclusivityActive ? s.exclusivityStart.trim() || null : null,
@@ -720,7 +734,15 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                       const artist = artistMap.get(show.artistId);
                       return <div key={show.key} className="sub-card selected-artist">
                         <span className="avatar" aria-hidden="true">{artist?.name.split(' ').slice(0, 2).map(s => s[0]).join('').toUpperCase()}</span>
-                        <div><strong>{artist?.name ?? 'Artista'}</strong>{artist?.minimumFeeCents && <small className="muted">Mínimo: {formatMoney(artist.minimumFeeCents)}</small>}</div>
+                        <div>
+                          <strong>{artist?.name ?? 'Artista'}</strong>
+                          <small className="muted" style={{ display: 'block' }}>
+                            {[
+                              artist?.managementTeamName ? `Gestão: ${artist.managementTeamName}` : null,
+                              artist?.minimumFeeCents ? `Mínimo: ${formatMoney(artist.minimumFeeCents)}` : null,
+                            ].filter(Boolean).join(' · ') || 'Disponível no seu escopo comercial'}
+                          </small>
+                        </div>
                         <button type="button" className="button small" aria-label={`Remover ${artist?.name ?? 'artista'}`} onClick={() => removeArtist(show.artistId)}>Remover</button>
                       </div>;
                     })}
@@ -734,6 +756,9 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                       {availableArtists.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                     </select>
                   </label>
+                  {!isAdmin && options.artists.length === 1 && (
+                    <small className="muted">Artistas exibidos conforme os vínculos da sua conta neste ambiente.</small>
+                  )}
                 </div>
               </div>
 
@@ -853,20 +878,17 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 }} />}
               </div>
 
-              <div className="fields grid">
-                <label>
-                  Cidade
-                  <input type="text" value={city} maxLength={120} placeholder="Ex.: Belo Horizonte" onChange={e => { setCity(e.target.value); setDirty(true); }} />
-                </label>
-                <label>
-                  Estado / região
-                  <input type="text" value={region} maxLength={100} placeholder="Ex.: MG" onChange={e => { setRegion(e.target.value); setDirty(true); }} />
-                </label>
-                <label>
-                  País
-                  <input type="text" value={country} maxLength={80} onChange={e => { setCountry(e.target.value); setDirty(true); }} />
-                </label>
-              </div>
+              <AddressFields
+                compactLocationOnly
+                regionLabel="Estado / região"
+                value={{ country, region, city }}
+                onChange={next => {
+                  setCountry(next.country);
+                  setRegion(next.region);
+                  setCity(next.city);
+                  setDirty(true);
+                }}
+              />
             </section>
 
             {/* 03 · Agenda */}
@@ -885,6 +907,8 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                 shows.map(s => {
                   const a = artistMap.get(s.artistId);
                   const effDate = s.overnight && s.commercialDate ? addCivilDays(s.commercialDate, 1) : s.commercialDate;
+                  const normalizedTime = normalizeSmartTime(s.clockTime);
+                  const nightRelevant = isMadrugadaClock(s.clockTime);
                   return (
                     <div key={s.key} className="sub-card">
                       <div className="section-head">
@@ -904,14 +928,11 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                         </label>
                       )}
                       <div className="fields grid">
-                        <label>
-                          Data comercial
-                          <input
-                            type="date"
-                            value={s.commercialDate}
-                            onChange={e => updateShow(s.artistId, { commercialDate: e.target.value })}
-                          />
-                        </label>
+                        <DatePickerInput
+                          label="Data comercial"
+                          value={s.commercialDate}
+                          onChange={nextIso => updateShow(s.artistId, { commercialDate: nextIso })}
+                        />
                         <label>
                           Horário do show (ex.: 22:30 ou 01:30)
                           <input
@@ -942,7 +963,25 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                             }}
                           />
                         </label>
-                        <div style={{ alignSelf: 'end' }}>
+                        {!nightRelevant && !s.overnight && (
+                          <div style={{ alignSelf: 'end' }}>
+                            <label className="check-inline">
+                              <input
+                                type="checkbox"
+                                checked={s.overnight}
+                                disabled={!s.commercialDate || !s.clockTime.trim()}
+                                onChange={e => updateShow(s.artistId, { overnight: e.target.checked })}
+                              />
+                              Madrugada seguinte (D+1)
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                      {(nightRelevant || s.overnight) && (
+                        <div
+                          className={s.overnight ? 'r52-night' : 'r52-night night-relevant'}
+                          role="status"
+                        >
                           <label className="check-inline">
                             <input
                               type="checkbox"
@@ -950,14 +989,21 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                               disabled={!s.commercialDate || !s.clockTime.trim()}
                               onChange={e => updateShow(s.artistId, { overnight: e.target.checked })}
                             />
-                            Madrugada seguinte (D+1)
+                            <span>
+                              <strong>Madrugada seguinte (D+1)</strong>
+                              {!s.overnight && s.commercialDate
+                                ? ` · Horário de madrugada (${normalizedTime}). Marque apenas se o show acontecer na madrugada de ${formatDateBr(addCivilDays(s.commercialDate, 1))} mantendo a noite comercial de ${formatDateBr(s.commercialDate)}.`
+                                : !s.overnight
+                                  ? ` · Horário de madrugada (${normalizedTime}). Informe a data comercial se o show acontecer na madrugada seguinte.`
+                                  : null}
+                            </span>
                           </label>
-                        </div>
-                      </div>
-                      {s.overnight && s.commercialDate && s.clockTime && (
-                        <div className="r52-night" role="status">
-                          Noite comercial de <strong>{formatDateBr(s.commercialDate)}</strong> · apresentação na madrugada seguinte:{' '}
-                          <strong>{formatDateBr(effDate)}</strong> às <strong>{normalizeSmartTime(s.clockTime)}</strong>.
+                          {s.overnight && s.commercialDate && s.clockTime && (
+                            <p style={{ margin: '6px 0 0' }}>
+                              Noite comercial de <strong>{formatDateBr(s.commercialDate)}</strong> · apresentação na madrugada seguinte:{' '}
+                              <strong>{formatDateBr(effDate)}</strong> às <strong>{normalizedTime}</strong>.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1189,17 +1235,14 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                         onChange={e => updateInstallmentPercent(inst.key, e.target.value)}
                       />
                     </label>
-                    <label>
-                      Vencimento (opcional)
-                      <input
-                        type="date"
-                        value={inst.dueDate}
-                        onChange={e => {
-                          setInstallments(prev => prev.map(r => (r.key === inst.key ? { ...r, dueDate: e.target.value } : r)));
-                          setDirty(true);
-                        }}
-                      />
-                    </label>
+                    <DatePickerInput
+                      label="Vencimento (opcional)"
+                      value={inst.dueDate}
+                      onChange={nextIso => {
+                        setInstallments(prev => prev.map(r => (r.key === inst.key ? { ...r, dueDate: nextIso } : r)));
+                        setDirty(true);
+                      }}
+                    />
                     <button
                       type="button"
                       className="button small danger"
@@ -1234,40 +1277,83 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                   <span className="card-num">05 · Complementos</span>
                   <h2 id="card-05">Condições especiais por artista</h2>
                 </div>
-                <small className="muted">Rider padrão herdado, exclusividade, passagem de som e ensaio</small>
+                <small className="muted">Riders padrão herdados (técnico e camarim), exclusividade, passagem de som e ensaio</small>
               </div>
 
               {shows.length === 0 ? (
-                <p className="muted">Adicione um artista para ajustar rider e condições especiais.</p>
+                <p className="muted">Adicione um artista para ajustar riders e condições especiais.</p>
               ) : (
                 shows.map(s => {
                   const a = artistMap.get(s.artistId);
+                  const riderSummary = [
+                    s.riderTitle ? (s.riderCustomized ? 'Rider técnico personalizado' : `Técnico: ${s.riderTitle}`) : null,
+                    s.hospitalityRiderTitle
+                      ? (s.hospitalityRiderCustomized ? 'Camarim personalizado' : `Camarim: ${s.hospitalityRiderTitle}`)
+                      : null,
+                  ].filter(Boolean).join(' · ') || 'Sem riders cadastrados';
                   return (
                     <details key={s.key} className="sub-card" open={shows.length === 1}>
                       <summary style={{ fontWeight: 700 }}>
-                        {a?.name} · {s.riderTitle ? (s.riderCustomized ? 'Rider personalizado' : `Rider padrão: ${s.riderTitle}`) : 'Sem rider cadastrado'}
+                        {a?.name} · {riderSummary}
                       </summary>
                       <div className="stack" style={{ marginTop: 10 }}>
                         <div className="fields grid">
                           <label>
-                            Título do rider
+                            Título do rider técnico
                             <input
                               type="text"
                               value={s.riderTitle}
                               maxLength={160}
+                              placeholder="Ex.: Rider Técnico 2026"
                               onChange={e => updateShow(s.artistId, { riderTitle: e.target.value, riderCustomized: true })}
                             />
                           </label>
                         </div>
                         <label>
-                          Texto do rider para este show
+                          Texto do rider técnico para este show
                           <textarea
                             value={s.riderText}
                             rows={3}
                             maxLength={4000}
+                            placeholder="Som, iluminação, palco e equipamentos técnicos."
                             onChange={e => updateShow(s.artistId, { riderText: e.target.value, riderCustomized: true })}
                           />
                         </label>
+
+                        <div className="separated stack">
+                          <div className="fields grid">
+                            <label>
+                              Título do rider de camarim (opcional)
+                              <input
+                                type="text"
+                                value={s.hospitalityRiderTitle}
+                                maxLength={160}
+                                placeholder="Ex.: Rider de Camarim 2026"
+                                onChange={e =>
+                                  updateShow(s.artistId, {
+                                    hospitalityRiderTitle: e.target.value,
+                                    hospitalityRiderCustomized: true,
+                                  })
+                                }
+                              />
+                            </label>
+                          </div>
+                          <label>
+                            Texto do rider de camarim para este show
+                            <textarea
+                              value={s.hospitalityRiderText}
+                              rows={3}
+                              maxLength={4000}
+                              placeholder="Hospitalidade, alimentação, bebidas e estrutura de camarim."
+                              onChange={e =>
+                                updateShow(s.artistId, {
+                                  hospitalityRiderText: e.target.value,
+                                  hospitalityRiderCustomized: true,
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
 
                         <label className="check-inline">
                           <input
@@ -1283,14 +1369,16 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                               Raio / abrangência
                               <input type="text" value={s.exclusivityScope} maxLength={160} placeholder="Ex.: Raio de 100 km" onChange={e => updateShow(s.artistId, { exclusivityScope: e.target.value })} />
                             </label>
-                            <label>
-                              Início da exclusividade
-                              <input type="date" value={s.exclusivityStart} onChange={e => updateShow(s.artistId, { exclusivityStart: e.target.value })} />
-                            </label>
-                            <label>
-                              Fim da exclusividade
-                              <input type="date" value={s.exclusivityEnd} onChange={e => updateShow(s.artistId, { exclusivityEnd: e.target.value })} />
-                            </label>
+                            <DatePickerInput
+                              label="Início da exclusividade"
+                              value={s.exclusivityStart}
+                              onChange={nextIso => updateShow(s.artistId, { exclusivityStart: nextIso })}
+                            />
+                            <DatePickerInput
+                              label="Fim da exclusividade"
+                              value={s.exclusivityEnd}
+                              onChange={nextIso => updateShow(s.artistId, { exclusivityEnd: nextIso })}
+                            />
                             <label>
                               Observação de exclusividade
                               <input type="text" value={s.exclusivityNote} maxLength={1000} onChange={e => updateShow(s.artistId, { exclusivityNote: e.target.value })} />
@@ -1308,10 +1396,11 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                         </label>
                         {s.soundcheckActive && (
                           <div className="fields grid">
-                            <label>
-                              Data da passagem de som
-                              <input type="date" value={s.soundcheckDate} onChange={e => updateShow(s.artistId, { soundcheckDate: e.target.value })} />
-                            </label>
+                            <DatePickerInput
+                              label="Data da passagem de som"
+                              value={s.soundcheckDate}
+                              onChange={nextIso => updateShow(s.artistId, { soundcheckDate: nextIso })}
+                            />
                             <label>
                               Horário
                               <input
@@ -1340,10 +1429,11 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                         </label>
                         {s.rehearsalActive && (
                           <div className="fields grid">
-                            <label>
-                              Data do ensaio
-                              <input type="date" value={s.rehearsalDate} onChange={e => updateShow(s.artistId, { rehearsalDate: e.target.value })} />
-                            </label>
+                            <DatePickerInput
+                              label="Data do ensaio"
+                              value={s.rehearsalDate}
+                              onChange={nextIso => updateShow(s.artistId, { rehearsalDate: nextIso })}
+                            />
                             <label>
                               Horário
                               <input
@@ -1436,7 +1526,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         title="Novo cliente"
         subtitle="O cliente será salvo na sua carteira e selecionado automaticamente nesta negociação."
         editable
-        dirty={Boolean(ncName || ncPhone || ncEmail || ncCity || ncRegion || ncDocumentType || ncDocumentNumber || ncDocumentCountry || addressDirty(clientAddress))}
+        dirty={Boolean(ncName || ncPhone || ncEmail || ncDocumentType || ncDocumentNumber || ncDocumentCountry || addressDirty(clientAddress))}
         footer={requestClose =>
           <>
             <button type="button" className="button" onClick={requestClose}>Cancelar</button>
@@ -1460,21 +1550,13 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
               E-mail
               <input type="email" value={ncEmail} maxLength={254} onChange={e => setNcEmail(e.target.value)} />
             </label>
-            <label>
-              Cidade
-              <input type="text" value={ncCity} maxLength={120} onChange={e => setNcCity(e.target.value)} />
-            </label>
-            <label>
-              Estado / região
-              <input type="text" value={ncRegion} maxLength={100} onChange={e => setNcRegion(e.target.value)} />
-            </label>
           </div>
           <div className="fields grid">
             <label>Tipo de documento<input value={ncDocumentType} maxLength={60} placeholder="CPF, CNPJ, passaporte..." onChange={e => setNcDocumentType(e.target.value)} /></label>
             <label>Número do documento<input value={ncDocumentNumber} maxLength={80} onChange={e => setNcDocumentNumber(e.target.value)} /></label>
             <label>País do documento<input value={ncDocumentCountry} maxLength={80} onChange={e => setNcDocumentCountry(e.target.value)} /></label>
           </div>
-          <ContextAddress value={clientAddress} onChange={setClientAddress} />
+          <AddressFields value={clientAddress} onChange={setClientAddress} regionLabel="Estado / região" />
           {ncError && <p className="notice error" role="alert">{ncError}</p>}
         </form>
       </ModalDialog>
@@ -1486,7 +1568,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
         title="Novo local"
         subtitle="O local será salvo no cadastro compartilhado e vinculado automaticamente a este show."
         editable
-        dirty={Boolean(nvName || nvCity || nvRegion || addressDirty(venueAddress))}
+        dirty={Boolean(nvName || addressDirty(venueAddress))}
         footer={requestClose =>
           <>
             <button type="button" className="button" onClick={requestClose}>Cancelar</button>
@@ -1501,17 +1583,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
             Nome do local *
             <input type="text" value={nvName} required maxLength={160} onChange={e => setNvName(e.target.value)} />
           </label>
-          <div className="fields grid">
-            <label>
-              Cidade
-              <input type="text" value={nvCity} maxLength={120} onChange={e => setNvCity(e.target.value)} />
-            </label>
-            <label>
-              Estado / região
-              <input type="text" value={nvRegion} maxLength={100} onChange={e => setNvRegion(e.target.value)} />
-            </label>
-          </div>
-          <ContextAddress value={venueAddress} onChange={setVenueAddress} />
+          <AddressFields value={venueAddress} onChange={setVenueAddress} regionLabel="Estado / região" />
           {nvError && <p className="notice error" role="alert">{nvError}</p>}
         </form>
       </ModalDialog>

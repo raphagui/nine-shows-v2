@@ -33,7 +33,9 @@ import {
   validateNumericTyping,
   type CompositionValue,
 } from './format';
+import { AddressFields } from './address-fields';
 import { ContextMenu } from './context-menu';
+import { DatePickerInput } from './date-picker';
 import { ModalDialog } from './modal-dialog';
 
 export type DealDetailData = {
@@ -143,6 +145,9 @@ export type DealDetailData = {
       riderTitle: string | null;
       riderText: string | null;
       riderCustomized: boolean;
+      hospitalityRiderTitle?: string | null;
+      hospitalityRiderText?: string | null;
+      hospitalityRiderCustomized?: boolean;
       exclusivityActive: boolean;
       exclusivityScope: string | null;
       exclusivityStart: string | null;
@@ -239,6 +244,14 @@ function tryPercent(raw: string): bigint | null {
   }
 }
 
+function isMadrugadaClock(raw: string): boolean {
+  const norm = normalizeSmartTime(raw.trim());
+  const m = /^(\d{2}):(\d{2})$/.exec(norm);
+  if (!m) return false;
+  const hour = Number(m[1]);
+  return hour >= 0 && hour < 7;
+}
+
 function showStatusKey(show: ShowRow): string {
   if (show.phase !== 'ACTIVE') return show.phase;
   return show.confirmed ? 'CONFIRMED' : 'NEGOTIATION';
@@ -276,7 +289,7 @@ export function DealDetail({
     | { kind: 'identity'; show: ShowRow }
     | { kind: 'phase'; show: ShowRow; target: 'POSTPONED' | 'ACTIVE' | 'CANCELED' }
     | { kind: 'conditions'; show: ShowRow }
-    | { kind: 'riderView'; show: ShowRow }
+    | { kind: 'riderView'; show: ShowRow; riderKind: 'tech' | 'hosp' }
     | { kind: 'includeShow' }
     | { kind: 'negotiation' }
     | { kind: 'partial'; showId: string | null }
@@ -315,6 +328,10 @@ export function DealDetail({
   // Conditions state
   const [cRiderTitle, setCRiderTitle] = useState('');
   const [cRiderText, setCRiderText] = useState('');
+  const [cRiderTouched, setCRiderTouched] = useState(false);
+  const [cHospTitle, setCHospTitle] = useState('');
+  const [cHospText, setCHospText] = useState('');
+  const [cHospTouched, setCHospTouched] = useState(false);
   const [cExclActive, setCExclActive] = useState(false);
   const [cExclScope, setCExclScope] = useState('');
   const [cExclStart, setCExclStart] = useState('');
@@ -426,6 +443,10 @@ export function DealDetail({
     const c = show.conditions;
     setCRiderTitle(c.riderTitle ?? '');
     setCRiderText(c.riderText ?? '');
+    setCRiderTouched(false);
+    setCHospTitle(c.hospitalityRiderTitle ?? '');
+    setCHospText(c.hospitalityRiderText ?? '');
+    setCHospTouched(false);
     setCExclActive(c.exclusivityActive);
     setCExclScope(c.exclusivityScope ?? '');
     setCExclStart(c.exclusivityStart ?? '');
@@ -759,7 +780,10 @@ export function DealDetail({
         conditions: {
           riderTitle: cRiderTitle.trim() || null,
           riderText: cRiderText.trim() || null,
-          riderCustomized: true,
+          riderCustomized: cRiderTouched ? true : modal.show.conditions.riderCustomized,
+          hospitalityRiderTitle: cHospTitle.trim() || null,
+          hospitalityRiderText: cHospText.trim() || null,
+          hospitalityRiderCustomized: cHospTouched ? true : Boolean(modal.show.conditions.hospitalityRiderCustomized),
           exclusivityActive: cExclActive,
           exclusivityScope: cExclActive ? cExclScope.trim() || null : null,
           exclusivityStart: cExclActive ? cExclStart.trim() || null : null,
@@ -1422,13 +1446,22 @@ export function DealDetail({
                   <div className="section-head">
                     <strong>{show.artistName}</strong>
                     <div className="actions">
-                      {c.riderText && (
+                      {(c.riderTitle || c.riderText) && (
                         <button
                           type="button"
                           className="button small"
-                          onClick={() => setModal({ kind: 'riderView', show })}
+                          onClick={() => setModal({ kind: 'riderView', show, riderKind: 'tech' })}
                         >
-                          Ver rider
+                          Ver rider técnico
+                        </button>
+                      )}
+                      {(c.hospitalityRiderTitle || c.hospitalityRiderText) && (
+                        <button
+                          type="button"
+                          className="button small"
+                          onClick={() => setModal({ kind: 'riderView', show, riderKind: 'hosp' })}
+                        >
+                          Ver rider de camarim
                         </button>
                       )}
                       {show.canEditLocal && (
@@ -1440,10 +1473,19 @@ export function DealDetail({
                   </div>
                   <dl className="info-grid">
                     <div>
-                      <dt>Rider técnico / camarim</dt>
+                      <dt>Rider técnico</dt>
                       <dd>
-                        {c.riderTitle || 'Não definido'}{' '}
-                        {c.riderTitle && <span className="pill">{c.riderCustomized ? 'Personalizado' : 'Padrão do artista'}</span>}
+                        {c.riderTitle || (c.riderText ? 'Definido' : 'Não definido')}{' '}
+                        {(c.riderTitle || c.riderText) && <span className="pill">{c.riderCustomized ? 'Personalizado' : 'Padrão do artista'}</span>}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Rider de camarim</dt>
+                      <dd>
+                        {c.hospitalityRiderTitle || (c.hospitalityRiderText ? 'Definido' : 'Não definido')}{' '}
+                        {(c.hospitalityRiderTitle || c.hospitalityRiderText) && (
+                          <span className="pill">{c.hospitalityRiderCustomized ? 'Personalizado' : 'Padrão do artista'}</span>
+                        )}
                       </dd>
                     </div>
                     <div>
@@ -1568,6 +1610,20 @@ export function DealDetail({
               </div>
             )}
 
+            {deal.shows.some(s => s.confirmed) && (
+              <div className="sub-card" style={{ padding: '10px 12px' }}>
+                <div className="section-head">
+                  <strong>Acompanhamento de comissões</strong>
+                  <Link href="/relatorios?tab=commissions" prefetch={false} className="button small quiet">
+                    Minhas comissões ›
+                  </Link>
+                </div>
+                <small className="muted">
+                  Consulte comissões previstas, devidas e pagas no seu extrato próprio em Relatórios.
+                </small>
+              </div>
+            )}
+
             {deal.evidences.length > 0 ? (
               <div className="stack">
                 {deal.evidences.map(ev => (
@@ -1676,10 +1732,11 @@ export function DealDetail({
       >
         <form id="m-schedule" className="form-body" onSubmit={submitSchedule} onChange={() => setDirty(true)}>
           <div className="fields grid">
-            <label>
-              Data comercial
-              <input type="date" value={fDate} onChange={e => setFDate(e.target.value)} />
-            </label>
+            <DatePickerInput
+              label="Data comercial"
+              value={fDate}
+              onChange={nextIso => { setFDate(nextIso); setDirty(true); }}
+            />
             <label>
               Horário (deixe vazio para a definir)
               <input
@@ -1704,7 +1761,22 @@ export function DealDetail({
                 onChange={e => setFDuration(e.target.value.replace(/\D/g, ''))}
               />
             </label>
-            <div style={{ alignSelf: 'end' }}>
+            {!isMadrugadaClock(fTime) && !fOvernight && (
+              <div style={{ alignSelf: 'end' }}>
+                <label className="check-inline">
+                  <input
+                    type="checkbox"
+                    checked={fOvernight}
+                    disabled={!fDate || !fTime.trim()}
+                    onChange={e => setFOvernight(e.target.checked)}
+                  />
+                  Madrugada seguinte (D+1)
+                </label>
+              </div>
+            )}
+          </div>
+          {(isMadrugadaClock(fTime) || fOvernight) && (
+            <div className={fOvernight ? 'r52-night' : 'r52-night night-relevant'} role="status">
               <label className="check-inline">
                 <input
                   type="checkbox"
@@ -1712,14 +1784,19 @@ export function DealDetail({
                   disabled={!fDate || !fTime.trim()}
                   onChange={e => setFOvernight(e.target.checked)}
                 />
-                Madrugada seguinte (D+1)
+                <span>
+                  <strong>Madrugada seguinte (D+1)</strong>
+                  {!fOvernight && fDate
+                    ? ` · Horário de madrugada (${normalizeSmartTime(fTime)}). Marque se acontecer em ${formatDateBr(addCivilDays(fDate, 1))}.`
+                    : null}
+                </span>
               </label>
-            </div>
-          </div>
-          {fOvernight && fDate && fTime && (
-            <div className="r52-night">
-              Data efetiva da madrugada seguinte: <strong>{formatDateBr(addCivilDays(fDate, 1))}</strong> às{' '}
-              <strong>{normalizeSmartTime(fTime)}</strong>.
+              {fOvernight && fDate && fTime && (
+                <p style={{ margin: '6px 0 0' }}>
+                  Data efetiva da madrugada seguinte: <strong>{formatDateBr(addCivilDays(fDate, 1))}</strong> às{' '}
+                  <strong>{normalizeSmartTime(fTime)}</strong>.
+                </p>
+              )}
             </div>
           )}
           {modalError && <p className="notice error" role="alert">{modalError}</p>}
@@ -1763,11 +1840,17 @@ export function DealDetail({
               {aux.venues.map(v => <option key={v.id} value={v.id}>{v.name}{v.city ? ` · ${v.city}` : ''}</option>)}
             </select>
           </label>
-          <div className="fields grid">
-            <label>Cidade<input type="text" value={fCity} maxLength={120} onChange={e => setFCity(e.target.value)} /></label>
-            <label>Estado / região<input type="text" value={fRegion} maxLength={100} onChange={e => setFRegion(e.target.value)} /></label>
-            <label>País<input type="text" value={fCountry} maxLength={80} onChange={e => setFCountry(e.target.value)} /></label>
-          </div>
+          <AddressFields
+            compactLocationOnly
+            regionLabel="Estado / região"
+            value={{ country: fCountry, region: fRegion, city: fCity }}
+            onChange={next => {
+              setFCountry(next.country);
+              setFRegion(next.region);
+              setFCity(next.city);
+              setDirty(true);
+            }}
+          />
           {modalError && <p className="notice error" role="alert">{modalError}</p>}
         </form>
       </ModalDialog>
@@ -1834,23 +1917,42 @@ export function DealDetail({
               </label>
             )}
             {modal.target === 'ACTIVE' && (
-              <div className="fields grid">
-                <label>Nova data comercial<input type="date" value={fDate} onChange={e => setFDate(e.target.value)} /></label>
-                <label>
-                  Novo horário
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={fTime}
-                    onChange={e => setFTime(e.target.value)}
-                    onBlur={e => setFTime(normalizeSmartTime(e.target.value))}
+              <>
+                <div className="fields grid">
+                  <DatePickerInput
+                    label="Nova data comercial"
+                    value={fDate}
+                    onChange={nextIso => { setFDate(nextIso); setDirty(true); }}
                   />
-                </label>
-                <label className="check-inline">
-                  <input type="checkbox" checked={fOvernight} disabled={!fDate || !fTime.trim()} onChange={e => setFOvernight(e.target.checked)} />
-                  Madrugada seguinte (D+1)
-                </label>
-              </div>
+                  <label>
+                    Novo horário
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={fTime}
+                      onChange={e => setFTime(e.target.value)}
+                      onBlur={e => setFTime(normalizeSmartTime(e.target.value))}
+                    />
+                  </label>
+                  {!isMadrugadaClock(fTime) && !fOvernight && (
+                    <label className="check-inline">
+                      <input type="checkbox" checked={fOvernight} disabled={!fDate || !fTime.trim()} onChange={e => setFOvernight(e.target.checked)} />
+                      Madrugada seguinte (D+1)
+                    </label>
+                  )}
+                </div>
+                {(isMadrugadaClock(fTime) || fOvernight) && (
+                  <div className={fOvernight ? 'r52-night' : 'r52-night night-relevant'} role="status">
+                    <label className="check-inline">
+                      <input type="checkbox" checked={fOvernight} disabled={!fDate || !fTime.trim()} onChange={e => setFOvernight(e.target.checked)} />
+                      <span>
+                        <strong>Madrugada seguinte (D+1)</strong>
+                        {!fOvernight && fDate ? ` · Horário de madrugada (${normalizeSmartTime(fTime)}). Marque se acontecer em ${formatDateBr(addCivilDays(fDate, 1))}.` : ''}
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </>
             )}
             <label>
               Motivo / observação (opcional)
@@ -1891,16 +1993,33 @@ export function DealDetail({
             <input type="text" value={incTitle} required maxLength={160} onChange={e => setIncTitle(e.target.value)} />
           </label>
           <div className="fields grid">
-            <label>Data comercial<input type="date" value={incDate} onChange={e => setIncDate(e.target.value)} /></label>
+            <DatePickerInput
+              label="Data comercial"
+              value={incDate}
+              onChange={nextIso => { setIncDate(nextIso); setDirty(true); }}
+            />
             <label>
               Horário
               <input type="text" inputMode="numeric" value={incTime} onChange={e => setIncTime(e.target.value)} onBlur={e => setIncTime(normalizeSmartTime(e.target.value))} />
             </label>
-            <label className="check-inline">
-              <input type="checkbox" checked={incOvernight} disabled={!incDate || !incTime.trim()} onChange={e => setIncOvernight(e.target.checked)} />
-              Madrugada seguinte (D+1)
-            </label>
+            {!isMadrugadaClock(incTime) && !incOvernight && (
+              <label className="check-inline">
+                <input type="checkbox" checked={incOvernight} disabled={!incDate || !incTime.trim()} onChange={e => setIncOvernight(e.target.checked)} />
+                Madrugada seguinte (D+1)
+              </label>
+            )}
           </div>
+          {(isMadrugadaClock(incTime) || incOvernight) && (
+            <div className={incOvernight ? 'r52-night' : 'r52-night night-relevant'} role="status">
+              <label className="check-inline">
+                <input type="checkbox" checked={incOvernight} disabled={!incDate || !incTime.trim()} onChange={e => setIncOvernight(e.target.checked)} />
+                <span>
+                  <strong>Madrugada seguinte (D+1)</strong>
+                  {!incOvernight && incDate ? ` · Horário de madrugada (${normalizeSmartTime(incTime)}).` : ''}
+                </span>
+              </label>
+            </div>
+          )}
           {modalError && <p className="notice error" role="alert">{modalError}</p>}
         </form>
       </ModalDialog>
@@ -2062,7 +2181,11 @@ export function DealDetail({
                   <span className="inst-num">Parcela {idx + 1}</span>
                   <label>Valor (R$)<input type="text" inputMode="decimal" value={row.amount} onChange={e => updateInstRowAmount(row.key, e.target.value)} /></label>
                   <label>Percentual (%)<input type="text" inputMode="decimal" value={row.percent} onChange={e => updateInstRowPercent(row.key, e.target.value)} /></label>
-                  <label>Vencimento<input type="date" value={row.dueDate} onChange={e => { setInstDraft(prev => prev.map(r => (r.key === row.key ? { ...r, dueDate: e.target.value } : r))); setDirty(true); }} /></label>
+                  <DatePickerInput
+                    label="Vencimento"
+                    value={row.dueDate}
+                    onChange={nextIso => { setInstDraft(prev => prev.map(r => (r.key === row.key ? { ...r, dueDate: nextIso } : r))); setDirty(true); }}
+                  />
                   <button type="button" className="button small danger" onClick={() => { setInstDraft(prev => prev.filter(r => r.key !== row.key)); setDirty(true); }}>Remover</button>
                 </div>
               ))}
@@ -2235,21 +2358,25 @@ export function DealDetail({
         }
       >
         <form id="m-cond" className="form-body" onSubmit={submitConditions} onChange={() => setDirty(true)}>
-          <label>Título do rider<input type="text" value={cRiderTitle} maxLength={160} onChange={e => setCRiderTitle(e.target.value)} /></label>
-          <label>Conteúdo do rider<textarea value={cRiderText} rows={4} maxLength={4000} onChange={e => setCRiderText(e.target.value)} /></label>
+          <label>Título do rider técnico<input type="text" value={cRiderTitle} maxLength={160} onChange={e => { setCRiderTitle(e.target.value); setCRiderTouched(true); }} /></label>
+          <label>Conteúdo do rider técnico<textarea value={cRiderText} rows={4} maxLength={4000} onChange={e => { setCRiderText(e.target.value); setCRiderTouched(true); }} /></label>
+          <div className="separated stack">
+            <label>Título do rider de camarim<input type="text" value={cHospTitle} maxLength={160} placeholder="Ex.: Rider de Camarim" onChange={e => { setCHospTitle(e.target.value); setCHospTouched(true); }} /></label>
+            <label>Conteúdo do rider de camarim<textarea value={cHospText} rows={4} maxLength={4000} placeholder="Hospitalidade, alimentação, bebidas e estrutura de camarim." onChange={e => { setCHospText(e.target.value); setCHospTouched(true); }} /></label>
+          </div>
           <label className="check-inline"><input type="checkbox" checked={cExclActive} onChange={e => setCExclActive(e.target.checked)} />Exclusividade</label>
           {cExclActive && (
             <div className="fields grid">
               <label>Abrangência<input type="text" value={cExclScope} maxLength={160} onChange={e => setCExclScope(e.target.value)} /></label>
-              <label>Início<input type="date" value={cExclStart} onChange={e => setCExclStart(e.target.value)} /></label>
-              <label>Fim<input type="date" value={cExclEnd} onChange={e => setCExclEnd(e.target.value)} /></label>
+              <DatePickerInput label="Início" value={cExclStart} onChange={nextIso => { setCExclStart(nextIso); setDirty(true); }} />
+              <DatePickerInput label="Fim" value={cExclEnd} onChange={nextIso => { setCExclEnd(nextIso); setDirty(true); }} />
               <label>Nota<input type="text" value={cExclNote} maxLength={1000} onChange={e => setCExclNote(e.target.value)} /></label>
             </div>
           )}
           <label className="check-inline"><input type="checkbox" checked={cSoundActive} onChange={e => setCSoundActive(e.target.checked)} />Passagem de som</label>
           {cSoundActive && (
             <div className="fields grid">
-              <label>Data<input type="date" value={cSoundDate} onChange={e => setCSoundDate(e.target.value)} /></label>
+              <DatePickerInput label="Data" value={cSoundDate} onChange={nextIso => { setCSoundDate(nextIso); setDirty(true); }} />
               <label>Horário<input type="text" inputMode="numeric" value={cSoundTime} onChange={e => setCSoundTime(e.target.value)} onBlur={e => setCSoundTime(normalizeSmartTime(e.target.value))} /></label>
               <label>Nota<input type="text" value={cSoundNote} maxLength={1000} onChange={e => setCSoundNote(e.target.value)} /></label>
             </div>
@@ -2257,7 +2384,7 @@ export function DealDetail({
           <label className="check-inline"><input type="checkbox" checked={cRehActive} onChange={e => setCRehActive(e.target.checked)} />Ensaio</label>
           {cRehActive && (
             <div className="fields grid">
-              <label>Data<input type="date" value={cRehDate} onChange={e => setCRehDate(e.target.value)} /></label>
+              <DatePickerInput label="Data" value={cRehDate} onChange={nextIso => { setCRehDate(nextIso); setDirty(true); }} />
               <label>Horário<input type="text" inputMode="numeric" value={cRehTime} onChange={e => setCRehTime(e.target.value)} onBlur={e => setCRehTime(normalizeSmartTime(e.target.value))} /></label>
               <label>Nota<input type="text" value={cRehNote} maxLength={1000} onChange={e => setCRehNote(e.target.value)} /></label>
             </div>
@@ -2266,17 +2393,29 @@ export function DealDetail({
         </form>
       </ModalDialog>
 
-      {/* Read-only Rider Modal */}
+      {/* Read-only Rider Modal (Técnico ou Camarim) */}
       <ModalDialog
         open={modal?.kind === 'riderView'}
         onClose={() => setModal(null)}
-        title={modal?.kind === 'riderView' ? `Rider · ${modal.show.artistName}` : ''}
-        subtitle={modal?.kind === 'riderView' ? modal.show.conditions.riderTitle ?? undefined : undefined}
+        title={
+          modal?.kind === 'riderView'
+            ? `${modal.riderKind === 'hosp' ? 'Rider de camarim' : 'Rider técnico'} · ${modal.show.artistName}`
+            : ''
+        }
+        subtitle={
+          modal?.kind === 'riderView'
+            ? (modal.riderKind === 'hosp' ? modal.show.conditions.hospitalityRiderTitle : modal.show.conditions.riderTitle) ?? undefined
+            : undefined
+        }
         editable={false}
         footer={<button type="button" className="button" onClick={() => setModal(null)}>Fechar</button>}
       >
         {modal?.kind === 'riderView' && (
-          <pre className="rider-pre">{modal.show.conditions.riderText || 'Sem texto de rider cadastrado.'}</pre>
+          <pre className="rider-pre">
+            {modal.riderKind === 'hosp'
+              ? modal.show.conditions.hospitalityRiderText || 'Sem texto de rider de camarim cadastrado.'
+              : modal.show.conditions.riderText || 'Sem texto de rider técnico cadastrado.'}
+          </pre>
         )}
       </ModalDialog>
 
@@ -2358,10 +2497,12 @@ export function DealDetail({
                 onChange={e => { setSigAmount(e.target.value); setDirty(true); }}
               />
             </label>
-            <label>
-              Data em que o sinal ocorreu *
-              <input type="date" value={sigPaidAt} required onChange={e => { setSigPaidAt(e.target.value); setDirty(true); }} />
-            </label>
+            <DatePickerInput
+              label="Data em que o sinal ocorreu *"
+              value={sigPaidAt}
+              required
+              onChange={nextIso => { setSigPaidAt(nextIso); setDirty(true); }}
+            />
           </div>
 
           <div className="h-upload">

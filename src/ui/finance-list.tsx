@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatDateBr, formatMoney, sendCommand } from './format';
 
 export type FinanceListShowItem = {
@@ -136,10 +136,23 @@ export function FinanceList({
   const baseId = useId();
   const params = useSearchParams();
   const [tab, setTab] = useState<'shows' | 'teamFees'>(canAccessTeamFees && params.get('aba') === 'taxas' ? 'teamFees' : 'shows');
-  const [q, setQ] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [artistFilter, setArtistFilter] = useState('');
-  const [feeSearch, setFeeSearch] = useState('');
+  const [q, setQ] = useState(() => params.get('q') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => params.get('status') ?? '');
+  const [artistFilter, setArtistFilter] = useState(() => params.get('artista') ?? '');
+  const [feeSearch, setFeeSearch] = useState(() => params.get('taxaQ') ?? '');
+
+  useEffect(() => {
+    const sp = new URLSearchParams();
+    if (tab === 'teamFees') sp.set('aba', 'taxas');
+    if (q.trim()) sp.set('q', q.trim());
+    if (statusFilter) sp.set('status', statusFilter);
+    if (artistFilter) sp.set('artista', artistFilter);
+    if (feeSearch.trim()) sp.set('taxaQ', feeSearch.trim());
+    const nextUrl = sp.toString() ? `${window.location.pathname}?${sp.toString()}` : window.location.pathname;
+    if (nextUrl !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [tab, q, statusFilter, artistFilter, feeSearch]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
   const showsTabRef = useRef<HTMLButtonElement>(null);
@@ -321,7 +334,7 @@ export function FinanceList({
             className="fin-tab"
             onClick={() => setTab('teamFees')}
           >
-            Taxas de equipes{pendingTeamFeeCount > 0 ? ` (${pendingTeamFeeCount} pendente)` : ` (${teamFees.items.length})`}
+            Taxas de equipes{pendingTeamFeeCount > 0 ? ` (${pendingTeamFeeCount} ${pendingTeamFeeCount === 1 ? 'pendente' : 'pendentes'})` : ` (${teamFees.items.length})`}
           </button>
         </div>
       )}
@@ -380,7 +393,9 @@ export function FinanceList({
                       <strong>{item.title}</strong>
                       {item.isPackage && <span className="fin-chip">Pacote ({item.packageSize})</span>}
                       {item.pendingSignals > 0 && (
-                        <span className="fin-chip fin-chip-warn">{item.pendingSignals} sinal a conferir</span>
+                        <span className="fin-chip fin-chip-warn">
+                          {item.pendingSignals} {item.pendingSignals === 1 ? 'sinal a conferir' : 'sinais a conferir'}
+                        </span>
                       )}
                     </div>
                     <small className="muted">

@@ -9,7 +9,7 @@ export async function newShow(page, { title, date, time, price, installments = [
   await page.getByLabel('Nome do evento *').fill(title);
   await page.getByLabel('Local do show (opcional)').selectOption(venue.common);
   const schedule = page.locator('section[aria-labelledby="card-03"]');
-  await schedule.locator('input[type="date"]').fill(date);
+  await schedule.getByLabel('Data comercial').fill(date);
   await schedule.locator('input[placeholder="A definir"]').fill(time);
   await schedule.getByLabel(/Duração/).fill('90');
   const pricing = page.locator('section[aria-labelledby="card-04"]');

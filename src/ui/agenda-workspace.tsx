@@ -1,7 +1,9 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { DatePickerInput } from './date-picker';
 import { formatDateBr, formatMoney, formatShowTiming, postCommand, statusMeta } from './format';
 import { ModalDialog } from './modal-dialog';
 
@@ -135,29 +137,58 @@ export function AgendaWorkspace({
   context,
   canSell,
 }: Props) {
-  const defaultAnchor = useMemo(() => {
+  const searchParams = useSearchParams();
+  const [initialAnchor] = useState(() => {
+    const paramDate = searchParams.get('data');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) return paramDate;
     if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
     const nextUpcoming = initialItems.find(i => i.commercialDate && i.commercialDate >= today)?.commercialDate;
     return nextUpcoming ?? today;
-  }, [initialDate, initialItems, today]);
+  });
+  const [initialYm] = useState(() => initialAnchor.slice(0, 7));
 
-  const parsedAnchor = parseIso(defaultAnchor);
+  const parsedAnchor = parseIso(initialAnchor);
   const [items, setItems] = useState<AgendaShowItem[]>(initialItems);
   const [unavailabilities, setUnavailabilities] = useState<AgendaUnavailability[]>(initialUnavailabilities);
-  const [view, setView] = useState<ViewMode>('month');
-  const [cursorYear, setCursorYear] = useState(parsedAnchor.year);
-  const [cursorMonth, setCursorMonth] = useState(parsedAnchor.month);
-  const [selectedDate, setSelectedDate] = useState(defaultAnchor);
-  const [artistFilter, setArtistFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ACTIVE_DEFAULT');
+  const [view, setView] = useState<ViewMode>(() => {
+    const v = searchParams.get('visao');
+    return v === 'month' || v === 'week' || v === 'day' || v === 'list' ? v : 'month';
+  });
+  const [cursorYear, setCursorYear] = useState(() => {
+    const m = searchParams.get('mes');
+    return m && /^\d{4}-\d{2}$/.test(m) ? Number(m.slice(0, 4)) : parsedAnchor.year;
+  });
+  const [cursorMonth, setCursorMonth] = useState(() => {
+    const m = searchParams.get('mes');
+    return m && /^\d{4}-\d{2}$/.test(m) ? Number(m.slice(5, 7)) - 1 : parsedAnchor.month;
+  });
+  const [selectedDate, setSelectedDate] = useState(initialAnchor);
+  const [artistFilter, setArtistFilter] = useState(() => searchParams.get('artista') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || 'ACTIVE_DEFAULT');
+  const [listScope, setListScope] = useState<'all' | 'month'>(() => (searchParams.get('recorte') === 'mes' ? 'month' : 'all'));
   const [activeShow, setActiveShow] = useState<AgendaShowItem | null>(null);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    const sp = new URLSearchParams();
+    if (view !== 'month') sp.set('visao', view);
+    if (artistFilter) sp.set('artista', artistFilter);
+    if (statusFilter && statusFilter !== 'ACTIVE_DEFAULT') sp.set('status', statusFilter);
+    if (selectedDate !== initialAnchor) sp.set('data', selectedDate);
+    const ym = `${cursorYear}-${String(cursorMonth + 1).padStart(2, '0')}`;
+    if (ym !== initialYm) sp.set('mes', ym);
+    if (view === 'list' && listScope === 'month') sp.set('recorte', 'mes');
+    const nextUrl = sp.toString() ? `${window.location.pathname}?${sp.toString()}` : window.location.pathname;
+    if (nextUrl !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [view, artistFilter, statusFilter, selectedDate, cursorYear, cursorMonth, listScope, initialAnchor, initialYm]);
 
   // Unavailability modal state (S82)
   const manageableArtists = useMemo(() => artists.filter(a => a.canDeclareUnavailability), [artists]);
   const [unavailOpen, setUnavailOpen] = useState(false);
   const [unavailArtistId, setUnavailArtistId] = useState(manageableArtists[0]?.id ?? '');
-  const [unavailDate, setUnavailDate] = useState(defaultAnchor);
+  const [unavailDate, setUnavailDate] = useState(initialAnchor);
   const [unavailReason, setUnavailReason] = useState('');
   const [unavailDirty, setUnavailDirty] = useState(false);
   const [unavailError, setUnavailError] = useState('');
@@ -227,10 +258,23 @@ export function AgendaWorkspace({
     s => s.phase === 'ACTIVE' || s.phase === 'POSTPONED',
   );
 
+  const currentMonthKey = `${cursorYear}-${String(cursorMonth + 1).padStart(2, '0')}`;
+  const monthScopedShows = useMemo(
+    () => filteredShows.filter(s => s.commercialDate?.startsWith(currentMonthKey)),
+    [filteredShows, currentMonthKey],
+  );
+  const monthScopedBlocks = useMemo(
+    () => filteredBlocks.filter(b => b.date.startsWith(currentMonthKey)),
+    [filteredBlocks, currentMonthKey],
+  );
+  const visibleListShows = listScope === 'month' ? monthScopedShows : filteredShows;
+  const visibleListBlocks = listScope === 'month' ? monthScopedBlocks : filteredBlocks;
+
   function shiftMonth(delta: number) {
     const d = new Date(Date.UTC(cursorYear, cursorMonth + delta, 1));
     setCursorYear(d.getUTCFullYear());
     setCursorMonth(d.getUTCMonth());
+    if (view === 'list') setListScope('month');
   }
 
   function jumpToday() {
@@ -328,7 +372,9 @@ export function AgendaWorkspace({
               <span className="pill night">Madrugada seguinte · {formatDateBr(show.effectiveDate)}</span>
             )}
             {show.radarCount > 0 && (
-              <span className="pill negotiation">Radar: {show.radarCount} agenda(s) próxima(s)</span>
+              <span className="pill negotiation">
+                Radar: {show.radarCount} {show.radarCount === 1 ? 'agenda próxima' : 'agendas próximas'}
+              </span>
             )}
             {show.unavailableDefinite && (
               <span className="pill danger">Indisponibilidade na data comercial</span>
@@ -417,7 +463,11 @@ export function AgendaWorkspace({
             ‹
           </button>
           <span className="month-label">
-            {view === 'day' ? formatDateBr(selectedDate) : monthTitle(cursorYear, cursorMonth)}
+            {view === 'day'
+              ? formatDateBr(selectedDate)
+              : view === 'list' && listScope === 'all'
+                ? 'Todos os períodos'
+                : monthTitle(cursorYear, cursorMonth)}
           </span>
           <button
             type="button"
@@ -482,7 +532,7 @@ export function AgendaWorkspace({
                     key={cell.iso}
                     type="button"
                     className={`day-cell${cell.inMonth ? '' : ' outside'}${selectedDate === cell.iso ? ' selected' : ''}`}
-                    aria-label={`${formatDateBr(cell.iso)}, ${entries.length} registro(s)`}
+                    aria-label={`${formatDateBr(cell.iso)}, ${entries.length} ${entries.length === 1 ? 'registro' : 'registros'}`}
                     aria-pressed={selectedDate === cell.iso}
                     onClick={() => setSelectedDate(cell.iso)}
                   >
@@ -491,7 +541,7 @@ export function AgendaWorkspace({
                       {entries.length > 0 && <small className="muted">{entries.length}</small>}
                     </span>
                     {entries.slice(0, 2).map(e => (
-                      <span key={e.key} className={`day-chip ${e.tone}`}>{e.text}</span>
+                      <span key={e.key} className={`day-chip ${e.tone}`} title={e.text}>{e.text}</span>
                     ))}
                     {entries.length > 2 && <span className="day-more">+{entries.length - 2}</span>}
                   </button>
@@ -511,7 +561,7 @@ export function AgendaWorkspace({
               <div>
                 <h2>{formatDateBr(selectedDate)}</h2>
                 <small className="muted">
-                  {selectedDayShows.length} apresentação(ões) · {selectedDayBlocks.length} indisponibilidade(s)
+                  {selectedDayShows.length} {selectedDayShows.length === 1 ? 'apresentação' : 'apresentações'} · {selectedDayBlocks.length} {selectedDayBlocks.length === 1 ? 'indisponibilidade' : 'indisponibilidades'}
                 </small>
               </div>
               {manageableArtists.length > 0 && (
@@ -625,16 +675,49 @@ export function AgendaWorkspace({
 
       {view === 'list' && (
         <section className="panel inset stack" aria-label="Lista cronológica da agenda">
-          <h2>Apresentações filtradas ({filteredShows.length})</h2>
-          {filteredShows.length ? (
-            filteredShows.map(renderShowButton)
+          <div className="section-head">
+            <div>
+              <h2>
+                {listScope === 'month'
+                  ? `Apresentações em ${monthTitle(cursorYear, cursorMonth)} (${visibleListShows.length})`
+                  : `Todas as apresentações filtradas (${visibleListShows.length})`}
+              </h2>
+              <small className="muted">
+                {listScope === 'month'
+                  ? 'Mostrando somente o mês selecionado acima.'
+                  : 'Mostrando todos os períodos nos filtros atuais.'}
+              </small>
+            </div>
+            <div className="view-switch" role="group" aria-label="Recorte da lista">
+              <button
+                type="button"
+                aria-pressed={listScope === 'all'}
+                onClick={() => setListScope('all')}
+              >
+                Todos ({filteredShows.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={listScope === 'month'}
+                onClick={() => setListScope('month')}
+              >
+                Mês ({monthScopedShows.length})
+              </button>
+            </div>
+          </div>
+          {visibleListShows.length ? (
+            visibleListShows.map(renderShowButton)
           ) : (
-            <p className="muted">Nenhuma apresentação corresponde aos filtros selecionados.</p>
+            <p className="muted">
+              {listScope === 'month'
+                ? `Nenhuma apresentação em ${monthTitle(cursorYear, cursorMonth)}.`
+                : 'Nenhuma apresentação corresponde aos filtros selecionados.'}
+            </p>
           )}
-          {filteredBlocks.length > 0 && (
+          {visibleListBlocks.length > 0 && (
             <div className="separated stack">
-              <h3>Indisponibilidades ativas ({filteredBlocks.length})</h3>
-              {filteredBlocks.map(block => (
+              <h3>Indisponibilidades ativas ({visibleListBlocks.length})</h3>
+              {visibleListBlocks.map(block => (
                 <div key={block.id} className="unavail-row">
                   <div>
                     <strong>{formatDateBr(block.date)} · {block.artistName}</strong>
@@ -787,15 +870,15 @@ export function AgendaWorkspace({
               {manageableArtists.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
-          <label>
-            Data indisponível
-            <input
-              type="date"
-              value={unavailDate}
-              required
-              onChange={e => setUnavailDate(e.target.value)}
-            />
-          </label>
+          <DatePickerInput
+            label="Data indisponível"
+            value={unavailDate}
+            required
+            onChange={nextIso => {
+              setUnavailDate(nextIso);
+              setUnavailDirty(true);
+            }}
+          />
           <label>
             Motivo (visível apenas para o artista e administração Nine)
             <textarea

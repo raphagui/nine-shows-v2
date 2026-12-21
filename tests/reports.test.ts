@@ -15,6 +15,14 @@ import {
   type ReportFiltersInput,
   type ReportShowInput,
 } from '../src/domain/reports';
+import {
+  BRAZIL_STATES,
+  formatBrazilCep,
+  getCitiesForBrazilUf,
+  isBrazilCountry,
+  lookupSyntheticCep,
+  resolveBrazilUfCode,
+} from '../src/domain/geo';
 
 function makeFilters(overrides: Partial<ReportFiltersInput> = {}): ReportFiltersInput {
   return {
@@ -448,4 +456,24 @@ test('G71-02 · mesma base de cachê no ranking e no ticket sem imputar logísti
   assert.equal(reportCache(show, 150000n, { compositionMode: 'BREAKDOWN', baseFeeCents: 105000n }), 105000n);
   assert.equal(reportCache(show, 150000n, { compositionMode: 'CLIENT_LOGISTICS', baseFeeCents: null }), 150000n);
   assert.equal(reportCache({ ...show, feeCents: 70000n }, 150000n), 70000n);
+});
+
+test('H94-08 · catálogo geográfico offline (27 UFs, municípios, CEP sintético) e filtro sem acento em Relatórios', () => {
+  assert.equal(BRAZIL_STATES.length, 27);
+  assert.equal(isBrazilCountry('Brasil'), true);
+  assert.equal(isBrazilCountry('Portugal'), false);
+  assert.equal(resolveBrazilUfCode('sao paulo'), 'SP');
+  assert.equal(resolveBrazilUfCode('mg'), 'MG');
+  assert.equal(formatBrazilCep('01310100'), '01310-100');
+  assert.ok(getCitiesForBrazilUf('MG').includes('Belo Horizonte'));
+  assert.ok(getCitiesForBrazilUf('BA').includes('Costa Clara'));
+  const cep = lookupSyntheticCep('01310-100');
+  assert.equal(cep?.city, 'São Paulo');
+  assert.equal(cep?.region, 'SP');
+  assert.equal(lookupSyntheticCep('99999-999'), null);
+
+  const spShow = makeShow({ id: 's-sp', dealId: 'd-sp', city: 'São Paulo', uf: 'SP', grossCents: 500000n, baseCacheCents: 500000n, dealTotalCents: 500000n });
+  const ds = emptyDataset({ deals: [makeDeal('d-sp', [spShow])], shows: [spShow] });
+  const res = buildReportsModel(ds, makeFilters({ city: 'sao paulo', uf: 'sp' }));
+  assert.equal(res.metrics.sold.valueCents, 500000n);
 });

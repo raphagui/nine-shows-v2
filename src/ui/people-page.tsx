@@ -6,6 +6,7 @@ import { getArtistCareerRules } from '@/server/finance';
 import { getArtistResponsibilitySettings } from '@/server/responsibilities';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
+import { formatMoney } from './format';
 import { ArtistCommercialSection } from './artist-commercial-form';
 import { ArtistResponsibilitiesPanel } from './artist-responsibilities-panel';
 import { CareerRulePanel } from './career-rule-panel';
@@ -381,10 +382,24 @@ const detailLabels: Record<string, string> = {
   region: 'Estado ou região', postalCode: 'CEP ou código postal', street: 'Logradouro', addressNumber: 'Número',
   complement: 'Complemento', contactName: 'Contato do local', contactPhone: 'Telefone do local', role: 'Função',
   artistNames: 'Artistas', seller: 'Vendedor', phase: 'Fase', commercialDate: 'Data comercial',
-  clockTime: 'Horário', overnight: 'Madrugada seguinte (D+1)', totalCents: 'Total (centavos)',
-  amountCents: 'Valor (centavos)', paidAt: 'Data do sinal', originalName: 'Arquivo', date: 'Data',
-  minimumFeeCents: 'Valor mínimo (centavos)', defaultRiderTitle: 'Rider técnico padrão', defaultHospitalityRiderTitle: 'Rider de camarim padrão',
+  clockTime: 'Horário', overnight: 'Madrugada seguinte (D+1)', totalCents: 'Total',
+  amountCents: 'Valor', paidAt: 'Data do sinal', originalName: 'Arquivo', date: 'Data',
+  minimumFeeCents: 'Valor mínimo', defaultRiderTitle: 'Rider técnico padrão', defaultHospitalityRiderTitle: 'Rider de camarim padrão',
 };
+const phaseLabels: Record<string, string> = {
+  ACTIVE: 'Ativa', POSTPONED: 'Adiada', CANCELED: 'Cancelada', EXPIRED: 'Encerrada',
+};
+function formatAuditValue(key: string, value: Prisma.JsonValue | undefined): string {
+  if (value === null || value === undefined || value === '') return 'Em branco';
+  if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+  if (key === 'role' && typeof value === 'string' && Object.hasOwn(roleLabels, value)) return roleLabels[value as Role];
+  if (key === 'phase' && typeof value === 'string' && Object.hasOwn(phaseLabels, value)) return phaseLabels[value];
+  if ((key === 'totalCents' || key === 'amountCents' || key === 'minimumFeeCents') && (typeof value === 'string' || typeof value === 'number')) {
+    return formatMoney(String(value));
+  }
+  if (Array.isArray(value)) return value.join(', ') || 'Nenhum';
+  return String(value);
+}
 function HistoryValues({ title, values }: { title: string; values: Prisma.JsonValue }) {
   const entries = values && typeof values === 'object' && !Array.isArray(values)
     ? Object.entries(values).filter(([key]) => Object.hasOwn(detailLabels, key))
@@ -392,8 +407,7 @@ function HistoryValues({ title, values }: { title: string; values: Prisma.JsonVa
   if (!entries.length) return null;
   return <div><h3>{title}</h3><dl className="info-grid">
     {entries.map(([key, value]) => <div key={key}><dt>{detailLabels[key]}</dt><dd>
-      {typeof value === 'boolean' ? (value ? 'Ativo' : 'Inativo') : (key === 'role' && typeof value === 'string' && Object.hasOwn(roleLabels, value) ?
-        roleLabels[value as Role] : (Array.isArray(value) ? value.join(', ') || 'Nenhum' : String(value ?? 'Em branco')))}
+      {formatAuditValue(key, value)}
     </dd></div>)}
   </dl></div>;
 }
