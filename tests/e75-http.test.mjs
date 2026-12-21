@@ -116,27 +116,43 @@ test('E7.5 NT05 · notificações: dedup multipapel, lida != resolvida, resoluç
   assert.equal(stillPending.read, true);
   assert.equal(stillPending.resolved, false);
 
-  // 4) Falha simulada de e-mail mock não bloqueia nem duplica; retry idempotente conclui envio!
-  const syncFail = await data(command(finance, 'notification.syncMock', {
+  // 4) V97 R05: EMAIL_MOCK é estritamente restrito a ADMIN Nine no servidor (não-ADMIN recebe 403 e não vê entrega mock)
+  const finSyncDenied = await command(finance, 'notification.syncMock', {
     context: workspace.nine,
     simulateFailureEventKey: pendingKey,
+  });
+  assert.equal(finSyncDenied.status, 403, 'R05: Financeiro não pode executar notification.syncMock');
+  const sellerSyncDenied = await command(seller, 'notification.syncMock', { context: workspace.nine });
+  assert.equal(sellerSyncDenied.status, 403, 'R05: Vendedor não pode executar notification.syncMock');
+  const finRetryDenied = await command(finance, 'notification.retryMock', {
+    context: workspace.nine,
+    eventKey: pendingKey,
+  });
+  assert.equal(finRetryDenied.status, 403, 'R05: Financeiro não pode executar notification.retryMock');
+  assert.equal(stillPending.deliveryStatus, null, 'R05: não-ADMIN não recebe metadados EMAIL_MOCK');
+  assert.equal(stillPending.deliveryAttempts, 0, 'R05: não-ADMIN não recebe contagem de tentativas EMAIL_MOCK');
+
+  // ADMIN Nine exercita o ensaio local EMAIL_MOCK: falha simulada não bloqueia nem duplica; retry idempotente conclui envio!
+  const syncFail = await data(command(admin, 'notification.syncMock', {
+    context: null,
+    simulateFailureEventKey: pendingKey,
   }));
-  assert(syncFail.failed >= 1, 'Simula falha transitória EMAIL_MOCK');
-  const finFailed = await data(get('notifications', finance));
-  const failedItem = finFailed.items.find(i => i.eventKey === pendingKey);
+  assert(syncFail.failed >= 1, 'Simula falha transitória EMAIL_MOCK como ADMIN Nine');
+  const adminFailed = await data(get('notifications', admin));
+  const failedItem = adminFailed.items.find(i => i.eventKey === pendingKey);
   assert.equal(failedItem.deliveryStatus, 'FAILED');
   assert.equal(failedItem.deliveryAttempts, 1);
 
-  const retryOk = await data(command(finance, 'notification.retryMock', {
-    context: workspace.nine,
+  const retryOk = await data(command(admin, 'notification.retryMock', {
+    context: null,
     eventKey: pendingKey,
   }));
   assert.equal(retryOk.status, 'SENT_MOCK');
   assert.equal(retryOk.attempts, 2);
 
   // Retry repetido é estritamente idempotente
-  const retryDup = await data(command(finance, 'notification.retryMock', {
-    context: workspace.nine,
+  const retryDup = await data(command(admin, 'notification.retryMock', {
+    context: null,
     eventKey: pendingKey,
   }));
   assert.equal(retryDup.idempotent, true);
@@ -163,7 +179,7 @@ test('E7.5 NT05 · notificações: dedup multipapel, lida != resolvida, resoluç
   const finResolved = await data(get('notifications?filter=pending', finance));
   assert(!finResolved.items.some(i => i.eventKey === pendingKey), 'NT05: pendência some quando o fato real é resolvido');
 
-  // 7) Revogação: falha pendente de reenvio transiciona para SKIPPED_REVOKED sem vazar nem reenviar!
+  // 7) Revogação: falha pendente de reenvio para destinatário revogado transiciona para SKIPPED_REVOKED sob autoridade ADMIN Nine!
   const d2Created = await data(command(seller, 'deal.create', {
     context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
     shows: [{
@@ -180,15 +196,26 @@ test('E7.5 NT05 · notificações: dedup multipapel, lida != resolvida, resoluç
   await assignFinance(d2.id, s2Id);
   const f2 = await data(get('finance/' + s2Id, finance));
   const revKey = `signal:${f2.signals[0].evidenceId}:PENDING`;
-  await data(command(finance, 'notification.syncMock', { context: workspace.nine, simulateFailureEventKey: revKey }));
+  await data(command(admin, 'notification.syncMock', {
+    context: null,
+    targetPersonId: key(105),
+    targetTeamId: workspace.nine,
+    simulateFailureEventKey: revKey,
+  }));
 
-  // Revoga FINANCE (key 105 = Ciro Lago) temporariamente e tenta retry -> deve bloquear e marcar SKIPPED_REVOKED
+  // Revoga FINANCE (key 105 = Ciro Lago) temporariamente e tenta retry administrativo -> bloqueia e marca SKIPPED_REVOKED
   await setMembership(admin, key(105), workspace.nine, 'FINANCE', false, []);
   try {
     const finRev = await login('financeiro');
-    const meRev = await data(get('me', finRev));
-    const revRetry = await data(command(finRev, 'notification.retryMock', {
-      context: meRev.teamId ?? null,
+    const revRetryDenied = await command(finRev, 'notification.retryMock', {
+      context: null,
+      eventKey: revKey,
+    });
+    assert.equal(revRetryDenied.status, 403, 'R05: usuário revogado não pode invocar retryMock');
+    const revRetry = await data(command(admin, 'notification.retryMock', {
+      context: null,
+      targetPersonId: key(105),
+      targetTeamId: workspace.nine,
       eventKey: revKey,
     }));
     assert.equal(revRetry.status, 'SKIPPED_REVOKED', 'NT04: revogação bloqueia reenvio pendente');

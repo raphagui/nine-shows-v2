@@ -10,11 +10,12 @@ import {
   type NotificationCandidate,
   type NotificationItem,
 } from '@/domain/notifications';
+import { describePostDeliveryChanges, summarizePostDeliveryChanges } from '@/domain/production';
 import { artistsForAction, canAssignProduction, canClaimProduction, canReadShowCommercial, canOpenShowProduction, canOpenShowFinance, membershipsAt } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
-import type { Session } from './access';
+import { loadReadOnlyPersonSession, type Session } from './access';
 import { resolveNineTeamId } from './finance';
-import { forbidden, missing } from './problems';
+import { forbidden, missing, Problem } from './problems';
 import { toProductionAuthShow } from './production';
 
 type Tx = Prisma.TransactionClient;
@@ -142,8 +143,18 @@ export async function deriveNotificationCandidates(
             },
           },
           productionEntries: {
-            where: { removedAt: null },
-            select: { ownerTeamId: true, createdAt: true, updatedAt: true },
+            select: { id: true, ownerTeamId: true, createdAt: true, updatedAt: true, removedAt: true },
+          },
+          productionHistoryEvents: {
+            where: { entryId: { not: null } },
+            orderBy: [{ at: 'desc' }, { id: 'desc' }],
+            select: {
+              at: true,
+              teamId: true,
+              entryId: true,
+              label: true,
+              actorPerson: { select: { name: true } },
+            },
           },
           teamFeeRules: {
             orderBy: [{ version: 'desc' }],
@@ -452,34 +463,42 @@ export async function deriveNotificationCandidates(
         });
       }
 
-      // 3b) Prestação de contas entregue aguardando conferência/fechamento financeiro (+ complemento tardio UX90-05)
+      // 3b) Prestação de contas entregue aguardando conferência/fechamento financeiro (+ complemento/remoção tardia V97 R03)
       const delivery = deliveryForReview(s, s.productionDeliveries);
       if (finAllowed && delivery && (!latestClosure || latestClosure.reviewOpen)) {
-        const lateEntries = s.productionEntries.filter(
-          e => e.ownerTeamId === delivery.teamId && (e.createdAt > delivery.deliveredAt || e.updatedAt > delivery.deliveredAt),
+        const postSummary = summarizePostDeliveryChanges(
+          delivery.deliveredAt,
+          delivery.teamId,
+          s.productionEntries,
+          s.productionHistoryEvents.map(h => ({
+            at: h.at,
+            teamId: h.teamId,
+            entryId: h.entryId,
+            label: h.label,
+            actorName: h.actorPerson.name,
+          })),
         );
-        if (lateEntries.length > 0) {
-          const latestLateAt = lateEntries.reduce(
-            (max, e) => {
-              const t = e.updatedAt > e.createdAt ? e.updatedAt : e.createdAt;
-              return t > max ? t : max;
-            },
-            delivery.deliveredAt,
-          );
+        if (postSummary.totalCount > 0 && postSummary.latestAt) {
+          const detailText = describePostDeliveryChanges(postSummary);
+          const onlyRemoved = postSummary.removedCount > 0 && postSummary.addedCount === 0 && postSummary.editedCount === 0;
           candidates.push({
-            eventKey: `delivery.late:${delivery.id}:${latestLateAt.toISOString().slice(0, 19)}`,
+            eventKey: `delivery.late:${delivery.id}:${postSummary.latestAt.toISOString().slice(0, 19)}:${postSummary.totalCount}:${postSummary.removedCount}`,
             category: 'FINANCE',
             urgency: 'action',
-            title: 'Complemento tardio da Produção após entrega',
+            title: onlyRemoved
+              ? 'Retirada tardia na Produção após entrega'
+              : 'Ajuste pós-entrega da Produção',
             contextLabel: `${s.artist.name} · ${s.title}`,
-            reason: `A Produção registrou ${lateEntries.length} ${lateEntries.length === 1 ? 'ajuste após a entrega original' : 'ajustes após a entrega original'}. Confira os custos atualizados antes do fechamento.`,
-            actorName: delivery.deliveredByPerson.name,
-            occurredAt: todaySaoPaulo(latestLateAt),
+            reason: `Após a entrega original: ${detailText}. Confira os custos atualizados antes do fechamento.`,
+            actorName: postSummary.latestActorName,
+            occurredAt: todaySaoPaulo(postSummary.latestAt),
             dueDate: s.commercialDate,
             href: `/financeiro/${s.id}`,
             resolved: false,
-            safeEmailSubject: 'Complemento tardio na prestação de Produção',
-            safeEmailSummary: `A prestação de "${s.artist.name}" recebeu um complemento tardio após entrega.`,
+            safeEmailSubject: onlyRemoved
+              ? 'Custo retirado na prestação após entrega'
+              : 'Ajuste na prestação de Produção após entrega',
+            safeEmailSummary: `A prestação de "${s.artist.name}" teve alterações após a entrega original.`,
           });
         }
         candidates.push({
@@ -586,16 +605,20 @@ export async function listNotifications(
   const personId = session.identity.personId;
   const keys = candidates.map(c => c.eventKey);
 
+  const canSeeMockLab = session.identity.nineAdmin && process.env.E7_SYNTHETIC === 'yes';
+
   const [reads, deliveries] = keys.length
     ? await Promise.all([
         tx.notificationRead.findMany({
           where: { personId, eventKey: { in: keys } },
           select: { eventKey: true },
         }),
-        tx.notificationDelivery.findMany({
-          where: { personId, eventKey: { in: keys }, channel: 'EMAIL_MOCK' },
-          select: { eventKey: true, status: true, attempts: true, lastError: true },
-        }),
+        canSeeMockLab
+          ? tx.notificationDelivery.findMany({
+              where: { personId, eventKey: { in: keys }, channel: 'EMAIL_MOCK' },
+              select: { eventKey: true, status: true, attempts: true, lastError: true },
+            })
+          : Promise.resolve([]),
       ])
     : [[], []];
 
@@ -603,13 +626,13 @@ export async function listNotifications(
   const deliveryMap = new Map(deliveries.map(d => [d.eventKey, d]));
 
   const allItems: NotificationItem[] = candidates.map(c => {
-    const del = deliveryMap.get(c.eventKey);
+    const del = canSeeMockLab ? deliveryMap.get(c.eventKey) : undefined;
     return {
       ...c,
       read: readSet.has(c.eventKey),
-      deliveryStatus: del?.status ?? null,
-      deliveryAttempts: del?.attempts ?? 0,
-      deliveryError: del?.lastError ?? null,
+      deliveryStatus: canSeeMockLab ? (del?.status ?? null) : null,
+      deliveryAttempts: canSeeMockLab ? (del?.attempts ?? 0) : 0,
+      deliveryError: canSeeMockLab ? (del?.lastError ?? null) : null,
     };
   });
 
@@ -671,18 +694,33 @@ export async function markAllNotificationsRead(tx: Tx, session: Session) {
   return { ok: true, count: candidates.length };
 }
 
+function assertAdminMockEmailAllowed(session: Session) {
+  if (!session.identity.active || !session.identity.nineAdmin) throw forbidden();
+  if (process.env.E7_SYNTHETIC !== 'yes') {
+    throw new Problem(403, 'O ensaio local EMAIL_MOCK é restrito ao ambiente sintético e a ADMIN Nine.');
+  }
+}
+
 /**
- * Sincronização idempotente do ensaio local EMAIL_MOCK (sem SMTP, sem rede, sem dados confidenciais).
+ * Sincronização idempotente do ensaio local EMAIL_MOCK (restrita a ADMIN Nine em ambiente sintético).
  * Falhas simuladas são registradas para retentativa sem bloquear nenhuma operação de negócio.
  */
 export async function syncMockEmailOutbox(
   tx: Tx,
   session: Session,
-  opts: { simulateFailureEventKey?: string | null } = {},
+  opts: {
+    simulateFailureEventKey?: string | null;
+    targetPersonId?: string | null;
+    targetTeamId?: string | null;
+  } = {},
 ) {
-  if (!session.identity.active) throw forbidden();
-  const candidates = await deriveNotificationCandidates(tx, session);
-  const personId = session.identity.personId;
+  assertAdminMockEmailAllowed(session);
+  const targetSession = opts.targetPersonId
+    ? await loadReadOnlyPersonSession(tx, opts.targetPersonId, opts.targetTeamId ?? null)
+    : session;
+  if (!targetSession) throw missing();
+  const candidates = await deriveNotificationCandidates(tx, targetSession);
+  const personId = targetSession.identity.personId;
   let sent = 0;
   let failed = 0;
   let skippedExisting = 0;
@@ -739,10 +777,10 @@ export async function syncMockEmailOutbox(
 export async function retryMockEmailDelivery(
   tx: Tx,
   session: Session,
-  cmd: { eventKey: string },
+  cmd: { eventKey: string; targetPersonId?: string | null; targetTeamId?: string | null },
 ) {
-  if (!session.identity.active) throw forbidden();
-  const personId = session.identity.personId;
+  assertAdminMockEmailAllowed(session);
+  const personId = cmd.targetPersonId ?? session.identity.personId;
   const existing = await tx.notificationDelivery.findUnique({
     where: {
       eventKey_personId_channel: { eventKey: cmd.eventKey, personId, channel: 'EMAIL_MOCK' },
@@ -753,7 +791,10 @@ export async function retryMockEmailDelivery(
     return { ok: true, status: 'SENT_MOCK', attempts: existing.attempts, idempotent: true };
   }
   // Revalida autorização atual ANTES de reenviar (NT04: revogação impede novo envio!)
-  const candidates = await deriveNotificationCandidates(tx, session);
+  const targetSession = cmd.targetPersonId
+    ? await loadReadOnlyPersonSession(tx, cmd.targetPersonId, cmd.targetTeamId ?? null)
+    : session;
+  const candidates = targetSession ? await deriveNotificationCandidates(tx, targetSession) : [];
   const authorized = candidates.find(c => c.eventKey === cmd.eventKey);
   if (!authorized) {
     await tx.notificationDelivery.update({

@@ -47,6 +47,7 @@ import {
   normalizeSearchText,
   resolveEntryPaymentDetails,
   sumActivePayments,
+  summarizePostDeliveryChanges,
   type EntryCalculationInput,
   type ProductionMode,
 } from '@/domain/production';
@@ -1315,6 +1316,45 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       individualPriceCents: serializeBigInt(resolveShowIndividualGross(full.deal, s)),
     }));
 
+  const postDeliveryHistory = delivery
+    ? await tx.productionHistoryEvent.findMany({
+        where: {
+          showId: full.id,
+          entryId: { not: null },
+          at: { gt: delivery.deliveredAt },
+          OR: [{ teamId: null }, { teamId: operatingTeamId }],
+        },
+        orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        select: {
+          at: true,
+          teamId: true,
+          entryId: true,
+          label: true,
+          actorPerson: { select: { name: true } },
+        },
+      })
+    : [];
+  const postDeliverySummary = delivery
+    ? summarizePostDeliveryChanges(
+        delivery.deliveredAt,
+        operatingTeamId,
+        full.productionEntries.map(e => ({
+          id: e.id,
+          ownerTeamId: e.ownerTeamId,
+          createdAt: e.createdAt,
+          updatedAt: e.updatedAt,
+          removedAt: e.removedAt,
+        })),
+        postDeliveryHistory.map(h => ({
+          at: h.at,
+          teamId: h.teamId,
+          entryId: h.entryId,
+          label: h.label,
+          actorName: h.actorPerson.name,
+        })),
+      )
+    : null;
+
   return {
     id: full.id,
     dealId: full.dealId,
@@ -1356,9 +1396,12 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           deliveredAt: delivery.deliveredAt.toISOString(),
           costCents: delivery.knownCostCents.toString(),
           entryCount: delivery.entryCount,
-          lateAdjustmentsCount: st.scopedEntries.filter(
-            e => e.createdAt > delivery.deliveredAt || e.updatedAt > delivery.deliveredAt,
-          ).length,
+          lateAdjustmentsCount: postDeliverySummary?.totalCount ?? 0,
+          lateAddedCount: postDeliverySummary?.addedCount ?? 0,
+          lateEditedCount: postDeliverySummary?.editedCount ?? 0,
+          lateRemovedCount: postDeliverySummary?.removedCount ?? 0,
+          lateLatestActorName: postDeliverySummary?.latestActorName ?? null,
+          lateLatestAt: postDeliverySummary?.latestAt?.toISOString() ?? null,
         }
       : null,
     resources: scopedResources.map(r => ({

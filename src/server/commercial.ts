@@ -323,6 +323,31 @@ function parseConditions(input?: {
   }
 }
 
+function resolveShowRiders(
+  cond: ReturnType<typeof parseConditions>,
+  artist: {
+    defaultRiderTitle: string | null;
+    defaultRiderText: string | null;
+    defaultHospitalityRiderTitle: string | null;
+    defaultHospitalityRiderText: string | null;
+  },
+) {
+  const riderCustomized = Boolean(cond?.riderCustomized);
+  const hospitalityRiderCustomized = Boolean(cond?.hospitalityRiderCustomized);
+  return {
+    riderTitle: riderCustomized ? (cond?.riderTitle ?? null) : (cond?.riderTitle ?? artist.defaultRiderTitle ?? null),
+    riderText: riderCustomized ? (cond?.riderText ?? null) : (cond?.riderText ?? artist.defaultRiderText ?? null),
+    riderCustomized,
+    hospitalityRiderTitle: hospitalityRiderCustomized
+      ? (cond?.hospitalityRiderTitle ?? null)
+      : (cond?.hospitalityRiderTitle ?? artist.defaultHospitalityRiderTitle ?? null),
+    hospitalityRiderText: hospitalityRiderCustomized
+      ? (cond?.hospitalityRiderText ?? null)
+      : (cond?.hospitalityRiderText ?? artist.defaultHospitalityRiderText ?? null),
+    hospitalityRiderCustomized,
+  };
+}
+
 function parseSchedule(input: {
   commercialDate?: string | null;
   clockTime?: string | null;
@@ -535,6 +560,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
     const quote = parseShowQuote(showInput);
     const cond = parseConditions(showInput.conditions);
     const minCheck = checkMinimumFee(quote, artist.minimumFeeCents);
+    const riders = resolveShowRiders(cond, artist);
     return {
       artistId: artist.id,
       artistTeamId,
@@ -548,12 +574,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
       ...quote,
       minimumFeeRefCents: artist.minimumFeeCents,
       belowMinimumAcknowledged: minCheck.below,
-      riderTitle: cond?.riderTitle ?? artist.defaultRiderTitle ?? null,
-      riderText: cond?.riderText ?? artist.defaultRiderText ?? null,
-      riderCustomized: cond?.riderCustomized ?? false,
-      hospitalityRiderTitle: cond?.hospitalityRiderTitle ?? artist.defaultHospitalityRiderTitle ?? null,
-      hospitalityRiderText: cond?.hospitalityRiderText ?? artist.defaultHospitalityRiderText ?? null,
-      hospitalityRiderCustomized: cond?.hospitalityRiderCustomized ?? false,
+      ...riders,
       exclusivityActive: cond?.exclusivityActive ?? false,
       exclusivityScope: cond?.exclusivityScope ?? null,
       exclusivityStart: cond?.exclusivityStart ?? null,
@@ -1185,12 +1206,7 @@ export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<C
       ...quote,
       minimumFeeRefCents: artist.minimumFeeCents,
       belowMinimumAcknowledged: checkMinimumFee(quote, artist.minimumFeeCents).below,
-      riderTitle: cond?.riderTitle ?? artist.defaultRiderTitle ?? null,
-      riderText: cond?.riderText ?? artist.defaultRiderText ?? null,
-      riderCustomized: cond?.riderCustomized ?? false,
-      hospitalityRiderTitle: cond?.hospitalityRiderTitle ?? artist.defaultHospitalityRiderTitle ?? null,
-      hospitalityRiderText: cond?.hospitalityRiderText ?? artist.defaultHospitalityRiderText ?? null,
-      hospitalityRiderCustomized: cond?.hospitalityRiderCustomized ?? false,
+      ...(resolveShowRiders(cond, artist)),
       exclusivityActive: cond?.exclusivityActive ?? false,
       exclusivityScope: cond?.exclusivityScope ?? null,
       exclusivityStart: cond?.exclusivityStart ?? null,
@@ -2633,6 +2649,12 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
           rehearsalDate: show.rehearsalDate,
           rehearsalTime: show.rehearsalTime,
           rehearsalNote: show.rehearsalNote,
+        },
+        artistDefaults: {
+          riderTitle: show.artist.defaultRiderTitle,
+          riderText: show.artist.defaultRiderText,
+          hospitalityRiderTitle: show.artist.defaultHospitalityRiderTitle,
+          hospitalityRiderText: show.artist.defaultHospitalityRiderText,
         },
       };
     }),

@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { chromium } from 'playwright';
+
+const origin = process.env.E7_ORIGIN;
+const target = process.env.E7_HTTP_TEST_TARGET ?? origin;
+const password = process.env.E7_FIXTURE_PASSWORD;
+const executablePath = process.env.E7_CHROMIUM || undefined;
+assert(origin && password, 'Execute com .env.local sintético.');
+
+async function loginUi(page, email) {
+  await page.goto(`${target}/login`, { waitUntil: 'networkidle' });
+  await page.fill('input[name="email"]', email);
+  await page.fill('input[name="password"]', password);
+  await Promise.all([
+    page.waitForURL('**/inicio'),
+    page.click('button[type="submit"]'),
+  ]);
+  await page.waitForLoadState('networkidle');
+}
+
+test('V97 R02 · DatePickerInput bloqueia submit e Enter em data inválida sem persistir valor antigo, com recuperação explícita', async () => {
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+
+    // 1) Novo Show (<form noValidate>): preencher data válida, depois editar para 31/02/2027 e tentar Enter + Salvar
+    await loginUi(page, 'vendedor@nine.example');
+    await page.goto(`${target}/comercial/novo`, { waitUntil: 'networkidle' });
+
+    // Garante ausência de <input type="date"> nativo em /comercial/novo
+    assert.equal(await page.locator('input[type="date"]').count(), 0, 'R02: zero input[type=date] em Novo Show');
+
+    // Seleciona artista e cliente + título para que o único impedimento seja a data inválida
+    const artistSelect = page.locator('label:has-text("Artista da negociação") select').first();
+    const artistValues = await artistSelect.locator('option').evaluateAll(opts => opts.map(o => o.value).filter(Boolean));
+    assert(artistValues.length > 0, 'Deve haver artista disponível');
+    await artistSelect.selectOption(artistValues[0]);
+
+    const clientSelect = page.locator('label:has-text("Cliente contratante") select').first();
+    const clientValues = await clientSelect.locator('option').evaluateAll(opts => opts.map(o => o.value).filter(Boolean));
+    assert(clientValues.length > 0, 'Deve haver cliente disponível');
+    await clientSelect.selectOption(clientValues[0]);
+
+    await page.fill('input[placeholder*="Festival"]', 'Show Teste R02 Data Inválida');
+
+    const dateInput = page.locator('input.dp-input').first();
+    await dateInput.fill('15/08/2027');
+    await dateInput.blur();
+    assert.equal(await dateInput.getAttribute('data-iso-value'), '2027-08-15');
+
+    // Digita data inexistente 31/02/2027 sobre uma data previamente válida
+    await dateInput.fill('31/02/2027');
+    // Pressionar Enter NÃO pode submeter
+    await dateInput.press('Enter');
+    await page.waitForTimeout(250);
+    assert.match(page.url(), /\/comercial\/novo$/, 'R02: Enter em data inválida não submete formulário');
+    await page.locator('.dp-error-row[role="alert"]').first().waitFor({ state: 'visible' });
+    assert.equal(await dateInput.getAttribute('data-date-invalid'), 'true');
+
+    // Clicar no botão de submit do <form noValidate> NÃO pode submeter nem gravar 15/08/2027
+    const submitBtn = page.locator('button[type="submit"]:has-text("Salvar negociação")').first();
+    await submitBtn.click();
+    await page.waitForTimeout(350);
+    assert.match(page.url(), /\/comercial\/novo$/, 'R02: clique em submit com noValidate não grava data antiga');
+
+    // Recuperação explícita via botão "Restaurar (15/08/2027)"
+    const restoreBtn = page.locator('.dp-error-row button:has-text("Restaurar")').first();
+    await restoreBtn.click();
+    assert.equal(await dateInput.inputValue(), '15/08/2027', 'R02: botão Restaurar recupera a data anterior válida');
+    assert.equal(await dateInput.getAttribute('data-date-invalid'), null);
+
+    // 2) Modal de Parcelas no detalhe do Deal (onde havia <input type="date"> residual!)
+    await page.goto(`${target}/comercial/e7100000-0000-4000-8000-000000000081`, { waitUntil: 'networkidle' });
+    const editInstBtn = page.locator('button:has-text("Editar parcelas"), button:has-text("Definir parcelas")').first();
+    if (await editInstBtn.isVisible().catch(() => false)) {
+      await editInstBtn.click();
+      await page.waitForTimeout(200);
+      assert.equal(await page.locator('input[type="date"]').count(), 0, 'R02: zero input[type=date] no modal de parcelas');
+      const addInst = page.locator('button:has-text("Adicionar parcela")').first();
+      if (await addInst.isVisible().catch(() => false)) {
+        await addInst.click();
+        const modalDate = page.locator('dialog input.dp-input, [role="dialog"] input.dp-input').last();
+        await modalDate.fill('31/02/2027');
+        await modalDate.blur();
+        assert.equal(await modalDate.getAttribute('data-date-invalid'), 'true');
+        const saveInst = page.locator('button[form="m-inst"][type="submit"]').first();
+        await saveInst.click();
+        await page.waitForTimeout(250);
+        // Modal deve continuar aberto com alerta visível
+        await page.locator('.dp-error-row[role="alert"]').first().waitFor({ state: 'visible' });
+      }
+    }
+
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
+});

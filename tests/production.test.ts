@@ -5,11 +5,13 @@ import {
   computeDeliveryReview,
   computeEntryBalance,
   computeProductionTotals,
+  describePostDeliveryChanges,
   directPaymentQuoteForEntry,
   personSearchHint,
   resolveEntryPaymentDetails,
   resolveProductionStatus,
   searchCatalogPeople,
+  summarizePostDeliveryChanges,
   type CatalogPersonCandidate,
   type EntryCalculationInput,
   type EntryDestinationSnapshotInput,
@@ -116,8 +118,8 @@ test('UX-02B R2.1 B-H09 · conferência pré-entrega informativa e resolução d
   ]);
   assert.equal(review.missingPaymentCount, 1);
   assert.equal(review.missingProofCount, 1);
-  assert.match(review.summaryText, /1 lançamento\(s\)/);
-  assert.match(review.summaryText, /1 despesa\(s\)/);
+  assert.match(review.summaryText, /1 lançamento com dados de pagamento/);
+  assert.match(review.summaryText, /1 despesa sem comprovante/);
 
   assert.equal(resolveProductionStatus('INTERNAL', false).label, 'Em produção');
   assert.equal(resolveProductionStatus('INTERNAL', true).label, 'Entregue');
@@ -147,4 +149,64 @@ test('V80 H77-01: padrões explícitos independentes por artista, sem atribuiç�
   assert.equal(canChangeResponsibilityTeam(false, 'external', 'external', 'nine'), false);
   assert.equal(canChangeResponsibilityTeam(false, 'external', 'external', null), true);
   assert.equal(canChangeResponsibilityTeam(true, null, 'nine', 'external'), true);
+});
+
+test('V97 R03: summarizePostDeliveryChanges detecta inclusão, edição e retirada pós-entrega com autoria real', () => {
+  const deliveredAt = new Date('2026-12-10T12:00:00.000Z');
+  const before = new Date('2026-12-10T10:00:00.000Z');
+  const after1 = new Date('2026-12-10T13:00:00.000Z');
+  const after2 = new Date('2026-12-10T14:00:00.000Z');
+  const after3 = new Date('2026-12-10T15:00:00.000Z');
+
+  // Retirada anterior à entrega e itens de outra equipe são ignorados; apenas retirada pós-entrega conta
+  const onlyRemoval = summarizePostDeliveryChanges(
+    deliveredAt,
+    'team-nine',
+    [
+      { id: 'e-pre-removed', ownerTeamId: 'team-nine', createdAt: before, updatedAt: before, removedAt: new Date('2026-12-10T11:00:00.000Z') },
+      { id: 'e-other-team', ownerTeamId: 'team-ext', createdAt: before, updatedAt: after1, removedAt: after1 },
+      { id: 'e-removed-after', ownerTeamId: 'team-nine', createdAt: before, updatedAt: after1, removedAt: after1 },
+    ],
+    [
+      { at: after1, teamId: 'team-nine', entryId: 'e-removed-after', label: 'Custo retirado após a entrega', actorName: 'Elisa Produtora' },
+    ],
+  );
+  assert.equal(onlyRemoval.totalCount, 1);
+  assert.equal(onlyRemoval.removedCount, 1);
+  assert.equal(onlyRemoval.addedCount, 0);
+  assert.equal(onlyRemoval.editedCount, 0);
+  assert.equal(onlyRemoval.latestActorName, 'Elisa Produtora');
+  assert.equal(describePostDeliveryChanges(onlyRemoval), '1 lançamento retirado');
+
+  // Cenário combinado: adição + edição + remoção com autoria distinta da pessoa que entregou
+  const combined = summarizePostDeliveryChanges(
+    deliveredAt,
+    'team-nine',
+    [
+      { id: 'e-added', ownerTeamId: 'team-nine', createdAt: after1, updatedAt: after1, removedAt: null },
+      { id: 'e-edited', ownerTeamId: 'team-nine', createdAt: before, updatedAt: after2, removedAt: null },
+      { id: 'e-removed', ownerTeamId: 'team-nine', createdAt: before, updatedAt: after3, removedAt: after3 },
+    ],
+    [
+      { at: after1, teamId: 'team-nine', entryId: 'e-added', label: 'Complemento tardio após a entrega', actorName: 'Elisa' },
+      { at: after2, teamId: 'team-nine', entryId: 'e-edited', label: 'Correção tardia após a entrega', actorName: 'Ciro' },
+      { at: after3, teamId: 'team-nine', entryId: 'e-removed', label: 'Custo retirado após a entrega', actorName: 'Admin Nine' },
+    ],
+  );
+  assert.equal(combined.totalCount, 3);
+  assert.equal(combined.addedCount, 1);
+  assert.equal(combined.editedCount, 1);
+  assert.equal(combined.removedCount, 1);
+  assert.equal(combined.latestActorName, 'Admin Nine');
+  assert.equal(describePostDeliveryChanges(combined), '1 lançamento adicionado, 1 lançamento editado e 1 lançamento retirado');
+
+  // Sem histórico correspondente, latestActorName permanece null (nunca atribui falsamente a quem entregou)
+  const noHistory = summarizePostDeliveryChanges(
+    deliveredAt,
+    'team-nine',
+    [{ id: 'e-no-hist', ownerTeamId: 'team-nine', createdAt: before, updatedAt: after1, removedAt: after1 }],
+    [],
+  );
+  assert.equal(noHistory.totalCount, 1);
+  assert.equal(noHistory.latestActorName, null);
 });

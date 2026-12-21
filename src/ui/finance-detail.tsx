@@ -969,9 +969,17 @@ export function FinanceDetail({
       {detail.delivery && detail.delivery.lateAdjustmentsCount > 0 && !detail.isClosed && (
         <div className="notice fin-banner" role="status">
           <div>
-            <strong>Complemento pós-entrega da Produção:</strong> {detail.delivery.lateAdjustmentsCount}{' '}
-            {detail.delivery.lateAdjustmentsCount === 1 ? 'lançamento foi registrado ou ajustado' : 'lançamentos foram registrados ou ajustados'} após a entrega original de{' '}
-            {formatDateBr(todaySaoPaulo(new Date(detail.delivery.deliveredAt)))}. Os totais abaixo já consideram os valores atualizados.
+            <strong>Ajuste pós-entrega da Produção:</strong> {detail.delivery.lateAdjustmentsCount}{' '}
+            {detail.delivery.lateAdjustmentsCount === 1
+              ? 'alteração registrada (inclusão, ajuste ou retirada)'
+              : 'alterações registradas (inclusões, ajustes ou retiradas)'}{' '}
+            após a entrega original de{' '}
+            {formatDateBr(todaySaoPaulo(new Date(detail.delivery.deliveredAt)))}
+            {detail.delivery.lateRemovedCount > 0
+              ? ` · ${detail.delivery.lateRemovedCount} ${detail.delivery.lateRemovedCount === 1 ? 'lançamento retirado' : 'lançamentos retirados'}`
+              : ''}
+            {detail.delivery.lateLatestActorName ? ` · Última alteração por ${detail.delivery.lateLatestActorName}` : ''}.
+            Os totais abaixo já consideram os valores atualizados.
           </div>
         </div>
       )}

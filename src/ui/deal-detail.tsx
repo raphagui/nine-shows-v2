@@ -162,6 +162,12 @@ export type DealDetailData = {
       rehearsalTime: string | null;
       rehearsalNote: string | null;
     };
+    artistDefaults?: {
+      riderTitle: string | null;
+      riderText: string | null;
+      hospitalityRiderTitle: string | null;
+      hospitalityRiderText: string | null;
+    };
   }>;
   installments: Array<{
     id: string;
@@ -2322,7 +2328,14 @@ export function DealDetail({
               <span className="inst-num">Parcela {idx + 1}</span>
               <label>Valor (R$)<input type="text" inputMode="decimal" value={row.amount} onChange={e => updateInstRowAmount(row.key, e.target.value)} /></label>
               <label>Percentual (%)<input type="text" inputMode="decimal" value={row.percent} onChange={e => updateInstRowPercent(row.key, e.target.value)} /></label>
-              <label>Vencimento<input type="date" value={row.dueDate} onChange={e => { setInstDraft(prev => prev.map(r => (r.key === row.key ? { ...r, dueDate: e.target.value } : r))); setDirty(true); }} /></label>
+              <DatePickerInput
+                label="Vencimento"
+                value={row.dueDate}
+                onChange={nextIso => {
+                  setInstDraft(prev => prev.map(r => (r.key === row.key ? { ...r, dueDate: nextIso } : r)));
+                  setDirty(true);
+                }}
+              />
               <button type="button" className="button small danger" onClick={() => { setInstDraft(prev => prev.filter(r => r.key !== row.key)); setDirty(true); }}>Remover</button>
             </div>
           ))}
@@ -2358,10 +2371,84 @@ export function DealDetail({
         }
       >
         <form id="m-cond" className="form-body" onSubmit={submitConditions} onChange={() => setDirty(true)}>
-          <label>Título do rider técnico<input type="text" value={cRiderTitle} maxLength={160} onChange={e => { setCRiderTitle(e.target.value); setCRiderTouched(true); }} /></label>
-          <label>Conteúdo do rider técnico<textarea value={cRiderText} rows={4} maxLength={4000} onChange={e => { setCRiderText(e.target.value); setCRiderTouched(true); }} /></label>
+          <div className="stack">
+            <div className="section-head">
+              <strong>Rider técnico</strong>
+              <div className="actions">
+                {(cRiderTitle.trim() || cRiderText.trim()) && (
+                  <button
+                    type="button"
+                    className="button small quiet"
+                    onClick={() => {
+                      setCRiderTitle('');
+                      setCRiderText('');
+                      setCRiderTouched(true);
+                      setDirty(true);
+                    }}
+                  >
+                    Sem rider técnico neste show
+                  </button>
+                )}
+                {modal?.kind === 'conditions' &&
+                  (modal.show.artistDefaults?.riderTitle || modal.show.artistDefaults?.riderText) &&
+                  (cRiderTitle !== (modal.show.artistDefaults?.riderTitle ?? '') ||
+                    cRiderText !== (modal.show.artistDefaults?.riderText ?? '')) && (
+                    <button
+                      type="button"
+                      className="button small quiet"
+                      onClick={() => {
+                        setCRiderTitle(modal.show.artistDefaults?.riderTitle ?? '');
+                        setCRiderText(modal.show.artistDefaults?.riderText ?? '');
+                        setCRiderTouched(false);
+                        setDirty(true);
+                      }}
+                    >
+                      Restaurar padrão do artista
+                    </button>
+                  )}
+              </div>
+            </div>
+            <label>Título do rider técnico<input type="text" value={cRiderTitle} maxLength={160} placeholder="Sem rider técnico neste show" onChange={e => { setCRiderTitle(e.target.value); setCRiderTouched(true); }} /></label>
+            <label>Conteúdo do rider técnico<textarea value={cRiderText} rows={4} maxLength={4000} onChange={e => { setCRiderText(e.target.value); setCRiderTouched(true); }} /></label>
+          </div>
           <div className="separated stack">
-            <label>Título do rider de camarim<input type="text" value={cHospTitle} maxLength={160} placeholder="Ex.: Rider de Camarim" onChange={e => { setCHospTitle(e.target.value); setCHospTouched(true); }} /></label>
+            <div className="section-head">
+              <strong>Rider de camarim</strong>
+              <div className="actions">
+                {(cHospTitle.trim() || cHospText.trim()) && (
+                  <button
+                    type="button"
+                    className="button small quiet"
+                    onClick={() => {
+                      setCHospTitle('');
+                      setCHospText('');
+                      setCHospTouched(true);
+                      setDirty(true);
+                    }}
+                  >
+                    Sem rider de camarim neste show
+                  </button>
+                )}
+                {modal?.kind === 'conditions' &&
+                  (modal.show.artistDefaults?.hospitalityRiderTitle || modal.show.artistDefaults?.hospitalityRiderText) &&
+                  (cHospTitle !== (modal.show.artistDefaults?.hospitalityRiderTitle ?? '') ||
+                    cHospText !== (modal.show.artistDefaults?.hospitalityRiderText ?? '')) && (
+                    <button
+                      type="button"
+                      className="button small quiet"
+                      onClick={() => {
+                        setCHospTitle(modal.show.artistDefaults?.hospitalityRiderTitle ?? '');
+                        setCHospText(modal.show.artistDefaults?.hospitalityRiderText ?? '');
+                        setCHospTouched(false);
+                        setDirty(true);
+                      }}
+                    >
+                      Restaurar padrão do artista
+                    </button>
+                  )}
+              </div>
+            </div>
+            <label>Título do rider de camarim<input type="text" value={cHospTitle} maxLength={160} placeholder="Sem rider de camarim neste show" onChange={e => { setCHospTitle(e.target.value); setCHospTouched(true); }} /></label>
             <label>Conteúdo do rider de camarim<textarea value={cHospText} rows={4} maxLength={4000} placeholder="Hospitalidade, alimentação, bebidas e estrutura de camarim." onChange={e => { setCHospText(e.target.value); setCHospTouched(true); }} /></label>
           </div>
           <label className="check-inline"><input type="checkbox" checked={cExclActive} onChange={e => setCExclActive(e.target.checked)} />Exclusividade</label>

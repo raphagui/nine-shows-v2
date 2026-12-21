@@ -1285,11 +1285,21 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
               ) : (
                 shows.map(s => {
                   const a = artistMap.get(s.artistId);
+                  const hasTechDefault = Boolean(a?.defaultRiderTitle || a?.defaultRiderText);
+                  const hasHospDefault = Boolean(a?.defaultHospitalityRiderTitle || a?.defaultHospitalityRiderText);
+                  const techCleared = s.riderCustomized && !s.riderTitle.trim() && !s.riderText.trim();
+                  const hospCleared = s.hospitalityRiderCustomized && !s.hospitalityRiderTitle.trim() && !s.hospitalityRiderText.trim();
                   const riderSummary = [
-                    s.riderTitle ? (s.riderCustomized ? 'Rider técnico personalizado' : `Técnico: ${s.riderTitle}`) : null,
-                    s.hospitalityRiderTitle
-                      ? (s.hospitalityRiderCustomized ? 'Camarim personalizado' : `Camarim: ${s.hospitalityRiderTitle}`)
-                      : null,
+                    techCleared
+                      ? 'Sem rider técnico neste show'
+                      : s.riderTitle.trim() || s.riderText.trim()
+                        ? (s.riderCustomized ? 'Rider técnico personalizado' : `Técnico: ${s.riderTitle}`)
+                        : null,
+                    hospCleared
+                      ? 'Sem rider de camarim neste show'
+                      : s.hospitalityRiderTitle.trim() || s.hospitalityRiderText.trim()
+                        ? (s.hospitalityRiderCustomized ? 'Camarim personalizado' : `Camarim: ${s.hospitalityRiderTitle}`)
+                        : null,
                   ].filter(Boolean).join(' · ') || 'Sem riders cadastrados';
                   return (
                     <details key={s.key} className="sub-card" open={shows.length === 1}>
@@ -1297,6 +1307,41 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                         {a?.name} · {riderSummary}
                       </summary>
                       <div className="stack" style={{ marginTop: 10 }}>
+                        <div className="section-head">
+                          <strong>Rider técnico</strong>
+                          <div className="actions">
+                            {(s.riderTitle.trim() || s.riderText.trim()) && (
+                              <button
+                                type="button"
+                                className="button small quiet"
+                                onClick={() =>
+                                  updateShow(s.artistId, {
+                                    riderTitle: '',
+                                    riderText: '',
+                                    riderCustomized: true,
+                                  })
+                                }
+                              >
+                                Sem rider técnico neste show
+                              </button>
+                            )}
+                            {hasTechDefault && s.riderCustomized && (
+                              <button
+                                type="button"
+                                className="button small quiet"
+                                onClick={() =>
+                                  updateShow(s.artistId, {
+                                    riderTitle: a?.defaultRiderTitle ?? '',
+                                    riderText: a?.defaultRiderText ?? '',
+                                    riderCustomized: false,
+                                  })
+                                }
+                              >
+                                Restaurar padrão do artista
+                              </button>
+                            )}
+                          </div>
+                        </div>
                         <div className="fields grid">
                           <label>
                             Título do rider técnico
@@ -1304,7 +1349,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                               type="text"
                               value={s.riderTitle}
                               maxLength={160}
-                              placeholder="Ex.: Rider Técnico 2026"
+                              placeholder={techCleared ? 'Sem rider técnico neste show' : 'Ex.: Rider Técnico 2026'}
                               onChange={e => updateShow(s.artistId, { riderTitle: e.target.value, riderCustomized: true })}
                             />
                           </label>
@@ -1321,6 +1366,41 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                         </label>
 
                         <div className="separated stack">
+                          <div className="section-head">
+                            <strong>Rider de camarim</strong>
+                            <div className="actions">
+                              {(s.hospitalityRiderTitle.trim() || s.hospitalityRiderText.trim()) && (
+                                <button
+                                  type="button"
+                                  className="button small quiet"
+                                  onClick={() =>
+                                    updateShow(s.artistId, {
+                                      hospitalityRiderTitle: '',
+                                      hospitalityRiderText: '',
+                                      hospitalityRiderCustomized: true,
+                                    })
+                                  }
+                                >
+                                  Sem rider de camarim neste show
+                                </button>
+                              )}
+                              {hasHospDefault && s.hospitalityRiderCustomized && (
+                                <button
+                                  type="button"
+                                  className="button small quiet"
+                                  onClick={() =>
+                                    updateShow(s.artistId, {
+                                      hospitalityRiderTitle: a?.defaultHospitalityRiderTitle ?? '',
+                                      hospitalityRiderText: a?.defaultHospitalityRiderText ?? '',
+                                      hospitalityRiderCustomized: false,
+                                    })
+                                  }
+                                >
+                                  Restaurar padrão do artista
+                                </button>
+                              )}
+                            </div>
+                          </div>
                           <div className="fields grid">
                             <label>
                               Título do rider de camarim (opcional)
@@ -1328,7 +1408,7 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
                                 type="text"
                                 value={s.hospitalityRiderTitle}
                                 maxLength={160}
-                                placeholder="Ex.: Rider de Camarim 2026"
+                                placeholder={hospCleared ? 'Sem rider de camarim neste show' : 'Ex.: Rider de Camarim 2026'}
                                 onChange={e =>
                                   updateShow(s.artistId, {
                                     hospitalityRiderTitle: e.target.value,

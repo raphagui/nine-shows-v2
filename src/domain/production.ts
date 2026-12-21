@@ -291,16 +291,137 @@ export function computeDeliveryReview(
   const missingProofCount = active.filter(e => e.kind === 'EXPENSE' && !e.hasProof).length;
   const parts: string[] = [];
   if (missingPaymentCount > 0) {
-    parts.push(`${missingPaymentCount} lançamento(s) com dados de pagamento a completar`);
+    parts.push(
+      missingPaymentCount === 1
+        ? '1 lançamento com dados de pagamento a completar'
+        : `${missingPaymentCount} lançamentos com dados de pagamento a completar`,
+    );
   }
   if (missingProofCount > 0) {
-    parts.push(`${missingProofCount} despesa(s) sem comprovante anexado`);
+    parts.push(
+      missingProofCount === 1
+        ? '1 despesa sem comprovante anexado'
+        : `${missingProofCount} despesas sem comprovante anexado`,
+    );
   }
   return {
     missingPaymentCount,
     missingProofCount,
     summaryText: parts.join(' · '),
   };
+}
+
+export type PostDeliveryEntryInput = Readonly<{
+  id: string;
+  ownerTeamId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  removedAt: Date | null;
+}>;
+
+export type PostDeliveryHistoryInput = Readonly<{
+  at: Date;
+  teamId: string | null;
+  entryId: string | null;
+  label: string;
+  actorName: string | null;
+}>;
+
+export type PostDeliverySummary = Readonly<{
+  totalCount: number;
+  addedCount: number;
+  editedCount: number;
+  removedCount: number;
+  latestAt: Date | null;
+  latestActorName: string | null;
+  latestLabel: string | null;
+}>;
+
+// V97 R03: fonte única para ajustes pós-entrega (adição, edição e remoção) com autoria real.
+export function summarizePostDeliveryChanges(
+  deliveredAt: Date,
+  teamId: string,
+  entries: readonly PostDeliveryEntryInput[],
+  history: readonly PostDeliveryHistoryInput[] = [],
+): PostDeliverySummary {
+  let addedCount = 0;
+  let editedCount = 0;
+  let removedCount = 0;
+  let latestAt: Date | null = null;
+  const affectedEntryIds = new Set<string>();
+
+  const bump = (dt: Date) => {
+    if (!latestAt || dt > latestAt) latestAt = dt;
+  };
+
+  for (const e of entries) {
+    if (e.ownerTeamId !== teamId) continue;
+    if (e.removedAt !== null) {
+      if (e.removedAt > deliveredAt) {
+        removedCount += 1;
+        affectedEntryIds.add(e.id);
+        bump(e.removedAt);
+      }
+      continue;
+    }
+    if (e.createdAt > deliveredAt) {
+      addedCount += 1;
+      affectedEntryIds.add(e.id);
+      bump(e.updatedAt > e.createdAt ? e.updatedAt : e.createdAt);
+    } else if (e.updatedAt > deliveredAt) {
+      editedCount += 1;
+      affectedEntryIds.add(e.id);
+      bump(e.updatedAt);
+    }
+  }
+
+  const totalCount = addedCount + editedCount + removedCount;
+  let latestActorName: string | null = null;
+  let latestLabel: string | null = null;
+
+  if (totalCount > 0) {
+    const postHistory = history
+      .filter(
+        h =>
+          h.at > deliveredAt &&
+          (h.teamId === teamId || h.teamId === null) &&
+          (h.entryId !== null && (affectedEntryIds.size === 0 || affectedEntryIds.has(h.entryId))),
+      )
+      .sort((a, b) => b.at.getTime() - a.at.getTime());
+
+    const latestEvent = postHistory[0] ?? null;
+    if (latestEvent) {
+      latestActorName = latestEvent.actorName ?? null;
+      latestLabel = latestEvent.label;
+      bump(latestEvent.at);
+    }
+  }
+
+  return {
+    totalCount,
+    addedCount,
+    editedCount,
+    removedCount,
+    latestAt,
+    latestActorName,
+    latestLabel,
+  };
+}
+
+export function describePostDeliveryChanges(summary: PostDeliverySummary): string {
+  const parts: string[] = [];
+  if (summary.addedCount > 0) {
+    parts.push(summary.addedCount === 1 ? '1 lançamento adicionado' : `${summary.addedCount} lançamentos adicionados`);
+  }
+  if (summary.editedCount > 0) {
+    parts.push(summary.editedCount === 1 ? '1 lançamento editado' : `${summary.editedCount} lançamentos editados`);
+  }
+  if (summary.removedCount > 0) {
+    parts.push(summary.removedCount === 1 ? '1 lançamento retirado' : `${summary.removedCount} lançamentos retirados`);
+  }
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
 }
 
 export type ProductionStatusKey = 'DELIVERED' | 'OPEN' | 'EXTERNAL' | 'UNASSIGNED' | 'NONE';

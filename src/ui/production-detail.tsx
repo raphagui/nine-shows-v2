@@ -141,6 +141,8 @@ export type ProductionDetailData = {
   hasFinancialClosure?: boolean;
   financialClosedLocked?: boolean;
   lateAdjustmentsCount?: number;
+  lateRemovedCount?: number;
+  lateLatestActorName?: string | null;
   requiresNineCostAck: boolean;
   operatingTeamId: string;
   totals: {
@@ -1309,10 +1311,15 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                       <strong>
                         {detail.lateAdjustmentsCount}{' '}
                         {detail.lateAdjustmentsCount === 1
-                          ? 'complemento ou ajuste tardio registrado'
-                          : 'complementos ou ajustes tardios registrados'}{' '}
-                        após a entrega.
+                          ? 'alteração tardia registrada'
+                          : 'alterações tardias registradas'}{' '}
+                        após a entrega
+                        {(detail.lateRemovedCount ?? 0) > 0
+                          ? ` (${detail.lateRemovedCount} ${detail.lateRemovedCount === 1 ? 'retirada' : 'retiradas'})`
+                          : ''}
+                        .
                       </strong>{' '}
+                      {detail.lateLatestActorName ? `Última alteração por ${detail.lateLatestActorName}. ` : ''}
                       A prestação original permanece intacta em &ldquo;Ver entrega original&rdquo; e o Financeiro é avisado.
                     </p>
                   )}

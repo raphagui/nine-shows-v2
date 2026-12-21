@@ -100,7 +100,12 @@ export function NotificationToolbarActions({
             setFeedback(null);
             try {
               const res = await sendCommand({ action: 'notification.syncMock', context });
-              setFeedback(`Ensaio local: ${res.sent ?? 0} enviado(s), ${res.skippedExisting ?? 0} já processado(s), ${res.failed ?? 0} falha(s).`);
+              const sentCount = Number(res.sent ?? 0);
+              const skipCount = Number(res.skippedExisting ?? 0);
+              const failCount = Number(res.failed ?? 0);
+              setFeedback(
+                `Ensaio local: ${sentCount} ${sentCount === 1 ? 'enviado' : 'enviados'}, ${skipCount} ${skipCount === 1 ? 'já processado' : 'já processados'}, ${failCount} ${failCount === 1 ? 'falha' : 'falhas'}.`,
+              );
               router.refresh();
             } catch (e) {
               setFeedback(e instanceof Error ? e.message : 'Falha no ensaio local.');

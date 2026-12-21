@@ -69,3 +69,57 @@ export function profile(session: Session) {
     teams: session.teams, roles: session.roles, contextChanged: session.contextChanged,
   };
 }
+
+/**
+ * Carrega a identidade efetiva atual de uma pessoa para auditoria administrativa
+ * (ex.: revalidação de outbox EMAIL_MOCK sob autoridade ADMIN ou prévia somente leitura).
+ * Nunca cria sessão, não grava token e nunca executa mutações em nome do alvo.
+ */
+export async function loadReadOnlyPersonSession(
+  tx: Prisma.TransactionClient,
+  personId: string,
+  preferredTeamId: string | null = null,
+): Promise<Session | null> {
+  const person = await tx.person.findUnique({
+    where: { id: personId },
+    select: {
+      id: true,
+      name: true,
+      inEnvironment: true,
+      account: { select: { id: true, active: true, nineAdmin: true } },
+      memberships: {
+        where: { team: participant, active: true },
+        select: { teamId: true, role: true, active: true, artists: { select: { artistId: true } } },
+      },
+    },
+  });
+  if (!person || !person.inEnvironment || !person.account) return null;
+  const identity: Identity = {
+    personId: person.id,
+    active: person.account.active,
+    nineAdmin: person.account.nineAdmin,
+    memberships: person.memberships,
+  };
+  const teams = await tx.team.findMany({
+    where: {
+      ...participant,
+      ...(identity.nineAdmin ? {} : { id: { in: [...new Set(identity.memberships.map(link => link.teamId))] } }),
+    },
+    select: { id: true, name: true, organization: { select: { name: true } } },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
+  const teamIds = teams.map(team => team.id);
+  const selected = contextAllowed(identity, teamIds, preferredTeamId);
+  const teamId = selected ? preferredTeamId : teamIds[0] ?? null;
+  return {
+    identity,
+    teams,
+    teamId,
+    team: teams.find(team => team.id === teamId),
+    contextChanged: preferredTeamId !== null && !selected,
+    name: person.name,
+    accountId: person.account.id,
+    key: '',
+    roles: membershipsAt(identity, teamId).map(link => link.role),
+  };
+}

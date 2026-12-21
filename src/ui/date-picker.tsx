@@ -60,6 +60,13 @@ function buildCalendarDays(year: number, monthIndex: number) {
   return cells;
 }
 
+const INVALID_DATE_MESSAGE = 'Informe uma data válida no formato DD/MM/AAAA.';
+
+export function hasInvalidDateInputs(root?: ParentNode | null): boolean {
+  const scope = root ?? (typeof document !== 'undefined' ? document : null);
+  return Boolean(scope?.querySelector('input[data-date-invalid="true"]'));
+}
+
 export function DatePickerInput({
   label,
   value,
@@ -85,8 +92,10 @@ export function DatePickerInput({
 }) {
   const autoId = useId();
   const inputId = id ?? autoId;
+  const errorId = `${inputId}-error`;
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastEmittedRef = useRef<string>(value);
 
   const [open, setOpen] = useState(false);
   const [draftText, setDraftText] = useState<string | null>(null);
@@ -97,7 +106,36 @@ export function DatePickerInput({
   const [viewYear, setViewYear] = useState(() => Number(anchorIso.slice(0, 4)));
   const [viewMonth, setViewMonth] = useState(() => Number(anchorIso.slice(5, 7)) - 1);
 
+  useEffect(() => {
+    if (value !== lastEmittedRef.current) {
+      lastEmittedRef.current = value;
+      setDraftText(null);
+      setInvalidMsg('');
+    }
+  }, [value]);
+
   const displayedText = draftText !== null ? draftText : isoToBr(value);
+  const trimmedDraft = draftText !== null ? draftText.trim() : null;
+  const parsedDraft = trimmedDraft !== null ? parseDateInputToIso(trimmedDraft) : null;
+  const isDraftInvalid = Boolean(trimmedDraft && parsedDraft === null);
+
+  // V97 R02: sincroniza validade nativa e bloqueia submit (mesmo em <form noValidate>) quando o texto digitado é inválido.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.setCustomValidity(isDraftInvalid ? INVALID_DATE_MESSAGE : '');
+    const form = input.form;
+    if (!form || !isDraftInvalid) return;
+    function blockInvalidSubmit(e: SubmitEvent) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setInvalidMsg(INVALID_DATE_MESSAGE);
+      input?.focus();
+      input?.select();
+    }
+    form.addEventListener('submit', blockInvalidSubmit, true);
+    return () => form.removeEventListener('submit', blockInvalidSubmit, true);
+  }, [isDraftInvalid]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,6 +160,11 @@ export function DatePickerInput({
     };
   }, [open]);
 
+  function emitChange(nextIso: string) {
+    lastEmittedRef.current = nextIso;
+    onChange(nextIso);
+  }
+
   function openCalendar() {
     if (disabled) return;
     const base = isCivilDate(value) ? value : today;
@@ -140,13 +183,13 @@ export function DatePickerInput({
     setDraftText(raw);
     if (!raw.trim()) {
       setInvalidMsg('');
-      onChange('');
+      emitChange('');
       return;
     }
     const parsed = parseDateInputToIso(raw);
     if (parsed !== null) {
       setInvalidMsg('');
-      onChange(parsed);
+      emitChange(parsed);
       if (parsed) {
         setViewYear(Number(parsed.slice(0, 4)));
         setViewMonth(Number(parsed.slice(5, 7)) - 1);
@@ -159,33 +202,40 @@ export function DatePickerInput({
     if (!draftText.trim()) {
       setDraftText(null);
       setInvalidMsg('');
-      onChange('');
+      emitChange('');
       return;
     }
     const parsed = parseDateInputToIso(draftText);
     if (parsed !== null) {
       setInvalidMsg('');
       setDraftText(null);
-      onChange(parsed);
+      emitChange(parsed);
     } else {
-      setInvalidMsg('Informe uma data válida no formato DD/MM/AAAA.');
+      setInvalidMsg(INVALID_DATE_MESSAGE);
     }
   }
 
   function selectDay(iso: string) {
     setDraftText(null);
     setInvalidMsg('');
-    onChange(iso);
+    emitChange(iso);
     setOpen(false);
     inputRef.current?.focus();
   }
 
+  function restorePreviousValue() {
+    setDraftText(null);
+    setInvalidMsg('');
+    inputRef.current?.focus();
+  }
+
   const cells = useMemo(() => buildCalendarDays(viewYear, viewMonth), [viewYear, viewMonth]);
+  const describedBy = [ariaDescribedBy, invalidMsg ? errorId : null].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className={label ? 'dp-field dp-wrap' : 'dp-wrap'} ref={wrapRef}>
       {label && <label htmlFor={inputId} className="dp-label">{label}</label>}
-      {name && <input type="hidden" name={name} value={value} />}
+      {name && <input type="hidden" name={name} value={isDraftInvalid ? '' : value} />}
       <div className="dp-input-row">
         <input
           ref={inputRef}
@@ -199,12 +249,28 @@ export function DatePickerInput({
           required={required}
           disabled={disabled}
           aria-label={ariaLabel}
-          aria-describedby={ariaDescribedBy}
+          aria-describedby={describedBy}
           aria-invalid={invalidMsg ? 'true' : undefined}
           data-iso-value={value}
+          data-date-invalid={isDraftInvalid ? 'true' : undefined}
           onChange={e => handleTextChange(e.target.value)}
           onBlur={handleBlur}
+          onInvalid={e => {
+            e.preventDefault();
+            if (isDraftInvalid) {
+              setInvalidMsg(INVALID_DATE_MESSAGE);
+            } else if (required && !value) {
+              setInvalidMsg('Informe uma data.');
+            }
+            inputRef.current?.focus();
+          }}
           onKeyDown={e => {
+            if (e.key === 'Enter' && isDraftInvalid) {
+              e.preventDefault();
+              e.stopPropagation();
+              setInvalidMsg(INVALID_DATE_MESSAGE);
+              return;
+            }
             if (e.key === 'ArrowDown' && !open && !disabled) {
               e.preventDefault();
               openCalendar();
@@ -225,7 +291,30 @@ export function DatePickerInput({
           </svg>
         </button>
       </div>
-      {invalidMsg && <small className="error-text" role="alert">{invalidMsg}</small>}
+      {invalidMsg && (
+        <div id={errorId} className="dp-error-row" role="alert" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+          <small className="error-text">{invalidMsg}</small>
+          {isDraftInvalid && value && isCivilDate(value) && (
+            <button type="button" className="link-btn" onClick={restorePreviousValue}>
+              Restaurar ({isoToBr(value)})
+            </button>
+          )}
+          {isDraftInvalid && !value && !required && (
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                setDraftText(null);
+                setInvalidMsg('');
+                emitChange('');
+                inputRef.current?.focus();
+              }}
+            >
+              Limpar
+            </button>
+          )}
+        </div>
+      )}
       {open && (
         <div className="dp-popover" role="dialog" aria-label="Escolher data">
           <div className="dp-head">
@@ -266,14 +355,14 @@ export function DatePickerInput({
             <button type="button" className="dp-foot-btn" onClick={() => selectDay(today)}>
               Hoje
             </button>
-            {value && !required && (
+            {(value || draftText) && !required && (
               <button
                 type="button"
                 className="dp-foot-btn"
                 onClick={() => {
                   setDraftText(null);
                   setInvalidMsg('');
-                  onChange('');
+                  emitChange('');
                   setOpen(false);
                 }}
               >

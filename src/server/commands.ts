@@ -461,7 +461,11 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
     case 'notification.readAll':
       return markAllNotificationsRead(tx, session);
     case 'notification.syncMock':
-      return syncMockEmailOutbox(tx, session, { simulateFailureEventKey: cmd.simulateFailureEventKey ?? null });
+      return syncMockEmailOutbox(tx, session, {
+        simulateFailureEventKey: cmd.simulateFailureEventKey ?? null,
+        targetPersonId: cmd.targetPersonId ?? null,
+        targetTeamId: cmd.targetTeamId ?? null,
+      });
     case 'notification.retryMock':
       return retryMockEmailDelivery(tx, session, cmd);
   }

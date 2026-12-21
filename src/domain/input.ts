@@ -703,10 +703,14 @@ export const command = z.discriminatedUnion('action', [
   z.strictObject({
     ...action('notification.syncMock'), ...context,
     simulateFailureEventKey: z.string().trim().min(3).max(180).nullable().optional(),
+    targetPersonId: id.nullable().optional(),
+    targetTeamId: id.nullable().optional(),
   }),
   z.strictObject({
     ...action('notification.retryMock'), ...context,
     eventKey: z.string().trim().min(3).max(180),
+    targetPersonId: id.nullable().optional(),
+    targetTeamId: id.nullable().optional(),
   }),
 ]);
 

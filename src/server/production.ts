@@ -40,6 +40,7 @@ import {
   resolveEntryPaymentDetails,
   resolveProductionStatus,
   searchCatalogPeople,
+  summarizePostDeliveryChanges,
   type CatalogPersonCandidate,
   type EntryCalculationInput,
   type EntryDestinationSnapshotInput,
@@ -245,16 +246,27 @@ export async function searchAuthorizedPeople(
   const limit = Math.max(1, Math.min(50, Number(opts.limit) || 20));
   const q = (opts.q ?? '').trim().slice(0, 160);
 
+  // V97 R01: rejeita combinação ambígua e exige contexto explícito autorizado (showId ou artistId).
+  if (opts.showId && opts.artistId) {
+    throw new Problem(422, 'Informe apenas uma apresentação ou um artista para buscar pessoas.');
+  }
+
   if (opts.showId) {
     const show = await loadShowForProduction(tx, opts.showId);
     if (!show) throw missing();
     const today = todaySaoPaulo();
     const authShow = toProductionAuthShow(show, today);
-    const ownedCosts = new Set(show.productionEntries.map(e => e.ownerTeamId));
-    const canProd = canOpenShowProduction(session.identity, session.teamId, authShow) && !isArtistOnlyProductionView(session.identity, session.teamId, authShow);
-    const canFin = canOpenShowFinance(session.identity, session.teamId, authShow, ownedCosts) || canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
-    if (!canProd && !canFin) throw forbidden();
     const operatingTeamId = resolveOperatingTeamId(session, show);
+    if (opts.teamId && opts.teamId !== operatingTeamId) throw forbidden();
+    const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
+    const ownedCosts = new Set(show.productionEntries.map(e => e.ownerTeamId));
+    const canProd =
+      canEditShowProduction(session.identity, session.teamId, authShow, hasTeamDelivery) &&
+      !isArtistOnlyProductionView(session.identity, session.teamId, authShow);
+    const canFin =
+      canOpenShowFinance(session.identity, session.teamId, authShow, ownedCosts) ||
+      canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
+    if (!canProd && !canFin) throw forbidden();
     return searchAuthorizedPeopleForTeam(tx, operatingTeamId, q, limit);
   }
 
@@ -262,14 +274,36 @@ export async function searchAuthorizedPeople(
     if (!canManageArtistCareerRule(session.identity, session.teamId, opts.artistId)) {
       throw forbidden();
     }
+    const artist = await tx.artist.findFirst({
+      where: {
+        id: opts.artistId,
+        teams: {
+          some: {
+            team: participant,
+            ...(session.teamId ? { teamId: session.teamId } : {}),
+          },
+        },
+      },
+      select: {
+        id: true,
+        managementTeamId: true,
+        teams: {
+          where: { team: participant },
+          select: { teamId: true, team: { select: { organizationId: true } } },
+        },
+      },
+    });
+    if (!artist) throw session.identity.nineAdmin && !session.teamId ? missing() : forbidden();
+    if (opts.teamId) {
+      if (session.teamId && opts.teamId !== session.teamId) throw forbidden();
+      if (!artist.teams.some(t => t.teamId === opts.teamId)) throw forbidden();
+    }
+    const scopedTeamId = session.teamId ?? opts.teamId ?? null;
+    if (scopedTeamId) {
+      return searchAuthorizedPeopleForTeam(tx, scopedTeamId, q, limit);
+    }
     const nameFilter = await named(tx, 'person', q);
-    const baseWhere: Prisma.PersonWhereInput = session.teamId
-      ? authorizedPersonWhere(
-          session.teamId,
-          (await tx.team.findUnique({ where: { id: session.teamId }, select: { organizationId: true } }))?.organizationId ?? '',
-        )
-      : { inEnvironment: true };
-    const where: Prisma.PersonWhereInput = { AND: [baseWhere, nameFilter] };
+    const where: Prisma.PersonWhereInput = { AND: [{ inEnvironment: true }, nameFilter] };
     const [items, totalCount] = await Promise.all([
       tx.person.findMany({
         where,
@@ -282,17 +316,7 @@ export async function searchAuthorizedPeople(
     return { items, totalCount };
   }
 
-  const targetTeamId = opts.teamId || session.teamId || (session.identity.nineAdmin ? session.teams.find(t => t.organization.name === 'Nine')?.id : null);
-  if (!targetTeamId) throw forbidden();
-  if (!session.identity.nineAdmin && !session.teams.some(t => t.id === targetTeamId)) throw forbidden();
-  if (
-    !canAct(session.identity, session.teamId, 'production.read') &&
-    !canAct(session.identity, session.teamId, 'finance.read') &&
-    !session.identity.nineAdmin
-  ) {
-    throw forbidden();
-  }
-  return searchAuthorizedPeopleForTeam(tx, targetTeamId, q, limit);
+  throw forbidden();
 }
 
 async function findAuthorizedPerson(tx: Tx, operatingTeamId: string, personId: string): Promise<CatalogPersonCandidate | null> {
@@ -964,14 +988,27 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     }));
   }
 
-  const lateAdjustmentsCount = delivery
-    ? history.filter(
-        h =>
-          h.at > delivery.deliveredAt &&
-          (h.teamId === operatingTeamId || h.teamId === null) &&
-          (h.label.includes('tardi') || h.label.includes('após a entrega') || h.label === 'Complemento de custo no Financeiro'),
-      ).length
-    : 0;
+  const postDelivery = delivery
+    ? summarizePostDeliveryChanges(
+        delivery.deliveredAt,
+        operatingTeamId,
+        show.productionEntries.map(e => ({
+          id: e.id,
+          ownerTeamId: e.ownerTeamId,
+          createdAt: e.createdAt,
+          updatedAt: e.updatedAt,
+          removedAt: e.removedAt,
+        })),
+        history.map(h => ({
+          at: h.at,
+          teamId: h.teamId,
+          entryId: h.entryId,
+          label: h.label,
+          actorName: h.actorPerson.name,
+        })),
+      )
+    : null;
+  const lateAdjustmentsCount = postDelivery?.totalCount ?? 0;
 
   return {
     id: show.id,
@@ -1027,6 +1064,8 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     hasFinancialClosure,
     financialClosedLocked,
     lateAdjustmentsCount,
+    lateRemovedCount: postDelivery?.removedCount ?? 0,
+    lateLatestActorName: postDelivery?.latestActorName ?? null,
     operatingTeamId,
     totals: {
       teamCount: totals.teamCount,
