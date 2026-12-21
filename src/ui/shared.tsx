@@ -24,7 +24,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 }
 
 export function AddLink({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="button primary" href={href}>{children}</a>;
+  return <Link className="button primary" href={href} prefetch={false}>{children}</Link>;
 }
 
 export function Monogram({ name }: { name: string }) {

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition } from 'react';
 import { formatCentsInput, todaySaoPaulo } from '@/domain/commercial';
+import { formatRateUnits } from '@/domain/finance';
 import type { getShowFinanceDetail } from '@/server/finance';
 import { ContextMenu } from './context-menu';
 import { DatePickerInput } from './date-picker';
@@ -64,8 +65,8 @@ function centsToInput(raw: string | null | undefined): string {
 function formatUnitsPct(units: string | null | undefined): string {
   if (!units) return '';
   try {
-    const n = Number(BigInt(units)) / 100;
-    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ',');
+    const out = formatRateUnits(BigInt(units));
+    return out === '—' ? '' : out;
   } catch {
     return '';
   }

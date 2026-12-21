@@ -766,7 +766,7 @@ function makeSumMetric(
           : 'Sem base neste recorte'
         : totalCount > 0 && knownCount < totalCount
           ? `${knownCount} de ${totalCount} com base conhecida`
-          : `${totalCount} registro(s)`;
+          : `${totalCount} ${totalCount === 1 ? 'registro' : 'registros'}`;
 
   return {
     id,
@@ -821,7 +821,7 @@ function makeCountMetric(
     denominator: null,
     knownCount: count ?? 0,
     totalCount: count ?? 0,
-    coverageLabel: status === 'na' ? 'Não aplicável neste recorte' : `${ordered.length} registro(s)`,
+    coverageLabel: status === 'na' ? 'Não aplicável neste recorte' : `${ordered.length} ${ordered.length === 1 ? 'registro' : 'registros'}`,
     neutralDelta: opts?.neutralDelta ?? false,
     entries: ordered,
     delta: null,
@@ -1339,7 +1339,7 @@ function buildCoreMetrics(
         ? '0 apresentações'
         : s.knownCount < s.totalCount
           ? `${s.knownCount} de ${s.totalCount} com base conhecida`
-          : `${s.totalCount} apresentação(ões)`;
+          : `${s.totalCount} ${s.totalCount === 1 ? 'apresentação' : 'apresentações'}`;
   }
 
   const soldOriginalMetric = makeSumMetric(

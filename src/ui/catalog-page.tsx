@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { canAct } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
@@ -21,7 +22,7 @@ export function CommercialTabs({ session, active }: { session: Session; active: 
     { key: 'venues', href: '/locais', label: 'Locais', show: can(session, 'venues') },
   ].filter(item => item.show);
   return <nav className="tabs" aria-label="Área comercial">
-    {items.map(item => <a key={item.key} href={item.href} aria-current={active === item.key ? 'page' : undefined}>{item.label}</a>)}
+    {items.map(item => <Link key={item.key} href={item.href} prefetch={false} aria-current={active === item.key ? 'page' : undefined}>{item.label}</Link>)}
   </nav>;
 }
 

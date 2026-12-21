@@ -210,13 +210,17 @@ test('Comercial em 390 px reutiliza local e cliente, protege rascunho e salva ca
     await page.getByText('Cadastro salvo.').waitFor();
     await page.getByText(phone, { exact: true }).waitFor();
     await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await heading(page, 'Comercial');
     await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Locais', exact: true }).click();
+    await heading(page, 'Locais');
     await page.getByRole('link', { name: /Teatro Vale Verde/ }).click();
     await heading(page, 'Teatro Vale Verde');
     assert.equal(await page.getByRole('link', { name: 'Editar cadastro' }).count(), 0);
 
     await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
+    await heading(page, 'Comercial');
     await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Clientes', exact: true }).click();
+    await heading(page, 'Clientes');
     await page.getByRole('link', { name: 'Novo cliente', exact: true }).click();
     await verifyLayout(page);
     const name = 'Cliente móvel E7 ' + randomUUID().slice(0, 5);
@@ -242,6 +246,7 @@ test('externo tem menu equivalente, isolamento de carteiras e layout em 1024×64
     await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Comercial', exact: true }).click();
     await verifyLayout(page);
     await page.getByRole('navigation', { name: 'Área comercial' }).getByRole('link', { name: 'Clientes', exact: true }).click();
+    await heading(page, 'Clientes');
     await page.getByRole('link', { name: /Associação Norte/ }).waitFor();
     await capture(page, 'C08-externo-1024');
     const alheio = await page.request.get(origin + '/api/foundation/clients/' + client.seller);

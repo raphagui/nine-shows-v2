@@ -999,7 +999,9 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
                         <b>{String(idx + 1).padStart(2, '0')}</b>
                         <div>
                           <strong>{row.sellerName}</strong>
-                          <small className="muted block">{row.count} apresentação(ões) confirmada(s) vigente(s)</small>
+                          <small className="muted block">
+                            {row.count} {row.count === 1 ? 'apresentação confirmada vigente' : 'apresentações confirmadas vigentes'}
+                          </small>
                         </div>
                         <div className="num">
                           <strong>{data.filters.rankMetric === 'gross' ? row.displayGross : row.displayCache}</strong>
@@ -1030,7 +1032,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
                           <small className="muted block">Ticket cachê: {row.displayAvgCache} ({row.cacheKnownCount}/{row.count})</small>
                         </div>
                         <div className="num">
-                          <strong>{row.count} show(s)</strong>
+                          <strong>{row.count} {row.count === 1 ? 'show' : 'shows'}</strong>
                           <small className="muted block">Ticket bruto: {row.displayAvgGross}</small>
                         </div>
                       </div>
@@ -1056,7 +1058,7 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
                 <small>Concentração Top 3 clientes</small>
                 <strong>{data.recurrence.top3ShareDisplay}</strong>
               </div>
-              <small className="muted">Proposta analítica D07 · restrita à sua carteira autorizada.</small>
+              <small className="muted">Indicadores restritos à sua carteira autorizada.</small>
             </section>
           )}
 
@@ -1084,7 +1086,11 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
                       <tr key={b.payeeKey}>
                         <td>
                           <strong>{b.payeeName}</strong>
-                          {b.divergentCount > 0 && <small className="muted block">{b.divergentCount} pagamento(s) divergente(s)</small>}
+                          {b.divergentCount > 0 && (
+                            <small className="muted block">
+                              {b.divergentCount} {b.divergentCount === 1 ? 'pagamento divergente' : 'pagamentos divergentes'}
+                            </small>
+                          )}
                         </td>
                         <td>{b.natures.join(' · ')}</td>
                         <td className="num">{b.displayPaid} <small className="muted">({b.paidCount})</small></td>
@@ -1103,7 +1109,9 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
               <div className="rep-sectionhead">
                 <div>
                   <h2>Registros · {activeMetric.shortLabel}</h2>
-                  <p className="muted">{tableEntries.length} linha(s) sincronizada(s) com o indicador selecionado.</p>
+                  <p className="muted">
+                    {tableEntries.length} {tableEntries.length === 1 ? 'linha sincronizada' : 'linhas sincronizadas'} com o indicador selecionado.
+                  </p>
                 </div>
                 <div className="rep-table-tools">
                   <input
@@ -1201,7 +1209,9 @@ export function ReportsWorkspace({ initialPayload }: { initialPayload: Serialize
               <div>
                 <small className="muted">{modal.monthFilter ? `Mês ${modal.monthFilter}` : data.range.label}{modal.groupFilter ? ` · ${modal.groupFilter}` : ''}</small>
                 <strong>{modalSpec.unit === 'BRL' && modalSpec.type !== 'avg' && modalSubtotalCents !== null ? formatCentsBig(modalSubtotalCents) : modalSpec.displayValue}</strong>
-                <small className="muted">{modalFiltered.length} de {modalSpec.entries.length} registro(s) exibidos · {modalSpec.coverageLabel}</small>
+                <small className="muted">
+                  {modalFiltered.length} de {modalSpec.entries.length} {modalSpec.entries.length === 1 ? 'registro exibido' : 'registros exibidos'} · {modalSpec.coverageLabel}
+                </small>
               </div>
               {modalSpec.type === 'avg' && (
                 <div className="num">

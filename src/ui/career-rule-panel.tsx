@@ -3,6 +3,7 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { todaySaoPaulo } from '@/domain/commercial';
+import { formatRateUnits } from '@/domain/finance';
 import type { CatalogPersonCandidate } from '@/domain/production';
 import { DatePickerInput } from './date-picker';
 import { formatDateBr, formatMoney, sendCommand } from './format';
@@ -106,7 +107,7 @@ export function CareerRulePanel({
     );
     setExtPercent(
       latest?.defaultExternalFeePercentUnits
-        ? String(Number(latest.defaultExternalFeePercentUnits) / 100).replace('.', ',')
+        ? formatRateUnits(BigInt(latest.defaultExternalFeePercentUnits))
         : '',
     );
     setShares(

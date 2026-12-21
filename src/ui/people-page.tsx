@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { canActOnArtist, canManageArtistCareerRule, roleLabels, type Role } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
@@ -209,7 +210,7 @@ export async function ArtistsPage({ tx, session, record, q, page, team, editing 
               artist.defaultHospitalityRiderTitle ? 'Camarim' : null,
               artist._count.careerRules > 0 ? 'Carreira 100%' : null,
             ].filter(Boolean);
-            return <a className="panel artist-card" key={artist.id} href={'/artistas/' + artist.id}>
+            return <Link className="panel artist-card" key={artist.id} href={'/artistas/' + artist.id} prefetch={false}>
               <div className="artist-card-top">
                 <Monogram name={artist.name} />
                 <div className="artist-card-head">
@@ -218,7 +219,7 @@ export async function ArtistsPage({ tx, session, record, q, page, team, editing 
                 </div>
               </div>
               <span className="artist-card-go" aria-hidden="true">Abrir perfil ›</span>
-            </a>;
+            </Link>;
           })}
         </div> : <div className="panel"><Empty>{q ? 'Nenhum artista encontrado.' : 'Nenhum artista disponível neste ambiente.'}</Empty></div>}
       </section>

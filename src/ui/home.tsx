@@ -63,7 +63,11 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
     </Heading>
 
     {dashboard && (
-      <section className="summary-metrics home-kpis" aria-label="Resumo operacional">
+      <section
+        className="summary-metrics home-kpis"
+        data-count={3 + (canCommercial ? 1 : 0) + (canProduction ? 1 : 0) + (canFinance ? 1 : 0)}
+        aria-label="Resumo operacional"
+      >
         <div className="metric">
           <small>Shows confirmados</small>
           <strong>{dashboard.counts.confirmedShows}</strong>
@@ -140,10 +144,10 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
         <h2>Acessos rápidos</h2>
         <div className="shortcut-grid">
         {shortcuts.map(item => (
-          <a className="shortcut panel" title={item.detail} href={item.href} key={item.href}>
+          <Link className="shortcut panel" title={item.detail} href={item.href} prefetch={false} key={item.href}>
             <span><strong>{item.title}</strong><small className="sr-only">{item.detail}</small></span>
             <span aria-hidden="true">›</span>
-          </a>
+          </Link>
         ))}
         </div>
       </section>
