@@ -15,7 +15,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 | [Conclusão técnica V88](../reviews/E7_5_QUALITY_RECOVERY_V88.md) | Conciliação positiva S37/S76, D07, acervo, comparações e limites da candidata experimental |
 | [Revisão independente V89](../reviews/E7_5_QUALITY_RECOVERY_V89_REVIEW.md) | Gate positivo confirmado, recomendação de laboratório isolado e roteiro humano em lote |
 | [V90 — missão independente de UX (Gemini Tarefas)](../reviews/E7_5_UX_GEMINI_V90_MISSION.md) | Proposta de revisão prática por papel, tarefa e paridade; depende de laboratório autorizado, não substitui aceite humano |
-| [V94–95 — feedback humano incremental e comparação focal](../reviews/E7_5_V94_HUMAN_UX_FEEDBACK.md) | H94-01–08: Artistas/riders/calendário/madrugada, Financeiro e Produção, busca de despesas, endereço e relatórios; relato e diferenças de fonte, sem implementação |
+| [V94–95 — feedback humano incremental e comparação focal](../reviews/E7_5_V94_HUMAN_UX_FEEDBACK.md) | H94-01–09: Artistas/riders/calendário/madrugada, Financeiro e Produção, busca de despesas, endereço/relatórios e navegação administrativa; relato e diferenças de fonte, sem implementação |
 | [V93 — laboratório habitual, consolidação e limpeza](../reviews/E7_5_V93_EXISTING_LAB.md) | V88 publicada no ambiente anterior com backup, upgrade nativo e preflight, duplicatas V91 excluídas; nenhum aceite humano |
 | [V93 — prompt operacional Gemini](../reviews/E7_5_UX_GEMINI_V93_PROMPT.md) | Único alvo vigente e execução independente V90, senha fictícia separada |
 | [V91 — laboratório V88 e preflight](../reviews/E7_5_V91_LAB_PREFLIGHT.md) | Histórico; ambiente excedente removido no V93, evidência original preservada |
