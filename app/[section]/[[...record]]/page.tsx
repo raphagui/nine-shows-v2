@@ -13,6 +13,7 @@ import { FinancePage } from '@/ui/finance-page';
 import { Home } from '@/ui/home';
 import { NotificationsPage } from '@/ui/notifications-page';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
+import { ProfilePage } from '@/ui/profile-page';
 import { ProductionPage } from '@/ui/production-page';
 import { ReportsPage } from '@/ui/reports-page';
 import { Shell } from '@/ui/shell';
@@ -27,6 +28,7 @@ const pages = {
   financeiro: 'finance',
   relatorios: null,
   notificacoes: null,
+  perfil: null,
   'modelos-contrato': 'contractTemplates',
   clientes: 'clients',
   locais: 'venues',
@@ -42,7 +44,7 @@ const messages: Record<string, string> = {
 };
 type Query = Partial<Record<
   'q' | 'pagina' | 'pendPage' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
-  'filter' | 'category' |
+  'filter' | 'category' | 'status' | 'role' | 'actorId' | 'entity' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
   string | string[]
@@ -64,7 +66,7 @@ export default async function Workspace({ params, searchParams }: {
     !Object.hasOwn(pages, section) ||
     (!isDealContractRoute && parts.length > 1) ||
     (record && record !== 'novo' && !id.safeParse(record).success) ||
-    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes')) ||
+    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes' || section === 'perfil')) ||
     (record === 'novo' && (section === 'producao' || section === 'financeiro'))
   ) {
     notFound();
@@ -139,13 +141,37 @@ export default async function Workspace({ params, searchParams }: {
                 q,
               });
               break;
+            case 'perfil':
+              content = await ProfilePage({ tx, session });
+              break;
             case 'modelos-contrato': content = await ContractTemplatesPage({ tx, session }); break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
-            case 'pessoas': content = await PeoplePage(props); break;
+            case 'pessoas':
+              content = await PeoplePage({
+                ...props,
+                peopleFilters: {
+                  status: scalar(search.status),
+                  role: scalar(search.role),
+                  teamId: scalar(search.teamId),
+                  artistId: scalar(search.artistId),
+                },
+              });
+              break;
             case 'equipes': content = await TeamsPage(props); break;
             case 'artistas': content = await ArtistsPage(props); break;
-            case 'historico': content = await AuditPage(props); break;
+            case 'historico':
+              content = await AuditPage({
+                ...props,
+                auditFilters: {
+                  actorId: scalar(search.actorId),
+                  from: scalar(search.from),
+                  to: scalar(search.to),
+                  entity: scalar(search.entity),
+                  teamId: scalar(search.teamId),
+                },
+              });
+              break;
             default: content = await Home({ tx, session });
           }
         } catch (error) {

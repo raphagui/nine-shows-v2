@@ -19,6 +19,7 @@ const expected = [
   '202612190011_artist_management',
   '202612190012_command_intent',
   '202612210013_dual_riders_camarim',
+  '202612210014_v97_1_pre_e8_foundations',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -210,6 +211,19 @@ try {
     ), { errno: 4025 });
     await assert.rejects(db.query(
       "INSERT INTO ShowEconomicTerms (id,showId,teamId,version,scope,canceledTermsConfirmed,canceledFeeCents,createdByAccountId,createdByPersonId) VALUES ('e7000000-0000-4000-8000-000000000031','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000010',1,'INTERNAL',1,-1,'e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001')",
+    ), { errno: 4025 });
+    // V97.1 (0014) CHECK constraints (errno 4025)
+    await assert.rejects(db.query(
+      "INSERT INTO AccountToken (id,accountId,purpose,tokenHash,expiresAt) VALUES ('e7000000-0000-4000-8000-000000000050','e7000000-0000-4000-8000-000000000008','ADMIN_PROMOTE',REPEAT('b',64),NOW(3))",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO ClientAccessRequest (id,teamId,clientId,requesterPersonId,requesterAccountId,status) VALUES ('e7000000-0000-4000-8000-000000000051','e7000000-0000-4000-8000-000000000010','e7000000-0000-4000-8000-000000000012','e7000000-0000-4000-8000-000000000001','e7000000-0000-4000-8000-000000000008','AUTO_APPROVED')",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO FeedbackReport (id,authorAccountId,authorPersonId,category,title,description,status,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000052','e7000000-0000-4000-8000-000000000008','e7000000-0000-4000-8000-000000000001','INVALID','Titulo','Desc','OPEN',NOW(3))",
+    ), { errno: 4025 });
+    await assert.rejects(db.query(
+      "INSERT INTO CalendarSyncItem (id,dedupKey,sourceType,sourceId,artistId,operation,status,summary,payload,attempts,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000053','dedup-1','SHOW','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000011','UPSERT','LIVE_GOOGLE','Resumo','{}',0,NOW(3))",
     ), { errno: 4025 });
   }
   console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).');

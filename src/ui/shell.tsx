@@ -84,6 +84,7 @@ export function Shell({
             <summary><Monogram name={session.name} /><span><strong>{session.name}</strong><small>{roles || 'Minha conta'}</small></span></summary>
             <div className="account-content stack">
               <h2>Minha conta</h2>
+              <DraftLink href="/perfil" className="button small quiet">Meu perfil e acessos</DraftLink>
               {session.teams.length > 1 || (session.identity.nineAdmin && session.teams.length > 0) ?
                 <ActionForm action="context" label="Abrir ambiente" next="/inicio" protect={false}>
                   <label>Ambiente de trabalho

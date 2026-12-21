@@ -88,6 +88,10 @@ model Person {
   closuresReviewed          ShowFinancialClosure[] @relation("ClosureReviewerPerson")
   notificationReads         NotificationRead[]
   notificationDeliveries    NotificationDelivery[]
+  clientAccessRequests      ClientAccessRequest[] @relation("ClientAccessRequesterPerson")
+  clientAccessReviews       ClientAccessRequest[] @relation("ClientAccessReviewerPerson")
+  feedbackReports           FeedbackReport[] @relation("FeedbackAuthorPerson")
+  announcementsCreated      Announcement[] @relation("AnnouncementCreatorPerson")
   @@index([name])
   @@index([ownerTeamId])
 }
@@ -101,7 +105,14 @@ model Account {
   active       Boolean @default(false)
   nineAdmin    Boolean @default(false)
   revision     Int @default(0)
+  lastLoginAt  DateTime? @db.DateTime(3)
+  lastSeenAt   DateTime? @db.DateTime(3)
+  lastLogoutAt DateTime? @db.DateTime(3)
+  provisionedAt DateTime? @db.DateTime(3)
+  passwordSetAt DateTime? @db.DateTime(3)
   sessions     Session[]
+  tokens       AccountToken[] @relation("AccountTokenTarget")
+  issuedTokens AccountToken[] @relation("AccountTokenCreator")
   audit        AuditEvent[]
   origins      LegacyIdentity[]
   termRevisions DealTermRevision[] @relation("TermRevisionActorAccount")
@@ -140,12 +151,32 @@ model Account {
   teamFeeEntriesVoided ShowTeamFeeEntry[] @relation("TeamFeeEntryVoiderAccount")
   closuresClosed ShowFinancialClosure[] @relation("ClosureCloserAccount")
   closuresReviewed ShowFinancialClosure[] @relation("ClosureReviewerAccount")
+  clientAccessRequests ClientAccessRequest[] @relation("ClientAccessRequesterAccount")
+  clientAccessReviews ClientAccessRequest[] @relation("ClientAccessReviewerAccount")
+  feedbackReports FeedbackReport[] @relation("FeedbackAuthorAccount")
+  feedbackReviewed FeedbackReport[] @relation("FeedbackReviewerAccount")
+  announcementsCreated Announcement[] @relation("AnnouncementCreatorAccount")
+  announcementsWithdrawn Announcement[] @relation("AnnouncementWithdrawerAccount")
 }
 
 model Organization {
   id                String @id @default(uuid()) @db.Char(36)
   name              String @db.VarChar(160)
   participates      Boolean @default(false)
+  legalName         String? @db.VarChar(180)
+  tradeName         String? @db.VarChar(180)
+  documentType      String? @db.VarChar(40)
+  documentNumber    String? @db.VarChar(80)
+  email             String? @db.VarChar(254)
+  phone             String? @db.VarChar(60)
+  country           String? @db.VarChar(80)
+  region            String? @db.VarChar(100)
+  city              String? @db.VarChar(120)
+  postalCode        String? @db.VarChar(30)
+  street            String? @db.VarChar(180)
+  addressNumber     String? @db.VarChar(30)
+  complement        String? @db.VarChar(100)
+  issuerRevision    Int @default(0)
   teams             Team[]
   contractTemplates ContractTemplate[]
   @@index([participates, name])
@@ -184,6 +215,10 @@ model Team {
   teamFeeRulesDebtor ShowTeamFeeRule[] @relation("ShowTeamFeeRuleDebtor")
   teamFeeEntriesDebtor ShowTeamFeeEntry[] @relation("ShowTeamFeeEntryDebtor")
   financialClosures ShowFinancialClosure[]
+  clientAccessRequests ClientAccessRequest[]
+  feedbackReports FeedbackReport[]
+  announcements Announcement[]
+  calendarSyncItems CalendarSyncItem[]
   @@unique([organizationId, name])
 }
 
@@ -215,6 +250,7 @@ model Artist {
   shows                Show[]
   unavailabilities     ArtistUnavailability[]
   careerRules          ArtistCareerRule[]
+  calendarSyncItems    CalendarSyncItem[]
   @@index([name])
 }
 
@@ -260,6 +296,7 @@ model Client {
   documentType    String? @db.VarChar(60)
   documentNumber  String? @db.VarChar(80)
   documentCountry String? @db.VarChar(80)
+  normalizedDocKey String? @db.VarChar(100)
   country         String? @db.VarChar(80)
   region          String? @db.VarChar(100)
   city            String? @db.VarChar(120)
@@ -272,7 +309,9 @@ model Client {
   origins         LegacyIdentity[]
   deals           Deal[]
   evidenceRecords CommercialEvidence[] @relation("EvidenceClientAtRecord")
+  accessRequests  ClientAccessRequest[]
   @@index([teamId, name])
+  @@index([teamId, normalizedDocKey])
 }
 
 model WalletGrant {
@@ -330,6 +369,8 @@ model Session {
   account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   teamId    String? @db.Char(36)
   team      Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  lastSeenAt DateTime? @db.DateTime(3)
   expiresAt DateTime @db.DateTime(3)
   @@index([accountId])
   @@index([expiresAt])
@@ -482,6 +523,9 @@ model Show {
   city                          String? @db.VarChar(120)
   region                        String? @db.VarChar(100)
   country                       String? @db.VarChar(80)
+  contactNameOverride           String? @db.VarChar(160)
+  contactPhoneOverride          String? @db.VarChar(60)
+  addressOverride               String? @db.VarChar(240)
   phase                         ShowPhase @default(ACTIVE)
   priorCommercialDate           String? @db.Char(10)
   priorClockTime                String? @db.Char(5)
@@ -1414,4 +1458,116 @@ model CommandIntent {
   accountId String @db.VarChar(64)
   committed Boolean
   createdAt DateTime @default(now()) @db.DateTime(3)
+}
+
+// ============================================================================
+// V97.1 · Pré-E8 aditivo (R09-R14: tokens de conta, solicitação cega S66/S68,
+// relatos locais LA04, comunicados LA06 e fila simulada Google Agenda LA09)
+// ============================================================================
+
+model AccountToken {
+  id                 String @id @default(uuid()) @db.Char(36)
+  accountId          String @db.Char(36)
+  account            Account @relation("AccountTokenTarget", fields: [accountId], references: [id], onDelete: Cascade)
+  purpose            String @db.VarChar(20)
+  tokenHash          String @unique @db.Char(64)
+  expiresAt          DateTime @db.DateTime(3)
+  usedAt             DateTime? @db.DateTime(3)
+  revokedAt          DateTime? @db.DateTime(3)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  createdByAccountId String? @db.Char(36)
+  createdByAccount   Account? @relation("AccountTokenCreator", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  @@index([accountId, purpose, expiresAt])
+}
+
+model ClientAccessRequest {
+  id                  String @id @default(uuid()) @db.Char(36)
+  teamId              String @db.Char(36)
+  team                Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  clientId            String @db.Char(36)
+  client              Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  requesterPersonId   String @db.Char(36)
+  requesterPerson     Person @relation("ClientAccessRequesterPerson", fields: [requesterPersonId], references: [id], onDelete: Restrict)
+  requesterAccountId  String @db.Char(36)
+  requesterAccount    Account @relation("ClientAccessRequesterAccount", fields: [requesterAccountId], references: [id], onDelete: Restrict)
+  status              String @default("PENDING") @db.VarChar(20)
+  reason              String? @db.VarChar(300)
+  reviewNote          String? @db.VarChar(300)
+  reviewedByAccountId String? @db.Char(36)
+  reviewedByAccount   Account? @relation("ClientAccessReviewerAccount", fields: [reviewedByAccountId], references: [id], onDelete: Restrict)
+  reviewedByPersonId  String? @db.Char(36)
+  reviewedByPerson    Person? @relation("ClientAccessReviewerPerson", fields: [reviewedByPersonId], references: [id], onDelete: Restrict)
+  createdAt           DateTime @default(now()) @db.DateTime(3)
+  reviewedAt          DateTime? @db.DateTime(3)
+  @@index([teamId, status, createdAt])
+  @@index([clientId, requesterPersonId, status])
+}
+
+model FeedbackReport {
+  id                  String @id @default(uuid()) @db.Char(36)
+  authorAccountId     String @db.Char(36)
+  authorAccount       Account @relation("FeedbackAuthorAccount", fields: [authorAccountId], references: [id], onDelete: Restrict)
+  authorPersonId      String @db.Char(36)
+  authorPerson        Person @relation("FeedbackAuthorPerson", fields: [authorPersonId], references: [id], onDelete: Restrict)
+  teamId              String? @db.Char(36)
+  team                Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  category            String @db.VarChar(20)
+  title               String @db.VarChar(160)
+  description         String @db.Text
+  routePath           String? @db.VarChar(200)
+  appVersion          String? @db.VarChar(40)
+  status              String @default("OPEN") @db.VarChar(20)
+  adminNote           String? @db.VarChar(400)
+  reviewedByAccountId String? @db.Char(36)
+  reviewedByAccount   Account? @relation("FeedbackReviewerAccount", fields: [reviewedByAccountId], references: [id], onDelete: Restrict)
+  createdAt           DateTime @default(now()) @db.DateTime(3)
+  updatedAt           DateTime @updatedAt @db.DateTime(3)
+  @@index([authorPersonId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Announcement {
+  id                   String @id @default(uuid()) @db.Char(36)
+  title                String @db.VarChar(160)
+  body                 String @db.Text
+  targetTeamId         String? @db.Char(36)
+  targetTeam           Team? @relation(fields: [targetTeamId], references: [id], onDelete: Restrict)
+  targetRoles          String? @db.VarChar(120)
+  active               Boolean @default(true)
+  createdByAccountId   String @db.Char(36)
+  createdByAccount     Account @relation("AnnouncementCreatorAccount", fields: [createdByAccountId], references: [id], onDelete: Restrict)
+  createdByPersonId    String @db.Char(36)
+  createdByPerson      Person @relation("AnnouncementCreatorPerson", fields: [createdByPersonId], references: [id], onDelete: Restrict)
+  createdAt            DateTime @default(now()) @db.DateTime(3)
+  withdrawnAt          DateTime? @db.DateTime(3)
+  withdrawnByAccountId String? @db.Char(36)
+  withdrawnByAccount   Account? @relation("AnnouncementWithdrawerAccount", fields: [withdrawnByAccountId], references: [id], onDelete: Restrict)
+  withdrawnReason      String? @db.VarChar(240)
+  @@index([active, createdAt])
+  @@index([targetTeamId, active])
+}
+
+model CalendarSyncItem {
+  id         String @id @default(uuid()) @db.Char(36)
+  dedupKey   String @unique @db.VarChar(180)
+  sourceType String @db.VarChar(20)
+  sourceId   String @db.Char(36)
+  artistId   String @db.Char(36)
+  artist     Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  teamId     String? @db.Char(36)
+  team       Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  operation  String @db.VarChar(20)
+  status     String @default("PENDING") @db.VarChar(24)
+  summary    String @db.VarChar(180)
+  eventDate  String? @db.Char(10)
+  clockTime  String? @db.Char(5)
+  overnight  Boolean @default(false)
+  payload    Json
+  attempts   Int @default(0)
+  lastError  String? @db.VarChar(240)
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+  updatedAt  DateTime @updatedAt @db.DateTime(3)
+  syncedAt   DateTime? @db.DateTime(3)
+  @@index([artistId, status])
+  @@index([sourceType, sourceId])
 }

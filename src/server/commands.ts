@@ -78,6 +78,14 @@ import {
   setNotificationReadState,
   syncMockEmailOutbox,
 } from './notifications';
+import {
+  changeOwnPassword,
+  createOrganization,
+  createResetToken,
+  provisionAccount,
+  revokeAccountSessions,
+  updateOrganization,
+} from './accounts';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -267,14 +275,29 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       if (account.revision !== cmd.revision) throw changed();
       if (account.active !== cmd.active) {
         await tx.account.update({ where: { id: account.id }, data: { active: cmd.active, revision: { increment: 1 } } });
-        if (!cmd.active) await tx.session.deleteMany({ where: { accountId: account.id } });
+        if (!cmd.active) {
+          await tx.session.deleteMany({ where: { accountId: account.id } });
+          await tx.accountToken.updateMany({ where: { accountId: account.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+        }
         await log(tx, session, {
-          action, entity: 'account', entityId: account.id, label: account.person.name, before: { active: account.active },
+          action, entity: 'account', entityId: account.personId, label: account.person.name, before: { active: account.active },
           after: { active: cmd.active }, reason: cmd.reason,
         });
       }
       return { id: account.personId };
     }
+    case 'organization.create':
+      return createOrganization(tx, session, cmd);
+    case 'organization.update':
+      return updateOrganization(tx, session, cmd);
+    case 'account.provision':
+      return provisionAccount(tx, session, cmd);
+    case 'account.resetToken.create':
+      return createResetToken(tx, session, cmd);
+    case 'account.sessions.revoke':
+      return revokeAccountSessions(tx, session, cmd);
+    case 'account.password.change':
+      return changeOwnPassword(tx, session, cmd);
     case 'client.create': {
       requireArea(session, 'clients');
       const team = await findTeam(tx, session, cmd.teamId);

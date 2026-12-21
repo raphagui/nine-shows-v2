@@ -2,23 +2,36 @@ import Link from 'next/link';
 import { canActOnArtist, canManageArtistCareerRule, roleLabels, type Role } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
-import { participant, artistOptions, audit, organizations, readers } from '@/server/catalog';
+import { buildEffectiveAccessPreview } from '@/server/accounts';
+import { participant, artistOptions, audit, auditFilterOptions, organizations, readers } from '@/server/catalog';
 import { getArtistCareerRules } from '@/server/finance';
 import { getArtistResponsibilitySettings } from '@/server/responsibilities';
 import { missing } from '@/server/problems';
+import { AccountAdminPanel } from './account-admin-panel';
 import { ActionForm } from './action-form';
+import { AuditFilterBar } from './audit-filters';
 import { formatMoney } from './format';
 import { ArtistCommercialSection } from './artist-commercial-form';
 import { ArtistResponsibilitiesPanel } from './artist-responsibilities-panel';
 import { CareerRulePanel } from './career-rule-panel';
 import { MembershipForm } from './membership-form';
+import { OrganizationAdminPanel } from './organization-admin-panel';
 import { AddLink, Back, Empty, Heading, Monogram, Panel, Row, TextField } from './shared';
 import { Search, CatalogPages } from './search';
 
 type Props = {
   tx: Prisma.TransactionClient; session: Session; record?: string; q: string; page: number;
   editing: boolean; team?: string; role?: Role;
+  peopleFilters?: { status?: string; role?: string; teamId?: string; artistId?: string };
+  auditFilters?: { actorId?: string; from?: string; to?: string; action?: string; entity?: string; teamId?: string };
 };
+
+function formatLastAccess(lastLoginAt: Date | null | undefined, provisionedAt: Date | null | undefined): string {
+  if (lastLoginAt) {
+    return `Último acesso: ${lastLoginAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`;
+  }
+  return provisionedAt ? 'Nunca acessou' : 'Sem registro anterior';
+}
 
 const personStatus = (account: { active: boolean; nineAdmin: boolean } | null, hasActiveLink: boolean) => {
   if (!account) return 'Sem conta';
@@ -27,15 +40,37 @@ const personStatus = (account: { active: boolean; nineAdmin: boolean } | null, h
   return hasActiveLink ? 'Conta ativa · com vínculo' : 'Conta ativa · sem vínculo neste ambiente';
 };
 
-export async function PeoplePage({ tx, session, record, q, page, editing, team, role }: Props) {
+export async function PeoplePage({ tx, session, record, q, page, editing, team, role, peopleFilters }: Props) {
   if (!record) {
-    const result = await readers.people.list(tx, session, q, page);
+    const pf = {
+      status: peopleFilters?.status ?? '',
+      role: peopleFilters?.role ?? '',
+      teamId: peopleFilters?.teamId ?? '',
+      artistId: peopleFilters?.artistId ?? '',
+    };
+    const [result, teamOpts, artistOpts] = await Promise.all([
+      readers.people.list(tx, session, q, page, pf),
+      readers.teams.list(tx, session, ''),
+      readers.artists.list(tx, session, ''),
+    ]);
     const rows = result.slice(0, 50);
     const emptyScopePeople = rows.filter(
       p => p.account?.active && !p.account.nineAdmin && p.memberships.some(m => m._count.artists === 0),
     );
+    const hasFilter = Boolean(q || pf.status || pf.role || pf.teamId || pf.artistId);
+    const pageHref = (nextPage: number) => {
+      const sp = new URLSearchParams();
+      if (q) sp.set('q', q);
+      if (pf.status) sp.set('status', pf.status);
+      if (pf.role) sp.set('role', pf.role);
+      if (pf.teamId) sp.set('teamId', pf.teamId);
+      if (pf.artistId) sp.set('artistId', pf.artistId);
+      if (nextPage > 1) sp.set('pagina', String(nextPage));
+      const qs = sp.toString();
+      return qs ? `/pessoas?${qs}` : '/pessoas';
+    };
     return <>
-      <Heading title="Pessoas e vínculos" detail="Cadastre a pessoa uma vez e defina seu acesso por equipe." category="Administração">
+      <Heading title="Pessoas e vínculos" detail="Cadastre a pessoa uma vez e defina conta, acessos e vínculos por equipe." category="Administração">
         <AddLink href="/pessoas/novo">Nova pessoa</AddLink>
       </Heading>
       {emptyScopePeople.length > 0 && (
@@ -44,20 +79,80 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
           {emptyScopePeople.map(p => p.name).join(', ')}. Abra o cadastro para selecionar os artistas correspondentes à função.
         </div>
       )}
-      <Search href="/pessoas" endpoint="people" label="Buscar pessoa, equipe ou artista" value={q} />
+      <form method="get" action="/pessoas" className="panel inset stack" aria-label="Filtros de pessoas e acessos">
+        <div className="fields grid">
+          <label>
+            Buscar pessoa, e-mail, equipe ou artista
+            <input type="search" name="q" defaultValue={q} maxLength={160} placeholder="Nome, e-mail, referência ou artista" />
+          </label>
+          <label>
+            Situação da conta
+            <select name="status" defaultValue={pf.status}>
+              <option value="">Todas as situações</option>
+              <option value="active">Conta ativa</option>
+              <option value="inactive">Conta inativa</option>
+              <option value="no_account">Sem conta</option>
+              <option value="empty_scope">Vínculo sem artistas</option>
+            </select>
+          </label>
+          <label>
+            Função
+            <select name="role" defaultValue={pf.role}>
+              <option value="">Todas as funções</option>
+              <option value="ADMIN">ADMIN Nine</option>
+              <option value="MANAGER">Gestão</option>
+              <option value="SELLER">Comercial</option>
+              <option value="PRODUCER">Produção</option>
+              <option value="FINANCE">Financeiro</option>
+              <option value="ARTIST">Artista</option>
+            </select>
+          </label>
+          {!session.teamId && (
+            <label>
+              Equipe
+              <select name="teamId" defaultValue={pf.teamId}>
+                <option value="">Todas as equipes</option>
+                {teamOpts.map(t => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Artista vinculado
+            <select name="artistId" defaultValue={pf.artistId}>
+              <option value="">Todos os artistas</option>
+              {artistOpts.map(a => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="actions">
+          <button type="submit" className="button primary small">Filtrar</button>
+          {hasFilter && <Link href="/pessoas" prefetch={false} className="button small quiet">Limpar filtros</Link>}
+        </div>
+      </form>
       <section className="panel listing" aria-label="Pessoas cadastradas">
         {rows.length > 0 && <div className="list-heading"><h2>Pessoas</h2><p className="muted">{rows.length} {rows.length === 1 ? 'cadastro exibido' : 'cadastros exibidos'}</p></div>}
         {rows.length ? rows.map(person => {
           const emptyRoles = person.memberships.filter(m => m._count.artists === 0).map(m => `${roleLabels[m.role]} (${m.team.name})`);
           const subParts = [
+            person.account?.email,
             person.reference,
+            person.account ? formatLastAccess(person.account.lastLoginAt, person.account.provisionedAt) : null,
             emptyRoles.length ? `Sem artistas vinculados em: ${emptyRoles.join(', ')}` : null,
           ].filter(Boolean);
           return <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={subParts.join(' · ') || null} badge={personStatus(person.account, person.memberships.length > 0)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />;
         })
-          : <Empty>Nenhuma pessoa encontrada.</Empty>}
+          : <Empty>Nenhuma pessoa encontrada para os filtros selecionados.</Empty>}
       </section>
-      <CatalogPages href="/pessoas" query={q} page={page} more={result.length > 50} />
+      {(page > 1 || result.length > 50) && (
+        <div className="actions">
+          {page > 1 && <Link className="button" href={pageHref(page - 1)} prefetch={false}>Anterior</Link>}
+          {result.length > 50 && <Link className="button" href={pageHref(page + 1)} prefetch={false}>Próxima página</Link>}
+        </div>
+      )}
     </>;
   }
   if (record === 'novo') return <>
@@ -73,6 +168,7 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
   </>;
   const person = await readers.people.detail(tx, session, record);
   if (!person) throw missing();
+  const accessPreview = await buildEffectiveAccessPreview(tx, person.id);
   const link = '/pessoas/' + person.id;
   const teams = session.teamId ? session.teams.filter(item => item.id === session.teamId) : session.teams;
   const selected = teams.find(item => item.id === team) ?? teams[0];
@@ -96,15 +192,89 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
           </div>
         </ActionForm>
       </Panel>}
-      <Panel title="Conta">
+      <Panel title="Conta e sessões">
         <div className="setting-row">
-          <div><strong>{personStatus(person.account, person.memberships.some(item => item.active))}</strong><small>{person.account?.email ?? 'Você pode cadastrar os vínculos desta pessoa antes de ela ter uma conta.'}</small></div>
+          <div>
+            <strong>{personStatus(person.account, person.memberships.some(item => item.active))}</strong>
+            <small>
+              {person.account?.email ?? 'Você pode cadastrar os vínculos desta pessoa antes de ela ter uma conta.'}
+              {person.account ? ` · ${formatLastAccess(person.account.lastLoginAt, person.account.provisionedAt)}` : ''}
+              {person.account ? ` · ${person.activeSessionsCount} ${person.activeSessionsCount === 1 ? 'sessão ativa' : 'sessões ativas'}` : ''}
+              {person.pendingToken
+                ? ` · Link ${person.pendingToken.purpose === 'INVITE' ? 'de convite' : 'de redefinição'} ativo até ${person.pendingToken.expiresAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
+                : ''}
+            </small>
+          </div>
         </div>
+        {session.identity.nineAdmin && (
+          <AccountAdminPanel
+            context={session.teamId}
+            personId={person.id}
+            account={
+              person.account
+                ? {
+                    id: person.account.id,
+                    email: person.account.email,
+                    active: person.account.active,
+                    nineAdmin: person.account.nineAdmin,
+                    passwordSetAt: person.account.passwordSetAt?.toISOString() ?? null,
+                  }
+                : null
+            }
+            activeSessionsCount={person.activeSessionsCount}
+          />
+        )}
         {person.account && !person.account.nineAdmin && <ActionForm action="account.active" fixed={{
           id: person.account.id, context: session.teamId, revision: person.account.revision, active: !person.account.active,
         }} next={link} label={person.account.active ? 'Desativar conta' : 'Ativar conta'} success="acesso" quiet>
-          {person.account.active && <><p className="muted">A desativação encerra as sessões abertas e preserva o histórico.</p><TextField name="reason" label="Motivo (opcional)" limit={240} /></>}
+          {person.account.active && <><p className="muted">A desativação encerra as sessões abertas, revoga links pendentes e preserva o histórico.</p><TextField name="reason" label="Motivo (opcional)" limit={240} /></>}
         </ActionForm>}
+      </Panel>
+      <Panel title="Prévia de acessos efetivos (somente leitura)">
+        <p className="muted" style={{ marginTop: 0 }}>
+          Resumo calculado pela política canônica do sistema. Não executa troca de sessão e não exibe valores financeiros, carteiras ou dados Pix.
+        </p>
+        {accessPreview.alerts.length > 0 && (
+          <div className="stack">
+            {accessPreview.alerts.map(a => (
+              <p key={a} className="notice warn" role="status">{a}</p>
+            ))}
+          </div>
+        )}
+        {accessPreview.teams.length > 0 ? (
+          <div className="stack">
+            {accessPreview.teams.map(t => (
+              <article key={t.teamId ?? 'global'} className="sub-card stack">
+                <div className="section-head">
+                  <strong>{t.teamName}</strong>
+                  <small className="muted">{t.organizationName}</small>
+                </div>
+                {t.roles.length > 0 && (
+                  <div className="stack">
+                    {t.roles.map(r => (
+                      <div key={r.role}>
+                        <span className="pill neutral">{r.roleLabel}</span>{' '}
+                        <small className="muted">
+                          {r.emptyScope ? 'Sem artistas vinculados' : `Artistas: ${r.artistNames.join(', ')}`}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <small className="muted">
+                  Módulos autorizados: {t.areas.length ? t.areas.join(', ') : 'Início e Notificações'}
+                </small>
+                {t.capabilities.length > 0 && (
+                  <small className="muted">
+                    Capacidades efetivas: {t.capabilities.join(' · ')}
+                  </small>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Empty>Nenhum acesso operacional ativo para esta pessoa.</Empty>
+        )}
       </Panel>
       <Panel title="Vínculos">
         {person.memberships.length ? person.memberships.map(item => {
@@ -134,9 +304,12 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
 
 export async function TeamsPage({ tx, session, record, q, page, editing }: Props) {
   if (!record) {
-    const result = await readers.teams.list(tx, session, q, page);
+    const [result, orgs] = await Promise.all([
+      readers.teams.list(tx, session, q, page),
+      session.identity.nineAdmin && !session.teamId ? organizations(tx, session) : Promise.resolve([]),
+    ]);
     const rows = result.slice(0, 50);
-    return <>
+    return <div className="stack">
       <Heading title="Equipes" detail="Acompanhe os artistas e a organização de cada equipe." category="Gestão">
         {!session.teamId && <AddLink href="/equipes/novo">Nova equipe</AddLink>}
       </Heading>
@@ -146,7 +319,10 @@ export async function TeamsPage({ tx, session, record, q, page, editing }: Props
           : <Empty>Nenhuma equipe encontrada.</Empty>}
       </section>
       <CatalogPages href="/equipes" query={q} page={page} more={result.length > 50} />
-    </>;
+      {session.identity.nineAdmin && !session.teamId && (
+        <OrganizationAdminPanel organizations={orgs} />
+      )}
+    </div>;
   }
   if (record === 'novo') {
     const orgs = await organizations(tx, session);
@@ -376,6 +552,34 @@ const eventLabels: Record<string, string> = {
   'finance.teamFee.entry.void': 'Registro de Taxa Nine Shows desfeito',
   'finance.show.close': 'Apresentação fechada no Financeiro',
   'finance.show.review.open': 'Revisão pós-fechamento aberta',
+  'organization.create': 'Organização cadastrada',
+  'organization.update': 'Identidade da organização atualizada',
+  'account.provision': 'Conta provisionada (link de convite emitido)',
+  'account.resetToken.create': 'Link descartável de redefinição emitido',
+  'account.password.tokenSet': 'Senha definida via link descartável',
+  'account.password.change': 'Senha própria alterada',
+  'account.sessions.revoke': 'Sessões encerradas',
+  'production.assign': 'Responsabilidade de Produção/Financeiro definida',
+  'production.claim': 'Produção assumida',
+  'production.entry.save': 'Custo de Produção registrado ou ajustado',
+  'production.entry.remove': 'Custo de Produção retirado',
+  'production.deliver': 'Prestação de contas entregue',
+  'production.payment.record': 'Pagamento de custo registrado',
+  'production.payment.void': 'Pagamento de custo estornado',
+  'production.resource.record': 'Recurso disponibilizado registrado',
+  'contract.draft.init': 'Minuta contratual iniciada',
+  'contract.draft.save': 'Minuta contratual atualizada',
+  'contract.version.issue': 'Versão contratual PDF emitida',
+  'contract.version.markSent': 'Envio do contrato declarado',
+  'contract.template.create': 'Modelo de contrato criado',
+  'contract.template.update': 'Modelo de contrato atualizado',
+  'contract.template.archive': 'Situação do modelo de contrato alterada',
+  'client.access.request': 'Solicitação de acesso a cliente registrada',
+  'client.access.review': 'Solicitação de acesso a cliente decidida',
+  'feedback.create': 'Relato operacional registrado',
+  'feedback.updateStatus': 'Situação do relato atualizada',
+  'announcement.publish': 'Comunicado local publicado',
+  'announcement.withdraw': 'Comunicado local retirado',
 };
 const detailLabels: Record<string, string> = {
   name: 'Nome', reference: 'Referência', active: 'Acesso', email: 'E-mail', phone: 'Telefone', city: 'Cidade',
@@ -386,9 +590,23 @@ const detailLabels: Record<string, string> = {
   clockTime: 'Horário', overnight: 'Madrugada seguinte (D+1)', totalCents: 'Total',
   amountCents: 'Valor', paidAt: 'Data do sinal', originalName: 'Arquivo', date: 'Data',
   minimumFeeCents: 'Valor mínimo', defaultRiderTitle: 'Rider técnico padrão', defaultHospitalityRiderTitle: 'Rider de camarim padrão',
+  legalName: 'Razão social', tradeName: 'Nome fantasia', purpose: 'Finalidade', revokedCount: 'Sessões encerradas',
+  otherSessionsRevoked: 'Outras sessões encerradas', status: 'Situação', category: 'Categoria',
 };
 const phaseLabels: Record<string, string> = {
   ACTIVE: 'Ativa', POSTPONED: 'Adiada', CANCELED: 'Cancelada', EXPIRED: 'Encerrada',
+};
+const entityLinkMap: Record<string, (entityId: string) => string | null> = {
+  person: id => `/pessoas/${id}`,
+  account: id => `/pessoas/${id}`,
+  membership: id => `/pessoas/${id}`,
+  team: id => `/equipes/${id}`,
+  organization: () => '/equipes',
+  artist: id => `/artistas/${id}`,
+  client: id => `/clientes/${id}`,
+  venue: id => `/locais/${id}`,
+  deal: id => `/comercial/${id}`,
+  contract: id => `/comercial/${id}/contrato`,
 };
 function formatAuditValue(key: string, value: Prisma.JsonValue | undefined): string {
   if (value === null || value === undefined || value === '') return 'Em branco';
@@ -417,25 +635,67 @@ function auditLabel(value: Prisma.JsonValue) {
   return null;
 }
 
-export async function AuditPage({ tx, session, page }: Props) {
-  const rows = await audit(tx, session, page);
+export async function AuditPage({ tx, session, q, page, auditFilters }: Props) {
+  const af = {
+    actorId: auditFilters?.actorId ?? '',
+    from: auditFilters?.from ?? '',
+    to: auditFilters?.to ?? '',
+    action: auditFilters?.action ?? '',
+    entity: auditFilters?.entity ?? '',
+    teamId: auditFilters?.teamId ?? '',
+  };
+  const [rows, filterOpts] = await Promise.all([
+    audit(tx, session, { page, q, ...af }),
+    auditFilterOptions(tx, session),
+  ]);
   const events = rows.slice(0, 50);
-  return <>
-    <Heading title="Histórico de alterações" detail="Confira quem alterou cadastros e acessos." category="Gestão" />
+  const pageHref = (nextPage: number) => {
+    const sp = new URLSearchParams();
+    if (q) sp.set('q', q);
+    if (af.actorId) sp.set('actorId', af.actorId);
+    if (af.entity) sp.set('entity', af.entity);
+    if (af.teamId) sp.set('teamId', af.teamId);
+    if (af.from) sp.set('from', af.from);
+    if (af.to) sp.set('to', af.to);
+    if (nextPage > 1) sp.set('pagina', String(nextPage));
+    const qs = sp.toString();
+    return qs ? `/historico?${qs}` : '/historico';
+  };
+  return <div className="stack">
+    <Heading title="Histórico de alterações" detail="Auditoria pesquisável de cadastros, acessos e eventos críticos (sem exposição de segredos ou chaves Pix)." category="Gestão" />
+    <AuditFilterBar
+      actors={filterOpts.actors}
+      teams={filterOpts.teams}
+      showTeamFilter={!session.teamId}
+      initial={{ q, actorId: af.actorId, entity: af.entity, teamId: af.teamId, from: af.from, to: af.to }}
+    />
     <section className="panel listing" aria-label="Alterações recentes">
-      {events.length ? events.map(event => <details key={event.id} className="event">
-        <summary><strong>{eventLabels[event.action] ?? 'Cadastro alterado'}</strong><small>
-          {event.actor.person.name} · {event.team?.name ?? 'Nine Shows'} · {event.at.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
-        </small></summary>
-        <div className="stack">
-          {auditLabel(event.after) && <p><strong>{auditLabel(event.after)}</strong></p>}
-          <HistoryValues title="Antes" values={event.before} />
-          <HistoryValues title="Depois" values={event.after} />
-          {event.reason && <p>{event.reason}</p>}
-          {!event.before && !event.after && <p className="muted">Alteração registrada.</p>}
-        </div>
-      </details>) : <Empty>Nenhuma alteração registrada neste ambiente.</Empty>}
+      {events.length ? events.map(event => {
+        const originHref = entityLinkMap[event.entity]?.(event.entityId) ?? null;
+        return <details key={event.id} className="event">
+          <summary><strong>{eventLabels[event.action] ?? 'Alteração registrada'}</strong><small>
+            {event.actor.person.name} · {event.team?.name ?? 'Nine Shows'} · {event.at.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
+          </small></summary>
+          <div className="stack">
+            {auditLabel(event.after) && <p><strong>{auditLabel(event.after)}</strong></p>}
+            <HistoryValues title="Antes" values={event.before} />
+            <HistoryValues title="Depois" values={event.after} />
+            {event.reason && <p>{event.reason}</p>}
+            {!event.before && !event.after && <p className="muted">Alteração registrada.</p>}
+            {originHref && (
+              <div className="actions">
+                <Link href={originHref} prefetch={false} className="button small quiet">Abrir registro ›</Link>
+              </div>
+            )}
+          </div>
+        </details>;
+      }) : <Empty>Nenhuma alteração encontrada para os filtros selecionados.</Empty>}
     </section>
-    <CatalogPages href="/historico" query="" page={page} more={rows.length > 50} />
-  </>;
+    {(page > 1 || rows.length > 50) && (
+      <div className="actions">
+        {page > 1 && <Link className="button" href={pageHref(page - 1)} prefetch={false}>Anterior</Link>}
+        {rows.length > 50 && <Link className="button" href={pageHref(page + 1)} prefetch={false}>Próxima página</Link>}
+      </div>
+    )}
+  </div>;
 }

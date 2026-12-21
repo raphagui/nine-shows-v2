@@ -15,10 +15,10 @@ export async function requireSession(tx: Prisma.TransactionClient, token: string
   const session = await tx.session.findUnique({
     where: { tokenHash: key },
     select: {
-      teamId: true, expiresAt: true, accountId: true,
+      teamId: true, expiresAt: true, accountId: true, lastSeenAt: true,
       account: {
         select: {
-          active: true, nineAdmin: true, personId: true,
+          active: true, nineAdmin: true, personId: true, email: true, lastLoginAt: true, lastSeenAt: true, lastLogoutAt: true,
           person: {
             select: {
               name: true, inEnvironment: true,
@@ -48,6 +48,9 @@ export async function requireSession(tx: Prisma.TransactionClient, token: string
   return {
     identity, teams, teamId, team: teams.find(team => team.id === teamId), contextChanged: session.teamId !== null && !selected,
     name: session.account.person.name, accountId: session.accountId, key,
+    email: session.account.email,
+    lastLoginAt: session.account.lastLoginAt,
+    sessionLastSeenAt: session.lastSeenAt,
     roles: membershipsAt(identity, teamId).map(link => link.role),
   };
 }
@@ -58,9 +61,27 @@ export function requireArea(session: Session, area: Area) {
   if (!can(session, area)) throw forbidden();
 }
 
+const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000;
+
 export async function readAs<T>(token: string | undefined, read: (tx: Prisma.TransactionClient, session: Session) => Promise<T>) {
   const db = await database();
-  return db.$transaction(async tx => read(tx, await requireSession(tx, token)), { isolationLevel: 'RepeatableRead' });
+  let touchTarget: { key: string; accountId: string } | null = null;
+  const result = await db.$transaction(async tx => {
+    const session = await requireSession(tx, token);
+    if (!session.sessionLastSeenAt || Date.now() - session.sessionLastSeenAt.getTime() > LAST_SEEN_THROTTLE_MS) {
+      touchTarget = { key: session.key, accountId: session.accountId };
+    }
+    return read(tx, session);
+  }, { isolationLevel: 'RepeatableRead' });
+  if (touchTarget) {
+    const target = touchTarget as { key: string; accountId: string };
+    const now = new Date();
+    void Promise.all([
+      db.session.updateMany({ where: { tokenHash: target.key }, data: { lastSeenAt: now } }),
+      db.account.updateMany({ where: { id: target.accountId }, data: { lastSeenAt: now } }),
+    ]).catch(() => undefined);
+  }
+  return result;
 }
 
 export function profile(session: Session) {
@@ -86,7 +107,7 @@ export async function loadReadOnlyPersonSession(
       id: true,
       name: true,
       inEnvironment: true,
-      account: { select: { id: true, active: true, nineAdmin: true } },
+      account: { select: { id: true, email: true, active: true, nineAdmin: true, lastLoginAt: true } },
       memberships: {
         where: { team: participant, active: true },
         select: { teamId: true, role: true, active: true, artists: { select: { artistId: true } } },
@@ -120,6 +141,9 @@ export async function loadReadOnlyPersonSession(
     name: person.name,
     accountId: person.account.id,
     key: '',
+    email: person.account.email,
+    lastLoginAt: person.account.lastLoginAt,
+    sessionLastSeenAt: null,
     roles: membershipsAt(identity, teamId).map(link => link.role),
   };
 }

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { command, id, login } from '@/domain/input';
+import { command, id, login, tokenPassword } from '@/domain/input';
 import { cookieName, profile, readAs } from '@/server/access';
-import { signIn, tokenHash, validToken } from '@/server/auth';
-import { withAuthority } from '@/server/authority';
+import { consumeAccountTokenPassword, recordLogout, signIn } from '@/server/auth';
+import { getOwnProfileData } from '@/server/accounts';
 import { audit, historical, readers } from '@/server/catalog';
 import {
   getDealDetail,
@@ -96,7 +96,22 @@ export async function GET(req: NextRequest, context: Context) {
     }
     return await readAs(token, async (tx, session) => {
       if (area === 'me' && !record) return json(profile(session));
-      if (area === 'audit' && !record) return json(await audit(tx, session));
+      if (area === 'profile' && !record) return json(await getOwnProfileData(tx, session));
+      if (area === 'audit' && !record) {
+        const sp = req.nextUrl.searchParams;
+        return json(
+          await audit(tx, session, {
+            page: sp.get('page') ? Number(sp.get('page')) : undefined,
+            actorId: sp.get('actorId') ?? undefined,
+            from: sp.get('from') ?? undefined,
+            to: sp.get('to') ?? undefined,
+            action: sp.get('action') ?? undefined,
+            entity: sp.get('entity') ?? undefined,
+            teamId: sp.get('teamId') ?? undefined,
+            q: sp.get('q') ?? undefined,
+          }),
+        );
+      }
       if (area === 'own-history' && !record) return json(await historical(tx, session));
       if (area === 'own-deals' && !record) return json(await getOwnCommercialHistory(tx, session));
       if (area === 'own-commissions' && !record) return json(await getOwnCommissionHistory(tx, session));
@@ -244,7 +259,21 @@ export async function GET(req: NextRequest, context: Context) {
       }
       const reader = Object.hasOwn(readers, area) ? readers[area as keyof typeof readers] : null;
       if (!reader) throw missing();
-      if (!record) return json(await reader.list(tx, session, (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160)));
+      if (!record) {
+        const sp = req.nextUrl.searchParams;
+        const q = (sp.get('q') ?? '').trim().slice(0, 160);
+        if (area === 'people') {
+          return json(
+            await readers.people.list(tx, session, q, undefined, {
+              status: sp.get('status') ?? undefined,
+              role: sp.get('role') ?? undefined,
+              teamId: sp.get('teamId') ?? undefined,
+              artistId: sp.get('artistId') ?? undefined,
+            }),
+          );
+        }
+        return json(await reader.list(tx, session, q));
+      }
       const result = await reader.detail(tx, session, record);
       if (!result) throw missing();
       return json(result);
@@ -300,10 +329,19 @@ export async function POST(req: NextRequest, context: Context) {
       return response;
     }
     if (path[0] === 'logout') {
-      if (validToken(token)) await withAuthority(tx => tx.session.deleteMany({ where: { tokenHash: tokenHash(token) } }));
+      await recordLogout(token);
       const response = json({ ok: true });
       response.cookies.set(cookieName, '', { ...cookieOptions, maxAge: 0, secure });
       return response;
+    }
+    if (path[0] === 'token-password') {
+      const parsed = tokenPassword.safeParse(await body(req));
+      if (!parsed.success) {
+        throw new Problem(422, 'Link inválido ou senha com menos de 10 caracteres.');
+      }
+      const res = await consumeAccountTokenPassword(parsed.data.token, parsed.data.password);
+      if (res.status !== 200) throw new Problem(res.status, res.message);
+      return json({ ok: true, purpose: res.purpose });
     }
     const intent = req.headers.get('x-command-intent') ?? undefined;
     if (intent !== undefined && !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(intent)) throw missing();

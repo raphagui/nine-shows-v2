@@ -110,6 +110,26 @@ const showCreateInput = z.strictObject({
 });
 
 export const login = z.strictObject({ email, password: z.string().min(1).max(256) });
+export const tokenPassword = z.strictObject({
+  token: z.string().trim().regex(/^[a-f0-9]{64}$/),
+  password: z.string().min(10).max(128),
+});
+const optionalEmail = z.union([email, z.literal('')]).transform(v => v || null).nullable().optional();
+const issuerFields = {
+  legalName: nullableText(180),
+  tradeName: nullableText(180),
+  documentType: nullableText(40),
+  documentNumber: nullableText(80),
+  email: optionalEmail,
+  phone: nullableText(60),
+  country: nullableText(80),
+  region: nullableText(100),
+  city: nullableText(120),
+  postalCode: nullableText(30),
+  street: nullableText(180),
+  addressNumber: nullableText(30),
+  complement: nullableText(100),
+};
 const context = { context: id.nullable() };
 const target = { id, revision: z.number().int().nonnegative() };
 const action = <T extends string>(key: T) => ({ action: z.literal(key) });
@@ -143,6 +163,27 @@ export const command = z.discriminatedUnion('action', [
     active: z.boolean(), artistIds: z.array(id).max(50), expectedRevision: z.number().int().nonnegative().nullable(), reason: optionalText(240),
   }),
   z.strictObject({ ...action('account.active'), ...context, ...target, active: z.boolean(), reason: optionalText(240) }),
+  // V97.1 R09: ciclo de vida de organizações, contas, tokens descartáveis, sessões e senha própria
+  z.strictObject({ ...action('organization.create'), ...context, name: title, ...issuerFields }),
+  z.strictObject({
+    ...action('organization.update'), ...context,
+    id,
+    issuerRevision: z.number().int().nonnegative(),
+    name: title,
+    ...issuerFields,
+  }),
+  z.strictObject({ ...action('account.provision'), ...context, personId: id, email }),
+  z.strictObject({ ...action('account.resetToken.create'), ...context, accountId: id }),
+  z.strictObject({
+    ...action('account.sessions.revoke'), ...context,
+    accountId: id.optional(),
+    includeCurrent: z.boolean().optional(),
+  }),
+  z.strictObject({
+    ...action('account.password.change'), ...context,
+    currentPassword: z.string().min(1).max(256),
+    newPassword: z.string().min(10).max(128),
+  }),
   z.strictObject({ ...action('client.create'), ...context, teamId: id, data: client }),
   z.strictObject({ ...action('client.update'), ...context, ...target, data: client }),
   z.strictObject({ ...action('wallet.set'), ...context, clientId: id, personId: id, active: z.boolean(), expectedRevision: z.number().int().nonnegative().nullable(), reason: optionalText(240) }),

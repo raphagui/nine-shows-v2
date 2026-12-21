@@ -1,6 +1,7 @@
 import 'server-only';
 import { Prisma } from '../generated/prisma/client';
-import { allowedArtists, historicalScope } from '@/domain/policy';
+import { allowedArtists, historicalScope, type Role } from '@/domain/policy';
+import { isCivilDate } from '@/domain/commercial';
 import { type Session, requireArea } from './access';
 import { missing } from './problems';
 
@@ -130,25 +131,89 @@ export const readers = {
     },
   },
   people: {
-    async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
+    async list(
+      tx: Prisma.TransactionClient,
+      session: Session,
+      q: string,
+      page?: number,
+      filters: { status?: string; role?: string; teamId?: string; artistId?: string } = {},
+    ) {
       requireArea(session, 'people');
       const [persons, teams, artists] = q ? await Promise.all([
         matchedIds(tx, 'person', q), matchedIds(tx, 'team', q), matchedIds(tx, 'artist', q),
       ]) : [[], [], []];
-      return tx.person.findMany({
-        where: {
-          inEnvironment: true,
-          ...(q ? { OR: [
+      const emailMatchedAccounts = q
+        ? await tx.$queryRaw<{ personId: string }[]>(
+            Prisma.sql`SELECT personId FROM Account WHERE ${textContains(Prisma.sql`email`, q)}`,
+          )
+        : [];
+      const emailPersonIds = emailMatchedAccounts.map(a => a.personId);
+
+      const andClauses: Prisma.PersonWhereInput[] = [{ inEnvironment: true }];
+      if (q) {
+        andClauses.push({
+          OR: [
             { id: { in: persons } },
+            { id: { in: emailPersonIds } },
             { memberships: { some: { active: true, team: { AND: [teamScope(session), { id: { in: teams } }] } } } },
-            { memberships: { some: {
-              active: true, team: teamScope(session), artists: { some: { teamArtist: { artistId: { in: artists } } } },
-            } } },
-          ] } : {}),
-        },
+            {
+              memberships: {
+                some: {
+                  active: true,
+                  team: teamScope(session),
+                  artists: { some: { teamArtist: { artistId: { in: artists } } } },
+                },
+              },
+            },
+          ],
+        });
+      }
+      if (filters.status === 'active') andClauses.push({ account: { is: { active: true } } });
+      else if (filters.status === 'inactive') andClauses.push({ account: { is: { active: false } } });
+      else if (filters.status === 'no_account') andClauses.push({ account: { is: null } });
+      else if (filters.status === 'empty_scope') {
+        andClauses.push({
+          account: { is: { active: true, nineAdmin: false } },
+          memberships: { some: { active: true, team: teamScope(session), artists: { none: {} } } },
+        });
+      }
+      if (filters.role === 'ADMIN') {
+        andClauses.push({ account: { is: { nineAdmin: true } } });
+      } else if (filters.role && ['MANAGER', 'SELLER', 'PRODUCER', 'FINANCE', 'ARTIST'].includes(filters.role)) {
+        andClauses.push({
+          memberships: {
+            some: {
+              active: true,
+              role: filters.role as Role,
+              team: teamScope(session),
+              ...(filters.teamId ? { teamId: filters.teamId } : {}),
+            },
+          },
+        });
+      }
+      if (filters.teamId && filters.role !== 'ADMIN') {
+        andClauses.push({
+          memberships: { some: { active: true, teamId: filters.teamId, team: teamScope(session) } },
+        });
+      }
+      if (filters.artistId) {
+        andClauses.push({
+          memberships: {
+            some: {
+              active: true,
+              team: teamScope(session),
+              artists: { some: { artistId: filters.artistId } },
+            },
+          },
+        });
+      }
+
+      return tx.person.findMany({
+        where: { AND: andClauses },
         orderBy: [...sorted], ...windowFor(page),
         select: {
-          id: true, name: true, reference: true, account: { select: { active: true, nineAdmin: true } },
+          id: true, name: true, reference: true,
+          account: { select: { active: true, nineAdmin: true, email: true, lastLoginAt: true, provisionedAt: true } },
           memberships: {
             where: { active: true, team: teamScope(session) },
             select: { role: true, team: { select: { name: true } }, _count: { select: { artists: true } } },
@@ -156,13 +221,18 @@ export const readers = {
         },
       });
     },
-    detail(tx: Prisma.TransactionClient, session: Session, id: string) {
+    async detail(tx: Prisma.TransactionClient, session: Session, id: string) {
       requireArea(session, 'people');
-      return tx.person.findFirst({
+      const person = await tx.person.findFirst({
         where: { id, inEnvironment: true },
         select: {
           id: true, name: true, reference: true,
-          account: { select: { id: true, email: true, active: true, nineAdmin: true, revision: true } },
+          account: {
+            select: {
+              id: true, email: true, active: true, nineAdmin: true, revision: true,
+              lastLoginAt: true, lastSeenAt: true, lastLogoutAt: true, provisionedAt: true, passwordSetAt: true,
+            },
+          },
           memberships: {
             where: { team: teamScope(session) }, orderBy: [{ team: { name: 'asc' } }, { role: 'asc' }],
             select: {
@@ -173,6 +243,23 @@ export const readers = {
           },
         },
       });
+      if (!person) return null;
+      const now = new Date();
+      const [activeSessionsCount, openToken] = person.account
+        ? await Promise.all([
+            tx.session.count({ where: { accountId: person.account.id, expiresAt: { gt: now } } }),
+            tx.accountToken.findFirst({
+              where: { accountId: person.account.id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+              orderBy: { createdAt: 'desc' },
+              select: { purpose: true, expiresAt: true },
+            }),
+          ])
+        : [0, null];
+      return {
+        ...person,
+        activeSessionsCount,
+        pendingToken: openToken ? { purpose: openToken.purpose, expiresAt: openToken.expiresAt } : null,
+      };
     },
   },
   teams: {
@@ -198,7 +285,29 @@ export const readers = {
 
 export function organizations(tx: Prisma.TransactionClient, session: Session) {
   requireArea(session, 'teams');
-  return tx.organization.findMany({ where: { participates: true }, select: { id: true, name: true }, orderBy: [...sorted] });
+  return tx.organization.findMany({
+    where: { participates: true },
+    select: {
+      id: true,
+      name: true,
+      legalName: true,
+      tradeName: true,
+      documentType: true,
+      documentNumber: true,
+      email: true,
+      phone: true,
+      country: true,
+      region: true,
+      city: true,
+      postalCode: true,
+      street: true,
+      addressNumber: true,
+      complement: true,
+      issuerRevision: true,
+      _count: { select: { teams: true } },
+    },
+    orderBy: [...sorted],
+  });
 }
 
 export async function artistOptions(tx: Prisma.TransactionClient, session: Session, personId: string) {
@@ -225,16 +334,85 @@ export function walletOptions(tx: Prisma.TransactionClient, session: Session, cl
   });
 }
 
-export function audit(tx: Prisma.TransactionClient, session: Session, page?: number) {
+export type AuditFilters = {
+  page?: number;
+  actorId?: string;
+  from?: string;
+  to?: string;
+  action?: string;
+  entity?: string;
+  teamId?: string;
+  q?: string;
+};
+
+export async function audit(
+  tx: Prisma.TransactionClient,
+  session: Session,
+  pageOrFilters?: number | AuditFilters,
+) {
   requireArea(session, 'audit');
+  const f: AuditFilters = typeof pageOrFilters === 'number' ? { page: pageOrFilters } : (pageOrFilters ?? {});
+  const page = Math.max(1, Math.min(100000, Math.floor(Number(f.page)) || 1));
+
+  const where: Prisma.AuditEventWhereInput = {};
+  if (session.teamId) {
+    where.teamId = session.teamId;
+  } else if (f.teamId) {
+    where.teamId = f.teamId;
+  }
+  if (f.actorId) where.actorId = f.actorId;
+  if (f.action) where.action = f.action;
+  if (f.entity) where.entity = f.entity;
+  if ((f.from && isCivilDate(f.from)) || (f.to && isCivilDate(f.to))) {
+    where.at = {
+      ...(f.from && isCivilDate(f.from) ? { gte: new Date(`${f.from}T00:00:00.000-03:00`) } : {}),
+      ...(f.to && isCivilDate(f.to) ? { lte: new Date(`${f.to}T23:59:59.999-03:00`) } : {}),
+    };
+  }
+  const q = (f.q ?? '').trim().slice(0, 160);
+  if (q) {
+    const matchedPeople = await matchedIds(tx, 'person', q);
+    const matchedEvents = await tx.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT id FROM AuditEvent WHERE ${textContains(Prisma.sql`action`, q)} OR ${textContains(Prisma.sql`entity`, q)} OR ${textContains(Prisma.sql`reason`, q)} OR ${textContains(Prisma.sql`CAST(after AS CHAR)`, q)}`,
+    );
+    where.OR = [
+      { id: { in: matchedEvents.map(r => r.id) } },
+      { actor: { personId: { in: matchedPeople } } },
+    ];
+  }
+
   return tx.auditEvent.findMany({
-    where: session.teamId ? { teamId: session.teamId } : {},
+    where,
     select: {
       id: true, at: true, action: true, entity: true, entityId: true, before: true, after: true, reason: true,
-      actor: { select: { person: { select: { name: true } } } }, team: { select: { name: true } },
+      actorId: true,
+      actor: { select: { person: { select: { id: true, name: true } } } },
+      team: { select: { id: true, name: true } },
     },
-    orderBy: [{ at: 'desc' }, { id: 'desc' }], skip: ((page ?? 1) - 1) * 50, take: page ? 51 : 50,
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    skip: (page - 1) * 50,
+    take: pageOrFilters !== undefined ? 51 : 50,
   });
+}
+
+export async function auditFilterOptions(tx: Prisma.TransactionClient, session: Session) {
+  requireArea(session, 'audit');
+  const [actors, teams] = await Promise.all([
+    tx.account.findMany({
+      where: { person: { inEnvironment: true } },
+      select: { id: true, person: { select: { name: true } } },
+      orderBy: [{ person: { name: 'asc' } }],
+    }),
+    tx.team.findMany({
+      where: teamScope(session),
+      select: { id: true, name: true },
+      orderBy: [...sorted],
+    }),
+  ]);
+  return {
+    actors: actors.map(a => ({ id: a.id, name: a.person.name })),
+    teams,
+  };
 }
 
 // This proof returns only the active identity's own authorship and beneficiary flags.

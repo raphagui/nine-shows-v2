@@ -532,3 +532,120 @@ test('V97 R07 · fila de pendentes financeiros com contagem exata e paginação 
     'R07: páginas 1 e 2 não se repetem',
   );
 });
+
+test('V97.1 R09 + R10 · S39 organização+equipe vazia, provisionamento descartável, sessões, senha própria, bloqueio reset, filtros pessoas e histórico', async () => {
+  const admin = await login('admin');
+  await data(command(admin, 'context', { teamId: null }));
+  const seller = await login('vendedor');
+  const tag = randomUUID().slice(0, 6);
+
+  // 1) S39: somente ADMIN Nine cria organização; cria organização + equipe com zero usuários e edita identidade emitente
+  assert.equal(
+    (await command(seller, 'organization.create', { context: workspace.nine, name: 'Org Proibida ' + tag })).status,
+    403,
+    'R09: não-ADMIN não cria organização',
+  );
+  const org = await data(command(admin, 'organization.create', {
+    context: null,
+    name: 'Produtora S39 ' + tag,
+    legalName: 'Produtora S39 Eventos Sintéticos Ltda.',
+    tradeName: 'Produtora S39',
+    documentType: 'CNPJ',
+    documentNumber: '00.000.000/0009-39',
+    city: 'Belo Horizonte',
+    region: 'MG',
+    country: 'Brasil',
+  }));
+  const team = await data(command(admin, 'team.create', {
+    context: null,
+    organizationId: org.id,
+    name: 'Equipe S39 ' + tag,
+  }));
+  assert(team.id, 'S39: equipe criada com zero usuários vinculados');
+
+  // 2) Provisionamento de conta + token descartável de uso único + corrida concorrente [200, 410]
+  const person = await data(command(admin, 'person.create', {
+    context: null,
+    name: 'Pessoa R09 ' + tag,
+    reference: 'Ensaio R09',
+  }));
+  const newEmail = `r09.${tag}@nine.example`;
+  assert.equal(
+    (await command(seller, 'account.provision', { context: workspace.nine, personId: person.id, email: newEmail })).status,
+    403,
+    'R09: não-ADMIN não provisiona conta',
+  );
+  const prov = await data(command(admin, 'account.provision', {
+    context: null,
+    personId: person.id,
+    email: newEmail,
+  }));
+  assert.equal(prov.purpose, 'INVITE');
+  assert(prov.setupPath.startsWith('/definir-senha?token='), 'R09: retorna link descartável uma única vez');
+  const rawToken = prov.setupPath.split('token=')[1];
+
+  // Sem senha definida ainda, login falha (401)
+  assert.equal((await post('login', { email: newEmail, password: 'QualquerSenha123!' })).status, 401);
+
+  // Consumo concorrente do mesmo token -> exatamente 1 sucesso (200) e 1 rejeição (410)
+  const initialPass = `SenhaInicial!${tag}99`;
+  const [c1, c2] = await Promise.all([
+    post('token-password', { token: rawToken, password: initialPass }),
+    post('token-password', { token: rawToken, password: initialPass }),
+  ]);
+  const statuses = [c1.status, c2.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [200, 410], 'R09: token descartável só pode ser consumido uma única vez sob concorrência');
+
+  // Novo usuário entra com a senha definida, abre 2 sessões e confere /perfil + lastLoginAt
+  const u1Res = await post('login', { email: newEmail, password: initialPass });
+  assert.equal(u1Res.status, 200);
+  const u1Cookie = u1Res.headers.get('set-cookie').split(';')[0];
+  const u2Res = await post('login', { email: newEmail, password: initialPass });
+  assert.equal(u2Res.status, 200);
+  const u2Cookie = u2Res.headers.get('set-cookie').split(';')[0];
+
+  const prof = await data(get('profile', u1Cookie));
+  assert.equal(prof.email, newEmail);
+  assert.equal(prof.nineAdmin, false, 'R09: provisionamento nunca concede ADMIN Nine');
+  assert(prof.lastLoginAt, 'R09: lastLoginAt registrado no login');
+  assert(prof.activeSessionsCount >= 2, 'R09: múltiplas sessões contabilizadas');
+
+  // Troca própria de senha: senha errada -> 403; senha certa -> 200 e revoga a outra sessão (u2 -> 401!)
+  const newPass = `NovaSenhaSegura!${tag}77`;
+  assert.equal(
+    (await command(u1Cookie, 'account.password.change', { context: null, currentPassword: 'errada', newPassword: newPass })).status,
+    403,
+  );
+  await data(command(u1Cookie, 'account.password.change', { context: null, currentPassword: initialPass, newPassword: newPass }));
+  assert.equal((await get('me', u2Cookie)).status, 401, 'R09: trocar própria senha encerra outras sessões');
+  assert.equal((await get('me', u1Cookie)).status, 200, 'R09: sessão atual permanece ativa após troca de senha');
+
+  // ADMIN encerra todas as sessões da conta -> u1 cai para 401
+  await data(command(admin, 'account.sessions.revoke', { context: null, accountId: prov.id }));
+  assert.equal((await get('me', u1Cookie)).status, 401, 'R09: revogação administrativa derruba sessões imediatamente');
+
+  // Conta desativada explicitamente NÃO pode receber link de reset para auto-reativação (409)
+  const personDetail = await data(get('people/' + person.id, admin));
+  await data(command(admin, 'account.active', {
+    context: null,
+    id: prov.id,
+    revision: personDetail.account.revision,
+    active: false,
+    reason: 'Bloqueio de teste R09',
+  }));
+  assert.equal(
+    (await command(admin, 'account.resetToken.create', { context: null, accountId: prov.id })).status,
+    409,
+    'R09: conta explicitamente desativada não pode ser reativada via reset',
+  );
+
+  // 3) R10: filtros em /pessoas (status=inactive encontra a conta bloqueada) e filtros em /historico (entity=account, sem vazar token/senha!)
+  const inactivePeople = await data(get(`people?status=inactive&q=${encodeURIComponent(tag)}`, admin));
+  assert(inactivePeople.some(p => p.id === person.id), 'R10: filtro status=inactive localiza conta desativada');
+  const auditRows = await data(get(`audit?entity=account&q=${encodeURIComponent(tag)}`, admin));
+  assert(auditRows.length > 0, 'R10: histórico filtrado por entity=account encontra eventos da conta');
+  const auditSerialized = JSON.stringify(auditRows);
+  assert(!auditSerialized.includes(rawToken), 'R09/R10: token descartável NUNCA aparece na auditoria');
+  assert(!auditSerialized.includes(initialPass), 'R09/R10: senha NUNCA aparece na auditoria');
+  assert(!auditSerialized.includes(newPass), 'R09/R10: nova senha NUNCA aparece na auditoria');
+});
