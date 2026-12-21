@@ -200,12 +200,25 @@ export async function ArtistsPage({ tx, session, record, q, page, team, editing 
       </Heading>
       <Search href="/artistas" endpoint="artists" label="Buscar artista" value={q} />
       <section aria-label="Artistas cadastrados">
-        {rows.length ? <div className="shortcut-grid">
-          {rows.map(artist => <a className="panel artist-card" key={artist.id} href={'/artistas/' + artist.id}>
-            <Monogram name={artist.name} />
-            <h2>{artist.name}</h2>
-            <span aria-hidden="true">Ver cadastro ›</span>
-          </a>)}
+        {rows.length ? <div className="artist-grid">
+          {rows.map(artist => {
+            const metaParts = [
+              artist.managementTeam?.name ? `Gestão: ${artist.managementTeam.name}` : null,
+              artist.defaultRiderTitle ? 'Rider técnico' : null,
+              artist.defaultHospitalityRiderTitle ? 'Camarim' : null,
+              artist._count.careerRules > 0 ? 'Carreira 100%' : null,
+            ].filter(Boolean);
+            return <a className="panel artist-card" key={artist.id} href={'/artistas/' + artist.id}>
+              <div className="artist-card-top">
+                <Monogram name={artist.name} />
+                <div className="artist-card-head">
+                  <h2>{artist.name}</h2>
+                  <small className="muted">{metaParts.join(' · ') || 'Configurações pendentes'}</small>
+                </div>
+              </div>
+              <span className="artist-card-go" aria-hidden="true">Abrir perfil ›</span>
+            </a>;
+          })}
         </div> : <div className="panel"><Empty>{q ? 'Nenhum artista encontrado.' : 'Nenhum artista disponível neste ambiente.'}</Empty></div>}
       </section>
       <CatalogPages href="/artistas" query={q} page={page} more={result.length > 50} />
@@ -240,9 +253,12 @@ export async function ArtistsPage({ tx, session, record, q, page, team, editing 
     ? await Promise.all([
         getArtistCareerRules(tx, session, item.id),
         tx.person.findMany({
-          where: { inEnvironment: true },
-          select: { id: true, name: true },
-          orderBy: [{ name: 'asc' }],
+          where: {
+            inEnvironment: true,
+            ...(session.teamId ? { OR: [{ ownerTeamId: null }, { ownerTeamId: session.teamId }] } : {}),
+          },
+          select: { id: true, name: true, reference: true, paymentDestination: true, paymentDestinationType: true },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
           take: 200,
         }),
       ])
@@ -257,21 +273,32 @@ export async function ArtistsPage({ tx, session, record, q, page, team, editing 
   const link = '/artistas/' + item.id;
   return <>
     <Back href="/artistas">Artistas</Back>
-    <Heading title={item.name} category="Artista">
+    <header className="artist-hero">
+      <div className="artist-hero-left">
+        <Monogram name={item.name} />
+        <div>
+          <p className="eyebrow">Perfil do artista</p>
+          <h1>{item.name}</h1>
+          <p className="muted">
+            Configurações reutilizáveis
+            {item.managementTeam?.name ? ` · Gestão: ${item.managementTeam.name}` : ''}
+          </p>
+        </div>
+      </div>
       {editable && !editing && <AddLink href={link + '?editar=1'}>Editar nome</AddLink>}
-    </Heading>
+    </header>
     <div className="stack">
       {editing && editable && <Panel title="Dados do artista">
         <ActionForm action="artist.update" fixed={{ context: session.teamId, id: item.id }} next={link} label="Salvar alterações" cancel={link} success="cadastro">
           <TextField name="name" label="Nome artístico" value={item.name} required />
         </ActionForm>
       </Panel>}
-      {management && <Panel title="Gestão do artista">
+      {management && (management.teams.length > 1 || !management.managementTeamId) && <Panel title="Gestão do artista">
         <div className="section-head">
           <strong>{management.teams.find(t => t.team.id === management.managementTeamId)?.team.name ?? 'Gestão a definir'}</strong>
-          <small>Vincular outra equipe para vendas mantém a gestão atual.</small>
+          <small className="muted">Vincular outra equipe para vendas mantém a gestão atual.</small>
         </div>
-        {(management.teams.length > 1 || !management.managementTeamId) && <details className="field-group">
+        <details className="field-group">
           <summary>{management.managementTeamId ? 'Alterar gestão' : 'Definir gestão'}</summary>
           <ActionForm key={management.managementRevision} action="artist.management"
             fixed={{ context: null, artistId: item.id, revision: management.managementRevision }}
@@ -282,18 +309,23 @@ export async function ArtistsPage({ tx, session, record, q, page, team, editing 
             </select></label>
             <p className="muted">Vale para novas apresentações. Shows anteriores, Produção e Financeiro permanecem como estão.</p>
           </ActionForm>
-        </details>}
+        </details>
       </Panel>}
-      <ArtistCommercialSection
-        artistId={item.id}
-        context={session.teamId}
-        minimumFeeCents={item.minimumFeeCents !== null ? item.minimumFeeCents.toString() : null}
-        defaultRiderTitle={item.defaultRiderTitle}
-        defaultRiderText={item.defaultRiderText}
-        defaultRiderRevision={item.defaultRiderRevision}
-        canEdit={canEditCommercial}
-      />
-      {responsibilities && <ArtistResponsibilitiesPanel artistId={item.id} context={session.teamId} settings={responsibilities} />}
+      <div className={responsibilities ? 'artist-top-grid' : undefined}>
+        <ArtistCommercialSection
+          artistId={item.id}
+          context={session.teamId}
+          minimumFeeCents={item.minimumFeeCents !== null ? item.minimumFeeCents.toString() : null}
+          defaultRiderTitle={item.defaultRiderTitle}
+          defaultRiderText={item.defaultRiderText}
+          defaultRiderRevision={item.defaultRiderRevision}
+          defaultHospitalityRiderTitle={item.defaultHospitalityRiderTitle}
+          defaultHospitalityRiderText={item.defaultHospitalityRiderText}
+          defaultHospitalityRiderRevision={item.defaultHospitalityRiderRevision}
+          canEdit={canEditCommercial}
+        />
+        {responsibilities && <ArtistResponsibilitiesPanel artistId={item.id} context={session.teamId} settings={responsibilities} />}
+      </div>
       {canManageCareer && careerData && (
         <CareerRulePanel
           artistId={item.id}
@@ -351,7 +383,7 @@ const detailLabels: Record<string, string> = {
   artistNames: 'Artistas', seller: 'Vendedor', phase: 'Fase', commercialDate: 'Data comercial',
   clockTime: 'Horário', overnight: 'Madrugada seguinte (D+1)', totalCents: 'Total (centavos)',
   amountCents: 'Valor (centavos)', paidAt: 'Data do sinal', originalName: 'Arquivo', date: 'Data',
-  minimumFeeCents: 'Valor mínimo (centavos)', defaultRiderTitle: 'Rider padrão',
+  minimumFeeCents: 'Valor mínimo (centavos)', defaultRiderTitle: 'Rider técnico padrão', defaultHospitalityRiderTitle: 'Rider de camarim padrão',
 };
 function HistoryValues({ title, values }: { title: string; values: Prisma.JsonValue }) {
   const entries = values && typeof values === 'object' && !Array.isArray(values)

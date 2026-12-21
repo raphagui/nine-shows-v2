@@ -335,8 +335,8 @@ export function buildContractPdf(
     writeText(`Observações comerciais registradas: ${snapshot.terms}`, { size: 9, color: 'muted', gap: 4 });
   }
 
-  // Cláusulas ordenadas semanticamente (R4)
-  const { sections, annex } = buildContractDocumentSections(clauses);
+  // Cláusulas ordenadas semanticamente (R4 + H94-02 anexos independentes)
+  const { sections, annex, hospitalityAnnex } = buildContractDocumentSections(clauses);
   for (const sec of sections) {
     writeHeading(`${sec.number}. ${sec.title.toUpperCase()}`);
     for (const cl of sec.clauses) {
@@ -344,9 +344,12 @@ export function buildContractPdf(
       writeText(`${cl.number} ${cl.title}`, { size: 9.8, bold: true, color: 'ink', gap: 1 });
       writeText(cl.body, { size: 9.2, color: 'ink', gap: 6 });
     }
-    if (sec.referencesRiderAnnex) {
+    if (sec.referencesRiderAnnex || sec.referencesHospitalityAnnex) {
+      const refParts: string[] = [];
+      if (sec.referencesRiderAnnex) refParts.push('Anexo A · Rider técnico');
+      if (sec.referencesHospitalityAnnex) refParts.push('Anexo B · Rider de camarim');
       writeText(
-        'Nota técnica: os requisitos específicos de palco, som e estrutura constam no Anexo A · Rider técnico, parte integrante deste instrumento.',
+        `Nota técnica: os requisitos específicos constam em ${refParts.join(' e ')}, parte integrante deste instrumento.`,
         { size: 8.8, bold: true, color: 'muted', gap: 6 },
       );
     }
@@ -385,6 +388,22 @@ export function buildContractPdf(
     });
     for (const cl of annex.clauses) {
       ensureSpace(34, 'ANEXO A · RIDER TÉCNICO');
+      writeText(`${cl.number} ${cl.title}`, { size: 10, bold: true, color: 'ink', gap: 2 });
+      writeText(cl.body, { size: 9.2, color: 'ink', gap: 8 });
+    }
+  }
+
+  // Anexo B · Rider de camarim independente em página própria (H94-02)
+  if (hospitalityAnnex) {
+    startPage('ANEXO B · RIDER DE CAMARIM');
+    writeText('ANEXO B · RIDER DE CAMARIM', { size: 13, bold: true, color: 'green', gap: 4 });
+    writeText(`Parte integrante da minuta contratual v${meta.versionNumber} · ${primaryTitle}`, {
+      size: 9,
+      color: 'muted',
+      gap: 10,
+    });
+    for (const cl of hospitalityAnnex.clauses) {
+      ensureSpace(34, 'ANEXO B · RIDER DE CAMARIM');
       writeText(`${cl.number} ${cl.title}`, { size: 10, bold: true, color: 'ink', gap: 2 });
       writeText(cl.body, { size: 9.2, color: 'ink', gap: 8 });
     }

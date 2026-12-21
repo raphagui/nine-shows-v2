@@ -1,11 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
-  classifyPersonSearch,
-  personSearchHint,
-  searchCatalogPeople,
   type CatalogPersonCandidate,
   type PaymentDestinationType,
   type ProductionMode,
@@ -23,7 +20,11 @@ import {
   uploadProductionProof,
   validateNumericTyping,
 } from './format';
+import { ContextMenu } from './context-menu';
+import { DatePickerInput } from './date-picker';
 import { ModalDialog } from './modal-dialog';
+import { PersonSearchPicker } from './person-search-picker';
+import { Monogram } from './shared';
 import { responsibilityModeForTeam, canChangeResponsibilityTeam, type ResponsibilityChoice } from '@/domain/responsibilities';
 
 type PaymentItem = {
@@ -114,6 +115,10 @@ export type ProductionDetailData = {
   city: string | null;
   region: string | null;
   country: string | null;
+  riderTitle?: string | null;
+  riderText?: string | null;
+  hospitalityRiderTitle?: string | null;
+  hospitalityRiderText?: string | null;
   phase: string;
   confirmed: boolean;
   productionMode: ProductionMode;
@@ -229,7 +234,8 @@ type ModalState =
   | { kind: 'history' }
   | { kind: 'payment'; entry: ProductionEntryItem; payment?: PaymentItem }
   | { kind: 'voidPayment'; entry: ProductionEntryItem; payment: PaymentItem }
-  | { kind: 'resource' };
+  | { kind: 'resource' }
+  | { kind: 'rider'; kindType: 'tech' | 'hosp' };
 
 type Props = {
   initialDetail: ProductionDetailData;
@@ -326,26 +332,21 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
   const teamEntries = useMemo(() => detail.entries.filter(e => e.kind === 'TEAM'), [detail.entries]);
   const expenseEntries = useMemo(() => detail.entries.filter(e => e.kind === 'EXPENSE'), [detail.entries]);
 
-  const personSearchResult = useMemo(
-    () => searchCatalogPeople(detail.peopleCatalog, tPersonQuery),
-    [detail.peopleCatalog, tPersonQuery],
-  );
-  const personSearchState = useMemo(
-    () =>
-      classifyPersonSearch(detail.peopleCatalog, {
-        selectedPersonId: tPersonId,
-        query: tPersonQuery,
-        confirmNewPerson: tConfirmNew,
-      }),
-    [detail.peopleCatalog, tPersonId, tPersonQuery, tConfirmNew],
-  );
+  const [tSelectedPersonObj, setTSelectedPersonObj] = useState<CatalogPersonCandidate | null>(null);
+  const [eSelectedReceiverObj, setESelectedReceiverObj] = useState<CatalogPersonCandidate | null>(null);
+
   const selectedPersonObj = useMemo(
-    () => detail.peopleCatalog.find(p => p.id === tPersonId) ?? null,
-    [detail.peopleCatalog, tPersonId],
+    () => (tPersonId ? tSelectedPersonObj?.id === tPersonId ? tSelectedPersonObj : detail.peopleCatalog.find(p => p.id === tPersonId) ?? null : null),
+    [detail.peopleCatalog, tPersonId, tSelectedPersonObj],
   );
   const selectedExpReceiverObj = useMemo(
-    () => (eReceiverChoice && eReceiverChoice !== 'NINE' ? detail.peopleCatalog.find(p => p.id === eReceiverChoice) ?? null : null),
-    [detail.peopleCatalog, eReceiverChoice],
+    () =>
+      eReceiverChoice && eReceiverChoice !== 'NINE'
+        ? eSelectedReceiverObj?.id === eReceiverChoice
+          ? eSelectedReceiverObj
+          : detail.peopleCatalog.find(p => p.id === eReceiverChoice) ?? null
+        : null,
+    [detail.peopleCatalog, eReceiverChoice, eSelectedReceiverObj],
   );
 
   async function refresh() {
@@ -478,14 +479,9 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
     setModal({ kind: 'payment', entry, payment });
   }
 
-  function handleSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-    }
-  }
-
   function selectCatalogPerson(p: CatalogPersonCandidate) {
     setTPersonId(p.id);
+    setTSelectedPersonObj(p);
     setTPersonQuery(p.name);
     setTConfirmNew(false);
     if (!tOtherReceiver) {
@@ -833,13 +829,8 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
               </button>
             </div>
           )}
-          {!detail.isArtistOnly && detail.canDeliver && effectiveArea === 'producao' && (
-            <button type="button" className="button primary" onClick={() => setModal({ kind: 'deliver' })}>
-              Entregar ao Financeiro
-            </button>
-          )}
           {!detail.isArtistOnly && detail.delivery && (
-            <button type="button" className="button" onClick={() => setModal({ kind: 'deliverySnapshot' })}>
+            <button type="button" className="button quiet" onClick={() => setModal({ kind: 'deliverySnapshot' })}>
               Ver entrega original
             </button>
           )}
@@ -923,22 +914,58 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
             {teamEntries.length > 0 ? (
               <div className="stack">
                 {teamEntries.map(entry => (
-                  <article key={entry.id} className={effectiveArea === 'producao' ? 'prod-entry crew-member' : 'prod-entry'}>
+                  <article key={entry.id} className={effectiveArea === 'producao' ? 'prod-entry crew-member r2-crew-row' : 'prod-entry'}>
                     <div className="prod-entry-head">
-                      <div>
-                        <strong>{entry.displayName}</strong>
-                        {entry.description && <small className="muted" style={{ display: 'block' }}>{entry.description}</small>}
+                      <div className="r2-crew-id">
+                        <Monogram name={entry.displayName} />
+                        <div>
+                          <strong>{entry.displayName}</strong>
+                          {entry.description && <small className="muted" style={{ display: 'block' }}>{entry.description}</small>}
+                          {!detail.isArtistOnly && effectiveArea === 'producao' && entry.paymentDetails && (
+                            <small className="r2-pay-line">
+                              {entry.paymentDetails.recorded.destination ? (
+                                <>
+                                  Dados de pagamento:{' '}
+                                  <code className="pix-code">{entry.paymentDetails.recorded.destination}</code>
+                                </>
+                              ) : (
+                                <span className="muted">Dados de pagamento a completar</span>
+                              )}
+                              {entry.note ? ` · ${entry.note}` : ''}
+                            </small>
+                          )}
+                        </div>
                       </div>
-                      {!detail.isArtistOnly && (
-                        <strong>{entry.amountCents !== null && entry.amountCents !== undefined ? formatMoney(entry.amountCents) : 'Valor a definir'}</strong>
-                      )}
+                      <div className="r2-crew-right">
+                        {!detail.isArtistOnly && (
+                          <strong className="num">{entry.amountCents !== null && entry.amountCents !== undefined ? formatMoney(entry.amountCents) : 'Valor a definir'}</strong>
+                        )}
+                        {canEditCostsNow && effectiveArea === 'producao' && (
+                          <ContextMenu compact ariaLabel={`Ações de ${entry.displayName}`}>
+                            <button type="button" className="row-menu-item" onClick={() => openTeamModal(entry)}>
+                              Editar profissional
+                            </button>
+                            {entry.canRemove && (
+                              <button
+                                type="button"
+                                className="row-menu-item danger"
+                                onClick={() => {
+                                  setRemoveNote('');
+                                  setModalError('');
+                                  setModal({ kind: 'remove', entry });
+                                }}
+                              >
+                                Retirar da equipe
+                              </button>
+                            )}
+                          </ContextMenu>
+                        )}
+                      </div>
                     </div>
 
-                    {!detail.isArtistOnly && entry.paymentDetails && (
+                    {!detail.isArtistOnly && effectiveArea === 'financeiro' && entry.paymentDetails && (
                       <>
-                        <details className="crew-payment" open={effectiveArea === 'financeiro'}>
-                          <summary>{entry.paymentDetails.recorded.destination ? 'Dados de pagamento' : 'Dados de pagamento pendentes'}</summary>
-                          <div className="prod-entry-meta">
+                        <div className="prod-entry-meta">
                           <span>Recebedor: {entry.paymentDetails.recipientName || 'A informar'}</span>
                           {entry.paymentDetails.recorded.destination ? (
                             <span>
@@ -949,10 +976,9 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                             <span>· Dados de recebimento pendentes</span>
                           )}
                           {entry.note && <span>· Obs.: {entry.note}</span>}
-                          </div>
-                        </details>
+                        </div>
 
-                        {effectiveArea === 'financeiro' && entry.paymentDetails.recorded.destination && (
+                        {entry.paymentDetails.recorded.destination && (
                           <div className="prod-pix-row">
                             <span>
                               {entry.paymentDetails.recorded.destinationType === 'OTHER' ? 'Conta/dados:' : 'Pix:'}{' '}
@@ -968,7 +994,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                           </div>
                         )}
 
-                        {effectiveArea === 'financeiro' && entry.paymentDetails.divergent && (
+                        {entry.paymentDetails.divergent && (
                           <div className="prod-diff-box" role="status">
                             <strong>Divergência de dados de recebimento:</strong>
                             <span>Dados informados no lançamento: {entry.paymentDetails.recorded.destination || 'Vazio'}</span>
@@ -977,7 +1003,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                           </div>
                         )}
 
-                        {effectiveArea === 'financeiro' && entry.payments && entry.payments.length > 0 && (
+                        {entry.payments && entry.payments.length > 0 && (
                           <div className="stack">
                             {entry.payments.map(p => (
                               <div key={p.id} className="sub-card" style={{ padding: '8px 10px' }}>
@@ -1014,10 +1040,10 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                           </div>
                         )}
 
-                        {(canEditCostsNow || (effectiveArea === 'financeiro' && detail.canEditFinance)) && (
+                        {(canEditCostsNow || detail.canEditFinance) && (
                           <div className="prod-entry-foot">
                             <div className="actions">
-                              {effectiveArea === 'financeiro' && detail.canEditFinance && entry.directPaymentQuote && (
+                              {detail.canEditFinance && entry.directPaymentQuote && (
                                 <button
                                   type="button"
                                   className="button small primary"
@@ -1027,23 +1053,21 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                                   Dar baixa ({formatMoney(entry.directPaymentQuote.amountCents)})
                                 </button>
                               )}
-                              {effectiveArea === 'financeiro' && detail.canEditFinance && (
+                              {detail.canEditFinance && (
                                 <button type="button" className="button small" onClick={() => openPaymentModal(entry)}>
                                   Registrar pagamento
                                 </button>
                               )}
                             </div>
                             {canEditCostsNow && (
-                              <details className="crew-actions">
-                                <summary aria-label={`Ações de ${entry.displayName}`}>•••</summary>
-                                <div className="actions">
-                                <button type="button" className="button small" onClick={() => openTeamModal(entry)}>
+                              <ContextMenu compact ariaLabel={`Ações de ${entry.displayName}`}>
+                                <button type="button" className="row-menu-item" onClick={() => openTeamModal(entry)}>
                                   Editar
                                 </button>
                                 {entry.canRemove && (
                                   <button
                                     type="button"
-                                    className="button small"
+                                    className="row-menu-item danger"
                                     onClick={() => {
                                       setRemoveNote('');
                                       setModalError('');
@@ -1053,8 +1077,7 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                                     Retirar
                                   </button>
                                 )}
-                                </div>
-                              </details>
+                              </ContextMenu>
                             )}
                           </div>
                         )}
@@ -1189,24 +1212,24 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                             )}
                           </div>
                           {canEditCostsNow && (
-                            <div className="actions">
-                              <button type="button" className="button small" onClick={() => openExpenseModal(entry)}>
-                                Editar
+                            <ContextMenu compact ariaLabel={`Ações de ${entry.displayName}`}>
+                              <button type="button" className="row-menu-item" onClick={() => openExpenseModal(entry)}>
+                                Editar despesa
                               </button>
                               {entry.canRemove && (
                                 <button
                                   type="button"
-                                  className="button small"
+                                  className="row-menu-item danger"
                                   onClick={() => {
                                     setRemoveNote('');
                                     setModalError('');
                                     setModal({ kind: 'remove', entry });
                                   }}
                                 >
-                                  Retirar
+                                  Retirar despesa
                                 </button>
                               )}
-                            </div>
+                            </ContextMenu>
                           )}
                         </div>
                       )}
@@ -1369,6 +1392,23 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                   )}
                 </dd>
               </div>
+              {(detail.riderTitle || detail.riderText || detail.hospitalityRiderTitle || detail.hospitalityRiderText) && (
+                <div>
+                  <dt>Riders da apresentação</dt>
+                  <dd className="row-actions" style={{ marginTop: 4 }}>
+                    {(detail.riderTitle || detail.riderText) && (
+                      <button type="button" className="button quiet small" onClick={() => setModal({ kind: 'rider', kindType: 'tech' })}>
+                        Rider técnico
+                      </button>
+                    )}
+                    {(detail.hospitalityRiderTitle || detail.hospitalityRiderText) && (
+                      <button type="button" className="button quiet small" onClick={() => setModal({ kind: 'rider', kindType: 'hosp' })}>
+                        Rider de camarim
+                      </button>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
 
@@ -1431,61 +1471,40 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
         <form id="prod-team-form" className="form-body" onSubmit={submitTeam}>
           {modalError && <p className="notice error" role="alert">{modalError}</p>}
 
-          <label>
-            Profissional
-            <input
-              type="text"
-              value={tPersonQuery}
-              disabled={Boolean(modal?.kind === 'team' && modal.entry?.lockedPayee)}
-              onKeyDown={handleSearchKeyDown}
-              onChange={e => {
-                setTPersonQuery(e.target.value);
-                setTPersonId(null);
-                setTConfirmNew(false);
-                setDirty(true);
-              }}
-              placeholder="Digite o nome para buscar ou cadastrar"
-              required
-            />
-          </label>
-          {personSearchHint(personSearchState, selectedPersonObj?.name) && (
-            <small className="muted">{personSearchHint(personSearchState, selectedPersonObj?.name)}</small>
-          )}
-
-          {!tPersonId && personSearchResult.ordered.length > 0 && !tConfirmNew && (
-            <div className="prod-search-box" role="region" aria-label="Cadastros encontrados">
-              <div className="prod-search-head">Cadastros encontrados</div>
-              {personSearchResult.ordered.map(cand => (
-                <button
-                  key={cand.id}
-                  type="button"
-                  className="prod-search-opt"
-                  onClick={() => selectCatalogPerson(cand)}
-                >
-                  <span>
-                    <strong>{cand.name}</strong>
-                    {cand.reference ? <small className="muted"> · {cand.reference}</small> : null}
-                  </span>
-                  <span className="link">Selecionar ›</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                className="prod-search-opt"
-                onClick={() => {
-                  setTConfirmNew(true);
-                  setDirty(true);
-                }}
-              >
-                <span>
-                  {personSearchResult.exact.length > 0
-                    ? 'É outra pessoa com esse nome (criar novo cadastro)'
-                    : 'Usar o nome digitado como novo cadastro'}
-                </span>
-                <span>+</span>
-              </button>
-            </div>
-          )}
+          <PersonSearchPicker
+            label="Profissional"
+            placeholder="Digite o nome para buscar ou cadastrar"
+            query={tPersonQuery}
+            selectedPersonId={tPersonId}
+            confirmNewPerson={tConfirmNew}
+            allowCreateNew
+            showTeamHint
+            required
+            disabled={Boolean(modal?.kind === 'team' && modal.entry?.lockedPayee)}
+            initialCandidates={detail.peopleCatalog}
+            remoteSearch={{ showId: detail.id }}
+            onQueryChange={q => {
+              setTPersonQuery(q);
+              setTPersonId(null);
+              setTSelectedPersonObj(null);
+              setTConfirmNew(false);
+              setDirty(true);
+            }}
+            onSelectPerson={selectCatalogPerson}
+            onConfirmNew={() => {
+              setTPersonId(null);
+              setTSelectedPersonObj(null);
+              setTConfirmNew(true);
+              setDirty(true);
+            }}
+            onClear={() => {
+              setTPersonId(null);
+              setTSelectedPersonObj(null);
+              setTPersonQuery('');
+              setTConfirmNew(false);
+              setDirty(true);
+            }}
+          />
 
           <div className="field-inline">
             <label>
@@ -1534,20 +1553,35 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
           </label>
 
           {tOtherReceiver && (
-            <label>
-              Quem recebe este pagamento
-              <input
-                type="text"
-                value={tReceiverQuery}
-                onChange={e => {
-                  setTReceiverQuery(e.target.value);
-                  setTReceiverId(null);
-                  setDirty(true);
-                }}
-                placeholder="Nome de quem vai receber"
-                maxLength={160}
-              />
-            </label>
+            <PersonSearchPicker
+              label="Quem recebe este pagamento"
+              placeholder="Buscar no cadastro ou digitar nome"
+              query={tReceiverQuery}
+              selectedPersonId={tReceiverId}
+              allowFreeText
+              disabled={Boolean(modal?.kind === 'team' && modal.entry?.lockedPayee)}
+              initialCandidates={detail.peopleCatalog}
+              remoteSearch={{ showId: detail.id }}
+              onQueryChange={q => {
+                setTReceiverQuery(q);
+                setTReceiverId(null);
+                setDirty(true);
+              }}
+              onSelectPerson={p => {
+                setTReceiverId(p.id);
+                setTReceiverQuery(p.name);
+                if (p.paymentDestination) {
+                  setTDest(p.paymentDestination);
+                  setTDestType((p.paymentDestinationType as PaymentDestinationType) || 'PIX');
+                }
+                setDirty(true);
+              }}
+              onClear={() => {
+                setTReceiverId(null);
+                setTReceiverQuery('');
+                setDirty(true);
+              }}
+            />
           )}
 
           <div className="field-inline">
@@ -1676,57 +1710,48 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
             </label>
           </div>
 
-          <label>
-            Cadastro existente (opcional)
-            <select
-              value={eReceiverChoice}
-              disabled={Boolean(modal?.kind === 'expense' && modal.entry?.lockedPayee)}
-              onChange={e => {
-                const val = e.target.value;
-                setEReceiverChoice(val);
-                if (val === 'NINE') {
-                  setEReceiverQuery('Nine Shows');
-                  setEDest('');
-                } else if (val) {
-                  const found = detail.peopleCatalog.find(p => p.id === val);
-                  setEReceiverQuery(found?.name ?? '');
-                  setEDest(found?.paymentDestination ?? '');
-                  setEDestType((found?.paymentDestinationType as PaymentDestinationType) || 'PIX');
-                } else {
-                  setEReceiverQuery('');
-                }
-                setDirty(true);
-              }}
-            >
-              <option value="">Informar nome livre ou escolher…</option>
-              <option value="NINE">Nine Shows (custo bancado pela Nine)</option>
-              {detail.peopleCatalog.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.reference ? ` (${p.reference})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <PersonSearchPicker
+            label="Quem deve receber ou ser ressarcido?"
+            placeholder="Busque no cadastro, escolha Nine Shows ou digite o fornecedor"
+            query={eReceiverQuery}
+            selectedPersonId={eReceiverChoice && eReceiverChoice !== 'NINE' ? eReceiverChoice : null}
+            selectedIsNineOrg={eReceiverChoice === 'NINE'}
+            allowNineOrg
+            allowFreeText
+            disabled={Boolean(modal?.kind === 'expense' && modal.entry?.lockedPayee)}
+            initialCandidates={detail.peopleCatalog}
+            remoteSearch={{ showId: detail.id }}
+            onQueryChange={q => {
+              setEReceiverQuery(q);
+              setEReceiverChoice('');
+              setESelectedReceiverObj(null);
+              setDirty(true);
+            }}
+            onSelectPerson={p => {
+              setEReceiverChoice(p.id);
+              setESelectedReceiverObj(p);
+              setEReceiverQuery(p.name);
+              setEDest(p.paymentDestination ?? '');
+              setEDestType((p.paymentDestinationType as PaymentDestinationType) || 'PIX');
+              setDirty(true);
+            }}
+            onSelectNineOrg={() => {
+              setEReceiverChoice('NINE');
+              setESelectedReceiverObj(null);
+              setEReceiverQuery('Nine Shows');
+              setEDest('');
+              setDirty(true);
+            }}
+            onClear={() => {
+              setEReceiverChoice('');
+              setESelectedReceiverObj(null);
+              setEReceiverQuery('');
+              setDirty(true);
+            }}
+          />
 
           {eReceiverChoice !== 'NINE' && (
             <>
-              <label>
-                Quem deve receber ou ser ressarcido?
-                <input
-                  type="text"
-                  value={eReceiverQuery}
-                  disabled={Boolean(modal?.kind === 'expense' && modal.entry?.lockedPayee)}
-                  onChange={e => {
-                    setEReceiverQuery(e.target.value);
-                    if (eReceiverChoice) setEReceiverChoice('');
-                    setDirty(true);
-                  }}
-                  placeholder="Nome da pessoa, motorista, fornecedor ou hotel"
-                  maxLength={160}
-                />
-              </label>
-
               {!eReceiverChoice && eReceiverQuery.trim() && (
                 <label className="check-inline">
                   <input
@@ -2138,18 +2163,15 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                 required
               />
             </label>
-            <label>
-              Data do pagamento
-              <input
-                type="date"
-                value={payDate}
-                onChange={e => {
-                  setPayDate(e.target.value);
-                  setDirty(true);
-                }}
-                required
-              />
-            </label>
+            <DatePickerInput
+              label="Data do pagamento"
+              value={payDate}
+              onChange={iso => {
+                setPayDate(iso);
+                setDirty(true);
+              }}
+              required
+            />
           </div>
           <label>
             Quem recebeu efetivamente
@@ -2345,18 +2367,15 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                 required
               />
             </label>
-            <label>
-              Data
-              <input
-                type="date"
-                value={resDate}
-                onChange={e => {
-                  setResDate(e.target.value);
-                  setDirty(true);
-                }}
-                required
-              />
-            </label>
+            <DatePickerInput
+              label="Data"
+              value={resDate}
+              onChange={iso => {
+                setResDate(iso);
+                setDirty(true);
+              }}
+              required
+            />
           </div>
           <label>
             Para quem (opcional)
@@ -2381,6 +2400,25 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
             />
           </label>
         </form>
+      </ModalDialog>
+
+      {/* Modal: Visualização de Riders (técnico e camarim independentes) */}
+      <ModalDialog
+        open={modal?.kind === 'rider'}
+        onClose={dismissDialog}
+        title={
+          modal?.kind === 'rider' && modal.kindType === 'hosp'
+            ? (detail.hospitalityRiderTitle || 'Rider de camarim')
+            : (detail.riderTitle || 'Rider técnico')
+        }
+        subtitle={`${detail.artistName} · ${detail.title}`}
+        wide
+      >
+        <pre className="rider-pre">
+          {modal?.kind === 'rider' && modal.kindType === 'hosp'
+            ? (detail.hospitalityRiderText || 'Sem descrição detalhada cadastrada.')
+            : (detail.riderText || 'Sem descrição detalhada cadastrada.')}
+        </pre>
       </ModalDialog>
     </div>
   );

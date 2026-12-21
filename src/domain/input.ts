@@ -37,7 +37,7 @@ export const productionCostCategory = z.enum(['UNCLASSIFIED', 'OWN', 'LOGISTICS'
 export const paymentDestinationType = z.enum(['PIX', 'OTHER']);
 export const obligationCoverageKind = z.enum(['NONE', 'COMPANY_ABSORPTION', 'THIRD_PARTY_ADVANCE']);
 export const contractEventKind = z.enum(['COMERCIAL', 'PRIVADO', 'FORMATURA', 'FESTIVAL', 'CORPORATIVO', 'CASAMENTO']);
-export const contractTopicKey = z.enum(['OBJECT', 'PRICE', 'BUYER', 'ARTIST', 'TECH', 'RIGHTS', 'CANCEL', 'FINAL', 'RIDER']);
+export const contractTopicKey = z.enum(['OBJECT', 'PRICE', 'BUYER', 'ARTIST', 'TECH', 'RIGHTS', 'CANCEL', 'FINAL', 'RIDER', 'HOSPITALITY_RIDER']);
 export const externalTeamFeeMode = z.enum(['EXEMPT', 'FIXED', 'PERCENT']);
 export const dealReceiptKind = z.enum(['RECEIPT', 'REFUND', 'FINE_RECEIVED', 'FINE_PAID']);
 export const receiptBook = z.enum(['UNKNOWN', 'INTERNAL', 'EXTERNAL']);
@@ -66,6 +66,9 @@ const specialConditions = z.strictObject({
   riderTitle: nullableText(160),
   riderText: nullableText(4000),
   riderCustomized: z.boolean().optional(),
+  hospitalityRiderTitle: nullableText(160),
+  hospitalityRiderText: nullableText(4000),
+  hospitalityRiderCustomized: z.boolean().optional(),
   exclusivityActive: z.boolean().optional(),
   exclusivityScope: nullableText(160),
   exclusivityStart: dateText,
@@ -126,6 +129,8 @@ export const command = z.discriminatedUnion('action', [
     minimumFee: moneyText,
     defaultRiderTitle: nullableText(160),
     defaultRiderText: nullableText(4000),
+    defaultHospitalityRiderTitle: nullableText(160),
+    defaultHospitalityRiderText: nullableText(4000),
   }),
   z.strictObject({
     ...action('artist.responsibilities.update'), ...context, id,

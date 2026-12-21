@@ -160,7 +160,7 @@ export function ContractEditor({ initialData, context }: Props) {
 
   const previewSnapshot = viewingVersion ? viewingVersion.commercialSnapshot : data.commercialSnapshot;
   const previewClauses = viewingVersion ? viewingVersion.clauses : clauses;
-  const { sections: previewSections, annex: previewAnnex } = useMemo(
+  const { sections: previewSections, annex: previewAnnex, hospitalityAnnex: previewHospitalityAnnex } = useMemo(
     () => buildContractDocumentSections(previewClauses),
     [previewClauses],
   );
@@ -1051,9 +1051,15 @@ export function ContractEditor({ initialData, context }: Props) {
                     <p>{cl.body}</p>
                   </div>
                 ))}
-                {sec.referencesRiderAnnex && (
+                {(sec.referencesRiderAnnex || sec.referencesHospitalityAnnex) && (
                   <small className="muted">
-                    <em>Nota técnica: requisitos específicos de estrutura constam no Anexo A · Rider técnico.</em>
+                    <em>
+                      Nota técnica: requisitos específicos constam em{' '}
+                      {[
+                        sec.referencesRiderAnnex ? 'Anexo A · Rider técnico' : null,
+                        sec.referencesHospitalityAnnex ? 'Anexo B · Rider de camarim' : null,
+                      ].filter(Boolean).join(' e ')}.
+                    </em>
                   </small>
                 )}
               </div>
@@ -1074,6 +1080,18 @@ export function ContractEditor({ initialData, context }: Props) {
               <div className="con-annex">
                 <strong style={{ color: 'var(--green)', fontSize: 13.5 }}>{previewAnnex.title.toUpperCase()}</strong>
                 {previewAnnex.clauses.map(cl => (
+                  <div key={cl.number} className="con-sheet-clause">
+                    <strong>{cl.number} {cl.title}</strong>
+                    <p>{cl.body}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {previewHospitalityAnnex && (
+              <div className="con-annex">
+                <strong style={{ color: 'var(--green)', fontSize: 13.5 }}>{previewHospitalityAnnex.title.toUpperCase()}</strong>
+                {previewHospitalityAnnex.clauses.map(cl => (
                   <div key={cl.number} className="con-sheet-clause">
                     <strong>{cl.number} {cl.title}</strong>
                     <p>{cl.body}</p>

@@ -17,6 +17,8 @@ const expected = [
   '202612180009_e7_5_notifications',
   '202612180010_artist_responsibility_defaults',
   '202612190011_artist_management',
+  '202612190012_command_intent',
+  '202612210013_dual_riders_camarim',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -77,6 +79,9 @@ try {
     assert.equal(prior.name, 'Artista pré-0010');
     assert.equal(Number(prior.minimumFeeCents), 123456);
     assert.equal(prior.defaultRiderTitle, 'Rider anterior');
+    assert.equal(prior.defaultHospitalityRiderTitle, null);
+    assert.equal(prior.defaultHospitalityRiderText, null);
+    assert.equal(prior.defaultHospitalityRiderRevision, 0);
     assert.equal(prior.defaultResponsibilityRevision, 0);
     assert.equal(prior.defaultProductionMode, 'UNASSIGNED');
     assert.equal(prior.defaultFinanceMode, 'UNASSIGNED');

@@ -1394,18 +1394,115 @@ dialog.fin-dialog::backdrop {
 .dp-month-cell.selected { background: var(--green); border-color: var(--green); color: #fff; }
 
 /* PersonSearchPicker (600+ catalog combobox) */
-.psp-wrap { position: relative; display: grid; gap: 4px; min-width: 0; }
-.psp-input-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.psp-wrap { position: relative; display: grid; gap: 5px; min-width: 0; }
+.psp-label { font-size: 13px; font-weight: 650; color: var(--ink); }
+.psp-input-row { display: flex; gap: 6px; align-items: center; }
 .psp-input-row input { flex: 1; min-width: 0; }
 .psp-clear { flex-shrink: 0; }
 .psp-selected-pill {
   display: block; padding: 6px 10px; border-radius: 8px;
   background: var(--soft); color: var(--green); font-size: 12.5px;
 }
-.psp-dropdown { max-height: 260px; overflow-y: auto; z-index: 35; }
+.psp-dropdown {
+  position: absolute; top: calc(100% + 2px); left: 0; right: 0;
+  max-height: 220px; overflow-y: auto; z-index: 45;
+  background: var(--paper); box-shadow: 0 10px 26px rgba(24, 34, 24, 0.14);
+}
 .psp-pix-tag {
   display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
   background: #edf4df; color: #2b5434; font-size: 11px; font-weight: 700;
 }
 .psp-new-opt { border-top: 1px solid var(--line); font-weight: 650; color: var(--green); }
 .psp-foot-hint { padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--surface-2); }
+
+/* ============================================================================
+ * V96.1 · Artistas UX-01-A & Produção R2
+ * ============================================================================ */
+.artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 14px; }
+.artist-card {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+  padding: 16px 18px; text-decoration: none; color: inherit; transition: border-color .15s ease, background .15s ease;
+}
+.artist-card:hover { border-color: var(--green); background: #fafcf8; }
+.artist-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.artist-card-head { display: grid; gap: 2px; min-width: 0; }
+.artist-card-head h2 { margin: 0; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.artist-card-go { font-size: 13px; font-weight: 650; color: var(--green); }
+
+.artist-hero {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.artist-hero-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.artist-hero-left .monogram { width: 52px; height: 52px; border-radius: 14px; font-size: 19px; flex-shrink: 0; }
+.artist-hero-left h1 { margin: 0; font-size: clamp(26px, 3vw, 34px); letter-spacing: -.03em; line-height: 1.1; }
+.artist-hero-left p.muted { margin: 2px 0 0; }
+
+.artist-top-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.artist-card-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+.artist-kv-block { display: grid; gap: 0; }
+.artist-kv-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 0 14px; border-bottom: 1px solid var(--line);
+}
+.artist-big-money { display: block; font-size: 24px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.artist-rider-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.artist-rider-row:last-child { border-bottom: 0; padding-bottom: 4px; }
+.artist-rider-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.artist-rider-excerpt {
+  margin: 4px 0 0; font-size: 12.5px; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.artist-resp-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.artist-resp-row:last-of-type { border-bottom: 0; }
+.artist-soft-note {
+  margin: auto 0 0; padding: 10px 12px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
+}
+
+.career-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #e6ebe1; }
+.career-rows { display: grid; }
+.career-share-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.career-share-row:last-child { border-bottom: 0; }
+.career-share-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.career-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.career-share-pct { font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; flex-shrink: 0; }
+.career-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
+}
+.career-edit-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 10px; align-items: start;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+}
+.career-edit-person { min-width: 0; display: grid; gap: 4px; }
+.career-edit-pct { display: flex; align-items: flex-end; gap: 6px; }
+.career-edit-pct label { flex: 1; min-width: 0; }
+.career-meter {
+  padding: 10px 13px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface-2);
+  display: grid; gap: 6px;
+}
+.career-meter.ok { background: #edf4df; border-color: #c2d9a8; color: #264831; }
+.career-meter.over { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
+.career-meter.under { background: var(--warn); border-color: var(--warn-line); color: #5d4018; }
+.career-meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* Produção R2 compact crew rows */
+.r2-crew-row { padding: 13px 0 !important; }
+.r2-crew-id { display: flex; align-items: flex-start; gap: 11px; min-width: 0; flex: 1; }
+.r2-crew-id .monogram { width: 34px; height: 34px; font-size: 12.5px; border-radius: 10px; flex-shrink: 0; margin-top: 1px; }
+.r2-pay-line { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.r2-crew-right { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+@media (max-width: 820px) {
+  .artist-top-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .career-edit-row { grid-template-columns: minmax(0, 1fr); }
+}

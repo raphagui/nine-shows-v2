@@ -96,6 +96,7 @@ export function PersonSearchPicker({
     return () => {
       clearTimeout(timer);
       controller.abort();
+      setSearching(false);
     };
   }, [hasRemote, showId, artistId, teamId, focused, disabled, selectedPersonId, selectedIsNineOrg, query]);
 
@@ -198,45 +199,52 @@ export function PersonSearchPicker({
   const hintText = showTeamHint ? personSearchHint(searchState, selectedObj?.name) : '';
 
   return (
-    <div className="psp-wrap" ref={wrapRef}>
-      <label htmlFor={inputId}>
-        {label}
-        <div className="psp-input-row">
-          <input
-            id={inputId}
-            type="text"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={showDropdown}
-            aria-controls={showDropdown ? listId : undefined}
-            autoComplete="off"
-            value={selectedIsNineOrg ? 'Nine Shows' : query}
-            disabled={disabled}
-            required={required}
-            placeholder={placeholder}
-            onFocus={() => setFocused(true)}
-            onKeyDown={handleKeyDown}
-            onChange={e => {
-              onQueryChange(e.target.value);
+    <div
+      className="psp-wrap"
+      ref={wrapRef}
+      onBlur={e => {
+        if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) {
+          setFocused(false);
+          setSearching(false);
+        }
+      }}
+    >
+      <label htmlFor={inputId} className="psp-label">{label}</label>
+      <div className="psp-input-row">
+        <input
+          id={inputId}
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showDropdown}
+          aria-controls={showDropdown ? listId : undefined}
+          autoComplete="off"
+          value={selectedIsNineOrg ? 'Nine Shows' : query}
+          disabled={disabled}
+          required={required}
+          placeholder={placeholder}
+          onFocus={() => setFocused(true)}
+          onKeyDown={handleKeyDown}
+          onChange={e => {
+            onQueryChange(e.target.value);
+            setFocused(true);
+            setActiveIndex(-1);
+          }}
+        />
+        {(selectedPersonId || selectedIsNineOrg) && !disabled && onClear && (
+          <button
+            type="button"
+            className="button quiet small psp-clear"
+            aria-label={`Limpar seleção de ${label}`}
+            onClick={() => {
+              onClear();
               setFocused(true);
-              setActiveIndex(-1);
             }}
-          />
-          {(selectedPersonId || selectedIsNineOrg) && !disabled && onClear && (
-            <button
-              type="button"
-              className="button quiet small psp-clear"
-              aria-label={`Limpar seleção de ${label}`}
-              onClick={() => {
-                onClear();
-                setFocused(true);
-              }}
-            >
-              Alterar
-            </button>
-          )}
-        </div>
-      </label>
+          >
+            Alterar
+          </button>
+        )}
+      </div>
 
       {selectedIsNineOrg && (
         <small className="psp-selected-pill">

@@ -65,18 +65,21 @@ export function ArtistResponsibilitiesPanel({ artistId, context, settings }: { a
     } finally { setBusy(false); }
   }
 
-  return <section className="panel inset stack" aria-label="Responsabilidades dos novos shows">
-    <div className="section-head"><div><h2>Responsabilidades dos novos shows</h2><p className="muted"><small>Defina uma vez por artista. Novas apresentações já começam com estas responsabilidades; shows existentes não são alterados.</small></p></div></div>
+  return <section className="panel inset stack artist-card-panel" aria-label="Responsabilidades dos novos shows">
+    <div className="section-head"><div><h2>Responsabilidades dos novos shows</h2><p className="muted"><small>Defina uma vez por artista. Novas apresentações herdam estas responsabilidades sem alterar shows existentes.</small></p></div></div>
     {notice && <p className="notice success" role="status">{notice}</p>}
     {(['production', 'finance'] as const).map(area => {
       const title = area === 'production' ? 'Produção' : 'Financeiro';
       const current = settings[area];
       const choices = options(settings, area);
       const active = current && choices.find(o => choiceMatches(o, current));
-      return <div className="sub-card stack" key={area}>
+      return <div className="artist-resp-row stack" key={area}>
         <div className="setting-row">
-          <div><strong>{title}</strong><small>{current ? active?.label ?? 'Padrão precisa ser atualizado' : 'Responsabilidade de outra equipe'}</small></div>
-          {current && edit !== area && <button type="button" className="button small" disabled={busy || edit !== null} onClick={() => start(area)}>Alterar {title.toLowerCase()}</button>}
+          <div>
+            <strong>{title}</strong>
+            <small className="muted">{current ? active?.label ?? 'Padrão precisa ser atualizado' : 'Responsabilidade de outra equipe'}</small>
+          </div>
+          {current && edit !== area && <button type="button" className="button quiet small" disabled={busy || edit !== null} onClick={() => start(area)}>Alterar {title.toLowerCase()}</button>}
         </div>
         {edit === area && <form className="form-body" onSubmit={save}>
           <label>{area === 'production' ? 'Produtor ou equipe responsável' : 'Equipe responsável pelo financeiro'}
@@ -88,10 +91,13 @@ export function ArtistResponsibilitiesPanel({ artistId, context, settings }: { a
           {error && <p className="notice error" role="alert">{error}</p>}
           <div className="actions">
             <button type="submit" className="button primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar padrão'}</button>
-            <button type="button" className="button" disabled={busy} onClick={() => { setEdit(null); setError(''); }}>Cancelar</button>
+            <button type="button" className="button quiet" disabled={busy} onClick={() => { setEdit(null); setError(''); }}>Cancelar</button>
           </div>
         </form>}
       </div>;
     })}
+    <p className="artist-soft-note">
+      Configuração para novas vendas. Equipes externas não geram prestações ou fechamentos internos obrigatórios.
+    </p>
   </section>;
 }

@@ -87,21 +87,46 @@ export const readers = {
   },
   artists: {
     async list(tx: Prisma.TransactionClient, session: Session, q: string, page?: number) {
-      return tx.artist.findMany({ where: { AND: [artistScope(session), await named(tx, 'artist', q)] }, select: artistFields, orderBy: [...sorted], ...windowFor(page) });
+      const rows = await tx.artist.findMany({
+        where: { AND: [artistScope(session), await named(tx, 'artist', q)] },
+        select: {
+          ...artistFields,
+          minimumFeeCents: true,
+          defaultRiderTitle: true,
+          defaultHospitalityRiderTitle: true,
+          managementTeam: { select: { name: true } },
+          _count: { select: { careerRules: true } },
+        },
+        orderBy: [...sorted],
+        ...windowFor(page),
+      });
+      return rows.map(row => ({
+        ...row,
+        minimumFeeCents: row.minimumFeeCents !== null ? row.minimumFeeCents.toString() : null,
+      }));
     },
-    detail(tx: Prisma.TransactionClient, session: Session, id: string) {
+    async detail(tx: Prisma.TransactionClient, session: Session, id: string) {
       const scope = artistScope(session);
-      return tx.artist.findFirst({
+      const row = await tx.artist.findFirst({
         where: { ...scope, id, ...(scope.id ? { AND: [{ id: scope.id }] } : {}) },
         select: {
           ...artistFields,
           personId: true,
+          managementTeam: { select: { id: true, name: true } },
           minimumFeeCents: true,
           defaultRiderTitle: true,
           defaultRiderText: true,
           defaultRiderRevision: true,
+          defaultHospitalityRiderTitle: true,
+          defaultHospitalityRiderText: true,
+          defaultHospitalityRiderRevision: true,
         },
       });
+      if (!row) return null;
+      return {
+        ...row,
+        minimumFeeCents: row.minimumFeeCents !== null ? row.minimumFeeCents.toString() : null,
+      };
     },
   },
   people: {

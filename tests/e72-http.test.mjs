@@ -1324,3 +1324,66 @@ test('E72-R02 · autoridade server-side sobre funding/costCategory, bloqueio de 
   assert.equal(finalTotals.previouslyPaidCents, '30000');
   assert.equal(finalTotals.dueCents, '35000');
 });
+
+test('V96.1 B2 · riders independentes (H94-02) e busca remota de pessoas com ACL (H94-07)', async () => {
+  await ensureSessions();
+  const artistBefore = await data(get('artists/' + artist.nine, admin));
+
+  // 1) Atualiza apenas o rider de camarim sem apagar o rider técnico existente
+  await data(command(admin, 'artist.commercial.update', {
+    context: null,
+    id: artist.nine,
+    defaultHospitalityRiderTitle: 'Rider de Camarim V96',
+    defaultHospitalityRiderText: 'Água mineral sem gás, frutas frescas e 4 toalhas.',
+  }));
+  const artistAfter = await data(get('artists/' + artist.nine, admin));
+  assert.equal(artistAfter.defaultRiderTitle, artistBefore.defaultRiderTitle, 'Rider técnico deve permanecer intacto');
+  assert.equal(artistAfter.defaultHospitalityRiderTitle, 'Rider de Camarim V96');
+
+  try {
+    // 2) Novo show herda ambos os riders independentemente e emite Anexo A + Anexo B no contrato
+    const { dealId, showId } = await createConfirmedShow({
+      title: 'Dual Rider V96 ' + randomUUID().slice(0, 5),
+      commercialDate: '2027-11-12',
+    });
+    const dealDetail = await data(get('deals/' + dealId, admin));
+    assert.equal(dealDetail.shows[0].conditions.hospitalityRiderTitle, 'Rider de Camarim V96');
+    const prodDetail = await data(get('production/' + showId, elisa));
+    assert.equal(prodDetail.hospitalityRiderTitle, 'Rider de Camarim V96');
+
+    await data(command(admin, 'contract.draft.init', { context: null, dealId }));
+    const ws = await data(get('contracts/' + dealId, admin));
+    assert.ok(ws.draft.clauses.some(c => c.group === 'HOSPITALITY_RIDER'), 'Rascunho deve incluir Anexo B · Rider de camarim');
+    const issued = await data(command(admin, 'contract.version.issue', {
+      context: null, dealId, revision: ws.draft.revision, requestId: 'v96-dual-' + randomUUID().slice(0, 8),
+    }));
+    const wsAfter = await data(get('contracts/' + dealId, admin));
+    const ver = wsAfter.versions.find(v => v.id === issued.id);
+    const pdfRes = await fetch(requestOrigin + '/api/foundation/documents/' + ver.document.id, { headers: { cookie: admin } });
+    assert.equal(pdfRes.status, 200);
+    const pdfText = Buffer.from(await pdfRes.arrayBuffer()).toString('latin1');
+    assert.match(pdfText, /ANEXO B/);
+
+    // 3) Busca remota de pessoas (/api/foundation/picker?kind=person) respeita ACL
+    const pickerOk = await data(get(`picker?kind=person&showId=${showId}&q=Elisa`, elisa));
+    assert.ok(Array.isArray(pickerOk.items) && pickerOk.items.length >= 1);
+    assert.equal(typeof pickerOk.totalCount, 'number');
+
+    const pickerCareer = await data(get(`picker?kind=person&artistId=${artist.nine}&q=Sol`, admin));
+    assert.ok(Array.isArray(pickerCareer.items));
+
+    // Artista restrito ou gestor externo sem acesso ao show Nine recebe 403/404
+    const artistDenied = await get(`picker?kind=person&showId=${showId}&q=Elisa`, artistUser);
+    assert.ok([403, 404].includes(artistDenied.status), `Artista não pode consultar catálogo de pessoas (${artistDenied.status})`);
+    const extDenied = await get(`picker?kind=person&showId=${showId}&q=Elisa`, extManager);
+    assert.ok([403, 404].includes(extDenied.status), `Gestor externo não pode consultar catálogo da Nine (${extDenied.status})`);
+  } finally {
+    // Restaura rider de camarim para o estado original (null) para preservar seed limpo
+    await data(command(admin, 'artist.commercial.update', {
+      context: null,
+      id: artist.nine,
+      defaultHospitalityRiderTitle: artistBefore.defaultHospitalityRiderTitle ?? null,
+      defaultHospitalityRiderText: artistBefore.defaultHospitalityRiderText ?? null,
+    }));
+  }
+});

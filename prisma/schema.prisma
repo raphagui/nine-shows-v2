@@ -199,6 +199,9 @@ model Artist {
   defaultRiderTitle    String? @db.VarChar(160)
   defaultRiderText     String? @db.Text
   defaultRiderRevision Int @default(0)
+  defaultHospitalityRiderTitle    String? @db.VarChar(160)
+  defaultHospitalityRiderText     String? @db.Text
+  defaultHospitalityRiderRevision Int @default(0)
   defaultProductionMode ProductionAssignmentMode @default(UNASSIGNED)
   defaultProductionTeamId String? @db.Char(36)
   defaultProductionTeam Team? @relation("ArtistDefaultProductionTeam", fields: [defaultProductionTeamId], references: [id], onDelete: Restrict)
@@ -495,6 +498,9 @@ model Show {
   riderTitle                    String? @db.VarChar(160)
   riderText                     String? @db.Text
   riderCustomized               Boolean @default(false)
+  hospitalityRiderTitle         String? @db.VarChar(160)
+  hospitalityRiderText          String? @db.Text
+  hospitalityRiderCustomized    Boolean @default(false)
   exclusivityActive             Boolean @default(false)
   exclusivityScope              String? @db.VarChar(160)
   exclusivityStart              String? @db.Char(10)

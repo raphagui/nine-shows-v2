@@ -18,7 +18,8 @@ export type ContractTopicKey =
   | 'RIGHTS'
   | 'CANCEL'
   | 'FINAL'
-  | 'RIDER';
+  | 'RIDER'
+  | 'HOSPITALITY_RIDER';
 
 export type ContractClause = Readonly<{
   key: string;
@@ -37,6 +38,7 @@ export const CONTRACT_TOPICS: ReadonlyArray<readonly [ContractTopicKey, string]>
   ['CANCEL', 'Cancelamento e remarcação'],
   ['FINAL', 'Disposições gerais'],
   ['RIDER', 'Anexo A · Rider técnico'],
+  ['HOSPITALITY_RIDER', 'Anexo B · Rider de camarim'],
 ];
 
 const TOPIC_INDEX = new Map<ContractTopicKey, number>(CONTRACT_TOPICS.map(([k], i) => [k, i]));
@@ -318,6 +320,12 @@ const RAW_LIBRARY: ReadonlyArray<readonly [string, string, ContractTopicKey, str
     'Requisitos técnicos específicos: descrever a estrutura efetivamente acordada ou identificar o rider anexado, sua versão e as adaptações aceitas pelas partes. Nenhum equipamento ou obrigação adicional é presumido neste ensaio.',
   ],
   [
+    'Rider de camarim',
+    'Produção',
+    'HOSPITALITY_RIDER',
+    'Requisitos de camarim e hospitalidade efetivamente acordados entre as partes. Nenhum item adicional é presumido além do descrito expressamente neste anexo.',
+  ],
+  [
     'Passagem de som',
     'Produção',
     'TECH',
@@ -501,6 +509,8 @@ export type CommercialContractSnapshot = Readonly<{
     valueCents: string | null;
     riderTitle: string | null;
     riderText: string | null;
+    hospitalityRiderTitle?: string | null;
+    hospitalityRiderText?: string | null;
     exclusivitySummary: string | null;
     soundcheckSummary: string | null;
     rehearsalSummary: string | null;
@@ -513,14 +523,16 @@ export type CommercialContractSnapshot = Readonly<{
   }>;
 }>;
 
-// Constrói os grupos semânticos numerados e Anexo A (Rider técnico após assinaturas) fiel à R4.
+// Constrói os grupos semânticos numerados e Anexos independentes (A: Rider técnico, B: Rider de camarim).
 export function buildContractDocumentSections(clauses: readonly ContractClause[]) {
   const sorted = sortClauses(clauses);
   const regularTopics = CONTRACT_TOPICS.filter(
-    ([k]) => k !== 'RIDER' && (sorted.some(c => c.group === k) || k === 'OBJECT' || k === 'PRICE'),
+    ([k]) => k !== 'RIDER' && k !== 'HOSPITALITY_RIDER' && (sorted.some(c => c.group === k) || k === 'OBJECT' || k === 'PRICE'),
   );
   const riderClauses = sorted.filter(c => c.group === 'RIDER');
+  const hospitalityClauses = sorted.filter(c => c.group === 'HOSPITALITY_RIDER');
   const hasRider = riderClauses.length > 0;
+  const hasHospitality = hospitalityClauses.length > 0;
   const sections = regularTopics.map(([key, title], idx) => ({
     number: idx + 1,
     key,
@@ -532,6 +544,7 @@ export function buildContractDocumentSections(clauses: readonly ContractClause[]
         ...clause,
       })),
     referencesRiderAnnex: key === 'TECH' && hasRider,
+    referencesHospitalityAnnex: key === 'TECH' && hasHospitality,
   }));
   const annex = hasRider
     ? {
@@ -542,10 +555,19 @@ export function buildContractDocumentSections(clauses: readonly ContractClause[]
         })),
       }
     : null;
-  return { sections, annex };
+  const hospitalityAnnex = hasHospitality
+    ? {
+        title: 'Anexo B · Rider de camarim',
+        clauses: hospitalityClauses.map((clause, j) => ({
+          number: `B.${j + 1}`,
+          ...clause,
+        })),
+      }
+    : null;
+  return { sections, annex, hospitalityAnnex };
 }
 
-// Reaproveita rider / exclusividade / passagem de som já cadastrados no Show sem inventar obrigações.
+// Reaproveita riders (técnico e camarim independentes) / exclusividade / passagem de som sem inventar obrigações.
 export function enrichClausesWithShowConditions(
   baseClauses: readonly ContractClause[],
   shows: CommercialContractSnapshot['shows'],
@@ -561,6 +583,19 @@ export function enrichClausesWithShowConditions(
         'Rider técnico',
         riders.join('\n\n'),
         normalizeClauseKey('Rider técnico'),
+      ),
+    );
+  }
+  const hospitalityRiders = shows
+    .filter(s => s.hospitalityRiderTitle || s.hospitalityRiderText)
+    .map(s => `${s.artistName} — ${s.hospitalityRiderTitle ?? 'Rider de camarim'}${s.hospitalityRiderText ? `\n${s.hospitalityRiderText}` : ''}`);
+  if (hospitalityRiders.length > 0 && !result.some(c => c.group === 'HOSPITALITY_RIDER')) {
+    result.push(
+      makeClause(
+        'HOSPITALITY_RIDER',
+        'Rider de camarim',
+        hospitalityRiders.join('\n\n'),
+        normalizeClauseKey('Rider de camarim'),
       ),
     );
   }

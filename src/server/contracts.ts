@@ -260,6 +260,9 @@ export function buildCommercialSnapshot(deal: LoadedContractDeal): CommercialCon
         valueCents: serializeBigInt(resolveShowValue(s)),
         riderTitle: s.riderTitle,
         riderText: s.riderText,
+        ...(s.hospitalityRiderTitle || s.hospitalityRiderText
+          ? { hospitalityRiderTitle: s.hospitalityRiderTitle, hospitalityRiderText: s.hospitalityRiderText }
+          : {}),
         exclusivitySummary,
         soundcheckSummary,
         rehearsalSummary,

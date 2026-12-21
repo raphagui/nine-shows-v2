@@ -269,6 +269,9 @@ function parseConditions(input?: {
   riderTitle?: string | null;
   riderText?: string | null;
   riderCustomized?: boolean;
+  hospitalityRiderTitle?: string | null;
+  hospitalityRiderText?: string | null;
+  hospitalityRiderCustomized?: boolean;
   exclusivityActive?: boolean;
   exclusivityScope?: string | null;
   exclusivityStart?: string | null;
@@ -298,6 +301,9 @@ function parseConditions(input?: {
       riderTitle: input.riderTitle ?? null,
       riderText: input.riderText ?? null,
       riderCustomized: Boolean(input.riderCustomized),
+      hospitalityRiderTitle: input.hospitalityRiderTitle ?? null,
+      hospitalityRiderText: input.hospitalityRiderText ?? null,
+      hospitalityRiderCustomized: Boolean(input.hospitalityRiderCustomized),
       exclusivityActive: Boolean(input.exclusivityActive),
       exclusivityScope: input.exclusivityScope ?? null,
       exclusivityStart,
@@ -545,6 +551,9 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
       riderTitle: cond?.riderTitle ?? artist.defaultRiderTitle ?? null,
       riderText: cond?.riderText ?? artist.defaultRiderText ?? null,
       riderCustomized: cond?.riderCustomized ?? false,
+      hospitalityRiderTitle: cond?.hospitalityRiderTitle ?? artist.defaultHospitalityRiderTitle ?? null,
+      hospitalityRiderText: cond?.hospitalityRiderText ?? artist.defaultHospitalityRiderText ?? null,
+      hospitalityRiderCustomized: cond?.hospitalityRiderCustomized ?? false,
       exclusivityActive: cond?.exclusivityActive ?? false,
       exclusivityScope: cond?.exclusivityScope ?? null,
       exclusivityStart: cond?.exclusivityStart ?? null,
@@ -1179,6 +1188,9 @@ export async function includeShowInDeal(tx: Tx, session: Session, cmd: Extract<C
       riderTitle: cond?.riderTitle ?? artist.defaultRiderTitle ?? null,
       riderText: cond?.riderText ?? artist.defaultRiderText ?? null,
       riderCustomized: cond?.riderCustomized ?? false,
+      hospitalityRiderTitle: cond?.hospitalityRiderTitle ?? artist.defaultHospitalityRiderTitle ?? null,
+      hospitalityRiderText: cond?.hospitalityRiderText ?? artist.defaultHospitalityRiderText ?? null,
+      hospitalityRiderCustomized: cond?.hospitalityRiderCustomized ?? false,
       exclusivityActive: cond?.exclusivityActive ?? false,
       exclusivityScope: cond?.exclusivityScope ?? null,
       exclusivityStart: cond?.exclusivityStart ?? null,
@@ -1944,31 +1956,52 @@ export async function removeUnavailability(tx: Tx, session: Session, cmd: Extrac
 export async function updateArtistCommercial(tx: Tx, session: Session, cmd: Extract<Command, { action: 'artist.commercial.update' }>) {
   const artist = await tx.artist.findFirst({
     where: { id: cmd.id, teams: { some: { team: participant } } },
-    select: { id: true, name: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true, defaultRiderRevision: true },
+    select: {
+      id: true,
+      name: true,
+      minimumFeeCents: true,
+      defaultRiderTitle: true,
+      defaultRiderText: true,
+      defaultRiderRevision: true,
+      defaultHospitalityRiderTitle: true,
+      defaultHospitalityRiderText: true,
+      defaultHospitalityRiderRevision: true,
+    },
   });
   if (!artist) throw missing();
   if (!canActOnArtist(session.identity, session.teamId, 'artist.commercial.edit', artist.id)) {
     throw forbidden();
   }
 
-  let minimumFeeCents: bigint | null;
-  try {
-    minimumFeeCents = parseCents(cmd.minimumFee ?? null, 'Cachê mínimo');
-  } catch (error) {
-    domainError(error);
+  let minimumFeeCents: bigint | null = artist.minimumFeeCents;
+  if (cmd.minimumFee !== undefined) {
+    try {
+      minimumFeeCents = parseCents(cmd.minimumFee ?? null, 'Cachê mínimo');
+    } catch (error) {
+      domainError(error);
+    }
   }
 
-  const riderChanged =
-    (cmd.defaultRiderTitle ?? null) !== artist.defaultRiderTitle ||
-    (cmd.defaultRiderText ?? null) !== artist.defaultRiderText;
+  const nextRiderTitle = cmd.defaultRiderTitle !== undefined ? (cmd.defaultRiderTitle ?? null) : artist.defaultRiderTitle;
+  const nextRiderText = cmd.defaultRiderText !== undefined ? (cmd.defaultRiderText ?? null) : artist.defaultRiderText;
+  const riderChanged = nextRiderTitle !== artist.defaultRiderTitle || nextRiderText !== artist.defaultRiderText;
+
+  const nextHospTitle =
+    cmd.defaultHospitalityRiderTitle !== undefined ? (cmd.defaultHospitalityRiderTitle ?? null) : artist.defaultHospitalityRiderTitle;
+  const nextHospText =
+    cmd.defaultHospitalityRiderText !== undefined ? (cmd.defaultHospitalityRiderText ?? null) : artist.defaultHospitalityRiderText;
+  const hospChanged = nextHospTitle !== artist.defaultHospitalityRiderTitle || nextHospText !== artist.defaultHospitalityRiderText;
 
   await tx.artist.update({
     where: { id: artist.id },
     data: {
       minimumFeeCents,
-      defaultRiderTitle: cmd.defaultRiderTitle ?? null,
-      defaultRiderText: cmd.defaultRiderText ?? null,
+      defaultRiderTitle: nextRiderTitle,
+      defaultRiderText: nextRiderText,
       ...(riderChanged ? { defaultRiderRevision: { increment: 1 } } : {}),
+      defaultHospitalityRiderTitle: nextHospTitle,
+      defaultHospitalityRiderText: nextHospText,
+      ...(hospChanged ? { defaultHospitalityRiderRevision: { increment: 1 } } : {}),
     },
   });
   await auditLog(tx, session, {
@@ -1976,8 +2009,16 @@ export async function updateArtistCommercial(tx: Tx, session: Session, cmd: Extr
     entity: 'artist',
     entityId: artist.id,
     label: artist.name,
-    before: { minimumFeeCents: serializeBigInt(artist.minimumFeeCents), defaultRiderTitle: artist.defaultRiderTitle },
-    after: { minimumFeeCents: serializeBigInt(minimumFeeCents), defaultRiderTitle: cmd.defaultRiderTitle ?? null },
+    before: {
+      minimumFeeCents: serializeBigInt(artist.minimumFeeCents),
+      defaultRiderTitle: artist.defaultRiderTitle,
+      defaultHospitalityRiderTitle: artist.defaultHospitalityRiderTitle,
+    },
+    after: {
+      minimumFeeCents: serializeBigInt(minimumFeeCents),
+      defaultRiderTitle: nextRiderTitle,
+      defaultHospitalityRiderTitle: nextHospTitle,
+    },
   });
   return { id: artist.id };
 }
@@ -2330,7 +2371,18 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
       shows: {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
-          artist: { select: { id: true, name: true, personId: true, minimumFeeCents: true, defaultRiderTitle: true, defaultRiderText: true } },
+          artist: {
+            select: {
+              id: true,
+              name: true,
+              personId: true,
+              minimumFeeCents: true,
+              defaultRiderTitle: true,
+              defaultRiderText: true,
+              defaultHospitalityRiderTitle: true,
+              defaultHospitalityRiderText: true,
+            },
+          },
           artistTeam: { select: { id: true, name: true } },
           venue: true,
           productionDeliveries: { select: { teamId: true } },
@@ -2565,6 +2617,9 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
           riderTitle: show.riderTitle,
           riderText: show.riderText,
           riderCustomized: show.riderCustomized,
+          hospitalityRiderTitle: show.hospitalityRiderTitle,
+          hospitalityRiderText: show.hospitalityRiderText,
+          hospitalityRiderCustomized: show.hospitalityRiderCustomized,
           exclusivityActive: show.exclusivityActive,
           exclusivityScope: show.exclusivityScope,
           exclusivityStart: show.exclusivityStart,
@@ -2703,6 +2758,9 @@ export async function listCommercialFormOptions(tx: Tx, session: Session) {
         minimumFeeCents: true,
         defaultRiderTitle: true,
         defaultRiderText: true,
+        defaultHospitalityRiderTitle: true,
+        defaultHospitalityRiderText: true,
+        managementTeam: { select: { name: true } },
         teams: { where: { team: participant }, select: { teamId: true } },
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -2726,6 +2784,9 @@ export async function listCommercialFormOptions(tx: Tx, session: Session) {
       minimumFeeCents: serializeBigInt(a.minimumFeeCents),
       defaultRiderTitle: a.defaultRiderTitle,
       defaultRiderText: a.defaultRiderText,
+      defaultHospitalityRiderTitle: a.defaultHospitalityRiderTitle,
+      defaultHospitalityRiderText: a.defaultHospitalityRiderText,
+      managementTeamName: a.managementTeam?.name ?? null,
       teamIds: a.teams.map(t => t.teamId),
     })),
     clients,

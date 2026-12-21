@@ -17,10 +17,10 @@ import {
 } from '../src/domain/contracts';
 import { buildContractPdf } from '../src/server/contract-pdf';
 
-test('Contratos R4 · 6 modelos contextuais distintos, 9 assuntos semânticos e biblioteca de 21 cláusulas', () => {
+test('Contratos R4 · 6 modelos contextuais distintos, 10 assuntos semânticos e biblioteca de 22 cláusulas', () => {
   assert.equal(DEFAULT_CONTRACT_TEMPLATES.length, 6);
-  assert.equal(CONTRACT_TOPICS.length, 9);
-  assert.equal(CONTRACT_CLAUSE_LIBRARY.length, 21);
+  assert.equal(CONTRACT_TOPICS.length, 10);
+  assert.equal(CONTRACT_CLAUSE_LIBRARY.length, 22);
 
   const bodiesByKind = DEFAULT_CONTRACT_TEMPLATES.map(t => t.clauses.map(c => c.title).join('|'));
   assert.equal(new Set(bodiesByKind).size, 6);
@@ -154,4 +154,64 @@ test('Contratos R4 · buildContractPdf gera PDF 1.4 determinístico, válido, co
   const h2 = createHash('sha256').update(pdf2).digest('hex');
   assert.equal(h1, h2);
   assert.ok(pdf1.byteLength > 2500);
+  // Sem rider de camarim cadastrado, nunca inventa Anexo B
+  assert.doesNotMatch(pdf1.toString('latin1'), /ANEXO B/);
+});
+
+test('H94-02 · riders independentes: somente técnico, somente camarim ou ambos (Anexo A e Anexo B)', () => {
+  const baseShow = {
+    id: 'e7100000-0000-4000-8000-000000000099',
+    artistName: 'Sol da Serra',
+    title: 'Show Dual Rider',
+    commercialDate: '2026-12-22',
+    clockTime: '22:00',
+    overnight: false,
+    effectiveDate: '2026-12-22',
+    durationMinutes: 90,
+    venueLabel: 'Teatro Vale Verde',
+    valueCents: '1000000',
+    exclusivitySummary: null,
+    soundcheckSummary: null,
+    rehearsalSummary: null,
+  };
+  const baseSnapshot: CommercialContractSnapshot = {
+    companyName: 'Nine Shows',
+    dealId: 'e7100000-0000-4000-8000-000000000081',
+    priceMode: 'PACKAGE',
+    totalCents: '1000000',
+    terms: null,
+    client: {
+      id: 'c1',
+      name: 'Festival Pedra Clara',
+      documentType: 'CNPJ',
+      documentNumber: '00.000.000/0001-00',
+      email: 'festival@cliente.example',
+      phone: null,
+      address: 'Ouro Sereno / MG',
+    },
+    shows: [],
+    installments: [],
+  };
+  const meta = { versionNumber: 1, templateName: 'Show comercial', templateVersionNumber: 1, issuedAtIso: '2026-12-18T12:00:00.000Z' };
+
+  // 1) Somente camarim -> emite apenas Anexo B (sem Anexo A)
+  const onlyHospShows = [{ ...baseShow, riderTitle: null, riderText: null, hospitalityRiderTitle: 'Camarim 2027', hospitalityRiderText: 'Água mineral, frutas e toalhas.' }];
+  const onlyHospClauses = enrichClausesWithShowConditions(DEFAULT_CONTRACT_TEMPLATES[0].clauses, onlyHospShows);
+  const onlyHospBuilt = buildContractDocumentSections(onlyHospClauses);
+  assert.equal(onlyHospBuilt.annex, null);
+  assert.ok(onlyHospBuilt.hospitalityAnnex);
+  assert.equal(onlyHospBuilt.hospitalityAnnex.clauses[0].number, 'B.1');
+  const onlyHospPdf = buildContractPdf({ ...baseSnapshot, shows: onlyHospShows }, onlyHospClauses, meta).toString('latin1');
+  assert.doesNotMatch(onlyHospPdf, /ANEXO A/);
+  assert.match(onlyHospPdf, /ANEXO B/);
+
+  // 2) Ambos os riders -> emite Anexo A e Anexo B independentes
+  const bothShows = [{ ...baseShow, riderTitle: 'Técnico 2027', riderText: 'Mesa 32 canais', hospitalityRiderTitle: 'Camarim 2027', hospitalityRiderText: 'Água e frutas' }];
+  const bothClauses = enrichClausesWithShowConditions(DEFAULT_CONTRACT_TEMPLATES[0].clauses, bothShows);
+  const bothBuilt = buildContractDocumentSections(bothClauses);
+  assert.ok(bothBuilt.annex);
+  assert.ok(bothBuilt.hospitalityAnnex);
+  const bothPdf = buildContractPdf({ ...baseSnapshot, shows: bothShows }, bothClauses, meta).toString('latin1');
+  assert.match(bothPdf, /ANEXO A/);
+  assert.match(bothPdf, /ANEXO B/);
 });
