@@ -961,7 +961,7 @@ export async function guardAndHandleClosureImpact(
 export async function listFinanceShows(
   tx: Tx,
   session: Session,
-  filters: { q?: string; status?: string; artistId?: string } = {},
+  filters: { q?: string; status?: string; artistId?: string; pendingPage?: number; pendingLimit?: number } = {},
 ) {
   const nineTeamId = await resolveNineTeamId(tx);
   const canAccess =
@@ -1110,32 +1110,55 @@ export async function listFinanceShows(
     return true;
   });
 
-  // UX90-01: visibilidade acionável de shows confirmados sem responsabilidade financeira definida (somente ADMIN Nine).
-  const pendingResponsibility = session.identity.nineAdmin
-    ? (
-        await tx.show.findMany({
-          where: {
-            confirmedEvidenceId: { not: null },
-            phase: 'ACTIVE',
-            financeMode: 'UNASSIGNED',
-            deal: { team: participant },
-            ...(session.teamId ? { OR: [{ deal: { teamId: session.teamId } }, { artistTeamId: session.teamId }] } : {}),
-          },
-          select: {
-            id: true,
-            dealId: true,
-            title: true,
-            commercialDate: true,
-            city: true,
-            region: true,
-            productionMode: true,
-            artist: { select: { name: true } },
-            venue: { select: { city: true, region: true } },
-          },
-          orderBy: [{ commercialDate: 'asc' }, { id: 'asc' }],
-          take: 50,
-        })
-      ).map(s => ({
+  // UX90-01 + V97 R07: contagem exata e paginação real para shows confirmados sem responsabilidade financeira (sem corte silencioso em 50).
+  const pendingPageSize = Math.max(1, Math.min(50, Math.floor(Number(filters.pendingLimit)) || 50));
+  const pendingWhere: Prisma.ShowWhereInput = {
+    confirmedEvidenceId: { not: null },
+    phase: 'ACTIVE',
+    financeMode: 'UNASSIGNED',
+    deal: { team: participant },
+    ...(session.teamId ? { OR: [{ deal: { teamId: session.teamId } }, { artistTeamId: session.teamId }] } : {}),
+  };
+  let pendingResponsibilityTotal = 0;
+  let pendingResponsibilityPage = 1;
+  let pendingResponsibilityPages = 1;
+  let pendingResponsibility: Array<{
+    id: string;
+    dealId: string;
+    artistName: string;
+    title: string;
+    commercialDate: string | null;
+    city: string | null;
+    region: string | null;
+    productionPending: boolean;
+  }> = [];
+
+  if (session.identity.nineAdmin) {
+    pendingResponsibilityTotal = await tx.show.count({ where: pendingWhere });
+    pendingResponsibilityPages = Math.max(1, Math.ceil(pendingResponsibilityTotal / pendingPageSize));
+    pendingResponsibilityPage = Math.max(
+      1,
+      Math.min(pendingResponsibilityPages, Math.floor(Number(filters.pendingPage)) || 1),
+    );
+    if (pendingResponsibilityTotal > 0) {
+      const pendingRows = await tx.show.findMany({
+        where: pendingWhere,
+        select: {
+          id: true,
+          dealId: true,
+          title: true,
+          commercialDate: true,
+          city: true,
+          region: true,
+          productionMode: true,
+          artist: { select: { name: true } },
+          venue: { select: { city: true, region: true } },
+        },
+        orderBy: [{ commercialDate: 'asc' }, { id: 'asc' }],
+        skip: (pendingResponsibilityPage - 1) * pendingPageSize,
+        take: pendingPageSize,
+      });
+      pendingResponsibility = pendingRows.map(s => ({
         id: s.id,
         dealId: s.dealId,
         artistName: s.artist.name,
@@ -1144,8 +1167,9 @@ export async function listFinanceShows(
         city: s.city ?? s.venue?.city ?? null,
         region: s.region ?? s.venue?.region ?? null,
         productionPending: s.productionMode === 'UNASSIGNED',
-      }))
-    : [];
+      }));
+    }
+  }
 
   return {
     metrics: {
@@ -1161,6 +1185,9 @@ export async function listFinanceShows(
     canAccessTeamFees: canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId),
     hasEmptyRoleScope: !session.identity.nineAdmin && artistsForAction(session.identity, session.teamId, 'finance.read').length === 0,
     pendingResponsibility,
+    pendingResponsibilityTotal,
+    pendingResponsibilityPage,
+    pendingResponsibilityPages,
     artists: [...artistMap.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),

@@ -98,3 +98,74 @@ test('V97 R02 · DatePickerInput bloqueia submit e Enter em data inválida sem p
     await browser.close();
   }
 });
+
+test('V97 R06 + R07 · AddressFields auto-CEP, troca de UF/país limpa dependentes e ContextSwitcher em rota de detalhe', async () => {
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+
+    // 1) R06 em /clientes/novo: CEP automático offline (8 dígitos), conflito não destrutivo, troca de UF e troca para exterior
+    await loginUi(page, 'vendedor@nine.example');
+    await page.goto(`${target}/clientes/novo`, { waitUntil: 'networkidle' });
+
+    const addrDetails = page.locator('details:has(input[name="postalCode"]) > summary').first();
+    if (await addrDetails.isVisible().catch(() => false)) {
+      await addrDetails.click();
+    }
+
+    const cepInput = page.locator('input[name="postalCode"]').first();
+    const regionInput = page.locator('input[name="region"]').first();
+    const cityInput = page.locator('input[name="city"]').first();
+    const streetInput = page.locator('input[name="street"]').first();
+    const countryInput = page.locator('input[name="country"]').first();
+
+    // Digitar 8 dígitos de CEP sintético conhecido preenche automaticamente sem clicar no botão!
+    await cepInput.fill('01310100');
+    assert.equal(await regionInput.inputValue(), 'SP', 'R06: auto-CEP preenche UF SP');
+    assert.equal(await cityInput.inputValue(), 'São Paulo', 'R06: auto-CEP preenche cidade São Paulo');
+    assert.equal(await streetInput.inputValue(), 'Avenida Paulista', 'R06: auto-CEP preenche logradouro');
+
+    // Digitar outro CEP conhecido sobre endereço já preenchido pede confirmação explícita sem sobrescrever à força
+    await cepInput.fill('30130010');
+    await page.locator('.addr-cep-conflict').first().waitFor({ state: 'visible' });
+    assert.equal(await cityInput.inputValue(), 'São Paulo', 'R06: conflito de CEP não sobrescreve sem confirmação');
+    await page.locator('.addr-cep-conflict button:has-text("Substituir endereço")').click();
+    assert.equal(await regionInput.inputValue(), 'MG');
+    assert.equal(await cityInput.inputValue(), 'Belo Horizonte');
+
+    // Trocar UF de MG para RS limpa cidade anterior (Belo Horizonte) com aviso claro
+    await regionInput.fill('RS');
+    assert.equal(await cityInput.inputValue(), '', 'R06: trocar UF limpa cidade inconsistente');
+
+    // Trocar país de Brasil para Portugal limpa UF/cidade e permite entrada internacional livre
+    await cityInput.fill('Santa Maria');
+    await countryInput.fill('Portugal');
+    assert.equal(await regionInput.inputValue(), '', 'R06: trocar país limpa UF brasileira anterior');
+    assert.equal(await cityInput.inputValue(), '', 'R06: trocar país limpa cidade anterior');
+    await regionInput.fill('Lisboa');
+    await cityInput.fill('Lisboa');
+    assert.equal(await cityInput.inputValue(), 'Lisboa');
+
+    // 2) R07 ContextSwitcher em rota de detalhe: ADMIN abre detalhe Financeiro Nine, troca para Brisa Produções -> vai para /financeiro?contexto=ajustado (sem vazar Nine e sem cair cegamente no /inicio!)
+    await loginUi(page, 'admin@nine.example');
+    await page.goto(`${target}/financeiro/e7100000-0000-4000-8000-000000000091`, { waitUntil: 'networkidle' });
+    const switchBtn = page.locator('button[aria-label="Trocar ambiente rapidamente"]').first();
+    await switchBtn.click();
+    await Promise.all([
+      page.waitForURL('**/financeiro?contexto=ajustado'),
+      page.locator('.context-quick-opt:has-text("Brisa Produções")').click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await page.locator('p.notice:has-text("O registro anterior não está disponível")').first().waitFor({ state: 'visible' });
+
+    // Restaura contexto global da ADMIN Nine
+    await page.locator('button[aria-label="Trocar ambiente rapidamente"]').first().click();
+    await page.locator('.context-quick-opt:has-text("Nine Shows · todas as equipes")').click();
+    await page.waitForLoadState('networkidle');
+
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
+});

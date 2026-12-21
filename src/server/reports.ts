@@ -452,7 +452,7 @@ export async function getReportsPayload(
             artistTeam: { select: { id: true, name: true } },
             financeTeam: { select: { id: true, name: true } },
             productionTeam: { select: { id: true, name: true } },
-            venue: { select: { id: true, name: true, city: true, region: true } },
+            venue: { select: { id: true, name: true, city: true, region: true, country: true } },
             confirmedEvidence: { select: { id: true, type: true, paidAt: true, recordedAt: true } },
             termRevisions: {
               where: { kind: { in: ['show.phase.changed', 'show.canceled'] } },
@@ -816,6 +816,7 @@ export async function getReportsPayload(
           saleDate,
           uf: s.region ?? s.venue?.region ?? '',
           city: s.city ?? s.venue?.city ?? '',
+          country: s.country ?? s.venue?.country ?? '',
           venueId: s.venueId,
           artistId: s.artistId,
           artistName: s.artist.name,
@@ -1289,6 +1290,7 @@ export async function getReportsPayload(
 
         const uf = s.region ?? s.venue?.region ?? '';
         const city = s.city ?? s.venue?.city ?? '';
+        const country = s.country ?? s.venue?.country ?? '';
         const venueName = s.venue?.name ?? 'Local a definir';
         const showInput: ReportShowInput = {
           id: s.id,
@@ -1313,6 +1315,7 @@ export async function getReportsPayload(
           venueName,
           city,
           uf,
+          country,
           title: s.title,
           priceMode: deal.priceMode,
           showCountInDeal: deal.shows.length,
@@ -1609,6 +1612,7 @@ export async function getReportsPayload(
             ownerName: deal.owner.name,
             uf: targetShow.region ?? targetShow.venue?.region ?? '',
             city: targetShow.city ?? targetShow.venue?.city ?? '',
+            country: targetShow.country ?? targetShow.venue?.country ?? '',
             venueId: targetShow.venueId,
             venueName: targetShow.venue?.name ?? 'Local a definir',
             teamId: teamIdForFact,

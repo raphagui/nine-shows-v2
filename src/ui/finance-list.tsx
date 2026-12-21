@@ -95,6 +95,9 @@ export type FinanceListProps = {
     region: string | null;
     productionPending: boolean;
   }>;
+  pendingResponsibilityTotal?: number;
+  pendingResponsibilityPage?: number;
+  pendingResponsibilityPages?: number;
   artists: Array<{ id: string; name: string }>;
   items: FinanceListShowItem[];
   teamFees: {
@@ -128,6 +131,9 @@ export function FinanceList({
   canAccessTeamFees,
   hasEmptyRoleScope = false,
   pendingResponsibility = [],
+  pendingResponsibilityTotal,
+  pendingResponsibilityPage = 1,
+  pendingResponsibilityPages = 1,
   artists,
   items,
   teamFees,
@@ -147,12 +153,14 @@ export function FinanceList({
     if (q.trim()) sp.set('q', q.trim());
     if (statusFilter) sp.set('status', statusFilter);
     if (artistFilter) sp.set('artista', artistFilter);
-    if (feeSearch.trim()) sp.set('taxaQ', feeSearch.trim());
+      if (feeSearch.trim()) sp.set('taxaQ', feeSearch.trim());
+    const pendParam = params.get('pendPage');
+    if (pendParam && Number(pendParam) > 1) sp.set('pendPage', pendParam);
     const nextUrl = sp.toString() ? `${window.location.pathname}?${sp.toString()}` : window.location.pathname;
     if (nextUrl !== window.location.pathname + window.location.search) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [tab, q, statusFilter, artistFilter, feeSearch]);
+  }, [tab, q, statusFilter, artistFilter, feeSearch, params]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
   const showsTabRef = useRef<HTMLButtonElement>(null);
@@ -269,15 +277,32 @@ export function FinanceList({
         </div>
       </section>
 
-      {pendingResponsibility.length > 0 && (
+      {(pendingResponsibilityTotal ?? pendingResponsibility.length) > 0 && (
         <section className="panel inset stack" aria-label="Shows confirmados aguardando responsabilidade financeira">
           <div className="section-head">
             <div>
-              <h2>Aguardando definição financeira ({pendingResponsibility.length})</h2>
+              <h2>Aguardando definição financeira ({pendingResponsibilityTotal ?? pendingResponsibility.length})</h2>
               <p className="muted">
                 Estes shows já foram confirmados no Comercial, mas o responsável financeiro está &ldquo;A definir&rdquo;. Defina a equipe responsável para liberar conferência de sinal e fechamento.
               </p>
             </div>
+            {pendingResponsibilityPages > 1 && (
+              <div className="actions" aria-label="Paginação de shows aguardando definição financeira">
+                {pendingResponsibilityPage > 1 && (
+                  <Link href={`/financeiro?pendPage=${pendingResponsibilityPage - 1}`} prefetch={false} className="button small quiet">
+                    Anterior
+                  </Link>
+                )}
+                <small className="muted">
+                  Página {pendingResponsibilityPage} de {pendingResponsibilityPages}
+                </small>
+                {pendingResponsibilityPage < pendingResponsibilityPages && (
+                  <Link href={`/financeiro?pendPage=${pendingResponsibilityPage + 1}`} prefetch={false} className="button small quiet">
+                    Próxima
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
           <div className="stack">
             {pendingResponsibility.map(row => (
@@ -440,7 +465,9 @@ export function FinanceList({
               <div className="fin-metric">
                 <small>Previsto</small>
                 <strong>{formatMoney(teamFees.summary.dueCents)}</strong>
-                <span className="fin-metric-sub">{teamFees.summary.applicableShows} Show(s) com taxa</span>
+                <span className="fin-metric-sub">
+                  {teamFees.summary.applicableShows} {teamFees.summary.applicableShows === 1 ? 'Show com taxa' : 'Shows com taxa'}
+                </span>
               </div>
               <div className="fin-metric">
                 <small>Informado pelas equipes</small>

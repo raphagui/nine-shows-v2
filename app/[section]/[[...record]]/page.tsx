@@ -41,7 +41,7 @@ const messages: Record<string, string> = {
   contrato: 'Contrato assinado registrado.',
 };
 type Query = Partial<Record<
-  'q' | 'pagina' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
+  'q' | 'pagina' | 'pendPage' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
   'filter' | 'category' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
@@ -97,7 +97,14 @@ export default async function Workspace({ params, searchParams }: {
               q, artistId: scalar(search.artistId), status: scalar(search.filter),
               after: scalar(search.after), focus: scalar(search.focus),
             } }); break;
-            case 'financeiro': content = await FinancePage({ tx, session, record }); break;
+            case 'financeiro':
+              content = await FinancePage({
+                tx,
+                session,
+                record,
+                pendingPage: Math.max(1, Math.min(100000, Math.floor(Number(scalar(search.pendPage))) || 1)),
+              });
+              break;
             case 'relatorios':
               content = await ReportsPage({
                 tx,
@@ -159,7 +166,7 @@ export default async function Workspace({ params, searchParams }: {
       return <Shell session={session} section={section} unreadNotifications={badge.unread}>
         {contextAdjusted && (
           <p className="notice" role="status">
-            A página anterior não está disponível no ambiente selecionado. Você foi direcionado para o Início.
+            O registro anterior não está disponível no ambiente selecionado. A navegação foi ajustada para o escopo atual.
           </p>
         )}
         {saved && Object.hasOwn(messages, saved) && <p className="notice success" role="status">{messages[saved]}</p>}

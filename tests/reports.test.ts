@@ -17,10 +17,13 @@ import {
 } from '../src/domain/reports';
 import {
   BRAZIL_STATES,
+  canonicalCityKey,
   formatBrazilCep,
+  formatCityLabel,
   getCitiesForBrazilUf,
   isBrazilCountry,
   lookupSyntheticCep,
+  matchesCityFilter,
   resolveBrazilUfCode,
 } from '../src/domain/geo';
 
@@ -476,4 +479,51 @@ test('H94-08 · catálogo geográfico offline (27 UFs, municípios, CEP sintéti
   const ds = emptyDataset({ deals: [makeDeal('d-sp', [spShow])], shows: [spShow] });
   const res = buildReportsModel(ds, makeFilters({ city: 'sao paulo', uf: 'sp' }));
   assert.equal(res.metrics.sold.valueCents, 500000n);
+});
+
+test('V97 R06 · identidade geográfica canônica: homônimos distintos, acentos unificados e exterior preservado', () => {
+  // Homônimos Santa Maria/RS vs Santa Maria/RN nunca se fundem
+  assert.notEqual(canonicalCityKey('Santa Maria', 'RS', 'Brasil'), canonicalCityKey('Santa Maria', 'RN', 'Brasil'));
+  assert.equal(canonicalCityKey('São Paulo', 'SP', 'Brasil'), canonicalCityKey('sao paulo', 'São Paulo', 'Brasil'));
+  assert.equal(formatCityLabel('Santa Maria', 'RS', 'Brasil'), 'Santa Maria/RS');
+  assert.equal(formatCityLabel('Santa Maria', 'RN', 'Brasil'), 'Santa Maria/RN');
+  assert.equal(formatCityLabel('Lisboa', 'Lisboa', 'Portugal'), 'Lisboa, Lisboa, Portugal');
+  assert.equal(matchesCityFilter({ city: 'Santa Maria', region: 'RS', country: 'Brasil' }, 'Santa Maria/RS'), true);
+  assert.equal(matchesCityFilter({ city: 'Santa Maria', region: 'RN', country: 'Brasil' }, 'Santa Maria/RS'), false);
+
+  const smRs = makeShow({ id: 's-sm-rs', dealId: 'd-sm-rs', city: 'Santa Maria', uf: 'RS', country: 'Brasil', grossCents: 300000n, baseCacheCents: 300000n, dealTotalCents: 300000n });
+  const smRn = makeShow({ id: 's-sm-rn', dealId: 'd-sm-rn', city: 'Santa Maria', uf: 'RN', country: 'Brasil', grossCents: 400000n, baseCacheCents: 400000n, dealTotalCents: 400000n });
+  const sp1 = makeShow({ id: 's-sp1', dealId: 'd-sp1', city: 'sao paulo', uf: 'SP', country: 'Brasil', grossCents: 100000n, baseCacheCents: 100000n, dealTotalCents: 100000n });
+  const sp2 = makeShow({ id: 's-sp2', dealId: 'd-sp2', city: 'São Paulo', uf: 'SP', country: 'Brasil', grossCents: 200000n, baseCacheCents: 200000n, dealTotalCents: 200000n });
+  const lisboa = makeShow({ id: 's-pt', dealId: 'd-pt', city: 'Lisboa', uf: 'Lisboa', country: 'Portugal', grossCents: 500000n, baseCacheCents: 500000n, dealTotalCents: 500000n });
+
+  const ds = emptyDataset({
+    deals: [
+      makeDeal('d-sm-rs', [smRs]),
+      makeDeal('d-sm-rn', [smRn]),
+      makeDeal('d-sp1', [sp1]),
+      makeDeal('d-sp2', [sp2]),
+      makeDeal('d-pt', [lisboa]),
+    ],
+    shows: [smRs, smRn, sp1, sp2, lisboa],
+  });
+
+  // Distribuição por cidade mantém homônimos separados, unifica variantes de acento e inclui exterior
+  const grouped = buildReportsModel(ds, makeFilters({ groupBy: 'city', metric: 'sold' }));
+  assert.equal(grouped.distribution.length, 4, 'Deve haver 4 cidades canônicas (Santa Maria/RS, Santa Maria/RN, São Paulo/SP, Lisboa)');
+  const byLabel = new Map(grouped.distribution.map(d => [d.label, d.valueCents]));
+  assert.equal(byLabel.get('Santa Maria/RS'), 300000n);
+  assert.equal(byLabel.get('Santa Maria/RN'), 400000n);
+  assert.equal(byLabel.get('São Paulo/SP'), 300000n, 'sao paulo + São Paulo consolidam sob São Paulo/SP');
+  assert.equal(byLabel.get('Lisboa, Lisboa, Portugal'), 500000n);
+
+  // Opções de filtro de cidade expõem homônimos disambiguados
+  assert.ok(grouped.filterOptions.cities.includes('Santa Maria/RS'));
+  assert.ok(grouped.filterOptions.cities.includes('Santa Maria/RN'));
+  assert.ok(grouped.filterOptions.cities.includes('São Paulo/SP'));
+  assert.ok(grouped.filterOptions.cities.includes('Lisboa, Lisboa, Portugal'));
+
+  // Filtrar por Santa Maria/RS retorna APENAS R$ 3.000,00 (jamais soma Santa Maria/RN)
+  const onlyRs = buildReportsModel(ds, makeFilters({ city: 'Santa Maria/RS' }));
+  assert.equal(onlyRs.metrics.sold.valueCents, 300000n);
 });

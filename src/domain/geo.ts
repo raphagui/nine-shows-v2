@@ -68,10 +68,10 @@ export const BRAZIL_CITIES_BY_UF: Readonly<Record<string, readonly string[]>> = 
   PA: ['Belém', 'Ananindeua', 'Santarém', 'Marabá', 'Parauapebas'],
   PB: ['João Pessoa', 'Campina Grande', 'Cabedelo', 'Patos'],
   PR: ['Curitiba', 'Londrina', 'Maringá', 'Ponta Grossa', 'Cascavel', 'Foz do Iguaçu', 'São José dos Pinhais'],
-  PE: ['Recife', 'Olinda', 'Jaboatão dos Guararapes', 'Caruaru', 'Petrolina', 'Porto de Galinhas'],
+  PE: ['Recife', 'Olinda', 'Jaboatão dos Guararapes', 'Caruaru', 'Petrolina', 'Porto de Galinhas', 'Bonito'],
   PI: ['Teresina', 'Parnaíba', 'Picos'],
   RJ: ['Rio de Janeiro', 'Niterói', 'Duque de Caxias', 'Nova Iguaçu', 'Petrópolis', 'Cabo Frio', 'Armação dos Búzios', 'Campos dos Goytacazes', 'Angra dos Reis', 'Volta Redonda'],
-  RN: ['Natal', 'Mossoró', 'Parnamirim', 'Tibau do Sul'],
+  RN: ['Natal', 'Mossoró', 'Parnamirim', 'Tibau do Sul', 'Santa Maria'],
   RS: ['Porto Alegre', 'Caxias do Sul', 'Pelotas', 'Canoas', 'Santa Maria', 'Gramado', 'Novo Hamburgo', 'Passo Fundo'],
   RO: ['Porto Velho', 'Ji-Paraná', 'Ariquemes'],
   RR: ['Boa Vista', 'Rorainópolis'],
@@ -148,4 +148,87 @@ export function getCitiesForBrazilUf(regionRaw: string | null | undefined): read
   const code = resolveBrazilUfCode(regionRaw);
   if (!code) return [];
   return BRAZIL_CITIES_BY_UF[code] ?? [];
+}
+
+// V97 R06: identidade geográfica canônica (país + UF/região + cidade) sem fundir homônimos nem dividir acentos.
+export function canonicalRegionCode(regionRaw: string | null | undefined, countryRaw?: string | null): string {
+  const trimmed = String(regionRaw ?? '').trim();
+  if (!trimmed) return '';
+  if (isBrazilCountry(countryRaw)) {
+    return resolveBrazilUfCode(trimmed) ?? trimmed;
+  }
+  return trimmed;
+}
+
+export function canonicalCityKey(
+  cityRaw: string | null | undefined,
+  regionRaw?: string | null,
+  countryRaw?: string | null,
+): string {
+  const c = normalizeGeoText(cityRaw);
+  if (!c) return '';
+  const br = isBrazilCountry(countryRaw);
+  const ctry = br ? 'br' : normalizeGeoText(countryRaw);
+  const reg = br
+    ? (resolveBrazilUfCode(regionRaw) ?? normalizeGeoText(regionRaw)).toLowerCase()
+    : normalizeGeoText(regionRaw);
+  return `${ctry}|${reg}|${c}`;
+}
+
+export function formatCityLabel(
+  cityRaw: string | null | undefined,
+  regionRaw?: string | null,
+  countryRaw?: string | null,
+): string {
+  const city = String(cityRaw ?? '').trim();
+  if (!city) return 'Sem cidade';
+  const br = isBrazilCountry(countryRaw);
+  const reg = canonicalRegionCode(regionRaw, countryRaw);
+  if (br) {
+    return reg ? `${city}/${reg}` : city;
+  }
+  const ctry = String(countryRaw ?? '').trim();
+  return [city, reg, ctry].filter(Boolean).join(', ');
+}
+
+export function matchesRegionFilter(
+  itemRegion: string | null | undefined,
+  filterRaw: string | null | undefined,
+  itemCountry?: string | null,
+): boolean {
+  const f = String(filterRaw ?? '').trim();
+  if (!f) return true;
+  if (isBrazilCountry(itemCountry)) {
+    const itemUf = resolveBrazilUfCode(itemRegion) ?? normalizeGeoText(itemRegion);
+    const filterUf = resolveBrazilUfCode(f) ?? normalizeGeoText(f);
+    return itemUf.toLowerCase() === filterUf.toLowerCase();
+  }
+  return normalizeGeoText(itemRegion) === normalizeGeoText(f);
+}
+
+export function matchesCityFilter(
+  item: { city?: string | null; region?: string | null; country?: string | null },
+  filterRaw: string | null | undefined,
+): boolean {
+  const f = String(filterRaw ?? '').trim();
+  if (!f) return true;
+  if (f.includes('|')) {
+    return canonicalCityKey(item.city, item.region, item.country) === f.toLowerCase();
+  }
+  // Rótulo brasileiro "Cidade/UF"
+  const brMatch = /^(.+?)\s*\/\s*([A-Za-z]{2})$/.exec(f);
+  if (brMatch) {
+    const [, fCity, fUf] = brMatch;
+    return (
+      isBrazilCountry(item.country) &&
+      normalizeGeoText(item.city) === normalizeGeoText(fCity) &&
+      matchesRegionFilter(item.region, fUf, item.country)
+    );
+  }
+  // Rótulo internacional "Cidade, Região, País" ou "Cidade, País"
+  if (f.includes(',')) {
+    return normalizeGeoText(formatCityLabel(item.city, item.region, item.country)) === normalizeGeoText(f);
+  }
+  // Retrocompatibilidade para filtro simples por nome da cidade (sem acento/caixa)
+  return normalizeGeoText(item.city) === normalizeGeoText(f);
 }

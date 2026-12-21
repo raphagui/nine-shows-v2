@@ -137,18 +137,31 @@ export function ContextSwitcher({
       }
       document.dispatchEvent(new Event('nine:draft-discarded'));
 
-      // UX90-11: mantém a página atual quando autorizada no novo contexto; se inacessível, cai com aviso claro no /inicio.
+      // UX90-11 + V97 R07: sonda primeiro a rota atual (inclusive detalhes), depois a listagem do módulo pai, e por fim /inicio com aviso claro.
       const navigateTo = (target: string) => {
         const dest = new URL(target, window.location.origin);
         window.location.assign(dest.href);
       };
-      const safeStayPaths = new Set(['/inicio', '/agenda', '/comercial', '/producao', '/financeiro', '/relatorios', '/notificacoes', '/artistas', '/clientes', '/locais']);
-      if (pathname && safeStayPaths.has(pathname)) {
-        const probe = await fetch(pathname, { cache: 'no-store' }).catch(() => null);
-        if (probe && probe.ok) {
-          const html = await probe.text();
-          if (!html.includes('Acesso indisponível') && !html.includes('Cadastro indisponível')) {
-            navigateTo(pathname);
+      const isAccessible = async (candidatePath: string): Promise<boolean> => {
+        const probe = await fetch(candidatePath, { cache: 'no-store' }).catch(() => null);
+        if (!probe || !probe.ok) return false;
+        const html = await probe.text();
+        return (
+          !html.includes('Acesso indisponível') &&
+          !html.includes('Cadastro indisponível') &&
+          !html.includes('Show indisponível')
+        );
+      };
+      if (pathname && pathname !== '/' && pathname !== '/inicio') {
+        if (await isAccessible(pathname)) {
+          navigateTo(pathname);
+          return;
+        }
+        const segments = pathname.split('/').filter(Boolean);
+        if (segments.length > 1) {
+          const parentPath = `/${segments[0]}`;
+          if (await isAccessible(parentPath)) {
+            navigateTo(`${parentPath}?contexto=ajustado`);
             return;
           }
         }

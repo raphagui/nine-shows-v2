@@ -180,11 +180,14 @@ export async function GET(req: NextRequest, context: Context) {
       }
       if (area === 'finance') {
         if (!record) {
+          const sp = req.nextUrl.searchParams;
           return json(
             await listFinanceShows(tx, session, {
-              q: (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 160),
-              status: req.nextUrl.searchParams.get('status') ?? undefined,
-              artistId: req.nextUrl.searchParams.get('artistId') ?? undefined,
+              q: (sp.get('q') ?? '').trim().slice(0, 160),
+              status: sp.get('status') ?? undefined,
+              artistId: sp.get('artistId') ?? undefined,
+              pendingPage: sp.get('pendingPage') ? Number(sp.get('pendingPage')) : undefined,
+              pendingLimit: sp.get('pendingLimit') ? Number(sp.get('pendingLimit')) : undefined,
             }),
           );
         }

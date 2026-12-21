@@ -1,4 +1,5 @@
 import { addCivilDays, formatCents, isCivilDate } from './commercial';
+import { canonicalCityKey, formatCityLabel, matchesCityFilter, matchesRegionFilter } from './geo';
 
 // D07.4 · uma mesma base para o ticket e o ranking, sem importar termos de outro livro.
 export function reportCache(
@@ -65,6 +66,7 @@ export type ReportShowInput = {
   venueName: string;
   city: string;
   uf: string;
+  country?: string;
   title: string;
   priceMode: 'PACKAGE' | 'INDIVIDUAL';
   showCountInDeal: number;
@@ -131,6 +133,7 @@ export type ReportReceiptFact = {
   ownerName: string;
   uf: string;
   city: string;
+  country?: string;
   venueId: string | null;
   venueName: string;
   teamId: string;
@@ -299,6 +302,7 @@ export type ReportRankingSellerFact = {
   saleDate: string;
   uf: string;
   city: string;
+  country?: string;
   venueId: string | null;
   artistId: string;
   artistName: string;
@@ -342,6 +346,7 @@ export type ReportEntry = {
   teamName: string;
   uf: string;
   city: string;
+  country?: string;
   venueName: string;
   href: string | null;
 };
@@ -612,12 +617,12 @@ function showMatchesFilters(show: ReportShowInput, f: ReportFiltersInput): boole
   if (f.artistId && show.artistId !== f.artistId) return false;
   if (f.sellerId && show.ownerPersonId !== f.sellerId) return false;
   if (f.teamId && show.financeTeamId !== f.teamId && show.dealTeamId !== f.teamId && show.artistTeamId !== f.teamId) return false;
-  if (f.uf && normalizeText(show.uf) !== normalizeText(f.uf)) return false;
-  if (f.city && normalizeText(show.city) !== normalizeText(f.city)) return false;
+  if (f.uf && !matchesRegionFilter(show.uf, f.uf, show.country)) return false;
+  if (f.city && !matchesCityFilter({ city: show.city, region: show.uf, country: show.country }, f.city)) return false;
   if (f.venueId && show.venueId !== f.venueId) return false;
   if (f.q) {
     const qNorm = normalizeText(f.q);
-    const hay = normalizeText([show.title, show.artistName, show.clientName, show.venueName, show.city, show.uf, show.ownerName].join(' '));
+    const hay = normalizeText([show.title, show.artistName, show.clientName, show.venueName, show.city, show.uf, show.country, show.ownerName].join(' '));
     if (!hay.includes(qNorm)) return false;
   }
   return true;
@@ -631,6 +636,7 @@ function factMatchesFilters(
     ownerName: string;
     uf: string;
     city: string;
+    country?: string;
     venueId: string | null;
     venueName: string;
     teamId: string;
@@ -644,12 +650,12 @@ function factMatchesFilters(
   if (f.artistId && item.artistId !== f.artistId) return false;
   if (f.sellerId && item.ownerPersonId !== f.sellerId) return false;
   if (f.teamId && item.teamId !== f.teamId) return false;
-  if (f.uf && normalizeText(item.uf) !== normalizeText(f.uf)) return false;
-  if (f.city && normalizeText(item.city) !== normalizeText(f.city)) return false;
+  if (f.uf && !matchesRegionFilter(item.uf, f.uf, item.country)) return false;
+  if (f.city && !matchesCityFilter({ city: item.city, region: item.uf, country: item.country }, f.city)) return false;
   if (f.venueId && item.venueId !== f.venueId) return false;
   if (f.q) {
     const qNorm = normalizeText(f.q);
-    const hay = normalizeText([item.showTitle, item.artistName, item.venueName, item.city, item.uf, item.ownerName].join(' '));
+    const hay = normalizeText([item.showTitle, item.artistName, item.venueName, item.city, item.uf, item.country, item.ownerName].join(' '));
     if (!hay.includes(qNorm)) return false;
   }
   return true;
@@ -1250,6 +1256,7 @@ function buildCoreMetrics(
           teamName: rep.dealTeamName,
           uf: rep.uf,
           city: rep.city,
+          country: rep.country,
           venueName: rep.venueName,
           href: showHref(rep, 'commercial'),
         });
@@ -1261,7 +1268,7 @@ function buildCoreMetrics(
           showId: s.id,
           dealId: s.dealId,
           label: `${s.artistName} · ${s.title}`,
-          sublabel: s.city && s.uf ? `${s.city}/${s.uf} · ${s.venueName}` : s.venueName,
+          sublabel: s.city ? `${formatCityLabel(s.city, s.uf, s.country)} · ${s.venueName}` : s.venueName,
           date: s.saleDate,
           kind: kindLabel,
           amountCents: s[field],
@@ -1273,6 +1280,7 @@ function buildCoreMetrics(
           teamName: s.dealTeamName,
           uf: s.uf,
           city: s.city,
+          country: s.country,
           venueName: s.venueName,
           href: showHref(s, 'commercial'),
         });
@@ -1287,7 +1295,7 @@ function buildCoreMetrics(
       showId: s.id,
       dealId: s.dealId,
       label: `${s.artistName} · ${s.title}`,
-      sublabel: s.city && s.uf ? `${s.city}/${s.uf} · ${s.venueName}` : s.venueName,
+      sublabel: s.city ? `${formatCityLabel(s.city, s.uf, s.country)} · ${s.venueName}` : s.venueName,
       date: s[dateField],
       kind,
       amountCents: null,
@@ -1299,6 +1307,7 @@ function buildCoreMetrics(
       teamName: s.financeTeamName,
       uf: s.uf,
       city: s.city,
+      country: s.country,
       venueName: s.venueName,
       href: showHref(s, dateField === 'closedDate' ? 'finance' : 'commercial'),
     }));
@@ -1938,8 +1947,8 @@ function buildCoreMetrics(
     if (isAdmin && f.scope === 'external_accompanied' && rf.scopeKind !== 'external_accompanied') return false;
     if (f.artistId && rf.artistId !== f.artistId) return false;
     if (f.teamId && rf.teamId !== f.teamId) return false;
-    if (f.uf && rf.uf !== f.uf) return false;
-    if (f.city && rf.city !== f.city) return false;
+    if (f.uf && !matchesRegionFilter(rf.uf, f.uf, rf.country)) return false;
+    if (f.city && !matchesCityFilter({ city: rf.city, region: rf.uf, country: rf.country }, f.city)) return false;
     if (f.venueId && rf.venueId !== f.venueId) return false;
     if (f.sellerId && isAdmin && rf.sellerPersonId !== f.sellerId) return false;
     return true;
@@ -2300,8 +2309,12 @@ function buildDistribution(
   const buckets = new Map<string, { label: string; entries: ReportEntry[] }>();
   const keyOf = (e: ReportEntry): { key: string; label: string } => {
     switch (groupBy) {
-      case 'city': return { key: e.city || 'Sem cidade', label: e.city || 'Sem cidade' };
-      case 'uf': return { key: e.uf || 'Sem UF', label: e.uf || 'Sem UF' };
+      case 'city': {
+        const key = canonicalCityKey(e.city, e.uf, e.country) || 'sem-cidade';
+        const label = e.city ? formatCityLabel(e.city, e.uf, e.country) : 'Sem cidade';
+        return { key, label };
+      }
+      case 'uf': return { key: e.uf ? normalizeText(e.uf) : 'sem-uf', label: e.uf || 'Sem UF' };
       case 'venue': return { key: e.venueName || 'Sem local', label: e.venueName || 'Sem local' };
       case 'seller': return { key: e.sellerName || 'Sem vendedor', label: e.sellerName || 'Sem vendedor' };
       case 'team': return { key: e.teamName || 'Sem equipe', label: e.teamName || 'Sem equipe' };
@@ -2312,6 +2325,10 @@ function buildDistribution(
   for (const e of metric.entries) {
     const { key, label } = keyOf(e);
     const cur = buckets.get(key) ?? { label, entries: [] };
+    // Prefere rótulo com acentuação/capitalização canônica ao unificar variantes (ex.: sao paulo -> São Paulo/SP)
+    if (cur.label !== label && /[^\x00-\x7f]/.test(label) && !/[^\x00-\x7f]/.test(cur.label)) {
+      cur.label = label;
+    }
     cur.entries.push(e);
     buckets.set(key, cur);
   }
@@ -2430,14 +2447,21 @@ export function buildReportsModel(dataset: ReportDataset, f: ReportFiltersInput)
   const sellerOpts = new Map<string, string>();
   const teamOpts = new Map<string, string>();
   const ufs = new Set<string>();
-  const cities = new Set<string>();
+  const cityMap = new Map<string, string>();
   const venueOpts = new Map<string, string>();
   for (const s of dataset.shows) {
     artistOpts.set(s.artistId, s.artistName);
     if (f.view === 'admin' || f.view === 'team') sellerOpts.set(s.ownerPersonId, s.ownerName);
     if (s.financeTeamId) teamOpts.set(s.financeTeamId, s.financeTeamName);
     if (s.uf) ufs.add(s.uf);
-    if (s.city) cities.add(s.city);
+    if (s.city) {
+      const ck = canonicalCityKey(s.city, s.uf, s.country);
+      const label = formatCityLabel(s.city, s.uf, s.country);
+      const prev = cityMap.get(ck);
+      if (!prev || (/[^\x00-\x7f]/.test(label) && !/[^\x00-\x7f]/.test(prev))) {
+        cityMap.set(ck, label);
+      }
+    }
     if (s.venueId && s.venueName) venueOpts.set(s.venueId, s.venueName);
   }
 
@@ -2481,7 +2505,7 @@ export function buildReportsModel(dataset: ReportDataset, f: ReportFiltersInput)
       sellers: [...sellerOpts.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
       teams: [...teamOpts.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
       ufs: [...ufs].sort((a, b) => a.localeCompare(b, 'pt-BR')),
-      cities: [...cities].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+      cities: [...cityMap.values()].sort((a, b) => a.localeCompare(b, 'pt-BR')),
       venues: [...venueOpts.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     },
   };

@@ -489,7 +489,7 @@ export async function listProductionShows(
 
   const needle = normalizeSearchText(filters.q);
   const artistsMap = new Map<string, string>();
-  const summary = { total: 0, inProduction: 0, delivered: 0 };
+  const summary = { total: 0, inProduction: 0, delivered: 0, pendingAssignment: 0 };
   function select(show: Awaited<ReturnType<typeof batch>>[number], count: boolean) {
     const subject = toProductionAuthShow(show, today);
     const open = canOpenShowProduction(session.identity, session.teamId, subject);
@@ -502,6 +502,9 @@ export async function listProductionShows(
       summary.total++;
       if (status.key === 'OPEN') summary.inProduction++;
       if (delivery) summary.delivered++;
+      if (subject.confirmed && subject.phase === 'ACTIVE' && show.productionMode === 'UNASSIGNED') {
+        summary.pendingAssignment++;
+      }
     }
     artistsMap.set(show.artistId, show.artist.name);
     if (filters.artistId && filters.artistId !== show.artistId) return [];
@@ -628,7 +631,7 @@ export async function listProductionShows(
     previous,
     totalMatches: candidates.length,
     hasEmptyRoleScope: !session.identity.nineAdmin && artistsForAction(session.identity, session.teamId, 'production.read').length === 0,
-    pendingAssignmentCount: items.filter(i => i.confirmed && i.phase === 'ACTIVE' && i.productionMode === 'UNASSIGNED').length,
+    pendingAssignmentCount: summary.pendingAssignment,
   };
 }
 

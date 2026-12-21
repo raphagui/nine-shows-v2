@@ -998,7 +998,11 @@ export function FinanceDetail({
           </span>
         </div>
         <div className="fin-metric">
-          <small>Recebido</small>
+          <small>
+            {detail.transfers.length > 0 || detail.receiptsSummary.outgoingCents !== '0' || detail.receiptsSummary.inboundTransferCents !== '0'
+              ? 'Recebido (atribuído ao Show)'
+              : 'Recebido'}
+          </small>
           <strong>{formatMoney(detail.receiptsSummary.attributedToShowCents)}</strong>
           <span className="fin-metric-sub">
             {detail.receiptsSummary.dealRemainingCents !== null
@@ -1010,9 +1014,19 @@ export function FinanceDetail({
               ? ` · Dev. ${formatMoney(detail.receiptsSummary.refundedCents)}`
               : ''}
           </span>
-          {(detail.transfers.length > 0 || detail.custodianTeams.length > 0 || detail.receiptsSummary.outgoingCents !== '0') && (
+          {(detail.transfers.length > 0 ||
+            detail.custodianTeams.length > 0 ||
+            detail.receiptsSummary.outgoingCents !== '0' ||
+            detail.receiptsSummary.inboundTransferCents !== '0') && (
             <span className="fin-metric-sub">
-              Custódia na equipe: {formatMoney(detail.receiptsSummary.custodyCents)}
+              Caixa direto: {formatMoney(detail.receiptsSummary.clientReceivedInBookCents)}
+              {detail.receiptsSummary.inboundTransferCents !== '0'
+                ? ` · Repasse recebido: ${formatMoney(detail.receiptsSummary.inboundTransferCents)}`
+                : ''}
+              {detail.receiptsSummary.outgoingCents !== '0'
+                ? ` · Repasse enviado: ${formatMoney(detail.receiptsSummary.outgoingCents)}`
+                : ''}
+              {' · '}Custódia na equipe: <strong>{formatMoney(detail.receiptsSummary.custodyCents)}</strong>
             </span>
           )}
         </div>
@@ -2176,7 +2190,8 @@ export function FinanceDetail({
                       <option value="">Automática pela data da venda</option>
                       {detail.availableCareerRules.map(r => (
                         <option key={r.id} value={r.id}>
-                          v{r.version} · vigente {formatDateBr(r.effectiveDate)} ({r.sharesCount} beneficiário(s))
+                          v{r.version} · vigente {formatDateBr(r.effectiveDate)} ({r.sharesCount}{' '}
+                          {r.sharesCount === 1 ? 'beneficiário' : 'beneficiários'})
                         </option>
                       ))}
                     </select>

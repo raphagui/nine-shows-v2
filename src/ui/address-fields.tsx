@@ -178,12 +178,49 @@ export function AddressFields({
 
   const cepId = useId();
   const [cepFeedback, setCepFeedback] = useState('');
+  const [geoNotice, setGeoNotice] = useState('');
   const [pendingCep, setPendingCep] = useState<SyntheticCepMatch | null>(null);
+  const lastAutoCepRef = useRef<string>('');
 
   function update(patch: Partial<AddressValue>) {
     const next: AddressValue = { ...current, ...patch };
     if (!isControlled) setInternal(next);
     onChange?.(next);
+  }
+
+  function handleCountryChange(nextCountry: string) {
+    const wasBrazil = isBrazilCountry(current.country);
+    const willBeBrazil = isBrazilCountry(nextCountry);
+    setPendingCep(null);
+    setCepFeedback('');
+    lastAutoCepRef.current = '';
+    if (wasBrazil !== willBeBrazil && (current.region.trim() || current.city.trim() || current.postalCode.trim())) {
+      setGeoNotice('País alterado: estado/região e cidade foram limpos para evitar combinação inconsistente.');
+      update({
+        country: nextCountry,
+        region: '',
+        city: '',
+        postalCode: willBeBrazil ? '' : current.postalCode.replace(/^\d{5}-\d{3}$/, ''),
+      });
+      return;
+    }
+    setGeoNotice('');
+    update({ country: nextCountry });
+  }
+
+  function handleRegionChange(nextRegion: string) {
+    const resolved = inBrazil ? resolveBrazilUfCode(nextRegion) : null;
+    const finalRegion = resolved ?? nextRegion;
+    if (inBrazil) {
+      const prevUf = resolveBrazilUfCode(current.region);
+      if (prevUf && resolved && prevUf !== resolved && current.city.trim()) {
+        setGeoNotice(`UF alterada para ${resolved}: cidade anterior limpa para seleção compatível.`);
+        update({ region: finalRegion, city: '' });
+        return;
+      }
+    }
+    setGeoNotice('');
+    update({ region: finalRegion });
   }
 
   const inBrazil = isBrazilCountry(current.country);
@@ -208,7 +245,7 @@ export function AddressFields({
     return list.map(city => ({ value: city, label: city, sub: ufCode ?? undefined }));
   }, [inBrazil, current.region, ufCode]);
 
-  function applyCep(match: SyntheticCepMatch, forceOverwrite: boolean) {
+  function applyCep(match: SyntheticCepMatch, forceOverwrite: boolean, formattedPostalCode?: string) {
     const hasConflict =
       !forceOverwrite &&
       Boolean(
@@ -218,12 +255,16 @@ export function AddressFields({
       );
 
     if (hasConflict) {
+      if (formattedPostalCode !== undefined && formattedPostalCode !== current.postalCode) {
+        update({ postalCode: formattedPostalCode });
+      }
       setPendingCep(match);
       setCepFeedback('');
       return;
     }
 
     setPendingCep(null);
+    setGeoNotice('');
     update({
       country: 'Brasil',
       postalCode: match.postalCode,
@@ -234,8 +275,9 @@ export function AddressFields({
     setCepFeedback(`CEP preenchido pela base local: ${match.street}, ${match.city}/${match.region}. Informe número e complemento.`);
   }
 
-  function handleCepLookup() {
-    const digits = current.postalCode.replace(/\D/g, '');
+  function handleCepLookup(explicitRaw?: string) {
+    const raw = explicitRaw ?? current.postalCode;
+    const digits = raw.replace(/\D/g, '');
     if (digits.length !== 8) {
       setPendingCep(null);
       setCepFeedback('Informe os 8 dígitos do CEP brasileiro para buscar, ou preencha o endereço manualmente.');
@@ -247,45 +289,52 @@ export function AddressFields({
       setCepFeedback('CEP não localizado na base local de ensaio. Você pode continuar preenchendo manualmente.');
       return;
     }
-    applyCep(found, false);
+    applyCep(found, false, formatBrazilCep(digits));
   }
 
   if (compactLocationOnly) {
     return (
-      <div className="fields grid addr-compact-grid">
-        <SearchableComboField
-          label="País"
-          name={emitNames ? 'country' : undefined}
-          value={current.country}
-          maxLength={80}
-          placeholder="Brasil"
-          autoComplete="country-name"
-          options={countryOptions}
-          onChange={nextCountry => update({ country: nextCountry })}
-        />
-        <SearchableComboField
-          label={regionLabel}
-          name={emitNames ? 'region' : undefined}
-          value={current.region}
-          maxLength={100}
-          placeholder={inBrazil ? 'Ex.: MG, SP, BA' : 'Estado, província ou região'}
-          autoComplete="address-level1"
-          options={stateOptions}
-          onChange={nextRegion => {
-            const resolved = inBrazil ? resolveBrazilUfCode(nextRegion) : null;
-            update({ region: resolved ?? nextRegion });
-          }}
-        />
-        <SearchableComboField
-          label="Cidade"
-          name={emitNames ? 'city' : undefined}
-          value={current.city}
-          maxLength={120}
-          placeholder={inBrazil && ufCode ? `Cidades de ${ufCode} ou digite` : 'Ex.: Belo Horizonte'}
-          autoComplete="address-level2"
-          options={cityOptions}
-          onChange={nextCity => update({ city: nextCity })}
-        />
+      <div className="stack">
+        <div className="fields grid addr-compact-grid">
+          <SearchableComboField
+            label="País"
+            name={emitNames ? 'country' : undefined}
+            value={current.country}
+            maxLength={80}
+            placeholder="Brasil"
+            autoComplete="country-name"
+            options={countryOptions}
+            onChange={handleCountryChange}
+          />
+          <SearchableComboField
+            label={regionLabel}
+            name={emitNames ? 'region' : undefined}
+            value={current.region}
+            maxLength={100}
+            placeholder={inBrazil ? 'Ex.: MG, SP, BA' : 'Estado, província ou região'}
+            autoComplete="address-level1"
+            options={stateOptions}
+            onChange={handleRegionChange}
+          />
+          <SearchableComboField
+            label="Cidade"
+            name={emitNames ? 'city' : undefined}
+            value={current.city}
+            maxLength={120}
+            placeholder={inBrazil && ufCode ? `Cidades de ${ufCode} ou digite` : 'Ex.: Belo Horizonte'}
+            autoComplete="address-level2"
+            options={cityOptions}
+            onChange={nextCity => {
+              setGeoNotice('');
+              update({ city: nextCity });
+            }}
+          />
+        </div>
+        {geoNotice && (
+          <small className="muted addr-cep-msg" role="status">
+            {geoNotice}
+          </small>
+        )}
       </div>
     );
   }
@@ -301,11 +350,7 @@ export function AddressFields({
           placeholder="Brasil"
           autoComplete="country-name"
           options={countryOptions}
-          onChange={nextCountry => {
-            setPendingCep(null);
-            setCepFeedback('');
-            update({ country: nextCountry });
-          }}
+          onChange={handleCountryChange}
         />
 
         <div className="addr-cep-field">
@@ -325,11 +370,26 @@ export function AddressFields({
                 const formatted = inBrazil && /^[\d-\s]*$/.test(raw) ? formatBrazilCep(raw) : raw;
                 setPendingCep(null);
                 setCepFeedback('');
+                if (inBrazil) {
+                  const digits = formatted.replace(/\D/g, '');
+                  if (digits.length === 8 && digits !== lastAutoCepRef.current) {
+                    lastAutoCepRef.current = digits;
+                    const found = lookupSyntheticCep(digits);
+                    if (found) {
+                      applyCep(found, false, formatted);
+                      return;
+                    }
+                    update({ postalCode: formatted });
+                    setCepFeedback('CEP não localizado na base local de ensaio. Você pode continuar preenchendo manualmente.');
+                    return;
+                  }
+                  if (digits.length < 8) lastAutoCepRef.current = '';
+                }
                 update({ postalCode: formatted });
               }}
             />
             {inBrazil && (
-              <button type="button" className="button small quiet" onClick={handleCepLookup}>
+              <button type="button" className="button small quiet" onClick={() => handleCepLookup()}>
                 Buscar CEP
               </button>
             )}
@@ -344,10 +404,7 @@ export function AddressFields({
           placeholder={inBrazil ? 'Selecione ou digite a UF (ex.: SP)' : 'Estado, província ou região'}
           autoComplete="address-level1"
           options={stateOptions}
-          onChange={nextRegion => {
-            const resolved = inBrazil ? resolveBrazilUfCode(nextRegion) : null;
-            update({ region: resolved ?? nextRegion });
-          }}
+          onChange={handleRegionChange}
         />
 
         <SearchableComboField
@@ -358,7 +415,10 @@ export function AddressFields({
           placeholder={inBrazil && ufCode ? `Digite ou escolha em ${ufCode}` : 'Cidade'}
           autoComplete="address-level2"
           options={cityOptions}
-          onChange={nextCity => update({ city: nextCity })}
+          onChange={nextCity => {
+            setGeoNotice('');
+            update({ city: nextCity });
+          }}
         />
 
         <label>
@@ -400,9 +460,9 @@ export function AddressFields({
         </div>
       </div>
 
-      {cepFeedback && (
+      {(cepFeedback || geoNotice) && (
         <small className="muted addr-cep-msg" role="status">
-          {cepFeedback}
+          {cepFeedback || geoNotice}
         </small>
       )}
 

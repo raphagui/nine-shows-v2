@@ -479,3 +479,56 @@ test('V97 R05 · notification.syncMock e notification.retryMock restritos a ADMI
     }
   }
 });
+
+test('V97 R07 · fila de pendentes financeiros com contagem exata e paginação real (sem corte silencioso)', async () => {
+  const admin = await login('admin');
+  await data(command(admin, 'context', { teamId: null }));
+  const seller = await login('vendedor');
+  const tag = randomUUID().slice(0, 6);
+
+  // Cria 3 shows confirmados sem responsabilidade financeira definida (UNASSIGNED)
+  const createdIds = [];
+  for (let i = 0; i < 3; i++) {
+    const c = await data(command(seller, 'deal.create', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      clientId: client.seller,
+      priceMode: 'INDIVIDUAL',
+      shows: [{
+        artistId: artist.nine,
+        title: `R07Pend ${tag}-${i}`,
+        venueId: venue.common,
+        commercialDate: `2027-11-0${i + 1}`,
+        clockTime: '21:00',
+        pricingComposition: 'FEE',
+        fee: '4000,00',
+      }],
+    }));
+    const d = await data(get('deals/' + c.id, seller));
+    const sid = d.shows[0].id;
+    createdIds.push(sid);
+    await data(command(seller, 'evidence.signal.record', {
+      context: workspace.nine,
+      dealId: d.id,
+      dealRevision: d.revision,
+      requestId: `r07-sig-${tag}-${i}`,
+      showIds: [sid],
+      amount: '1000,00',
+      paidAt: '2026-12-16',
+    }));
+  }
+
+  // Testa paginação com pendingLimit=2: contagem total >= 3 e página 1 != página 2
+  const page1 = await data(get('finance?pendingLimit=2&pendingPage=1', admin));
+  assert(page1.pendingResponsibilityTotal >= 3, 'R07: contagem total exata de pendentes >= 3');
+  assert.equal(page1.pendingResponsibility.length, 2, 'R07: página 1 respeita pendingLimit=2');
+  assert(page1.pendingResponsibilityPages >= 2, 'R07: calcula total real de páginas');
+
+  const page2 = await data(get('finance?pendingLimit=2&pendingPage=2', admin));
+  assert.equal(page2.pendingResponsibilityPage, 2);
+  assert(page2.pendingResponsibility.length >= 1, 'R07: página 2 retorna itens além do corte inicial');
+  assert(
+    !page2.pendingResponsibility.some(p => page1.pendingResponsibility.some(p1 => p1.id === p.id)),
+    'R07: páginas 1 e 2 não se repetem',
+  );
+});

@@ -9,10 +9,12 @@ export async function FinancePage({
   tx,
   session,
   record,
+  pendingPage,
 }: {
   tx: Prisma.TransactionClient;
   session: Session;
   record?: string;
+  pendingPage?: number;
 }) {
   if (record) {
     const detail = await getShowFinanceDetail(tx, session, record);
@@ -30,7 +32,7 @@ export async function FinancePage({
     return <FinanceDetail context={session.teamId} detail={detail} />;
   }
 
-  const list = await listFinanceShows(tx, session);
+  const list = await listFinanceShows(tx, session, { pendingPage });
   const teamFees = list.canAccessTeamFees ? await listTeamFees(tx, session) : null;
   return (
     <FinanceList
@@ -39,6 +41,9 @@ export async function FinancePage({
       canAccessTeamFees={list.canAccessTeamFees}
       hasEmptyRoleScope={list.hasEmptyRoleScope}
       pendingResponsibility={list.pendingResponsibility}
+      pendingResponsibilityTotal={list.pendingResponsibilityTotal}
+      pendingResponsibilityPage={list.pendingResponsibilityPage}
+      pendingResponsibilityPages={list.pendingResponsibilityPages}
       artists={list.artists}
       items={list.items}
       teamFees={teamFees}

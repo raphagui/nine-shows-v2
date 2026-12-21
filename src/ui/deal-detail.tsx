@@ -1002,7 +1002,9 @@ export function DealDetail({
       });
       return historical
         ? 'Fato tardio (sinal) preservado no histórico da negociação.'
-        : 'Sinal comercial informado e apresentação(ões) confirmada(s).';
+        : evShowIds.length === 1
+          ? 'Sinal comercial informado e apresentação confirmada.'
+          : 'Sinal comercial informado e apresentações confirmadas.';
     });
   }
 
