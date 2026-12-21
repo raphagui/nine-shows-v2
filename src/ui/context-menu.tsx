@@ -7,10 +7,12 @@ import { useEffect, useRef, type ReactNode } from 'react';
 export function ContextMenu({
   label = 'Mais ações',
   ariaLabel,
+  compact = false,
   children,
 }: {
   label?: string;
   ariaLabel?: string;
+  compact?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -48,9 +50,9 @@ export function ContextMenu({
   }
 
   return (
-    <details className="row-menu" ref={ref}>
-      <summary className="button small" aria-label={ariaLabel ?? label}>
-        {label}
+    <details className={compact ? 'row-menu row-menu-dots' : 'row-menu'} ref={ref}>
+      <summary className={compact ? 'row-dots-btn' : 'button small'} aria-label={ariaLabel ?? label}>
+        {compact ? '•••' : label}
       </summary>
       <div className="row-menu-panel" role="group" aria-label={ariaLabel ?? label} onClick={closeOnItemClick}>
         {children}

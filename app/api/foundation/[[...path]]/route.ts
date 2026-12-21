@@ -17,7 +17,7 @@ import {
   getDealContractWorkspace,
   listContractTemplates,
 } from '@/server/contracts';
-import { getProductionShowDetail, listProductionShows } from '@/server/production';
+import { getProductionShowDetail, listProductionShows, searchAuthorizedPeople } from '@/server/production';
 import {
   getArtistCareerRules,
   getOwnCommissionHistory,
@@ -107,6 +107,23 @@ export async function GET(req: NextRequest, context: Context) {
         const query = { q: sp.get('q') ?? '', teamId: sp.get('teamId') ?? '', owner: sp.get('owner') ?? '', page: Number(sp.get('page')) };
         if (sp.get('kind') === 'client') return json(await commercialPicker(tx, session, 'client', query));
         if (sp.get('kind') === 'venue') return json(await commercialPicker(tx, session, 'venue', query));
+        if (sp.get('kind') === 'person') {
+          const showIdParam = sp.get('showId') ?? undefined;
+          const artistIdParam = sp.get('artistId') ?? undefined;
+          const teamIdParam = sp.get('teamId') ?? undefined;
+          if (showIdParam && !id.safeParse(showIdParam).success) throw missing();
+          if (artistIdParam && !id.safeParse(artistIdParam).success) throw missing();
+          if (teamIdParam && !id.safeParse(teamIdParam).success) throw missing();
+          return json(
+            await searchAuthorizedPeople(tx, session, {
+              showId: showIdParam,
+              artistId: artistIdParam,
+              teamId: teamIdParam,
+              q: sp.get('q') ?? '',
+              limit: Number(sp.get('limit')) || 20,
+            }),
+          );
+        }
         throw missing();
       }
       if (area === 'form-options' && !record) return json(await listCommercialFormOptions(tx, session));

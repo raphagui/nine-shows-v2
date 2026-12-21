@@ -40,10 +40,13 @@ import {
 } from '@/domain/policy';
 import {
   computeEntryBalance,
+  directPaymentQuoteForEntry,
   hasPaymentDivergence,
+  isExternalDue,
   isNineOrgName,
   normalizeSearchText,
   resolveEntryPaymentDetails,
+  sumActivePayments,
   type EntryCalculationInput,
   type ProductionMode,
 } from '@/domain/production';
@@ -1477,7 +1480,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
         payments: e.payments.map(p => ({ amountCents: p.amountCents, divergence: p.divergence, voided: p.voidedAt !== null })),
       };
       const linked = e.receiverPerson ?? (!e.payeeNameFree ? e.person : null);
-      const paymentDetails = resolveEntryPaymentDetails({
+      const destSnapshot = {
         payeeIsNineOrg: e.payeeIsNineOrg,
         linkedPersonName: linked?.name ?? null,
         linkedPersonDestination: linked?.paymentDestination ?? null,
@@ -1489,19 +1492,45 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
         payeeNameSnapshot: e.payeeNameSnapshot,
         payeeDestinationSnapshot: e.payeeDestinationSnapshot,
         payeeDestinationTypeSnapshot: e.payeeDestinationTypeSnapshot,
-      });
+      };
+      const paymentDetails = resolveEntryPaymentDetails(destSnapshot);
       const bal = computeEntryBalance(calc);
+      const paidCents = sumActivePayments(calc.payments);
+      const activePays = e.payments.filter(p => p.voidedAt === null);
+      const canRemove = activePays.length === 0 && isExternalDue(calc) && e.funding !== 'REFUND';
+      const quote = directPaymentQuoteForEntry({ ...calc, ...destSnapshot });
       return {
         id: e.id,
         revision: e.revision,
         kind: e.kind,
         name: e.kind === 'TEAM' ? (e.person?.name ?? e.payeeNameFree ?? e.payeeNameSnapshot ?? 'Profissional') : e.description,
         description: e.description,
+        personId: e.personId,
+        receiverId: e.receiverPersonId,
+        payeeIsNineOrg: e.payeeIsNineOrg,
+        payeeNameFree: e.payeeNameFree,
+        note: e.note,
         amountCents: serializeBigInt(e.amountCents),
+        paidCents: paidCents.toString(),
         funding: e.funding,
         costCategory: e.costCategory,
         balanceCents: serializeBigInt(bal),
         hasDivergence: hasPaymentDivergence(calc),
+        canRemove,
+        directPaymentQuote: quote
+          ? {
+              amountCents: quote.amountCents.toString(),
+              recipientName: quote.recipientName,
+              destination: quote.destination,
+              destinationType: quote.destinationType,
+              serialized: JSON.stringify({
+                amountCents: quote.amountCents.toString(),
+                recipientName: quote.recipientName,
+                destination: quote.destination,
+                destinationType: quote.destinationType,
+              }),
+            }
+          : null,
         paymentDetails,
         proofDocument:
           e.proofDocument && (supervisor || e.proofDocument.ownerTeamId === operatingTeamId)
@@ -1654,7 +1683,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           }
         : null,
     })),
-    peopleOptions: canSettle ? peopleOptions : [],
+    peopleOptions: (canEdit || canSettle) ? peopleOptions : [],
     participatingTeams: participatingTeams.map(t => ({
       id: t.id,
       name: t.name,
@@ -1913,6 +1942,18 @@ export async function getArtistCareerRules(tx: Tx, session: Session, artistId: s
     },
   });
   if (!artist) return null;
+  const sharePersonIds = [...new Set(artist.careerRules.flatMap(r => parseCareerSharesJson(r.shares).map(s => s.personId)))];
+  const sharePeople = sharePersonIds.length
+    ? await tx.person.findMany({
+        where: {
+          id: { in: sharePersonIds },
+          inEnvironment: true,
+          ...(session.teamId ? { OR: [{ ownerTeamId: null }, { ownerTeamId: session.teamId }] } : {}),
+        },
+        select: { id: true, name: true, reference: true, paymentDestination: true, paymentDestinationType: true },
+      })
+    : [];
+  const sharePeopleMap = new Map(sharePeople.map(p => [p.id, p]));
   return {
     artistId: artist.id,
     artistName: artist.name,
@@ -1930,12 +1971,18 @@ export async function getArtistCareerRules(tx: Tx, session: Session, artistId: s
       defaultExternalFeeMode: r.defaultExternalFeeMode,
       defaultExternalFeeAmountCents: serializeBigInt(r.defaultExternalFeeAmountCents),
       defaultExternalFeePercentUnits: serializeBigInt(r.defaultExternalFeePercentUnits),
-      shares: parseCareerSharesJson(r.shares).map(s => ({
-        personId: s.personId,
-        name: s.name,
-        units: s.units.toString(),
-        percent: formatRateUnits(s.units),
-      })),
+      shares: parseCareerSharesJson(r.shares).map(s => {
+        const meta = sharePeopleMap.get(s.personId);
+        return {
+          personId: s.personId,
+          name: meta?.name ?? s.name,
+          reference: meta?.reference ?? null,
+          paymentDestination: meta?.paymentDestination ?? null,
+          paymentDestinationType: meta?.paymentDestinationType ?? null,
+          units: s.units.toString(),
+          percent: formatRateUnits(s.units),
+        };
+      }),
       reason: r.reason,
       createdByName: r.createdByPerson.name,
       createdAt: r.createdAt.toISOString(),

@@ -20,6 +20,7 @@ import {
   canEditShowFinance,
   canEditShowFinanceHandoff,
   canEditShowProduction,
+  canManageArtistCareerRule,
   canOpenShowFinance,
   canOpenShowFinanceHandoff,
   canOpenShowProduction,
@@ -46,7 +47,7 @@ import {
   type ProductionMode,
 } from '@/domain/production';
 import type { Session } from './access';
-import { participant } from './catalog';
+import { participant, named } from './catalog';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -165,26 +166,30 @@ function cleanDestination(
 // Isolamento multi-equipe para pessoas de produção (S32/G07):
 // Pessoas registradas contextualmente pertencem ao ownerTeamId; cadastros globais (ownerTeamId=null)
 // sem vínculo exclusivo com outra organização permanecem reutilizáveis.
-async function loadAuthorizedPeopleCatalog(tx: Tx, operatingTeamId: string): Promise<CatalogPersonCandidate[]> {
+function authorizedPersonWhere(operatingTeamId: string, organizationId: string): Prisma.PersonWhereInput {
+  return {
+    inEnvironment: true,
+    OR: [
+      { ownerTeamId: operatingTeamId },
+      {
+        ownerTeamId: null,
+        OR: [
+          { memberships: { none: {} } },
+          { memberships: { some: { team: { organizationId }, active: true } } },
+        ],
+      },
+    ],
+  };
+}
+
+async function loadAuthorizedPeopleCatalog(tx: Tx, operatingTeamId: string, take = 60): Promise<CatalogPersonCandidate[]> {
   const team = await tx.team.findUnique({
     where: { id: operatingTeamId },
     select: { id: true, organizationId: true },
   });
   if (!team) return [];
   return tx.person.findMany({
-    where: {
-      inEnvironment: true,
-      OR: [
-        { ownerTeamId: operatingTeamId },
-        {
-          ownerTeamId: null,
-          OR: [
-            { memberships: { none: {} } },
-            { memberships: { some: { team: { organizationId: team.organizationId }, active: true } } },
-          ],
-        },
-      ],
-    },
+    where: authorizedPersonWhere(operatingTeamId, team.organizationId),
     select: {
       id: true,
       name: true,
@@ -193,13 +198,121 @@ async function loadAuthorizedPeopleCatalog(tx: Tx, operatingTeamId: string): Pro
       paymentDestinationType: true,
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    take: 400,
+    take,
   });
 }
 
-async function findAuthorizedPerson(tx: Tx, operatingTeamId: string, personId: string) {
-  const catalog = await loadAuthorizedPeopleCatalog(tx, operatingTeamId);
-  return catalog.find(p => p.id === personId) ?? null;
+async function searchAuthorizedPeopleForTeam(
+  tx: Tx,
+  operatingTeamId: string,
+  q: string,
+  take = 20,
+): Promise<{ items: CatalogPersonCandidate[]; totalCount: number }> {
+  const team = await tx.team.findUnique({
+    where: { id: operatingTeamId },
+    select: { id: true, organizationId: true },
+  });
+  if (!team) return { items: [], totalCount: 0 };
+  const trimmed = q.trim().slice(0, 160);
+  const nameFilter = await named(tx, 'person', trimmed);
+  const where: Prisma.PersonWhereInput = {
+    AND: [authorizedPersonWhere(operatingTeamId, team.organizationId), nameFilter],
+  };
+  const [items, totalCount] = await Promise.all([
+    tx.person.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        reference: true,
+        paymentDestination: true,
+        paymentDestinationType: true,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      take: Math.max(1, Math.min(50, take)),
+    }),
+    tx.person.count({ where }),
+  ]);
+  return { items, totalCount };
+}
+
+export async function searchAuthorizedPeople(
+  tx: Tx,
+  session: Session,
+  opts: { showId?: string; artistId?: string; teamId?: string; q?: string; limit?: number },
+): Promise<{ items: CatalogPersonCandidate[]; totalCount: number }> {
+  if (!session.identity.active) throw forbidden();
+  const limit = Math.max(1, Math.min(50, Number(opts.limit) || 20));
+  const q = (opts.q ?? '').trim().slice(0, 160);
+
+  if (opts.showId) {
+    const show = await loadShowForProduction(tx, opts.showId);
+    if (!show) throw missing();
+    const today = todaySaoPaulo();
+    const authShow = toProductionAuthShow(show, today);
+    const ownedCosts = new Set(show.productionEntries.map(e => e.ownerTeamId));
+    const canProd = canOpenShowProduction(session.identity, session.teamId, authShow) && !isArtistOnlyProductionView(session.identity, session.teamId, authShow);
+    const canFin = canOpenShowFinance(session.identity, session.teamId, authShow, ownedCosts) || canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
+    if (!canProd && !canFin) throw forbidden();
+    const operatingTeamId = resolveOperatingTeamId(session, show);
+    return searchAuthorizedPeopleForTeam(tx, operatingTeamId, q, limit);
+  }
+
+  if (opts.artistId) {
+    if (!canManageArtistCareerRule(session.identity, session.teamId, opts.artistId)) {
+      throw forbidden();
+    }
+    const nameFilter = await named(tx, 'person', q);
+    const baseWhere: Prisma.PersonWhereInput = session.teamId
+      ? authorizedPersonWhere(
+          session.teamId,
+          (await tx.team.findUnique({ where: { id: session.teamId }, select: { organizationId: true } }))?.organizationId ?? '',
+        )
+      : { inEnvironment: true };
+    const where: Prisma.PersonWhereInput = { AND: [baseWhere, nameFilter] };
+    const [items, totalCount] = await Promise.all([
+      tx.person.findMany({
+        where,
+        select: { id: true, name: true, reference: true, paymentDestination: true, paymentDestinationType: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        take: limit,
+      }),
+      tx.person.count({ where }),
+    ]);
+    return { items, totalCount };
+  }
+
+  const targetTeamId = opts.teamId || session.teamId || (session.identity.nineAdmin ? session.teams.find(t => t.organization.name === 'Nine')?.id : null);
+  if (!targetTeamId) throw forbidden();
+  if (!session.identity.nineAdmin && !session.teams.some(t => t.id === targetTeamId)) throw forbidden();
+  if (
+    !canAct(session.identity, session.teamId, 'production.read') &&
+    !canAct(session.identity, session.teamId, 'finance.read') &&
+    !session.identity.nineAdmin
+  ) {
+    throw forbidden();
+  }
+  return searchAuthorizedPeopleForTeam(tx, targetTeamId, q, limit);
+}
+
+async function findAuthorizedPerson(tx: Tx, operatingTeamId: string, personId: string): Promise<CatalogPersonCandidate | null> {
+  const team = await tx.team.findUnique({
+    where: { id: operatingTeamId },
+    select: { id: true, organizationId: true },
+  });
+  if (!team) return null;
+  return tx.person.findFirst({
+    where: {
+      AND: [{ id: personId }, authorizedPersonWhere(operatingTeamId, team.organizationId)],
+    },
+    select: {
+      id: true,
+      name: true,
+      reference: true,
+      paymentDestination: true,
+      paymentDestinationType: true,
+    },
+  });
 }
 
 async function loadShowForProduction(tx: Tx, showId: string) {
@@ -1375,12 +1488,10 @@ export async function saveProductionEntry(
       (nextCostCategory !== 'EXTERNAL_CLIENT' || (existing && existing.costCategory !== 'EXTERNAL_CLIENT'))) {
     await protectClosedResult(tx, show.id, operatingTeamId);
   }
-  const catalog = await loadAuthorizedPeopleCatalog(tx, operatingTeamId);
-  const catalogMap = new Map(catalog.map(p => [p.id, p]));
-
   // --- Fase de validação pura (ZERO gravações antes de todas as regras passarem!) ---
   const personIdInput = cmd.personId ?? null;
-  if (personIdInput && !catalogMap.has(personIdInput)) {
+  const matchedPerson = personIdInput ? await findAuthorizedPerson(tx, operatingTeamId, personIdInput) : null;
+  if (personIdInput && !matchedPerson) {
     throw new Problem(404, 'Selecione um profissional disponível no cadastro deste ambiente.');
   }
   if (kind === 'TEAM' && cmd.receiverIsNineOrg && !cmd.otherReceiver) {
@@ -1395,7 +1506,8 @@ export async function saveProductionEntry(
     if (personQuery && (cmd.createPerson === true || cmd.confirmNewPerson === true)) {
       if (personQuery.length > 100) throw new Problem(422, 'O nome deve ter até 100 caracteres.');
       if (isNineOrgName(personQuery)) throw new Problem(422, 'Selecione a pessoa que participou da equipe.');
-      const found = searchCatalogPeople(catalog, personQuery);
+      const searched = await searchAuthorizedPeopleForTeam(tx, operatingTeamId, personQuery, 20);
+      const found = searchCatalogPeople(searched.items, personQuery);
       if (found.ordered.length > 0 && cmd.confirmNewPerson !== true) {
         throw new Problem(
           422,
@@ -1416,12 +1528,15 @@ export async function saveProductionEntry(
   let receiverIdInput = otherUnchecked ? null : (cmd.receiverId ?? null);
   const receiverIsNineOrg = otherUnchecked ? false : Boolean(cmd.receiverIsNineOrg);
   if (receiverIsNineOrg) receiverIdInput = null;
-  if (receiverIdInput && !catalogMap.has(receiverIdInput)) {
+  const matchedReceiver = receiverIdInput
+    ? (receiverIdInput === personIdInput ? matchedPerson : await findAuthorizedPerson(tx, operatingTeamId, receiverIdInput))
+    : null;
+  if (receiverIdInput && !matchedReceiver) {
     throw new Problem(404, 'Selecione um destinatário disponível neste ambiente.');
   }
 
   const receiverQuery = cmd.receiverQuery === undefined ? null : (cmd.receiverQuery ?? '').trim();
-  if (kind === 'EXPENSE' && receiverIdInput && receiverQuery && catalogMap.get(receiverIdInput)?.name !== receiverQuery) {
+  if (kind === 'EXPENSE' && receiverIdInput && receiverQuery && matchedReceiver?.name !== receiverQuery) {
     receiverIdInput = null;
   }
 
@@ -1464,7 +1579,9 @@ export async function saveProductionEntry(
   const linkedTargetId = receiverIsNineOrg
     ? null
     : receiverIdInput || (kind === 'TEAM' && !otherExplicit && !payeeNameFree ? personIdInput : null);
-  const linkedTarget = linkedTargetId ? catalogMap.get(linkedTargetId) ?? null : null;
+  const linkedTarget = linkedTargetId
+    ? (linkedTargetId === receiverIdInput ? matchedReceiver : linkedTargetId === personIdInput ? matchedPerson : null)
+    : null;
 
   let pendingPixUpdate: { personId: string; personName: string; destination: string | null; destinationType: PaymentDestinationType | null } | null = null;
   let destinationOverride = false;
@@ -1512,8 +1629,8 @@ export async function saveProductionEntry(
       : pendingNewReceiver
         ? pendingNewReceiver.name
         : receiverIdInput
-          ? catalogMap.get(receiverIdInput)?.name ?? ''
-          : payeeNameFree || (pendingNewPerson ? pendingNewPerson.name : (personIdInput ? catalogMap.get(personIdInput)?.name ?? '' : ''));
+          ? matchedReceiver?.name ?? ''
+          : payeeNameFree || (pendingNewPerson ? pendingNewPerson.name : (personIdInput ? matchedPerson?.name ?? '' : ''));
     if (
       nextPayeeName !== oldDetails.recipientName ||
       (personIdInput ?? null) !== (existing.personId ?? null) ||
@@ -1605,7 +1722,7 @@ export async function saveProductionEntry(
     payeeDestSnapshot = pendingNewReceiver.destination;
     payeeDestTypeSnapshot = pendingNewReceiver.destinationType;
   } else if (resolvedReceiverId) {
-    const rec = catalogMap.get(resolvedReceiverId);
+    const rec = matchedReceiver;
     payeeNameSnapshot = rec?.name ?? null;
     payeeDestSnapshot = destinationOverride
       ? destinationValue
@@ -1622,7 +1739,7 @@ export async function saveProductionEntry(
     payeeDestSnapshot = pendingNewPerson.destination;
     payeeDestTypeSnapshot = pendingNewPerson.destinationType;
   } else if (resolvedPersonId) {
-    const per = catalogMap.get(resolvedPersonId);
+    const per = matchedPerson;
     payeeNameSnapshot = per?.name ?? null;
     payeeDestSnapshot = destinationOverride
       ? destinationValue
@@ -1642,7 +1759,7 @@ export async function saveProductionEntry(
 
   const displayLabel =
     kind === 'TEAM'
-      ? pendingNewPerson?.name ?? (resolvedPersonId ? catalogMap.get(resolvedPersonId)?.name : null) ?? resolvedPayeeFree ?? 'Profissional'
+      ? pendingNewPerson?.name ?? (resolvedPersonId ? matchedPerson?.name : null) ?? resolvedPayeeFree ?? 'Profissional'
       : description || 'Despesa';
 
   if (existing) {
