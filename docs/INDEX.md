@@ -6,6 +6,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 |---|---|
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
+| [V97 — revisão independente e missão focal pré-piloto](https://github.com/raphagui/nine-shows-v2/blob/8447b060ff88d3f6b0f657e1455c64274609532b/reviews/E7_5_V97_UX_CONSOLIDATION_REVIEW.md) | Branch feature/e7-v96-ux-consolidation; achados, prova independente, critérios de saída e piloto pré-E8, sem execução ou publicação autorizada |
 | [Revisita transversal PF](../reviews/PRODUCT_RECONCILIATION_PF.md) | Reafirmação humana Fee/comissão no fluxo comum, fontes de aceites/rejeições, origem da trava P03, reconciliação D01–D09 e proposta técnica focal; não homologação ou portão final E5 |
 | [PRODUCT_MASTER](PRODUCT_MASTER.md) | Índice modular dos fundamentos em descoberta; §9 no módulo MACRO |
 | [DECISIONS](DECISIONS.md) | Índice modular D01–D09, aceites/rejeições, RF e complementos |
