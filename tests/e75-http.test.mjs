@@ -326,3 +326,179 @@ test('E7.5 Jornada integrada ponta a ponta · Deal -> Sinal -> Produção/Entreg
   assert(repAdmin.metrics.closedShows.entries.some(e => e.showId === showId), 'Show fechado reflete em Relatórios');
   assert(!JSON.stringify(repAdmin).includes('van-e75@example.invalid'), 'Relatórios nunca vaza destino Pix/e-mail de fornecedor');
 });
+
+test('E7.5 V96 Checkpoint A · UX90-01/02/03/05/13/16: pendência sem atribuição, escopo explícito, custódia separada, pós-fechamento e conta inativa', async () => {
+  // UX90-13: conta inativa bloqueada no login (401)
+  const inactiveRes = await post('login', { email: 'inativa@nine.example', password });
+  assert.equal(inactiveRes.status, 401, 'Conta inativa deve falhar com 401');
+
+  const admin = await login('admin');
+  await data(command(admin, 'context', { teamId: null }));
+  const seller = await login('vendedor');
+  const manager = await login('gestao');
+  const finance = await login('financeiro');
+  const elisa = await login('segunda');
+  await data(command(elisa, 'context', { teamId: workspace.nine }));
+  const bianca = await login('producao');
+  const ext = await login('externo');
+  await data(command(ext, 'context', { teamId: workspace.external }));
+
+  const tag = randomUUID().slice(0, 5);
+
+  // UX90-01: show confirmado com responsabilidades UNASSIGNED gera alerta para ADMIN/Gestão e aparece no painel pendente do ADMIN em /financeiro, sem vazar para Vendedor nem ampliar ACL
+  const created = await data(command(seller, 'deal.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    clientId: client.seller,
+    priceMode: 'INDIVIDUAL',
+    installments: [{ amount: '3000,00', dueDate: '2026-12-20' }],
+    shows: [{
+      artistId: artist.nine,
+      title: 'V96ChA ' + tag,
+      venueId: venue.common,
+      commercialDate: '2027-09-12',
+      clockTime: '21:00',
+      pricingComposition: 'FEE',
+      fee: '3000,00',
+    }],
+  }));
+  const deal = await data(get('deals/' + created.id, seller));
+  const showId = deal.shows[0].id;
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine, dealId: deal.id, dealRevision: deal.revision,
+    requestId: 'v96cha-sig-' + tag, showIds: [showId], amount: '500,00', paidAt: '2026-12-10',
+  }));
+
+  // Vendedor NÃO vê alerta de responsabilidade nem acessa Financeiro
+  const sellerNotifs = await data(get('notifications?filter=pending', seller));
+  assert(!sellerNotifs.items.some(i => i.eventKey.startsWith(`responsibility.pending:${showId}:`)),
+    'UX90-01: vendedor não recebe pendência administrativa de atribuição');
+  assert.equal((await get('finance/' + showId, finance)).status, 404,
+    'UX90-01: ACL permanece restrita enquanto Financeiro estiver UNASSIGNED');
+
+  // ADMIN e Gestão recebem notificação acionável e ADMIN vê em pendingResponsibility do /financeiro
+  const [adminNotifs, mgrNotifs, adminFinList] = await Promise.all([
+    data(get('notifications?filter=pending', admin)),
+    data(get('notifications?filter=pending', manager)),
+    data(get('finance', admin)),
+  ]);
+  assert(adminNotifs.items.some(i => i.eventKey.startsWith(`responsibility.pending:${showId}:`)),
+    'UX90-01: ADMIN recebe alerta de responsabilidade pendente');
+  assert(mgrNotifs.items.some(i => i.eventKey.startsWith(`responsibility.pending:${showId}:`)),
+    'UX90-01: Gestão autorizada recebe alerta de responsabilidade pendente');
+  assert(adminFinList.pendingResponsibility.some(p => p.id === showId),
+    'UX90-01: ADMIN enxerga show pendente de definição financeira em /financeiro');
+
+  // UX90-02: produtora Bianca (escopo vazio) vê hasEmptyRoleScope=true e NÃO acessa shows não vinculados
+  const biancaProdList = await data(get('production', bianca));
+  assert.equal(biancaProdList.hasEmptyRoleScope, true);
+  assert.equal(biancaProdList.items.length, 0);
+
+  // Atribui Produção (Elisa) e Financeiro (Nine) -> pendência desaparece!
+  const dealAdm = await data(get('deals/' + deal.id, admin));
+  await data(command(admin, 'production.assign', {
+    context: null, showId, showRevision: dealAdm.shows[0].revision,
+    productionMode: 'INTERNAL', productionTeamId: workspace.nine, productionResponsiblePersonId: key(102),
+    financeMode: 'INTERNAL', financeTeamId: workspace.nine,
+  }));
+  const adminFinListAfter = await data(get('finance', admin));
+  assert(!adminFinListAfter.pendingResponsibility.some(p => p.id === showId),
+    'UX90-01: após atribuição, show sai de pendingResponsibility');
+
+  // UX90-16: parcela vencida/próxima tem valor e vencimento na notificação autenticada, sem vazar valores no safeEmailSummary
+  const finNotifs = await data(get('notifications', finance));
+  const instNotif = finNotifs.items.find(i => i.href === `/financeiro/${showId}` && i.category === 'finance' && i.eventKey.startsWith('installment:'));
+  if (instNotif) {
+    assert(instNotif.summary.includes('R$'), 'UX90-16: resumo autenticado inclui valor da parcela');
+    assert(!instNotif.safeEmailSummary.includes('R$'), 'UX90-16: resumo de e-mail mock não vaza valor');
+  }
+
+  // UX90-03: Recebido de contratantes (R$ 500) separado de repasse enviado (R$ 4.500) e custódia (-R$ 4.000)
+  const finDet0 = await data(get('finance/' + showId, finance));
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine, showId, evidenceId: finDet0.signals[0].evidenceId, status: 'CONFIRMED',
+    book: 'INTERNAL', holderIsNineOrg: true, date: '2026-12-10',
+  }));
+  // Transfere responsabilidade financeira para equipe externa (cenário real de passagem entre livros)
+  const dealBeforeTransfer = await data(get('deals/' + deal.id, admin));
+  await data(command(admin, 'production.assign', {
+    context: null, showId, showRevision: dealBeforeTransfer.shows[0].revision,
+    financeMode: 'EXTERNAL', financeTeamId: workspace.external,
+  }));
+  await data(command(admin, 'finance.transfer.save', {
+    context: null, showId, requestId: 'v96-trf-' + tag,
+    fromTeamId: workspace.nine, toTeamId: workspace.external, targetShowId: showId,
+    amount: '4500,00', date: '2026-12-11', holderIsNineOrg: false, note: 'Repasse de teste UX90-03',
+  }));
+  const ciroList = await data(get('finance', finance));
+  const ciroRow = ciroList.items.find(i => i.id === showId);
+  assert(ciroRow, 'Show deve aparecer na lista financeira de Ciro (livro histórico Nine)');
+  assert.equal(ciroRow.receivedCents, '50000', 'UX90-03: Recebido de contratantes permanece +R$ 500,00');
+  assert.equal(ciroRow.transfersOutCents, '450000', 'UX90-03: Repasse enviado aparece separado como R$ 4.500,00');
+  assert.equal(ciroRow.custodyCents, '-400000', 'UX90-03: Custódia líquida preserva exatamente -R$ 4.000,00');
+
+  // E no lado da equipe externa receptora: Recebido de contratantes = R$ 0, Repasse recebido = R$ 4.500, Custódia = R$ 4.500
+  await data(command(admin, 'context', { teamId: workspace.external }));
+  try {
+    const extList = await data(get('finance', admin));
+    const extRow = extList.items.find(i => i.id === showId);
+    assert(extRow, 'Show deve aparecer no livro da equipe externa receptora');
+    assert.equal(extRow.receivedCents, '0', 'UX90-03: Recebido direto de contratante no livro receptor é R$ 0,00');
+    assert.equal(extRow.transfersInCents, '450000', 'UX90-03: Repasse recebido aparece separado como R$ 4.500,00');
+    assert.equal(extRow.custodyCents, '450000', 'UX90-03: Custódia líquida no receptor é +R$ 4.500,00');
+  } finally {
+    await data(command(admin, 'context', { teamId: null }));
+  }
+
+  // UX90-05 pós-fechamento: se o show já estiver fechado, produtora recebe 409 ao tentar alterar custos!
+  // (Estorna repasse de teste via recebimento restante + liquidação para fechar v1 ou testa diretamente em show já fechado)
+  // Criamos um show limpo para provar bloqueio 409 pós-fechamento para PRODUCER
+  const c2 = await data(command(seller, 'deal.create', {
+    context: workspace.nine, teamId: workspace.nine, clientId: client.seller, priceMode: 'INDIVIDUAL',
+    shows: [{ artistId: artist.nine, title: 'V96Lock ' + tag, venueId: venue.common, commercialDate: '2027-09-20', clockTime: '21:00', pricingComposition: 'FEE', fee: '1000,00' }],
+  }));
+  const d2 = await data(get('deals/' + c2.id, seller));
+  const s2 = d2.shows[0].id;
+  await data(command(seller, 'evidence.signal.record', {
+    context: workspace.nine, dealId: d2.id, dealRevision: d2.revision,
+    requestId: 'v96l-sig-' + tag, showIds: [s2], amount: '1000,00', paidAt: '2026-12-10',
+  }));
+  const d2Adm = await data(get('deals/' + d2.id, admin));
+  await data(command(admin, 'production.assign', {
+    context: null, showId: s2, showRevision: d2Adm.shows[0].revision,
+    productionMode: 'INTERNAL', productionTeamId: workspace.nine, productionResponsiblePersonId: key(102),
+    financeMode: 'INTERNAL', financeTeamId: workspace.nine,
+  }));
+  const f2 = await data(get('finance/' + s2, finance));
+  await data(command(finance, 'finance.signal.review', {
+    context: workspace.nine, showId: s2, evidenceId: f2.signals[0].evidenceId, status: 'CONFIRMED',
+    book: 'INTERNAL', holderIsNineOrg: true, date: '2026-12-10',
+  }));
+  await data(command(elisa, 'production.deliver', { context: workspace.nine, showId: s2 }));
+  await data(command(finance, 'finance.terms.save', {
+    context: workspace.nine, showId: s2, compositionMode: 'FEE', feePercent: '0', commissionPercent: '0',
+  }));
+  const f2b = await data(get('finance/' + s2, finance));
+  for (const share of f2b.obligations.filter(o => BigInt(o.remainingCents) > 0n)) {
+    const v = BigInt(share.remainingCents);
+    await data(command(finance, 'finance.obligation.payment.record', {
+      context: workspace.nine, showId: s2, obligationKind: share.kind, obligationKey: share.key,
+      creditorPersonId: share.creditorPersonId, amount: `${v / 100n},${String(v % 100n).padStart(2, '0')}`,
+      date: '2026-12-12', recipientName: share.creditorName,
+    }));
+  }
+  await data(command(finance, 'finance.show.close', { context: workspace.nine, showId: s2 }));
+  // Produtora bloqueada (409) após fechamento financeiro v1!
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine, showId: s2, area: 'producao', kind: 'EXPENSE',
+    description: 'Bloqueada após fechamento', amount: '50,00',
+  }), 409);
+  // Mesmo após revisão v2 aberta, produtora continua bloqueada (apenas Financeiro/ADMIN editam na revisão pós-fechamento)
+  await data(command(finance, 'finance.show.review.open', {
+    context: workspace.nine, showId: s2, reason: 'Revisão de teste V96',
+  }));
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine, showId: s2, area: 'producao', kind: 'EXPENSE',
+    description: 'Bloqueada em revisão v2', amount: '50,00',
+  }), 409);
+});

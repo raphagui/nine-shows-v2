@@ -21,6 +21,9 @@ export type FinanceListShowItem = {
   scope: string;
   grossCents: string | null;
   receivedCents: string;
+  custodyCents?: string;
+  transfersInCents?: string;
+  transfersOutCents?: string;
   toPayCents: string | null;
   resultCents: string | null;
   negativeResult: boolean;
@@ -74,10 +77,24 @@ export type FinanceListProps = {
     contractedCents: string;
     contractedIncomplete: boolean;
     receivedCents: string;
+    transfersInCents?: string;
+    transfersOutCents?: string;
+    custodyCents?: string;
     remainingToReceiveCents: string;
     toPayCents: string;
   };
   canAccessTeamFees: boolean;
+  hasEmptyRoleScope?: boolean;
+  pendingResponsibility?: Array<{
+    id: string;
+    dealId: string;
+    artistName: string;
+    title: string;
+    commercialDate: string | null;
+    city: string | null;
+    region: string | null;
+    productionPending: boolean;
+  }>;
   artists: Array<{ id: string; name: string }>;
   items: FinanceListShowItem[];
   teamFees: {
@@ -109,6 +126,8 @@ export function FinanceList({
   context,
   metrics,
   canAccessTeamFees,
+  hasEmptyRoleScope = false,
+  pendingResponsibility = [],
   artists,
   items,
   teamFees,
@@ -204,12 +223,26 @@ export function FinanceList({
         <div className="fin-metric">
           <small>Valor contratado</small>
           <strong>{formatMoney(metrics.contractedCents)}</strong>
-          {metrics.contractedIncomplete && <span className="fin-metric-sub">Parcial (há valores a definir)</span>}
+          <span className="fin-metric-sub">
+            {metrics.contractedIncomplete ? 'Parcial (há valores a definir)' : 'Shows confirmados no escopo'}
+          </span>
         </div>
         <div className="fin-metric">
-          <small>Recebido</small>
+          <small>
+            {(metrics.transfersInCents && metrics.transfersInCents !== '0') || (metrics.transfersOutCents && metrics.transfersOutCents !== '0')
+              ? 'Recebido de contratantes'
+              : 'Recebido'}
+          </small>
           <strong>{formatMoney(metrics.receivedCents)}</strong>
-          <span className="fin-metric-sub">Após devoluções e repasses</span>
+          {(metrics.transfersInCents && metrics.transfersInCents !== '0') || (metrics.transfersOutCents && metrics.transfersOutCents !== '0') ? (
+            <span className="fin-metric-sub">
+              {metrics.transfersInCents && metrics.transfersInCents !== '0' ? `Repasses recebidos: ${formatMoney(metrics.transfersInCents)} · ` : ''}
+              {metrics.transfersOutCents && metrics.transfersOutCents !== '0' ? `Repasses enviados: ${formatMoney(metrics.transfersOutCents)} · ` : ''}
+              Custódia líquida: <strong>{formatMoney(metrics.custodyCents ?? metrics.receivedCents)}</strong>
+            </span>
+          ) : (
+            <span className="fin-metric-sub">Depósitos conferidos</span>
+          )}
         </div>
         <div className="fin-metric">
           <small>Falta receber</small>
@@ -222,6 +255,36 @@ export function FinanceList({
           <span className="fin-metric-sub">Custos, taxas e carreira</span>
         </div>
       </section>
+
+      {pendingResponsibility.length > 0 && (
+        <section className="panel inset stack" aria-label="Shows confirmados aguardando responsabilidade financeira">
+          <div className="section-head">
+            <div>
+              <h2>Aguardando definição financeira ({pendingResponsibility.length})</h2>
+              <p className="muted">
+                Estes shows já foram confirmados no Comercial, mas o responsável financeiro está &ldquo;A definir&rdquo;. Defina a equipe responsável para liberar conferência de sinal e fechamento.
+              </p>
+            </div>
+          </div>
+          <div className="stack">
+            {pendingResponsibility.map(row => (
+              <div key={row.id} className="sub-card setting-row">
+                <div>
+                  <strong>{row.artistName} · {row.title}</strong>
+                  <small className="muted">
+                    {formatDateBr(row.commercialDate)}
+                    {row.city ? ` · ${row.city}${row.region ? '/' + row.region : ''}` : ''}
+                    {row.productionPending ? ' · Produção e Financeiro a definir' : ' · Financeiro a definir'}
+                  </small>
+                </div>
+                <Link href={`/producao/${row.id}`} prefetch={false} className="button primary small">
+                  Definir responsabilidade ›
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {feedback && (
         <p className={`notice ${feedback.kind === 'ok' ? 'success' : 'error'}`} role="status">
@@ -339,6 +402,11 @@ export function FinanceList({
                   </div>
                 </Link>
               ))
+            ) : hasEmptyRoleScope ? (
+              <div className="empty">
+                <p><strong>Nenhum artista vinculado à sua função Financeiro neste ambiente.</strong></p>
+                <p className="muted">Sua conta possui o papel Financeiro ativo, mas o acesso operacional depende da vinculação dos artistas correspondentes. Peça ao administrador para configurar os artistas em Pessoas e vínculos.</p>
+              </div>
             ) : (
               <p className="empty">Nenhuma apresentação confirmada encontrada para os filtros atuais.</p>
             )}

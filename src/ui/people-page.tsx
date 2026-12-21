@@ -29,14 +29,30 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
   if (!record) {
     const result = await readers.people.list(tx, session, q, page);
     const rows = result.slice(0, 50);
+    const emptyScopePeople = rows.filter(
+      p => p.account?.active && !p.account.nineAdmin && p.memberships.some(m => m._count.artists === 0),
+    );
     return <>
-      <Heading title="Pessoas e vínculos" detail="Cadastre a pessoa uma vez e defina seu acesso por equipe." category="Gestão">
+      <Heading title="Pessoas e vínculos" detail="Cadastre a pessoa uma vez e defina seu acesso por equipe." category="Administração">
         <AddLink href="/pessoas/novo">Nova pessoa</AddLink>
       </Heading>
+      {emptyScopePeople.length > 0 && (
+        <div className="notice warn" role="status">
+          <strong>Vínculos ativos sem artistas selecionados ({emptyScopePeople.length}):</strong>{' '}
+          {emptyScopePeople.map(p => p.name).join(', ')}. Abra o cadastro para selecionar os artistas correspondentes à função.
+        </div>
+      )}
       <Search href="/pessoas" endpoint="people" label="Buscar pessoa, equipe ou artista" value={q} />
       <section className="panel listing" aria-label="Pessoas cadastradas">
         {rows.length > 0 && <div className="list-heading"><h2>Pessoas</h2><p className="muted">{rows.length} {rows.length === 1 ? 'cadastro exibido' : 'cadastros exibidos'}</p></div>}
-        {rows.length ? rows.map(person => <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={person.reference} badge={personStatus(person.account, person.memberships.length > 0)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />)
+        {rows.length ? rows.map(person => {
+          const emptyRoles = person.memberships.filter(m => m._count.artists === 0).map(m => `${roleLabels[m.role]} (${m.team.name})`);
+          const subParts = [
+            person.reference,
+            emptyRoles.length ? `Sem artistas vinculados em: ${emptyRoles.join(', ')}` : null,
+          ].filter(Boolean);
+          return <Row key={person.id} href={'/pessoas/' + person.id} name={person.name} sub={subParts.join(' · ') || null} badge={personStatus(person.account, person.memberships.length > 0)} teams={[...new Set(person.memberships.map(link => link.team.name))]} />;
+        })
           : <Empty>Nenhuma pessoa encontrada.</Empty>}
       </section>
       <CatalogPages href="/pessoas" query={q} page={page} more={result.length > 50} />
@@ -60,9 +76,13 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
   const selected = teams.find(item => item.id === team) ?? teams[0];
   const selectedRole = role ?? 'SELLER';
   const options = selected ? await artistOptions(tx, session, person.id) : [];
+  const activeRoleLabels = person.account?.nineAdmin
+    ? ['ADMIN Nine']
+    : [...new Set(person.memberships.filter(m => m.active).map(m => roleLabels[m.role]))];
+  const personCategory = activeRoleLabels.length ? activeRoleLabels.join(' · ') : 'Cadastro de pessoa';
   return <>
     <Back href="/pessoas">Pessoas</Back>
-    <Heading title={person.name} detail={person.reference ?? undefined} category="Gestão">
+    <Heading title={person.name} detail={person.reference ?? undefined} category={personCategory}>
       {!editing && <AddLink href={link + '?editar=1'}>Editar cadastro</AddLink>}
     </Heading>
     <div className="stack">
@@ -85,12 +105,26 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
         </ActionForm>}
       </Panel>
       <Panel title="Vínculos">
-        {person.memberships.length ? person.memberships.map(item => <div className="setting-row" key={item.teamId + item.role}>
-          <div><strong>{roleLabels[item.role]}</strong><small>{item.team.name} · {item.active ? 'Ativo' : 'Inativo'}</small></div>
-          <a className="button" href={link + '?equipe=' + item.teamId + '&funcao=' + item.role + '#vinculo'}>Editar vínculo</a>
-        </div>) : <Empty>Nenhum vínculo neste ambiente.</Empty>}
+        {person.memberships.length ? person.memberships.map(item => {
+          const artistNames = item.artists.map(a => a.teamArtist.artist.name);
+          const noScope = item.active && artistNames.length === 0;
+          return <div className="setting-row" key={item.teamId + item.role}>
+            <div>
+              <div className="row-actions" style={{ gap: 8 }}>
+                <strong>{roleLabels[item.role]}</strong>
+                {noScope && <span className="pill warn">Sem artistas vinculados</span>}
+              </div>
+              <small>
+                {item.team.name} · {item.active ? 'Ativo' : 'Inativo'}
+                {artistNames.length > 0 ? ` · Artistas: ${artistNames.join(', ')}` : ' · Nenhum artista vinculado'}
+              </small>
+            </div>
+            <a className="button" href={link + '?equipe=' + item.teamId + '&funcao=' + item.role + '#vinculo'}>Editar vínculo</a>
+          </div>;
+        }) : <Empty>Nenhum vínculo neste ambiente.</Empty>}
         {selected && <MembershipForm teams={teams} initialTeam={selected.id} initialRole={selectedRole}
-          memberships={person.memberships} options={options} personId={person.id} context={session.teamId} link={link} />}
+          memberships={person.memberships} options={options} personId={person.id} context={session.teamId} link={link}
+          accountActive={person.account?.active ?? null} />}
       </Panel>
     </div>
   </>;

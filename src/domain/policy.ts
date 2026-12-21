@@ -363,12 +363,16 @@ export function canEditShowProduction(
   show: ProductionShowAuthSubject,
   hasTeamDelivery: boolean,
 ): boolean {
+  void hasTeamDelivery;
   if (!identity.active || !show.confirmed || !isProductionOpenPhase(show.phase)) return false;
   if (identity.nineAdmin) {
     if (teamId === null) return true;
     return isShowInTeamScope(show, teamId);
   }
-  if (!teamId || hasTeamDelivery) return false;
+  // UX90-05 / V96 A.4: produtor responsável autorizado pode complementar ou corrigir lançamentos
+  // ainda não pagos após a entrega original (snapshot da entrega permanece imutável; pós-fechamento
+  // continua protegido no servidor por assertShowFinanceNotClosed).
+  if (!teamId) return false;
   const producerArtists = artistsForAction(identity, teamId, 'production.operate');
   return (
     producerArtists.includes(show.artistId) &&

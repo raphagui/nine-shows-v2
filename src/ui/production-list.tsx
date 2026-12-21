@@ -55,6 +55,8 @@ type Props = {
   available: Availability[];
   summary: { total: number; inProduction: number; delivered: number };
   artists: Array<{ id: string; name: string }>;
+  hasEmptyRoleScope?: boolean;
+  pendingAssignmentCount?: number;
   items: ProductionListItem[];
 };
 
@@ -92,7 +94,7 @@ function AvailableShow({ show, context }: { show: Availability; context: string 
   );
 }
 
-export function ProductionList({ summary, artists, items, available, filters, next, previous, context }: Props) {
+export function ProductionList({ summary, artists, items, available, filters, next, previous, context, hasEmptyRoleScope = false, pendingAssignmentCount = 0 }: Props) {
   function href(after: string) {
     const params = new URLSearchParams();
     if (filters.q) params.set('q', filters.q);
@@ -139,6 +141,12 @@ export function ProductionList({ summary, artists, items, available, filters, ne
           <button type="submit" className="button">Buscar</button>
         </form>
 
+      {pendingAssignmentCount > 0 && (
+        <p className="notice warn" role="status">
+          <strong>{pendingAssignmentCount} {pendingAssignmentCount === 1 ? 'show confirmado aguarda' : 'shows confirmados aguardam'} definição de Produção.</strong>{' '}
+          Abra a ficha correspondente para definir a equipe ou o produtor responsável.
+        </p>
+      )}
       {available.length > 0 && (
         <section className="stack" aria-label="Produção em aberto">
           <div>
@@ -173,6 +181,11 @@ export function ProductionList({ summary, artists, items, available, filters, ne
                   <strong>
                     {item.artistName} · {item.title}
                   </strong>
+                  {!item.confirmed && (
+                    <span className="pill negotiation" style={{ marginInlineStart: 6 }}>
+                      Pré-produção · Em negociação
+                    </span>
+                  )}
                   <small className="muted" style={{ display: 'block' }}>
                     {[item.venueName, item.city, item.region].filter(Boolean).join(' · ') || 'Local a definir'}
                     {item.phase === 'CANCELED' ? ' · Cancelado' : ''}
@@ -195,7 +208,9 @@ export function ProductionList({ summary, artists, items, available, filters, ne
                       Custo conhecido: {formatMoney(item.knownCostCents)} · {item.teamCount} equipe · {item.expenseCount} desp.
                     </small>
                   ) : (
-                    <small className="muted">Equipe confirmada: {item.teamCount} integrante(s)</small>
+                    <small className="muted">
+                      Equipe confirmada: {item.teamCount} {item.teamCount === 1 ? 'integrante' : 'integrantes'}
+                    </small>
                   )}
                 </div>
                 <div>
@@ -203,6 +218,11 @@ export function ProductionList({ summary, artists, items, available, filters, ne
                 </div>
               </Link>
             ))}
+          </div>
+        ) : hasEmptyRoleScope ? (
+          <div className="empty">
+            <p><strong>Nenhum artista vinculado à sua função de Produção neste ambiente.</strong></p>
+            <p className="muted">Sua conta possui o papel de Produção ativo, mas a exibição de shows depende da vinculação dos artistas correspondentes. Peça ao administrador ou gestor para ajustar seu escopo em Pessoas e vínculos.</p>
           </div>
         ) : (
           <p className="empty">

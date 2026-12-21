@@ -990,6 +990,9 @@ export async function listFinanceShows(
 
   let totalContractedCents = 0n;
   let totalReceivedCents = 0n;
+  let totalTransfersInCents = 0n;
+  let totalTransfersOutCents = 0n;
+  let totalCustodyCents = 0n;
   let totalRemainingToReceiveCents = 0n;
   let totalToPayCents = 0n;
   let hasUnknownContracted = false;
@@ -1014,13 +1017,22 @@ export async function listFinanceShows(
     const current = managedTeam === operatingTeamId;
     const hasSettlement = current || obligationBooks(full).has(operatingTeamId);
     const due = hasSettlement ? st.position.totalToPayCents : st.position.costsDueCents;
+    // UX90-03: separar recebimento comercial líquido do livro, repasses entrada/saída e saldo em custódia (centavo a centavo).
+    const clientReceivedInBookCents = st.settlement.custody + st.settlement.outgoing - st.inboundValidCents;
+    const transfersInCents = st.inboundValidCents;
+    const transfersOutCents = st.settlement.outgoing;
+    const custodyCents = st.settlement.custody;
+
     // Métricas UX-01-A (sem duplicar acordos de pacote nem misturar caixa externo no caixa Nine!)
     if (st.effectivePhase !== 'CANCELED' && (managedTeam === operatingTeamId || hasOwnFacts)) {
       if (!isExternalOnlyInNine) {
         totalToPayCents += due;
         if (current && st.position.grossCents !== null) totalContractedCents += st.position.grossCents;
         else if (current) hasUnknownContracted = true;
-        totalReceivedCents += st.settlement.custody;
+        totalReceivedCents += clientReceivedInBookCents;
+        totalTransfersInCents += transfersInCents;
+        totalTransfersOutCents += transfersOutCents;
+        totalCustodyCents += custodyCents;
         if (current && st.position.grossCents !== null && st.position.grossCents > st.position.netAttributedReceived) {
           totalRemainingToReceiveCents += st.position.grossCents - st.position.netAttributedReceived;
         }
@@ -1065,7 +1077,10 @@ export async function listFinanceShows(
       phase: st.effectivePhase,
       scope: st.effectiveScope,
       grossCents: serializeBigInt(st.position.grossCents),
-      receivedCents: st.settlement.custody.toString(),
+      receivedCents: clientReceivedInBookCents.toString(),
+      custodyCents: custodyCents.toString(),
+      transfersInCents: transfersInCents.toString(),
+      transfersOutCents: transfersOutCents.toString(),
       toPayCents: isExternalOnlyInNine ? null : due.toString(),
       resultCents: hasSettlement ? serializeBigInt(st.position.resultCents) : null,
       negativeResult: hasSettlement && st.position.negativeResult,
@@ -1091,15 +1106,57 @@ export async function listFinanceShows(
     return true;
   });
 
+  // UX90-01: visibilidade acionável de shows confirmados sem responsabilidade financeira definida (somente ADMIN Nine).
+  const pendingResponsibility = session.identity.nineAdmin
+    ? (
+        await tx.show.findMany({
+          where: {
+            confirmedEvidenceId: { not: null },
+            phase: 'ACTIVE',
+            financeMode: 'UNASSIGNED',
+            deal: { team: participant },
+            ...(session.teamId ? { OR: [{ deal: { teamId: session.teamId } }, { artistTeamId: session.teamId }] } : {}),
+          },
+          select: {
+            id: true,
+            dealId: true,
+            title: true,
+            commercialDate: true,
+            city: true,
+            region: true,
+            productionMode: true,
+            artist: { select: { name: true } },
+            venue: { select: { city: true, region: true } },
+          },
+          orderBy: [{ commercialDate: 'asc' }, { id: 'asc' }],
+          take: 50,
+        })
+      ).map(s => ({
+        id: s.id,
+        dealId: s.dealId,
+        artistName: s.artist.name,
+        title: s.title,
+        commercialDate: s.commercialDate,
+        city: s.city ?? s.venue?.city ?? null,
+        region: s.region ?? s.venue?.region ?? null,
+        productionPending: s.productionMode === 'UNASSIGNED',
+      }))
+    : [];
+
   return {
     metrics: {
       contractedCents: totalContractedCents.toString(),
       contractedIncomplete: hasUnknownContracted,
       receivedCents: totalReceivedCents.toString(),
+      transfersInCents: totalTransfersInCents.toString(),
+      transfersOutCents: totalTransfersOutCents.toString(),
+      custodyCents: totalCustodyCents.toString(),
       remainingToReceiveCents: totalRemainingToReceiveCents.toString(),
       toPayCents: totalToPayCents.toString(),
     },
     canAccessTeamFees: canAccessTeamFeesTab(session.identity, session.teamId, nineTeamId),
+    hasEmptyRoleScope: !session.identity.nineAdmin && artistsForAction(session.identity, session.teamId, 'finance.read').length === 0,
+    pendingResponsibility,
     artists: [...artistMap.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
@@ -1296,6 +1353,9 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
           deliveredAt: delivery.deliveredAt.toISOString(),
           costCents: delivery.knownCostCents.toString(),
           entryCount: delivery.entryCount,
+          lateAdjustmentsCount: st.scopedEntries.filter(
+            e => e.createdAt > delivery.deliveredAt || e.updatedAt > delivery.deliveredAt,
+          ).length,
         }
       : null,
     resources: scopedResources.map(r => ({
@@ -1352,6 +1412,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       sharesCount: r.shares.length,
     })),
     receiptsSummary: {
+      clientReceivedInBookCents: (st.settlement.custody + st.settlement.outgoing - st.inboundValidCents).toString(),
       custodyCents: st.settlement.custody.toString(),
       outgoingCents: st.settlement.outgoing.toString(),
       grossReceivedCents: canViewAllShows ? st.receiptAccount.grossReceivedCents.toString() : null,

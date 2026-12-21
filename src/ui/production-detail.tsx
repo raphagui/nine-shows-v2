@@ -133,6 +133,9 @@ export type ProductionDetailData = {
   canDeliver: boolean;
   canOpenFinance: boolean;
   canEditFinance: boolean;
+  hasFinancialClosure?: boolean;
+  financialClosedLocked?: boolean;
+  lateAdjustmentsCount?: number;
   requiresNineCostAck: boolean;
   operatingTeamId: string;
   totals: {
@@ -1275,8 +1278,35 @@ export function ProductionDetail({ initialDetail, context, isAdmin, today }: Pro
                   <p>
                     Entregue em <strong>{formatTimestampBr(detail.delivery.deliveredAt)}</strong> por{' '}
                     <strong>{detail.delivery.deliveredByName}</strong> · Custo conhecido na entrega:{' '}
-                    <strong>{formatMoney(detail.delivery.costCents)}</strong> ({detail.delivery.entryCount} lançamento(s)).
+                    <strong>{formatMoney(detail.delivery.costCents)}</strong> ({detail.delivery.entryCount}{' '}
+                    {detail.delivery.entryCount === 1 ? 'lançamento' : 'lançamentos'}).
                   </p>
+                  {(detail.lateAdjustmentsCount ?? 0) > 0 && (
+                    <p className="notice" role="status">
+                      <strong>
+                        {detail.lateAdjustmentsCount}{' '}
+                        {detail.lateAdjustmentsCount === 1
+                          ? 'complemento ou ajuste tardio registrado'
+                          : 'complementos ou ajustes tardios registrados'}{' '}
+                        após a entrega.
+                      </strong>{' '}
+                      A prestação original permanece intacta em &ldquo;Ver entrega original&rdquo; e o Financeiro é avisado.
+                    </p>
+                  )}
+                  {detail.canEditProduction && effectiveArea === 'producao' && (
+                    <p className="muted">
+                      <small>
+                        Enquanto o fechamento financeiro não for concluído, você ainda pode lançar ou ajustar despesas tardias em itens não pagos.
+                      </small>
+                    </p>
+                  )}
+                  {detail.hasFinancialClosure && !detail.canEditProduction && effectiveArea === 'producao' && (
+                    <p className="muted">
+                      <small>
+                        Este show já possui fechamento financeiro registrado. Novos ajustes após o fechamento devem ser tratados pelo Financeiro em revisão ou por um ADMIN Nine.
+                      </small>
+                    </p>
+                  )}
                   <div className="actions">
                     <button type="button" className="button small" onClick={() => setModal({ kind: 'deliverySnapshot' })}>
                       Ver entrega original

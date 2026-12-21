@@ -37,6 +37,8 @@ export async function FinancePage({
       context={session.teamId}
       metrics={list.metrics}
       canAccessTeamFees={list.canAccessTeamFees}
+      hasEmptyRoleScope={list.hasEmptyRoleScope}
+      pendingResponsibility={list.pendingResponsibility}
       artists={list.artists}
       items={list.items}
       teamFees={teamFees}

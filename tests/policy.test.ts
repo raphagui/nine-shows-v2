@@ -178,8 +178,10 @@ test('E7.2 Produção (D06/S32/S33/S70): produtor atribuído, artista restrito, 
   }
   assert.equal(canOpenShowProduction(producerA, 'nine', show), true);
   assert.equal(canEditShowProduction(producerA, 'nine', show, false), true);
-  assert.equal(canEditShowProduction(producerA, 'nine', show, true), false);
+  // UX90-05: produtor responsável pode lançar/corrigir despesas tardias após entrega (antes do fechamento), sem reentregar.
+  assert.equal(canEditShowProduction(producerA, 'nine', show, true), true);
   assert.equal(canDeliverShowProduction(producerA, 'nine', show, false, 'nine'), true);
+  assert.equal(canDeliverShowProduction(producerA, 'nine', show, true, 'nine'), false);
   assert.equal(canOpenShowFinanceHandoff(producerA, 'nine', show), false);
 
   // Outro produtor não atribuído ao show não acessa nem edita

@@ -482,7 +482,17 @@ export async function listProductionShows(
         unknownCount: artistOnly ? 0 : totals.unknownCount,
       };
     });
-  return { summary, artists, items, available, next, previous, totalMatches: candidates.length };
+  return {
+    summary,
+    artists,
+    items,
+    available,
+    next,
+    previous,
+    totalMatches: candidates.length,
+    hasEmptyRoleScope: !session.identity.nineAdmin && artistsForAction(session.identity, session.teamId, 'production.read').length === 0,
+    pendingAssignmentCount: items.filter(i => i.confirmed && i.phase === 'ACTIVE' && i.productionMode === 'UNASSIGNED').length,
+  };
 }
 
 export async function getProductionShowDetail(tx: Tx, session: Session, showId: string) {
@@ -499,9 +509,17 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
   const artistOnly = isArtistOnlyProductionView(session.identity, session.teamId, authShow);
   const delivery = show.productionDeliveries.find(d => d.teamId === operatingTeamId) ?? null;
   const hasTeamDelivery = Boolean(delivery);
+  const latestClosure = await tx.showFinancialClosure.findFirst({
+    where: { showId: show.id, teamId: operatingTeamId },
+    orderBy: { version: 'desc' },
+    select: { version: true, reviewOpen: true },
+  });
+  const hasFinancialClosure = Boolean(latestClosure);
+  const financialClosedLocked = Boolean(latestClosure && !latestClosure.reviewOpen);
 
   const canAssign = canAssignProduction(session.identity, session.teamId, authShow);
-  const canEditProd = canEditShowProduction(session.identity, session.teamId, authShow, hasTeamDelivery);
+  const canEditProdRaw = canEditShowProduction(session.identity, session.teamId, authShow, hasTeamDelivery);
+  const canEditProd = canEditProdRaw && !(hasFinancialClosure && !session.identity.nineAdmin) && !financialClosedLocked;
   const effectiveDeliverTeamId =
     session.teamId !== null
       ? session.teamId
@@ -829,6 +847,15 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     }));
   }
 
+  const lateAdjustmentsCount = delivery
+    ? history.filter(
+        h =>
+          h.at > delivery.deliveredAt &&
+          (h.teamId === operatingTeamId || h.teamId === null) &&
+          (h.label.includes('tardi') || h.label.includes('após a entrega') || h.label === 'Complemento de custo no Financeiro'),
+      ).length
+    : 0;
+
   return {
     id: show.id,
     revision: show.revision,
@@ -876,6 +903,9 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     canOpenFinance,
     canEditFinance,
     requiresNineCostAck,
+    hasFinancialClosure,
+    financialClosedLocked,
+    lateAdjustmentsCount,
     operatingTeamId,
     totals: {
       teamCount: totals.teamCount,
@@ -1166,7 +1196,12 @@ async function protectClosedResult(tx: Tx, showId: string, teamId: string) {
   }
 }
 
-async function assertShowFinanceNotClosed(tx: Tx, showId: string, teamId: string) {
+async function assertShowFinanceNotClosed(
+  tx: Tx,
+  showId: string,
+  teamId: string,
+  opts?: { area?: 'producao' | 'financeiro'; nineAdmin?: boolean },
+) {
   const latest = await tx.showFinancialClosure.findFirst({
     where: { showId, teamId },
     orderBy: { version: 'desc' },
@@ -1176,6 +1211,12 @@ async function assertShowFinanceNotClosed(tx: Tx, showId: string, teamId: string
     throw new Problem(
       409,
       `Este Show está fechado na versão v${latest.version}. Peça ao Financeiro para abrir a revisão antes de alterar custos ou pagamentos.`,
+    );
+  }
+  if (latest && opts?.area === 'producao' && !opts?.nineAdmin) {
+    throw new Problem(
+      409,
+      `Este Show já possui fechamento financeiro (v${latest.version}). Alterações na revisão v2 ficam com o Financeiro autorizado ou ADMIN Nine.`,
     );
   }
 }
@@ -1216,7 +1257,7 @@ export async function saveProductionEntry(
   const hasTeamDelivery = Boolean(delivery);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
-  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId, { area: cmd.area, nineAdmin: session.identity.nineAdmin });
 
   if (!cmd.entryId && cmd.requestId) {
     const existingByReq = await tx.productionEntry.findUnique({
@@ -1481,6 +1522,9 @@ export async function saveProductionEntry(
     ) {
       throw new Problem(409, 'Há pagamento registrado. Confira o pagamento no Financeiro antes de mudar quem recebe.');
     }
+    if (cmd.area === 'producao' && !session.identity.nineAdmin && existing.amountCents !== amountCents) {
+      throw new Problem(409, 'Há pagamento registrado pelo Financeiro neste lançamento. Peça ao Financeiro para revisar o valor.');
+    }
   }
 
   // --- Fase de commit atômico (após 100% das validações passarem!) ---
@@ -1588,14 +1632,13 @@ export async function saveProductionEntry(
       : (pendingPixUpdate?.personId === resolvedPersonId ? pendingPixUpdate.destinationType : per?.paymentDestinationType ?? null);
   }
 
-  const label =
-    (session.identity.nineAdmin || cmd.area === 'financeiro') && hasTeamDelivery
-      ? existing
-        ? 'Custo corrigido após a entrega'
-        : 'Complemento após a entrega'
-      : existing
-        ? 'Custo corrigido'
-        : 'Custo registrado';
+  const label = hasTeamDelivery
+    ? existing
+      ? 'Correção tardia após a entrega'
+      : 'Complemento tardio após a entrega'
+    : existing
+      ? 'Custo corrigido'
+      : 'Custo registrado';
 
   const displayLabel =
     kind === 'TEAM'
@@ -1687,6 +1730,7 @@ export async function saveProductionEntry(
         funding: nextFunding,
         costCategory: nextCostCategory,
         area: cmd.area,
+        ...(hasTeamDelivery ? { postDelivery: true } : {}),
       },
     });
     return updated;
@@ -1761,7 +1805,7 @@ export async function removeProductionEntry(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
-  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId, { area: cmd.area, nineAdmin: session.identity.nineAdmin });
 
   const entry = show.productionEntries.find(
     e => e.id === cmd.entryId && e.ownerTeamId === operatingTeamId && e.removedAt === null,
@@ -1784,10 +1828,9 @@ export async function removeProductionEntry(
     },
   });
 
-  const label =
-    (session.identity.nineAdmin || cmd.area === 'financeiro') && hasTeamDelivery
-      ? 'Custo retirado após a entrega'
-      : 'Custo retirado da apuração';
+  const label = hasTeamDelivery
+    ? 'Custo retirado após a entrega'
+    : 'Custo retirado da apuração';
   const name = entryDisplayName(entry);
   await recordProductionHistory(tx, session, {
     showId: show.id,
@@ -2020,7 +2063,7 @@ export async function registerProductionPerson(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
-  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId, { area: cmd.area, nineAdmin: session.identity.nineAdmin });
 
   const dest = cleanDestination(cmd.destination, cmd.destinationType);
 
@@ -2095,7 +2138,7 @@ export async function savePersonDestination(
   const hasTeamDelivery = show.productionDeliveries.some(d => d.teamId === operatingTeamId);
 
   requireCostEditor(session, authShow, cmd.area, hasTeamDelivery);
-  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId);
+  await assertShowFinanceNotClosed(tx, show.id, operatingTeamId, { area: cmd.area, nineAdmin: session.identity.nineAdmin });
 
   const existing = await findAuthorizedPerson(tx, operatingTeamId, cmd.personId);
   if (!existing) throw new Problem(404, 'Destinatário indisponível para edição neste ambiente.');

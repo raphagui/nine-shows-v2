@@ -124,7 +124,10 @@ export const readers = {
         orderBy: [...sorted], ...windowFor(page),
         select: {
           id: true, name: true, reference: true, account: { select: { active: true, nineAdmin: true } },
-          memberships: { where: { active: true, team: teamScope(session) }, select: { team: { select: { name: true } } } },
+          memberships: {
+            where: { active: true, team: teamScope(session) },
+            select: { role: true, team: { select: { name: true } }, _count: { select: { artists: true } } },
+          },
         },
       });
     },
@@ -137,7 +140,11 @@ export const readers = {
           account: { select: { id: true, email: true, active: true, nineAdmin: true, revision: true } },
           memberships: {
             where: { team: teamScope(session) }, orderBy: [{ team: { name: 'asc' } }, { role: 'asc' }],
-            select: { active: true, revision: true, teamId: true, role: true, team: { select: { name: true } }, artists: { select: { artistId: true } } },
+            select: {
+              active: true, revision: true, teamId: true, role: true,
+              team: { select: { name: true } },
+              artists: { select: { artistId: true, teamArtist: { select: { artist: { select: { name: true } } } } } },
+            },
           },
         },
       });

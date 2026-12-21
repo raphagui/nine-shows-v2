@@ -22,31 +22,47 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
     session.identity.active ? listNotifications(tx, session, { filter: 'pending' }).catch(() => null) : Promise.resolve(null),
   ]);
 
+  const isArtistOnly = !session.identity.nineAdmin && session.roles.length === 1 && session.roles[0] === 'ARTIST';
+  const hasNoActiveTeam = !session.identity.nineAdmin && session.teams.length === 0;
   const shortcuts = [
-    { show: canAgenda, href: '/agenda', title: 'Agenda', detail: 'Veja shows confirmados, negociações e indisponibilidades por data.' },
+    { show: canAgenda, href: '/agenda', title: 'Agenda', detail: isArtistOnly ? 'Consulte seus shows confirmados e registre indisponibilidades.' : 'Veja shows confirmados, negociações e indisponibilidades por data.' },
     { show: canCommercial, href: '/comercial', title: 'Comercial', detail: 'Acompanhe negociações, sinal, contrato assinado e parcelas.' },
-    { show: canProduction, href: '/producao', title: 'Produção', detail: 'Organize equipe, despesas e prestação de contas dos shows confirmados.' },
+    { show: canProduction, href: '/producao', title: 'Produção', detail: isArtistOnly ? 'Consulte a equipe confirmada e os dados de palco dos seus shows.' : 'Organize equipe, despesas e prestação de contas dos shows confirmados.' },
     { show: canFinance, href: '/financeiro', title: 'Financeiro', detail: 'Recebimentos, conferência de sinal, pagamentos, taxas e fechamento por Show.' },
-    { show: session.identity.active, href: '/relatorios', title: 'Relatórios', detail: 'Consulte indicadores e registros disponíveis para o seu perfil.' },
+    { show: session.identity.active && !hasNoActiveTeam, href: '/relatorios', title: 'Relatórios', detail: isArtistOnly ? 'Acompanhe seus shows e participações nos relatórios disponíveis.' : 'Consulte indicadores e registros disponíveis para o seu perfil.' },
     { show: can(session, 'contractTemplates'), href: '/modelos-contrato', title: 'Modelos de contrato', detail: 'Gerencie os modelos reutilizáveis de contrato da organização.' },
     { show: can(session, 'clients'), href: '/clientes', title: 'Clientes', detail: 'Encontre um cadastro na sua carteira.' },
     { show: can(session, 'venues'), href: '/locais', title: 'Locais', detail: 'Consulte endereços e contatos dos locais de shows.' },
-    { show: can(session, 'artists'), href: '/artistas', title: 'Artistas', detail: 'Consulte artistas, valores mínimos de referência e riders padrão.' },
+    { show: can(session, 'artists'), href: '/artistas', title: 'Artistas', detail: isArtistOnly ? 'Consulte seu perfil artístico, mínimo e riders.' : 'Consulte artistas, valores mínimos de referência e riders padrão.' },
     { show: can(session, 'teams'), href: '/equipes', title: 'Equipes', detail: 'Cadastre equipes e vincule artistas.' },
     { show: can(session, 'people'), href: '/pessoas', title: 'Pessoas e vínculos', detail: 'Cadastre pessoas e ajuste os acessos da equipe.' },
     { show: can(session, 'audit'), href: '/historico', title: 'Histórico', detail: 'Consulte as alterações comerciais, de cadastro e acesso.' },
   ].filter(item => item.show);
 
+  const hasCustodyDiff = Boolean(
+    dashboard?.counts.financeCustodyCents !== null &&
+      dashboard?.counts.financeCustodyCents !== undefined &&
+      ((dashboard.counts.financeTransfersInCents && dashboard.counts.financeTransfersInCents !== '0') ||
+        (dashboard.counts.financeTransfersOutCents && dashboard.counts.financeTransfersOutCents !== '0') ||
+        dashboard.counts.financeCustodyCents !== dashboard.counts.financeReceivedCents),
+  );
+
   return <>
     <Heading
       title={`Olá, ${session.name.split(' ')[0]}.`}
-      detail={session.team?.name ?? (session.identity.nineAdmin ? 'Operação Nine Shows' : undefined)}
+      detail={
+        hasNoActiveTeam
+          ? 'Conta ativa sem equipe vinculada'
+          : session.identity.nineAdmin && !session.team
+            ? 'Visão consolidada de todas as equipes'
+            : undefined
+      }
     >
       {canSell && <AddLink href="/comercial/novo">+ Novo Show</AddLink>}
     </Heading>
 
     {dashboard && (
-      <section className="summary-metrics" aria-label="Resumo operacional">
+      <section className="summary-metrics home-kpis" aria-label="Resumo operacional">
         <div className="metric">
           <small>Shows confirmados</small>
           <strong>{dashboard.counts.confirmedShows}</strong>
@@ -66,14 +82,19 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
           <div className="metric">
             <small>Shows em Produção</small>
             <strong>{dashboard.counts.productionOpen}</strong>
-            <small>{dashboard.counts.productionDelivered} entregue(s) · {dashboard.counts.productionTotal} no escopo</small>
+            <small>
+              {dashboard.counts.productionDelivered} {dashboard.counts.productionDelivered === 1 ? 'entregue' : 'entregues'} · {dashboard.counts.productionTotal} no escopo
+            </small>
           </div>
         )}
         {canFinance && (
           <div className="metric">
             <small>Financeiro · Falta pagar</small>
             <strong>{formatMoney(dashboard.counts.financeToPayCents)}</strong>
-            <small>Recebido: {formatMoney(dashboard.counts.financeReceivedCents)}</small>
+            <small>
+              Recebido: {formatMoney(dashboard.counts.financeReceivedCents)}
+              {hasCustodyDiff ? ` · Custódia: ${formatMoney(dashboard.counts.financeCustodyCents)}` : ''}
+            </small>
           </div>
         )}
         <div className="metric">
@@ -101,7 +122,7 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
             >
               <div className="show-row-top">
                 <strong>{item.title}</strong>
-                <span className={`pill ${item.urgency === 'urgent' ? 'warn' : 'ok'}`}>
+                <span className={`pill ${item.urgency === 'urgent' ? 'bad' : 'negotiation'}`}>
                   {item.urgency === 'urgent' ? 'Urgente' : 'Pendente'}
                 </span>
               </div>
@@ -214,33 +235,45 @@ export async function Home({ tx, session }: { tx: Prisma.TransactionClient; sess
       </div>
     )}
 
-    {dashboard && dashboard.artistStatements && dashboard.artistStatements.length > 0 && !canFinance && (
+    {dashboard && !canFinance && (isArtistOnly || (dashboard.artistStatements && dashboard.artistStatements.length > 0)) && (
       <section className="panel inset stack" aria-label="Demonstrativos fechados do Artista">
         <h2>Meus demonstrativos fechados</h2>
         <p className="muted">Acesse o PDF individual de cada apresentação já concluída no Financeiro.</p>
-        <div className="stack">
-          <Archive rows={dashboard.artistStatements.map(r => ({ label: [r.showTitle, r.artistName, r.teamName, formatDateBr(r.commercialDate)].join(" ") }))}>{dashboard.artistStatements.map(st => (
-            <div className="sub-card fin-line-row" key={st.closureId}>
-              <div>
-                <strong>{st.showTitle} · {st.teamName} · Fechamento v{st.version}</strong>
-                <small className="muted">
-                  {st.artistName} · {formatDateBr(st.commercialDate)} · Sua participação: {formatMoney(st.ownShareCents)}
-                </small>
+        {dashboard.artistStatements && dashboard.artistStatements.length > 0 ? (
+          <div className="stack">
+            <Archive rows={dashboard.artistStatements.map(r => ({ label: [r.showTitle, r.artistName, r.teamName, formatDateBr(r.commercialDate)].join(" ") }))}>{dashboard.artistStatements.map(st => (
+              <div className="sub-card fin-line-row" key={st.closureId}>
+                <div>
+                  <strong>{st.showTitle} · {st.teamName} · Fechamento v{st.version}</strong>
+                  <small className="muted">
+                    {st.artistName} · {formatDateBr(st.commercialDate)} · Sua participação: {formatMoney(st.ownShareCents)}
+                  </small>
+                </div>
+                {st.document && (
+                  <a href={`/api/foundation/documents/${st.document.id}`} className="button small">
+                    Baixar PDF v{st.version}
+                  </a>
+                )}
               </div>
-              {st.document && (
-                <a href={`/api/foundation/documents/${st.document.id}`} className="button small">
-                  Baixar PDF v{st.version}
-                </a>
-              )}
-            </div>
-          ))}</Archive>
-        </div>
+            ))}</Archive>
+          </div>
+        ) : (
+          <Empty>Nenhum demonstrativo fechado disponível ainda. Assim que o Financeiro concluir o fechamento de um show, o PDF aparecerá aqui automaticamente.</Empty>
+        )}
       </section>
     )}
 
-    {!shortcuts.length && (
+    {hasNoActiveTeam && (
       <div className="stack">
-        <p className="notice" role="status">Sua conta está ativa e ainda não tem uma equipe disponível. Fale com quem administra seu acesso.</p>
+        <section className="panel inset stack" aria-label="Orientação de acesso">
+          <h2>Acesso aguardando vinculação</h2>
+          <p className="notice" role="status">
+            Sua conta está ativa, mas ainda não tem equipe ou função operacional vinculada. Fale com o administrador da Nine Shows para configurar sua equipe, seu papel e os artistas do seu escopo.
+          </p>
+          <div className="actions">
+            <Link href="/relatorios" prefetch={false} className="button quiet small">Consultar histórico próprio em Relatórios ›</Link>
+          </div>
+        </section>
         {ownHistory.length > 0 && (
           <section className="panel inset stack" aria-label="Seu histórico comercial próprio">
             <h2>Seu histórico comercial preservado</h2>

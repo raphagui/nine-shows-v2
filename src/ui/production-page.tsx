@@ -19,11 +19,16 @@ export async function ProductionPage({
 }) {
   if (!record) {
     const data = await listProductionShows(tx, session, filters);
+    const hasPreProduction = data.items.some(i => !i.confirmed);
     return (
       <>
         <Heading
           title="Produção"
-          detail="Organize equipe, despesas e prestação de contas dos shows confirmados no seu escopo."
+          detail={
+            hasPreProduction
+              ? 'Organize equipe, despesas e prestação de contas dos shows confirmados e pré-produções autorizadas no seu escopo.'
+              : 'Organize equipe, despesas e prestação de contas dos shows no seu escopo.'
+          }
           category="Produção"
         />
         <ProductionList
@@ -34,6 +39,8 @@ export async function ProductionPage({
           context={session.teamId}
           summary={data.summary}
           artists={data.artists}
+          hasEmptyRoleScope={data.hasEmptyRoleScope}
+          pendingAssignmentCount={data.pendingAssignmentCount}
           items={data.items as ProductionListItem[]}
         />
       </>

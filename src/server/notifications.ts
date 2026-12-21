@@ -1,5 +1,5 @@
 import 'server-only';
-import { addCivilDays, resolveDealTotal, resolveEffectiveShowPhase, todaySaoPaulo } from '@/domain/commercial';
+import { addCivilDays, formatCents, formatCivilDate, resolveDealTotal, resolveEffectiveShowPhase, todaySaoPaulo } from '@/domain/commercial';
 import { computeDealReceiptAccount, computeTeamFeeSummary, teamFeeDebtor } from '@/domain/finance';
 import {
   buildSafeMockEmailPayload,
@@ -10,7 +10,7 @@ import {
   type NotificationCandidate,
   type NotificationItem,
 } from '@/domain/notifications';
-import { artistsForAction, canClaimProduction, canReadShowCommercial, canOpenShowProduction, canOpenShowFinance, membershipsAt } from '@/domain/policy';
+import { artistsForAction, canAssignProduction, canClaimProduction, canReadShowCommercial, canOpenShowProduction, canOpenShowFinance, membershipsAt } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import type { Session } from './access';
 import { resolveNineTeamId } from './finance';
@@ -140,6 +140,10 @@ export async function deriveNotificationCandidates(
               deliveredAt: true,
               deliveredByPerson: { select: { name: true } },
             },
+          },
+          productionEntries: {
+            where: { removedAt: null },
+            select: { ownerTeamId: true, createdAt: true, updatedAt: true },
           },
           teamFeeRules: {
             orderBy: [{ version: 'desc' }],
@@ -296,17 +300,21 @@ export async function deriveNotificationCandidates(
         if (inst.remainingCents !== null && inst.remainingCents <= 0n) continue; // Já quitada!
         const overdue = inst.dueDate < today;
         const canFin = anchorShow ? canSeeDealFinance(anchorShow) : isGlobalAdmin;
+        const instValue = inst.remainingCents !== null ? formatCents(inst.remainingCents) : (inst.scheduledCents !== null ? formatCents(inst.scheduledCents) : 'valor a definir');
+        const instDueBr = formatCivilDate(inst.dueDate);
         candidates.push({
           eventKey: `installment:${inst.id}:${overdue ? 'overdue' : 'due'}`,
           category: canFin ? 'FINANCE' : 'COMMERCIAL',
           urgency: overdue ? 'urgent' : 'action',
-          title: overdue ? 'Parcela vencida em aberto' : 'Parcela próxima do vencimento',
+          title: overdue
+            ? `${inst.position}ª parcela vencida · ${instDueBr} (${instValue})`
+            : `${inst.position}ª parcela vence em ${instDueBr} (${instValue})`,
           contextLabel: deal.shows.length > 1
             ? `Pacote (${deal.shows.length} apresentações)`
             : `${anchorShow.artist.name} · ${anchorShow.title}`,
           reason: overdue
-            ? 'Há parcela prevista com vencimento ultrapassado e saldo em aberto no acordo.'
-            : 'Há parcela prevista com vencimento dentro dos próximos 30 dias.',
+            ? `${inst.position}ª parcela com vencimento em ${instDueBr} e saldo em aberto de ${instValue}.`
+            : `${inst.position}ª parcela prevista para ${instDueBr} no valor de ${instValue}.`,
           actorName: deal.owner.name,
           occurredAt: null,
           dueDate: inst.dueDate,
@@ -336,7 +344,39 @@ export async function deriveNotificationCandidates(
       );
       const ownArtistManagement = Boolean(activeTeamId && s.artistTeamId === activeTeamId &&
         membershipsAt(session.identity, activeTeamId).some(m => m.role === 'MANAGER' && m.artists.some(a => a.artistId === s.artistId)));
-      if (!available && !finAllowed && !commAllowed && !prodAllowed && !artistAllowed && !ownArtistManagement) continue;
+      const assignAllowed = canAssignProduction(session.identity, activeTeamId, subject);
+      if (!available && !finAllowed && !commAllowed && !prodAllowed && !artistAllowed && !ownArtistManagement && !assignAllowed) continue;
+
+      // UX90-01: show confirmado com Produção e/ou Financeiro ainda A definir -> pendência acionável para ADMIN/Gestão autorizada.
+      if (
+        assignAllowed &&
+        s.confirmedEvidenceId &&
+        effPhase === 'ACTIVE' &&
+        (s.productionMode === 'UNASSIGNED' || s.financeMode === 'UNASSIGNED')
+      ) {
+        const missingAxes = [
+          s.productionMode === 'UNASSIGNED' ? 'Produção' : null,
+          s.financeMode === 'UNASSIGNED' ? 'Financeiro' : null,
+        ].filter(Boolean);
+        const hasPendingSig = receiptAccount.signals.some(
+          sig => sig.scopeShowIds.includes(s.id) && sig.status === 'PENDING',
+        );
+        candidates.push({
+          eventKey: `responsibility.pending:${s.id}:${s.productionMode}:${s.financeMode}`,
+          category: s.productionMode === 'UNASSIGNED' ? 'PRODUCTION' : 'FINANCE',
+          urgency: hasPendingSig ? 'urgent' : 'action',
+          title: `Definir responsabilidade: ${missingAxes.join(' e ')}`,
+          contextLabel: `${s.artist.name} · ${s.title}`,
+          reason: `Apresentação confirmada com ${missingAxes.join(' e ')} a definir. Atribua a equipe responsável para liberar a operação${hasPendingSig ? ' e a conferência de sinal' : ''}.`,
+          actorName: deal.owner.name,
+          occurredAt: s.confirmedAt ? todaySaoPaulo(s.confirmedAt) : null,
+          dueDate: s.commercialDate,
+          href: `/producao/${s.id}`,
+          resolved: false,
+          safeEmailSubject: 'Show confirmado aguarda definição de responsabilidade',
+          safeEmailSummary: `A apresentação de "${s.artist.name}" foi confirmada e aguarda definição operacional no Nine Shows.`,
+        });
+      }
 
       const latestClosure = s.financialClosures.find(c => c.teamId === finTeamId) ?? null;
 
@@ -412,9 +452,36 @@ export async function deriveNotificationCandidates(
         });
       }
 
-      // 3b) Prestação de contas entregue aguardando conferência/fechamento financeiro
+      // 3b) Prestação de contas entregue aguardando conferência/fechamento financeiro (+ complemento tardio UX90-05)
       const delivery = deliveryForReview(s, s.productionDeliveries);
       if (finAllowed && delivery && (!latestClosure || latestClosure.reviewOpen)) {
+        const lateEntries = s.productionEntries.filter(
+          e => e.ownerTeamId === delivery.teamId && (e.createdAt > delivery.deliveredAt || e.updatedAt > delivery.deliveredAt),
+        );
+        if (lateEntries.length > 0) {
+          const latestLateAt = lateEntries.reduce(
+            (max, e) => {
+              const t = e.updatedAt > e.createdAt ? e.updatedAt : e.createdAt;
+              return t > max ? t : max;
+            },
+            delivery.deliveredAt,
+          );
+          candidates.push({
+            eventKey: `delivery.late:${delivery.id}:${latestLateAt.toISOString().slice(0, 19)}`,
+            category: 'FINANCE',
+            urgency: 'action',
+            title: 'Complemento tardio da Produção após entrega',
+            contextLabel: `${s.artist.name} · ${s.title}`,
+            reason: `A Produção registrou ${lateEntries.length} ${lateEntries.length === 1 ? 'ajuste após a entrega original' : 'ajustes após a entrega original'}. Confira os custos atualizados antes do fechamento.`,
+            actorName: delivery.deliveredByPerson.name,
+            occurredAt: todaySaoPaulo(latestLateAt),
+            dueDate: s.commercialDate,
+            href: `/financeiro/${s.id}`,
+            resolved: false,
+            safeEmailSubject: 'Complemento tardio na prestação de Produção',
+            safeEmailSummary: `A prestação de "${s.artist.name}" recebeu um complemento tardio após entrega.`,
+          });
+        }
         candidates.push({
           eventKey: `delivery.review:${delivery.id}`,
           category: 'FINANCE',

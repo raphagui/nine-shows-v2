@@ -98,7 +98,9 @@ export type DealDetailData = {
     durationMinutes: number | null;
     priorCommercialDate: string | null;
     canOpenProduction?: boolean;
+    canAssignProduction?: boolean;
     productionMode?: string;
+    financeMode?: string;
     productionStatusLabel?: string;
     venue: {
       id: string;
@@ -1132,6 +1134,23 @@ export function DealDetail({
                       {show.overnight && <span className="pill night">D+1 · {formatDateBr(show.effectiveDate)}</span>}
                     </div>
                   </div>
+
+                  {show.confirmed && show.phase === 'ACTIVE' && show.canAssignProduction &&
+                    (show.productionMode === 'UNASSIGNED' || show.financeMode === 'UNASSIGNED') && (
+                    <div className="h-alert-banner" role="status">
+                      <strong>Responsabilidade pendente após confirmação:</strong>{' '}
+                      {[
+                        show.productionMode === 'UNASSIGNED' ? 'Produção a definir' : null,
+                        show.financeMode === 'UNASSIGNED' ? 'Financeiro a definir' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      .{' '}
+                      <Link href={`/producao/${show.id}`} prefetch={false} className="link">
+                        Definir responsáveis ›
+                      </Link>
+                    </div>
+                  )}
 
                   {show.belowMinimum && show.minimumFeeCents && (
                     <div className="h-alert-banner" role="status">

@@ -314,14 +314,66 @@ test('E7.2 S56/S57 · equipe 1.050 + despesas 150 = 1.200, comprovante privado o
   assert.equal(afterDeliver.delivery.entryCount, 7);
   assert.equal(afterDeliver.history.filter(h => h.label === 'Prestação entregue ao Financeiro').length, 1);
 
-  // Produtora bloqueada para novos lançamentos após entrega (403)
-  await data(command(elisa, 'production.entry.save', {
+  // UX90-05: produtora responsável pode registrar complemento tardio após entrega (antes do fechamento),
+  // preservando a entrega original imutável, registrando histórico distinto e gerando alerta ao Financeiro.
+  const lateEntry = await data(command(elisa, 'production.entry.save', {
     context: workspace.nine,
     showId,
     area: 'producao',
     kind: 'EXPENSE',
-    description: 'Despesa tardia bloqueada',
+    description: 'Despesa tardia pós-entrega (reembolso pedágio)',
+    receiverId: key(102),
     amount: '25,00',
+  }));
+  const afterLate = await data(get('production/' + showId, elisa));
+  assert.equal(afterLate.delivery.costCents, '120000', 'snapshot da entrega original deve permanecer imutável');
+  assert.equal(afterLate.delivery.entryCount, 7, 'contagem da entrega original deve permanecer imutável');
+  assert.equal(afterLate.totals.costCents, '122500', 'custo conhecido atual deve refletir o complemento tardio');
+  assert.equal(afterLate.lateAdjustmentsCount >= 1, true);
+  assert.equal(afterLate.history.some(h => h.label === 'Complemento tardio após a entrega'), true);
+
+  // Financeiro recebe notificação de ajuste tardio pós-entrega
+  const finNotifs = await data(get('notifications', finance));
+  assert.equal(
+    finNotifs.items.some(
+      n => n.href === `/financeiro/${showId}` && n.eventKey.startsWith('delivery.late:') && /complemento tardio/i.test(n.title),
+    ),
+    true,
+    'Financeiro deve receber aviso de complemento tardio após a entrega',
+  );
+
+  // Se o Financeiro pagar o item tardio, a produtora não pode alterar o valor já pago (409)
+  await data(command(finance, 'production.payment.record', {
+    context: workspace.nine,
+    showId,
+    entryId: lateEntry.id,
+    amount: '25,00',
+    date: '2027-05-11',
+    recipientName: 'Recebedor tardio',
+    destination: 'pix-tardio@nine.example',
+    destinationType: 'PIX',
+  }));
+  const lateAfterPay = (await data(get('production/' + showId, elisa))).entries.find(e => e.id === lateEntry.id);
+  await data(command(elisa, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    entryId: lateEntry.id,
+    entryRevision: lateAfterPay.revision,
+    kind: 'EXPENSE',
+    description: 'Tentativa de mudar valor já pago',
+    receiverId: key(102),
+    amount: '99,00',
+  }), 409);
+
+  // Produtor NÃO atribuído (prodEmpty) continua bloqueado (403)
+  await data(command(prodEmpty, 'production.entry.save', {
+    context: workspace.nine,
+    showId,
+    area: 'producao',
+    kind: 'EXPENSE',
+    description: 'Intruso pós-entrega',
+    amount: '10,00',
   }), 403);
 });
 
