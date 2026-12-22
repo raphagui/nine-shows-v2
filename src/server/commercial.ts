@@ -3032,6 +3032,105 @@ export async function getOwnCommercialHistory(tx: Tx, session: Session) {
     }));
 }
 
+export type AuthorizableDocumentRecord = {
+  id: string;
+  kind: 'CONTRACT_DRAFT_PDF' | 'CONTRACT_SIGNED' | 'SIGNAL_PROOF' | 'PRODUCTION_PROOF' | 'ARTIST_STATEMENT_PDF';
+  ownerTeamId: string | null;
+  uploadedByPersonId: string;
+  dealId: string;
+  showId: string | null;
+  deal: {
+    teamId: string;
+    commercialOrigin: 'NINE' | 'EXTERNAL_TEAM';
+    ownerPersonId: string;
+    createdByPersonId: string;
+    team: { organization: { participates: boolean } };
+    shows: Array<{ id: string; artistId: string; artistTeamId: string | null }>;
+  } | null;
+  show: {
+    id: string;
+    artistId: string;
+    artistTeamId: string | null;
+    confirmedEvidenceId: string | null;
+    phase: 'ACTIVE' | 'POSTPONED' | 'CANCELED' | 'EXPIRED' | 'HISTORICAL';
+    commercialDate: string | null;
+    productionMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';
+    productionTeamId: string | null;
+    productionResponsiblePersonId: string | null;
+    financeMode: 'UNASSIGNED' | 'INTERNAL' | 'EXTERNAL' | 'NONE';
+    financeTeamId: string | null;
+    artist: { personId: string | null };
+    deal: {
+      teamId: string;
+      team: { organization: { participates: boolean } };
+    };
+  } | null;
+  artistStatementClosures: Array<{ teamId: string; artistPayeePersonId: string | null }>;
+};
+
+/**
+ * V98 R03: avaliador canônico único de autorização de PrivateDocument, compartilhado entre
+ * o download direto (`/api/foundation/documents/[id]`) e a biblioteca transversal (`/documentos`)
+ * para garantir equivalência exata sem N+1.
+ */
+export function evaluateDocumentAuthorization(
+  session: Session,
+  doc: AuthorizableDocumentRecord,
+  today: string,
+): boolean {
+  if (!session.identity.active) return false;
+
+  if (doc.kind === 'ARTIST_STATEMENT_PDF') {
+    if (!doc.show || !doc.show.deal.team.organization.participates) return false;
+    if (!doc.artistStatementClosures.length) return false;
+    return doc.artistStatementClosures.some(closure =>
+      canDownloadArtistStatement(session.identity, session.teamId, {
+        artistId: doc.show!.artistId,
+        artistPersonId: doc.show!.artist.personId,
+        closureTeamId: closure.teamId,
+        artistPayeePersonId: closure.artistPayeePersonId,
+      }),
+    );
+  }
+
+  if (doc.kind === 'PRODUCTION_PROOF') {
+    if (!doc.show || !doc.show.deal.team.organization.participates) return false;
+    const authShow = toProductionAuthShow(doc.show, today);
+    // E72-R01: ADMIN Nine mantém acesso transversal (context=null) inclusive para reconciliar legados sem ownerTeamId;
+    // quando operando em contexto de equipe específica, respeita a titularidade do documento.
+    if (session.identity.nineAdmin) {
+      return session.teamId === null || doc.ownerTeamId === session.teamId;
+    }
+    // Comprovante sem ownerTeamId (órfão ou ambíguo em migração) ou de outra equipe é estritamente negado.
+    if (!doc.ownerTeamId || !session.teamId || session.teamId !== doc.ownerTeamId) return false;
+    // Artista nunca acessa comprovantes de despesa.
+    if (isArtistOnlyProductionView(session.identity, session.teamId, authShow)) return false;
+    const activeTeamAllowed =
+      canOpenShowProduction(session.identity, session.teamId, authShow) ||
+      canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
+    // D03/G08: continuidade histórica da própria equipe proprietária após troca de responsabilidade do Show.
+    const historicalTeamAllowed =
+      !activeTeamAllowed &&
+      authShow.confirmed &&
+      (canActOnArtist(session.identity, session.teamId, 'production.assign', doc.show.artistId) ||
+        canActOnArtist(session.identity, session.teamId, 'finance.handoff', doc.show.artistId) ||
+        (canActOnArtist(session.identity, session.teamId, 'production.operate', doc.show.artistId) &&
+          doc.uploadedByPersonId === session.identity.personId));
+    return activeTeamAllowed || historicalTeamAllowed;
+  }
+
+  if (!doc.deal || !doc.deal.team.organization.participates) return false;
+  const authDeal = toAuthDeal(doc.deal);
+  if (!canReadDeal(session.identity, session.teamId, authDeal)) return false;
+  // E71-R03 + D01-CON-01: documento binário comum do acordo (contrato assinado, sinal ou minuta PDF)
+  // não pode ser segmentado por apresentação — exige escopo integral do acordo (ou ADMIN Nine).
+  return (
+    session.identity.nineAdmin ||
+    (doc.deal.shows.length > 0 &&
+      doc.deal.shows.every(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s)))
+  );
+}
+
 export async function authorizeDocumentDownload(tx: Tx, session: Session, documentId: string) {
   const doc = await tx.privateDocument.findFirst({
     where: { id: documentId },
@@ -3068,87 +3167,13 @@ export async function authorizeDocumentDownload(tx: Tx, session: Session, docume
           },
         },
       },
+      artistStatementClosures: {
+        select: { teamId: true, artistPayeePersonId: true },
+      },
     },
   });
   if (!doc) return null;
-
-  if (doc.kind === 'ARTIST_STATEMENT_PDF') {
-    if (!doc.show || !doc.show.deal.team.organization.participates) return null;
-    const closure = await tx.showFinancialClosure.findFirst({
-      where: { artistDocumentId: doc.id },
-      select: { teamId: true, artistPayeePersonId: true },
-    });
-    if (!closure) return null;
-    const allowed = canDownloadArtistStatement(session.identity, session.teamId, {
-      artistId: doc.show.artistId,
-      artistPersonId: doc.show.artist.personId,
-      closureTeamId: closure.teamId,
-      artistPayeePersonId: closure.artistPayeePersonId,
-    });
-    if (!allowed) return null;
-    return {
-      id: doc.id,
-      originalName: doc.originalName,
-      mimeType: doc.mimeType,
-      byteSize: doc.byteSize,
-      sha256: doc.sha256,
-      storageKey: doc.storageKey,
-    };
-  }
-
-  if (doc.kind === 'PRODUCTION_PROOF') {
-    if (!doc.show || !doc.show.deal.team.organization.participates) return null;
-    const today = todaySaoPaulo();
-    const authShow = toProductionAuthShow(doc.show, today);
-    // E72-R01: ADMIN Nine mantém acesso transversal (context=null) inclusive para reconciliar legados sem ownerTeamId;
-    // quando operando em contexto de equipe específica, respeita a titularidade do documento.
-    if (session.identity.nineAdmin) {
-      if (session.teamId !== null && doc.ownerTeamId !== session.teamId) return null;
-      return {
-        id: doc.id,
-        originalName: doc.originalName,
-        mimeType: doc.mimeType,
-        byteSize: doc.byteSize,
-        sha256: doc.sha256,
-        storageKey: doc.storageKey,
-      };
-    }
-    // Comprovante sem ownerTeamId (órfão ou ambíguo em migração) ou de outra equipe é estritamente negado.
-    if (!doc.ownerTeamId || !session.teamId || session.teamId !== doc.ownerTeamId) return null;
-    // Artista nunca acessa comprovantes de despesa.
-    if (isArtistOnlyProductionView(session.identity, session.teamId, authShow)) return null;
-    const activeTeamAllowed =
-      canOpenShowProduction(session.identity, session.teamId, authShow) ||
-      canOpenShowFinanceHandoff(session.identity, session.teamId, authShow);
-    // D03/G08: continuidade histórica da própria equipe proprietária após troca de responsabilidade do Show.
-    const historicalTeamAllowed =
-      !activeTeamAllowed &&
-      authShow.confirmed &&
-      (canActOnArtist(session.identity, session.teamId, 'production.assign', doc.show.artistId) ||
-        canActOnArtist(session.identity, session.teamId, 'finance.handoff', doc.show.artistId) ||
-        (canActOnArtist(session.identity, session.teamId, 'production.operate', doc.show.artistId) &&
-          doc.uploadedByPersonId === session.identity.personId));
-    if (!activeTeamAllowed && !historicalTeamAllowed) return null;
-    return {
-      id: doc.id,
-      originalName: doc.originalName,
-      mimeType: doc.mimeType,
-      byteSize: doc.byteSize,
-      sha256: doc.sha256,
-      storageKey: doc.storageKey,
-    };
-  }
-
-  if (!doc.deal || !doc.deal.team.organization.participates) return null;
-  const authDeal = toAuthDeal(doc.deal);
-  if (!canReadDeal(session.identity, session.teamId, authDeal)) return null;
-  // E71-R03 + D01-CON-01: documento binário comum do acordo (contrato assinado, sinal ou minuta PDF)
-  // não pode ser segmentado por apresentação — exige escopo integral do acordo (ou ADMIN Nine).
-  const fullDealVisible =
-    session.identity.nineAdmin ||
-    (doc.deal.shows.length > 0 &&
-      doc.deal.shows.every(s => canReadShowCommercial(session.identity, session.teamId, authDeal, s)));
-  if (!fullDealVisible) return null;
+  if (!evaluateDocumentAuthorization(session, doc, todaySaoPaulo())) return null;
   return {
     id: doc.id,
     originalName: doc.originalName,

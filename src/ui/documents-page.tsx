@@ -66,6 +66,7 @@ export async function DocumentsPage({
                   <div className="actions" style={{ marginBottom: 4 }}>
                     <span className="pill">{doc.kindLabel}</span>
                     {doc.version > 1 && <span className="pill">v{doc.version}</span>}
+                    {doc.isPackage && <span className="pill partial">Pacote · {doc.shows.length} apresentações</span>}
                     <strong>{doc.originalName}</strong>
                   </div>
                   <small className="muted">
