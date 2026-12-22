@@ -1008,7 +1008,7 @@ export function FinanceDetail({
             {detail.receiptsSummary.dealRemainingCents !== null
               ? detail.receiptsSummary.dealRemainingCents === '0'
                 ? 'Acordo totalmente recebido'
-                : `Falta receber ${formatMoney(detail.receiptsSummary.dealRemainingCents)}`
+                : `${detail.isSharedDeal ? 'Falta receber no pacote' : 'Falta receber'} ${formatMoney(detail.receiptsSummary.dealRemainingCents)}`
               : 'Recebimentos atribuídos ao Show'}
             {detail.receiptsSummary.refundedCents && detail.receiptsSummary.refundedCents !== '0'
               ? ` · Dev. ${formatMoney(detail.receiptsSummary.refundedCents)}`
