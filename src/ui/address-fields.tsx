@@ -469,7 +469,7 @@ export function AddressFields({
       {pendingCep && (
         <div className="h-alert-banner addr-cep-conflict" role="status">
           <div>
-            <strong>Substituir endereço atual?</strong>
+            <strong>Substituir endereço atual?</strong>{' '}
             <span>
               O CEP {pendingCep.postalCode} corresponde a {pendingCep.street}, {pendingCep.city}/{pendingCep.region}.
             </span>

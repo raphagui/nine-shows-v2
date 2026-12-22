@@ -580,6 +580,9 @@ const eventLabels: Record<string, string> = {
   'feedback.updateStatus': 'Situação do relato atualizada',
   'announcement.publish': 'Comunicado local publicado',
   'announcement.withdraw': 'Comunicado local retirado',
+  'calendar.sync.simulate': 'Simulação local do Google Agenda',
+  'calendar.sync.retry': 'Reprocessamento simulado do Google Agenda',
+  'calendar.sync.revoke': 'Conexão simulada do Google Agenda revogada',
 };
 const detailLabels: Record<string, string> = {
   name: 'Nome', reference: 'Referência', active: 'Acesso', email: 'E-mail', phone: 'Telefone', city: 'Cidade',
@@ -596,9 +599,14 @@ const detailLabels: Record<string, string> = {
 const phaseLabels: Record<string, string> = {
   ACTIVE: 'Ativa', POSTPONED: 'Adiada', CANCELED: 'Cancelada', EXPIRED: 'Encerrada',
 };
-const entityLinkMap: Record<string, (entityId: string) => string | null> = {
+const entityLinkMap: Record<string, (entityId: string, after: Prisma.JsonValue) => string | null> = {
   person: id => `/pessoas/${id}`,
-  account: id => `/pessoas/${id}`,
+  account: (id, after) => {
+    const pid = after && typeof after === 'object' && !Array.isArray(after) && typeof after.personId === 'string'
+      ? after.personId
+      : id;
+    return `/pessoas/${pid}`;
+  },
   membership: id => `/pessoas/${id}`,
   team: id => `/equipes/${id}`,
   organization: () => '/equipes',
@@ -607,6 +615,9 @@ const entityLinkMap: Record<string, (entityId: string) => string | null> = {
   venue: id => `/locais/${id}`,
   deal: id => `/comercial/${id}`,
   contract: id => `/comercial/${id}/contrato`,
+  feedback: () => '/relatos',
+  announcement: () => '/relatos?tab=comunicados',
+  'calendar-sync': () => '/relatos?tab=agenda',
 };
 function formatAuditValue(key: string, value: Prisma.JsonValue | undefined): string {
   if (value === null || value === undefined || value === '') return 'Em branco';
@@ -671,7 +682,7 @@ export async function AuditPage({ tx, session, q, page, auditFilters }: Props) {
     />
     <section className="panel listing" aria-label="Alterações recentes">
       {events.length ? events.map(event => {
-        const originHref = entityLinkMap[event.entity]?.(event.entityId) ?? null;
+        const originHref = entityLinkMap[event.entity]?.(event.entityId, event.after) ?? null;
         return <details key={event.id} className="event">
           <summary><strong>{eventLabels[event.action] ?? 'Alteração registrada'}</strong><small>
             {event.actor.person.name} · {event.team?.name ?? 'Nine Shows'} · {event.at.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}

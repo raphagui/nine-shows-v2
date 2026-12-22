@@ -1,0 +1,153 @@
+{
+  "executedAt": "2026-12-22T00:49:03.821Z",
+  "origin": "http://127.0.0.1:3114",
+  "totalViews": 18,
+  "totalAxeSevere": 0,
+  "maxOverflowPx": 0,
+  "views": [
+    {
+      "file": "01-financeiro-preenchido-recebimentos-1440.png",
+      "label": "Financeiro preenchido · Recebimentos (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "02-financeiro-preenchido-pagamentos-1440.png",
+      "label": "Financeiro preenchido · Pagamentos UX-01-A (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "03-financeiro-preenchido-pagamentos-390.png",
+      "label": "Financeiro preenchido · Pagamentos (390)",
+      "viewport": "390x844",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "18-mobile-320-financeiro.png",
+      "label": "Financeiro preenchido · Ultra-estreito (320)",
+      "viewport": "320x740",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "04-financeiro-lista-custodia-1440.png",
+      "label": "Financeiro lista · Custódia vs Recebido (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "05-producao-preenchida-pos-entrega-1440.png",
+      "label": "Produção preenchida · Pós-entrega R03 (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "06-producao-preenchida-390.png",
+      "label": "Produção preenchida · Mobile (390)",
+      "viewport": "390x844",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "07-artista-duplo-rider-carreira-1440.png",
+      "label": "Artista · Duplo Rider e Carreira (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "08-novo-show-calendario-madrugada-1440.png",
+      "label": "Novo Show · Calendário e Madrugada D+1 (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "09-cliente-cep-auto-conflito-1440.png",
+      "label": "Novo Cliente · Auto-CEP conflito e S66/S68 (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "10-perfil-acessos-google-offline-1440.png",
+      "label": "Meu perfil · Sessões, acessos e Google offline (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "11-pessoas-filtros-previa-1440.png",
+      "label": "Pessoas · Provisionamento e prévia de acessos (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "12-historico-filtros-origem-1440.png",
+      "label": "Histórico · Filtros e rótulos naturais (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "13-documentos-biblioteca-1440.png",
+      "label": "Documentos · Biblioteca transversal autorizada (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "14-relatos-comunicados-agenda-1440.png",
+      "label": "Relatos · Fila Google Agenda simulada (1440)",
+      "viewport": "1440x1400",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "15-notificacoes-comunicados-1440.png",
+      "label": "Notificações · Comunicados separados de pendências (1440)",
+      "viewport": "1440x1400",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "16-equipes-organizacoes-emissora-1440.png",
+      "label": "Equipes · Organizações e identidade emissora (1440)",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    },
+    {
+      "file": "17-mobile-390-gestao-perfil.png",
+      "label": "Mobile 390 · Menu Gestão completo (390)",
+      "viewport": "390x844",
+      "overflowPx": 0,
+      "axeSevere": 0,
+      "axeIds": []
+    }
+  ]
+}

@@ -487,7 +487,7 @@ export async function deriveNotificationCandidates(
             urgency: 'action',
             title: onlyRemoved
               ? 'Retirada tardia na Produção após entrega'
-              : 'Ajuste pós-entrega da Produção',
+              : 'Complemento tardio após entrega da Produção',
             contextLabel: `${s.artist.name} · ${s.title}`,
             reason: `Após a entrega original: ${detailText}. Confira os custos atualizados antes do fechamento.`,
             actorName: postSummary.latestActorName,

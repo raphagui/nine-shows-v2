@@ -73,7 +73,11 @@ test('D08 · pacote sintético versionado, dry-run não mutante, idempotência, 
   const r1 = validateD08Package(pkg);
   const r2 = validateD08Package(pkg);
   assert.deepEqual(r1, r2, 'Validação D08 é estritamente idempotente');
-  assert.equal(r1.schemaVersion, 'd08-prep-v1');
+  assert.equal(r1.schemaVersion, 'd08-prep-v2');
+  assert.equal(r1.counts.documentsVerified, 2);
+  assert.equal(r1.counts.signalsValidated, 1);
+  assert.equal(r1.counts.ledgerReconciled, 1);
+  assert.equal(r1.counts.legacyContractsReadOnly, 1);
   assert.equal(r1.checksumValid, true);
   assert.equal(r1.dbWritesPerformed, 0);
   assert.equal(r1.forbiddenHits.length, 0);

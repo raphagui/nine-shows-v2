@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 
 const origin = process.env.E7_ORIGIN;
@@ -163,6 +164,74 @@ test('V97 R06 + R07 · AddressFields auto-CEP, troca de UF/país limpa dependent
     await page.locator('button[aria-label="Trocar ambiente rapidamente"]').first().click();
     await page.locator('.context-quick-opt:has-text("Nine Shows · todas as equipes")').click();
     await page.waitForLoadState('networkidle');
+
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('V97.1 R09-R14 Browser/Axe · /perfil, /pessoas, /historico, /documentos, /relatos e /equipes em 1440/1024/390/320', async () => {
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+
+    async function assertClean(label) {
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert(overflow <= 2, `Overflow horizontal (${label}): ${overflow}px`);
+      const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const severe = axe.violations.filter(v => v.impact === 'critical' || v.impact === 'serious');
+      assert.equal(
+        severe.length,
+        0,
+        `Axe (${label}) encontrou ${severe.length} violações graves: ${JSON.stringify(severe.map(v => ({ id: v.id, nodes: v.nodes.length })))}`,
+      );
+    }
+
+    await loginUi(page, 'admin@nine.example');
+
+    const adminRoutes = [
+      ['/perfil', 'perfil-1440'],
+      ['/pessoas', 'pessoas-1440'],
+      ['/historico', 'historico-1440'],
+      ['/documentos', 'documentos-1440'],
+      ['/relatos', 'relatos-1440'],
+      ['/equipes', 'equipes-1440'],
+      ['/modelos-contrato', 'modelos-1440'],
+    ];
+    for (const [route, label] of adminRoutes) {
+      await page.goto(`${target}${route}`, { waitUntil: 'networkidle' });
+      await assertClean(label);
+    }
+
+    // Valida rótulo explícito offline em /relatos?tab=agenda e /perfil
+    await page.goto(`${target}/relatos?tab=agenda`, { waitUntil: 'networkidle' });
+    await page.locator('h2:has-text("Não conectada · simulação local")').waitFor({ state: 'visible' });
+    await assertClean('relatos-agenda-1440');
+
+    // Responsividade 1024, 390 e 320 sem overflow nem violações Axe
+    for (const [w, h, tag] of [
+      [1024, 768, '1024'],
+      [390, 844, '390'],
+      [320, 740, '320'],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const route of ['/perfil', '/documentos', '/relatos']) {
+        await page.goto(`${target}${route}`, { waitUntil: 'networkidle' });
+        await assertClean(`${route.slice(1)}-${tag}`);
+      }
+    }
+
+    // Usuário não-admin (vendedor) acessa /perfil e /documentos, mas é barrado em /relatos (403 renderizado)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginUi(page, 'vendedor@nine.example');
+    await page.goto(`${target}/perfil`, { waitUntil: 'networkidle' });
+    await assertClean('vendedor-perfil-1440');
+    await page.goto(`${target}/documentos`, { waitUntil: 'networkidle' });
+    await assertClean('vendedor-documentos-1440');
+    await page.goto(`${target}/relatos`, { waitUntil: 'networkidle' });
+    await page.locator('h1:has-text("Acesso indisponível")').waitFor({ state: 'visible' });
 
     await ctx.close();
   } finally {

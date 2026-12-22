@@ -293,8 +293,8 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
           await tx.accountToken.updateMany({ where: { accountId: account.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
         }
         await log(tx, session, {
-          action, entity: 'account', entityId: account.personId, label: account.person.name, before: { active: account.active },
-          after: { active: cmd.active }, reason: cmd.reason,
+          action, entity: 'account', entityId: account.id, label: account.person.name, before: { active: account.active },
+          after: { active: cmd.active, personId: account.personId }, reason: cmd.reason,
         });
       }
       return { id: account.personId };
