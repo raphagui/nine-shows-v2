@@ -18,6 +18,7 @@ import type { ContractTemplateOption } from './contract-editor';
 
 export type ContractTemplatesData = {
   organizationId: string;
+  organizations?: Array<{ id: string; name: string }>;
   canManage: boolean;
   topics: Array<{ key: ContractTopicKey; label: string }>;
   library: readonly ContractLibraryItem[];
@@ -87,14 +88,16 @@ export function ContractTemplatesWorkspace({
     setNotice('');
   }
 
-  async function refreshList(focusId?: string | null) {
-    const res = await fetch('/api/foundation/contract-templates', { cache: 'no-store' });
+  async function refreshList(focusId?: string | null, nextOrgId?: string) {
+    const targetOrgId = nextOrgId ?? data.organizationId;
+    const qs = targetOrgId ? `?organizationId=${encodeURIComponent(targetOrgId)}` : '';
+    const res = await fetch(`/api/foundation/contract-templates${qs}`, { cache: 'no-store' });
     if (res.ok) {
       const fresh = (await res.json()) as ContractTemplatesData;
       setData(fresh);
       const target =
         (focusId ? fresh.items.find(t => t.id === focusId) : null) ??
-        (selectedId ? fresh.items.find(t => t.id === selectedId) : null) ??
+        (!nextOrgId && selectedId ? fresh.items.find(t => t.id === selectedId) : null) ??
         fresh.items[0] ??
         null;
       if (target) {
@@ -104,6 +107,13 @@ export function ContractTemplatesWorkspace({
         setEventKind(target.eventKind);
         setHint(target.hint);
         setClauses(target.clauses);
+      } else {
+        setSelectedId(null);
+        setIsNew(true);
+        setName('');
+        setEventKind('COMERCIAL');
+        setHint('');
+        setClauses([...COMMON_CONTRACT_CLAUSES]);
       }
     }
   }
@@ -122,6 +132,7 @@ export function ContractTemplatesWorkspace({
         const res = await postCommand<{ id: string; versionNumber: number }>({
           action: 'contract.template.create',
           context,
+          organizationId: data.organizationId,
           name: name.trim(),
           eventKind,
           hint: hint.trim() || null,
@@ -240,6 +251,29 @@ export function ContractTemplatesWorkspace({
     <div className="stack">
       {notice && <p className="notice success" role="status">{notice}</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
+      {data.organizations && data.organizations.length > 1 && (
+        <section className="panel inset" aria-label="Organização dos modelos">
+          <div className="fields grid">
+            <label>
+              Organização emissora dos modelos
+              <select
+                value={data.organizationId}
+                disabled={pending}
+                onChange={e => {
+                  const nextOrg = e.target.value;
+                  setError('');
+                  setNotice('');
+                  void refreshList(null, nextOrg);
+                }}
+              >
+                {data.organizations.map(org => (
+                  <option key={org.id} value={org.id}>{org.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </section>
+      )}
 
       <div className="con-tpl-layout">
         {/* Lista da biblioteca */}

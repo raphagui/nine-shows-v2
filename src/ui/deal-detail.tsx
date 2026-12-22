@@ -81,6 +81,11 @@ export type DealDetailData = {
     city: string | null;
     region: string | null;
     country: string | null;
+    contactNameOverride?: string | null;
+    contactPhoneOverride?: string | null;
+    addressOverride?: string | null;
+    effectiveContactName?: string | null;
+    effectiveContactPhone?: string | null;
     street: string | null;
     addressNumber: string | null;
     postalCode: string | null;
@@ -116,6 +121,11 @@ export type DealDetailData = {
     city: string | null;
     region: string | null;
     country: string | null;
+    contactNameOverride?: string | null;
+    contactPhoneOverride?: string | null;
+    addressOverride?: string | null;
+    effectiveContactName?: string | null;
+    effectiveContactPhone?: string | null;
     phase: string;
     confirmed: boolean;
     confirmedEvidenceId: string | null;
@@ -322,6 +332,9 @@ export function DealDetail({
   const [fCity, setFCity] = useState('');
   const [fRegion, setFRegion] = useState('');
   const [fCountry, setFCountry] = useState('Brasil');
+  const [fContactNameOverride, setFContactNameOverride] = useState('');
+  const [fContactPhoneOverride, setFContactPhoneOverride] = useState('');
+  const [fAddressOverride, setFAddressOverride] = useState('');
   const [fTitle, setFTitle] = useState('');
 
   // Include Show state
@@ -421,6 +434,9 @@ export function DealDetail({
     setFCity(show.city ?? show.venue?.city ?? '');
     setFRegion(show.region ?? show.venue?.region ?? '');
     setFCountry(show.country ?? show.venue?.country ?? 'Brasil');
+    setFContactNameOverride(show.contactNameOverride ?? '');
+    setFContactPhoneOverride(show.contactPhoneOverride ?? '');
+    setFAddressOverride(show.addressOverride ?? '');
     setModalError('');
     setDirty(false);
     setModal({ kind: 'location', show });
@@ -725,6 +741,9 @@ export function DealDetail({
         city: fCity.trim() || null,
         region: fRegion.trim() || null,
         country: fCountry.trim() || null,
+        contactNameOverride: fContactNameOverride.trim() || null,
+        contactPhoneOverride: fContactPhoneOverride.trim() || null,
+        addressOverride: fAddressOverride.trim() || null,
       });
       return `Local de ${modal.show.artistName} atualizado.`;
     });
@@ -1156,6 +1175,13 @@ export function DealDetail({
                           {show.durationMinutes ? ` · ${show.durationMinutes} min` : ''}
                         </span>
                         <span>· {locationLine}</span>
+                        {show.addressOverride && <span>· Endereço do show: {show.addressOverride}</span>}
+                        {(show.contactNameOverride || show.contactPhoneOverride) && (
+                          <span>
+                            · Contato do show:{' '}
+                            {[show.contactNameOverride, show.contactPhoneOverride].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
                         {show.priorCommercialDate && (
                           <span>· Data anterior: {formatDateBr(show.priorCommercialDate)}</span>
                         )}
@@ -1859,6 +1885,44 @@ export function DealDetail({
               setDirty(true);
             }}
           />
+          <details className="field-group" open={Boolean(fContactNameOverride || fContactPhoneOverride || fAddressOverride)}>
+            <summary>Contato e endereço específicos desta apresentação (opcional)</summary>
+            <p className="muted" style={{ margin: '0 0 8px' }}>
+              Estes dados valem apenas para esta apresentação e não alteram o cadastro compartilhado do local.
+            </p>
+            <div className="fields grid">
+              <label>
+                Contato local desta apresentação
+                <input
+                  type="text"
+                  value={fContactNameOverride}
+                  onChange={e => setFContactNameOverride(e.target.value)}
+                  placeholder="Ex.: Produtor do festival neste dia"
+                  maxLength={160}
+                />
+              </label>
+              <label>
+                Telefone do contato desta apresentação
+                <input
+                  type="tel"
+                  value={fContactPhoneOverride}
+                  onChange={e => setFContactPhoneOverride(e.target.value)}
+                  placeholder="(11) 99999-0000"
+                  maxLength={60}
+                />
+              </label>
+            </div>
+            <label>
+              Endereço ou setor específico desta apresentação
+              <input
+                type="text"
+                value={fAddressOverride}
+                onChange={e => setFAddressOverride(e.target.value)}
+                placeholder="Ex.: Palco Principal — Portão B"
+                maxLength={240}
+              />
+            </label>
+          </details>
           {modalError && <p className="notice error" role="alert">{modalError}</p>}
         </form>
       </ModalDialog>

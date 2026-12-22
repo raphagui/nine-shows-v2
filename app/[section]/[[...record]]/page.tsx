@@ -9,6 +9,7 @@ import { CatalogPage } from '@/ui/catalog-page';
 import { CommercialPage } from '@/ui/commercial-page';
 import { ContractPage } from '@/ui/contract-page';
 import { ContractTemplatesPage } from '@/ui/contract-templates-page';
+import { DocumentsPage } from '@/ui/documents-page';
 import { FinancePage } from '@/ui/finance-page';
 import { Home } from '@/ui/home';
 import { NotificationsPage } from '@/ui/notifications-page';
@@ -29,6 +30,7 @@ const pages = {
   relatorios: null,
   notificacoes: null,
   perfil: null,
+  documentos: null,
   'modelos-contrato': 'contractTemplates',
   clientes: 'clients',
   locais: 'venues',
@@ -44,7 +46,7 @@ const messages: Record<string, string> = {
 };
 type Query = Partial<Record<
   'q' | 'pagina' | 'pendPage' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
-  'filter' | 'category' | 'status' | 'role' | 'actorId' | 'entity' |
+  'filter' | 'category' | 'status' | 'role' | 'actorId' | 'entity' | 'kind' | 'showId' | 'dealId' | 'orgId' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
   string | string[]
@@ -66,7 +68,7 @@ export default async function Workspace({ params, searchParams }: {
     !Object.hasOwn(pages, section) ||
     (!isDealContractRoute && parts.length > 1) ||
     (record && record !== 'novo' && !id.safeParse(record).success) ||
-    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes' || section === 'perfil')) ||
+    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes' || section === 'perfil' || section === 'documentos')) ||
     (record === 'novo' && (section === 'producao' || section === 'financeiro'))
   ) {
     notFound();
@@ -144,7 +146,25 @@ export default async function Workspace({ params, searchParams }: {
             case 'perfil':
               content = await ProfilePage({ tx, session });
               break;
-            case 'modelos-contrato': content = await ContractTemplatesPage({ tx, session }); break;
+            case 'documentos':
+              content = await DocumentsPage({
+                tx,
+                session,
+                filters: {
+                  q,
+                  kind: scalar(search.kind),
+                  artistId: scalar(search.artistId),
+                  showId: scalar(search.showId),
+                  dealId: scalar(search.dealId),
+                  from: scalar(search.from),
+                  to: scalar(search.to),
+                  page: props.page,
+                },
+              });
+              break;
+            case 'modelos-contrato':
+              content = await ContractTemplatesPage({ tx, session, organizationId: scalar(search.orgId) });
+              break;
             case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
             case 'pessoas':

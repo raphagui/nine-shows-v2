@@ -253,7 +253,20 @@ export function buildContractPdf(
   writeHeading('IDENTIFICAÇÃO DAS PARTES');
   const clientDoc = [snapshot.client.documentType, snapshot.client.documentNumber].filter(Boolean).join(' ');
   const clientContact = [snapshot.client.phone, snapshot.client.email].filter(Boolean).join(' · ');
-  writeText(`CONTRATADA: ${snapshot.companyName} (representação comercial da apresentação artística).`, { gap: 4 });
+  const issuerPrimary = snapshot.issuer?.legalName || snapshot.companyName;
+  const issuerExtras = [
+    snapshot.issuer?.tradeName && snapshot.issuer.tradeName !== issuerPrimary ? `Nome fantasia: ${snapshot.issuer.tradeName}` : null,
+    snapshot.issuer?.documentLabel,
+    snapshot.issuer?.phone,
+    snapshot.issuer?.email,
+  ].filter(Boolean).join(' · ');
+  writeText(
+    `CONTRATADA: ${issuerPrimary}${issuerExtras ? ` · ${issuerExtras}` : ''} (representação comercial da apresentação artística).`,
+    { gap: snapshot.issuer?.address ? 2 : 4 },
+  );
+  if (snapshot.issuer?.address) {
+    writeText(`Endereço da contratada: ${snapshot.issuer.address}`, { size: 8.8, color: 'muted', gap: 4 });
+  }
   writeText(
     `CONTRATANTE: ${snapshot.client.name}${clientDoc ? ` · ${clientDoc}` : ''}${clientContact ? ` · ${clientContact}` : ''}`,
     { gap: 2 },

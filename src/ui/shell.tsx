@@ -38,6 +38,7 @@ export function Shell({
   ];
   const adminNav: AdminNavItem[] = [
     { slug: 'modelos-contrato', href: '/modelos-contrato', name: 'Modelos de contrato', detail: 'Biblioteca institucional de minutas', show: can(session, 'contractTemplates') },
+    { slug: 'documentos', href: '/documentos', name: 'Documentos', detail: 'Biblioteca de PDFs e comprovantes', show: session.identity.nineAdmin },
     { slug: 'equipes', href: '/equipes', name: 'Equipes', detail: 'Organizações e artistas vinculados', show: can(session, 'teams') },
     { slug: 'pessoas', href: '/pessoas', name: 'Pessoas', detail: 'Cadastros, contas e acessos', show: can(session, 'people') },
     { slug: 'historico', href: '/historico', name: 'Histórico', detail: 'Registro de alterações e auditoria', show: can(session, 'audit') },

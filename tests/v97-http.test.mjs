@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { artist, client, key, venue, workspace } from '../scripts/fixture-ids.mjs';
+import { artist, client, deal, key, venue, workspace } from '../scripts/fixture-ids.mjs';
 
 const origin = process.env.E7_ORIGIN;
 const requestOrigin = process.env.E7_HTTP_TEST_TARGET ?? origin;
@@ -648,4 +648,330 @@ test('V97.1 R09 + R10 · S39 organização+equipe vazia, provisionamento descart
   assert(!auditSerialized.includes(rawToken), 'R09/R10: token descartável NUNCA aparece na auditoria');
   assert(!auditSerialized.includes(initialPass), 'R09/R10: senha NUNCA aparece na auditoria');
   assert(!auditSerialized.includes(newPass), 'R09/R10: nova senha NUNCA aparece na auditoria');
+});
+
+test('V97.1 R11 · Biblioteca /api/foundation/documents (LA05) com autorização canônica, zero storageKey e isolamento', async () => {
+  const admin = await login('admin');
+  await data(command(admin, 'context', { teamId: null }));
+  const extMgr = await login('externo');
+  const artistUser = await login('artista');
+
+  // Garante existência de pelo menos um PDF de minuta no deal confirmado da Nine
+  await data(command(admin, 'contract.draft.init', { context: null, dealId: deal.confirmed }));
+  const ws = await data(get(`contracts/${deal.confirmed}`, admin));
+  let contractDocId = ws.versions[0]?.document?.id ?? null;
+  if (!contractDocId) {
+    const issued = await data(
+      command(admin, 'contract.version.issue', {
+        context: null,
+        dealId: deal.confirmed,
+        revision: ws.draft.revision,
+        requestId: randomUUID(),
+      }),
+    );
+    contractDocId = issued.documentId;
+  }
+  assert(contractDocId, 'R11: minuta contratual emitida para validação da biblioteca');
+
+  // ADMIN Nine lista documentos com filtro kind=CONTRACT_DRAFT_PDF
+  const adminDocs = await data(get('documents?kind=CONTRACT_DRAFT_PDF', admin));
+  assert(adminDocs.totalCount >= 1);
+  assert(adminDocs.items.some(d => d.id === contractDocId), 'R11: ADMIN enxerga PDF de minuta autorizada');
+  assert(!JSON.stringify(adminDocs).includes('storageKey'), 'R11: storageKey NUNCA exposto na resposta');
+
+  // Download direto continua funcionando com cabeçalho PDF
+  const pdfRes = await get(`documents/${contractDocId}`, admin);
+  assert.equal(pdfRes.status, 200);
+  const pdfBytes = new Uint8Array(await pdfRes.arrayBuffer());
+  assert.equal(Buffer.from(pdfBytes.subarray(0, 5)).toString('ascii'), '%PDF-');
+
+  // Equipe externa NÃO vê documentos da Nine
+  const extDocs = await data(get('documents', extMgr));
+  assert(!extDocs.items.some(d => d.id === contractDocId), 'R11: equipe externa não enxerga PDF da Nine');
+  assert.equal((await get(`documents/${contractDocId}`, extMgr)).status, 404);
+
+  // Artista vê APENAS ARTIST_STATEMENT_PDF próprios (nunca CONTRACT_PDF, SIGNAL_PROOF ou PRODUCTION_PROOF)
+  const artDocs = await data(get('documents', artistUser));
+  assert(
+    artDocs.items.every(d => d.kind === 'ARTIST_STATEMENT_PDF'),
+    `R11: artista só pode listar ARTIST_STATEMENT_PDF, recebeu: ${artDocs.items.map(d => d.kind).join(',')}`,
+  );
+  assert(!artDocs.items.some(d => d.id === contractDocId), 'R11: artista não enxerga minuta comercial na biblioteca');
+
+  // Usuário não autenticado -> 401
+  assert.equal((await get('documents')).status, 401);
+});
+
+test('V97.1 R12 · Duplicidade cega de cliente (S66/S68), override local de Show (S71/S96) e emissor imutável (LA07)', async () => {
+  const admin = await login('admin');
+  await data(command(admin, 'context', { teamId: null }));
+  const seller1 = await login('vendedor');
+  const seller2 = await login('segunda');
+  const extSeller = await login('ext-vendas');
+  await data(command(seller1, 'context', { teamId: workspace.nine }));
+  await data(command(seller2, 'context', { teamId: workspace.nine }));
+  await data(command(extSeller, 'context', { teamId: workspace.external }));
+
+  const tag = Date.now().toString().slice(-6);
+  const secretName = `Contratante Sigiloso ${tag}`;
+  const secretEmail = `sigilo.${tag}@cliente.example`;
+  const cnpjDigits = `45${tag}000188`; // 14 dígitos
+  const cnpjFormatted = `${cnpjDigits.slice(0, 2)}.${cnpjDigits.slice(2, 5)}.${cnpjDigits.slice(5, 8)}/${cnpjDigits.slice(8, 12)}-${cnpjDigits.slice(12)}`;
+
+  // 1) Vendedor 1 cadastra cliente na equipe Nine
+  const c1 = await data(
+    command(seller1, 'client.create', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      data: {
+        name: secretName,
+        email: secretEmail,
+        documentType: 'CNPJ',
+        documentNumber: cnpjFormatted,
+        documentCountry: 'Brasil',
+      },
+    }),
+  );
+  assert(c1.id);
+
+  // 2) Vendedor 2 na MESMA equipe tenta cadastrar mesmo CNPJ (sem pontuação) -> 409 cego, ZERO vazamento!
+  const dupRes = await command(seller2, 'client.create', {
+    context: workspace.nine,
+    teamId: workspace.nine,
+    data: {
+      name: `Tentativa Duplicada ${tag}`,
+      documentType: 'CNPJ',
+      documentNumber: cnpjDigits,
+      documentCountry: 'Brasil',
+    },
+  });
+  assert.equal(dupRes.status, 409, 'S66: documento duplicado na mesma equipe deve retornar 409');
+  const dupText = await dupRes.text();
+  assert(dupText.includes('documento'), `S66: 409 deve ser de duplicidade de documento, recebeu: ${dupText}`);
+  assert(!dupText.includes(secretName), 'S66: 409 NUNCA revela nome do cliente existente');
+  assert(!dupText.includes(secretEmail), 'S66: 409 NUNCA revela e-mail do cliente existente');
+  assert(!dupText.includes(c1.id), 'S66: 409 NUNCA revela ID do cliente existente');
+
+  // 3) Homônimo SEM documento continua permitido (200)
+  const homonym = await data(
+    command(seller2, 'client.create', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      data: { name: secretName },
+    }),
+  );
+  assert(homonym.id && homonym.id !== c1.id, 'S66: cliente sem documento nunca é bloqueado por homônimo');
+
+  // 4) Outra equipe (externa) pode cadastrar o MESMO CNPJ sem bloqueio nem vazamento cross-team
+  const extClient = await data(
+    command(extSeller, 'client.create', {
+      context: workspace.external,
+      teamId: workspace.external,
+      data: {
+        name: `Contratante Externo ${tag}`,
+        documentType: 'CNPJ',
+        documentNumber: cnpjDigits,
+        documentCountry: 'Brasil',
+      },
+    }),
+  );
+  assert(extClient.id, 'S66: isolamento multi-equipe permite mesmo CNPJ em outra equipe');
+
+  // 5) Concorrência de criação com mesmo documento -> exatamente [200, 409]
+  const raceDoc = `55${tag}000199`;
+  const [rA, rB] = await Promise.all([
+    command(seller1, 'client.create', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      data: { name: `Race A ${tag}`, documentType: 'CNPJ', documentNumber: raceDoc, documentCountry: 'Brasil' },
+    }),
+    command(seller2, 'client.create', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      data: { name: `Race B ${tag}`, documentType: 'CNPJ', documentNumber: raceDoc, documentCountry: 'Brasil' },
+    }),
+  ]);
+  assert.deepEqual([rA.status, rB.status].sort((a, b) => a - b), [200, 409], 'S66: concorrência protegida atomicamente');
+
+  // 6) Solicitação cega de acesso (S68) -> ADMIN Nine recebe notificação e aprova -> WalletGrant liberado!
+  assert.equal((await get(`clients/${c1.id}`, seller2)).status, 404, 'S68: vendedor 2 ainda não tem acesso');
+  const reqRes = await data(
+    command(seller2, 'client.access.request', {
+      context: workspace.nine,
+      teamId: workspace.nine,
+      documentType: 'CNPJ',
+      documentNumber: cnpjDigits,
+      documentCountry: 'Brasil',
+      reason: `Atendimento conjunto ${tag}`,
+    }),
+  );
+  assert.equal(reqRes.status, 'PENDING');
+  assert(!JSON.stringify(reqRes).includes(secretName), 'S68: resposta de solicitação é estritamente cega');
+  assert(!JSON.stringify(reqRes).includes(c1.id), 'S68: resposta não vaza clientId');
+
+  // Vendedor comum NÃO pode aprovar (403)
+  assert.equal(
+    (await command(seller1, 'client.access.review', { context: workspace.nine, requestId: reqRes.requestId, decision: 'APPROVED' })).status,
+    403,
+  );
+
+  // ADMIN Nine visualiza notificação pendente e aprova
+  const adminNotifs = await data(get('notifications?filter=pending&category=COMMERCIAL', admin));
+  assert(
+    adminNotifs.items.some(n => n.eventKey === `client.access.request:${reqRes.requestId}`),
+    'S68: ADMIN Nine recebe notificação acionável da solicitação',
+  );
+  await data(
+    command(admin, 'client.access.review', {
+      context: null,
+      requestId: reqRes.requestId,
+      decision: 'APPROVED',
+      note: 'Aprovado no teste R12',
+    }),
+  );
+  const nowVisible = await data(get(`clients/${c1.id}`, seller2));
+  assert.equal(nowVisible.name, secretName, 'S68: após aprovação do ADMIN, cliente aparece na carteira do solicitante');
+
+  // 7) S71/S96 + LA07: override local de Show sem alterar Venue + identidade emissora imutável no contrato
+  const venueBefore = await data(get(`venues/${venue.common}`, admin));
+  const createdDeal = await data(
+    command(admin, 'deal.create', {
+      context: null,
+      teamId: workspace.nine,
+      clientId: client.seller,
+      priceMode: 'INDIVIDUAL',
+      shows: [
+        {
+          artistId: artist.nine,
+          title: `Show Override e Emissor ${tag}`,
+          commercialDate: '2027-08-20',
+          venueId: venue.common,
+          pricingComposition: 'GLOBAL',
+          price: '12000',
+        },
+      ],
+    }),
+  );
+  const dealDetail1 = await data(get(`deals/${createdDeal.id}`, admin));
+  const show1 = dealDetail1.shows[0];
+  const overrideContact = `Produtor Local ${tag}`;
+  const overridePhone = '(11) 98888-7766';
+  const overrideAddress = `Palco Principal · Portão ${tag}`;
+
+  await data(
+    command(admin, 'show.location.update', {
+      context: null,
+      id: show1.id,
+      revision: show1.revision,
+      venueId: venue.common,
+      city: venueBefore.city,
+      region: venueBefore.region,
+      country: venueBefore.country,
+      contactNameOverride: overrideContact,
+      contactPhoneOverride: overridePhone,
+      addressOverride: overrideAddress,
+    }),
+  );
+
+  // Venue compartilhado permanece 100% intacto!
+  const venueAfter = await data(get(`venues/${venue.common}`, admin));
+  assert.equal(venueAfter.contactName, venueBefore.contactName, 'S71/S96: Venue compartilhado NÃO é alterado');
+  assert.equal(venueAfter.contactPhone, venueBefore.contactPhone, 'S71/S96: telefone do Venue NÃO é alterado');
+
+  // Deal detail exibe override
+  const dealDetail2 = await data(get(`deals/${createdDeal.id}`, admin));
+  assert.equal(dealDetail2.shows[0].contactNameOverride, overrideContact);
+  assert.equal(dealDetail2.shows[0].addressOverride, overrideAddress);
+
+  // Emite contrato v1 ANTES de alterar identidade da organização Nine
+  await data(command(admin, 'contract.draft.init', { context: null, dealId: createdDeal.id }));
+  const ws1 = await data(get(`contracts/${createdDeal.id}`, admin));
+  assert(ws1.commercialSnapshot.shows[0].venueLabel.includes(overrideAddress), 'S71/S96: endereço override entra na minuta');
+  await data(
+    command(admin, 'contract.version.issue', {
+      context: null,
+      dealId: createdDeal.id,
+      revision: ws1.draft.revision,
+      requestId: randomUUID(),
+    }),
+  );
+  const wsAfterV1 = await data(get(`contracts/${createdDeal.id}`, admin));
+  const v1IssuerBefore = wsAfterV1.versions.find(v => v.versionNumber === 1)?.commercialSnapshot?.issuer ?? null;
+
+  // ADMIN Nine atualiza identidade da organização Nine (LA07)
+  const orgList = await data(get('organizations', admin));
+  const nineOrg = orgList.find(o => o.id === key(1));
+  assert(nineOrg, 'LA07: organização Nine encontrada');
+  const nineOrgId = nineOrg.id;
+
+  // Confere seletor de organização em /api/foundation/contract-templates
+  const tplList = await data(get(`contract-templates?organizationId=${nineOrgId}`, admin));
+  assert(Array.isArray(tplList.organizations) && tplList.organizations.length >= 1, 'LA07: lista de organizações disponível nos modelos');
+
+  const customLegal = `Nine Entretenimento Sintético ${tag} LTDA`;
+  const customCnpj = `12.345.678/0001-90`;
+  const updOrg = await data(
+    command(admin, 'organization.update', {
+      context: null,
+      id: nineOrgId,
+      issuerRevision: nineOrg.issuerRevision,
+      name: nineOrg.name ?? 'Nine',
+      legalName: customLegal,
+      tradeName: 'Nine Shows',
+      documentType: 'CNPJ',
+      documentNumber: customCnpj,
+      email: 'juridico@nine.example',
+      phone: '(11) 3000-0000',
+      city: 'São Paulo',
+      region: 'SP',
+      country: 'Brasil',
+    }),
+  );
+
+  try {
+    // Emite contrato v2 após sincronizar o rascunho (alterar emissor marca rascunho como desatualizado!)
+    const ws2 = await data(get(`contracts/${createdDeal.id}`, admin));
+    assert.equal(ws2.commercialSnapshot.issuer?.legalName, customLegal, 'LA07: nova identidade emissora aparece no snapshot atual');
+    assert.equal(ws2.draft.stale, true, 'LA07: rascunho detecta mudança de identidade emissora antes de emitir');
+    const savedDraft = await data(
+      command(admin, 'contract.draft.save', {
+        context: null,
+        dealId: createdDeal.id,
+        revision: ws2.draft.revision,
+        syncCommercial: true,
+        clauses: ws2.draft.clauses,
+      }),
+    );
+    await data(
+      command(admin, 'contract.version.issue', {
+        context: null,
+        dealId: createdDeal.id,
+        revision: savedDraft.revision,
+        requestId: randomUUID(),
+      }),
+    );
+    const wsAfterV2 = await data(get(`contracts/${createdDeal.id}`, admin));
+    const v1After = wsAfterV2.versions.find(v => v.versionNumber === 1);
+    const v2After = wsAfterV2.versions.find(v => v.versionNumber === 2);
+    assert.equal(v2After.commercialSnapshot.issuer?.legalName, customLegal, 'LA07: v2 carrega razão social emissora');
+    assert.equal(v2After.commercialSnapshot.issuer?.documentLabel, `CNPJ ${customCnpj}`);
+    assert.deepEqual(v1After.commercialSnapshot.issuer ?? null, v1IssuerBefore, 'LA07: v1 emitida antes permanece 100% imutável');
+  } finally {
+    // Restaura identidade original da organização Nine
+    await command(admin, 'organization.update', {
+      context: null,
+      id: nineOrgId,
+      issuerRevision: updOrg.issuerRevision ?? nineOrg.issuerRevision + 1,
+      name: nineOrg.name ?? 'Nine',
+      legalName: nineOrg.legalName ?? null,
+      tradeName: nineOrg.tradeName ?? null,
+      documentType: nineOrg.documentType ?? null,
+      documentNumber: nineOrg.documentNumber ?? null,
+      email: nineOrg.email ?? null,
+      phone: nineOrg.phone ?? null,
+      city: nineOrg.city ?? null,
+      region: nineOrg.region ?? null,
+      country: nineOrg.country ?? null,
+    });
+  }
 });

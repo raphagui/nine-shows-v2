@@ -186,6 +186,20 @@ export const command = z.discriminatedUnion('action', [
   }),
   z.strictObject({ ...action('client.create'), ...context, teamId: id, data: client }),
   z.strictObject({ ...action('client.update'), ...context, ...target, data: client }),
+  z.strictObject({
+    ...action('client.access.request'), ...context,
+    teamId: id,
+    documentType: nullableText(60),
+    documentNumber: z.string().trim().min(1).max(80),
+    documentCountry: nullableText(80),
+    reason: nullableText(300),
+  }),
+  z.strictObject({
+    ...action('client.access.review'), ...context,
+    requestId: id,
+    decision: z.enum(['APPROVED', 'DENIED']),
+    note: nullableText(300),
+  }),
   z.strictObject({ ...action('wallet.set'), ...context, clientId: id, personId: id, active: z.boolean(), expectedRevision: z.number().int().nonnegative().nullable(), reason: optionalText(240) }),
   z.strictObject({ ...action('venue.create'), ...context, teamId: id, data: venue }),
   z.strictObject({ ...action('venue.update'), ...context, ...target, data: venue }),
@@ -262,6 +276,9 @@ export const command = z.discriminatedUnion('action', [
     city: nullableText(120),
     region: nullableText(100),
     country: nullableText(80),
+    contactNameOverride: nullableText(160),
+    contactPhoneOverride: nullableText(60),
+    addressOverride: nullableText(240),
   }),
   z.strictObject({
     ...action('show.conditions.update'), ...context, ...target,
@@ -477,6 +494,7 @@ export const command = z.discriminatedUnion('action', [
   }),
   z.strictObject({
     ...action('contract.template.create'), ...context,
+    organizationId: id.nullable().optional(),
     name: title,
     eventKind: contractEventKind,
     hint: nullableText(300),

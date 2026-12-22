@@ -86,6 +86,12 @@ import {
   revokeAccountSessions,
   updateOrganization,
 } from './accounts';
+import {
+  findDuplicateClientInTeam,
+  normalizeClientDocumentKey,
+  requestClientAccess,
+  reviewClientAccessRequest,
+} from './client-access';
 import { changed, forbidden, missing, Problem } from './problems';
 
 type Tx = Prisma.TransactionClient;
@@ -301,8 +307,26 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
     case 'client.create': {
       requireArea(session, 'clients');
       const team = await findTeam(tx, session, cmd.teamId);
+      const docKey = normalizeClientDocumentKey(cmd.data.documentType, cmd.data.documentNumber, cmd.data.documentCountry);
+      if (docKey) {
+        const dup = await findDuplicateClientInTeam(tx, team.id, docKey);
+        if (dup) {
+          const inOwnWallet = session.identity.nineAdmin || dup.wallet.some(w => w.personId === session.identity.personId);
+          throw new Problem(
+            409,
+            inOwnWallet
+              ? 'Já existe um cliente cadastrado com este documento na sua carteira.'
+              : 'Já existe um cliente cadastrado com este documento nesta equipe fora da sua carteira. Solicite liberação de acesso ao administrador.',
+          );
+        }
+      }
       const created = await tx.client.create({
-        data: { ...cmd.data, teamId: team.id, ...(session.identity.nineAdmin ? {} : { wallet: { create: { personId: session.identity.personId } } }) },
+        data: {
+          ...cmd.data,
+          normalizedDocKey: docKey,
+          teamId: team.id,
+          ...(session.identity.nineAdmin ? {} : { wallet: { create: { personId: session.identity.personId } } }),
+        },
         select: { id: true },
       });
       await log(tx, session, { action, teamId: team.id, entity: 'client', entityId: created.id, label: cmd.data.name, after: { name: cmd.data.name } });
@@ -312,14 +336,33 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       const current = await tx.client.findFirst({ where: { ...clientScope(session), id: cmd.id } });
       if (!current) throw missing();
       if (current.revision !== cmd.revision) throw changed();
+      const docKey = normalizeClientDocumentKey(cmd.data.documentType, cmd.data.documentNumber, cmd.data.documentCountry);
+      if (docKey) {
+        const dup = await findDuplicateClientInTeam(tx, current.teamId, docKey, current.id);
+        if (dup) {
+          const inOwnWallet = session.identity.nineAdmin || dup.wallet.some(w => w.personId === session.identity.personId);
+          throw new Problem(
+            409,
+            inOwnWallet
+              ? 'Já existe outro cliente cadastrado com este documento na sua carteira.'
+              : 'Já existe outro cliente cadastrado com este documento nesta equipe fora da sua carteira. Solicite liberação de acesso ao administrador.',
+          );
+        }
+      }
       const prior = Object.fromEntries(Object.keys(cmd.data).map(key => [key, current[key as keyof typeof cmd.data]]));
       const change = catalogChange(prior, cmd.data);
-      if (Object.keys(change.after).length) {
-        await tx.client.update({ where: { id: current.id }, data: { ...cmd.data, revision: { increment: 1 } } });
-        await log(tx, session, { action, teamId: current.teamId, entity: 'client', entityId: current.id, label: cmd.data.name, ...change });
+      if (Object.keys(change.after).length || current.normalizedDocKey !== docKey) {
+        await tx.client.update({ where: { id: current.id }, data: { ...cmd.data, normalizedDocKey: docKey, revision: { increment: 1 } } });
+        if (Object.keys(change.after).length) {
+          await log(tx, session, { action, teamId: current.teamId, entity: 'client', entityId: current.id, label: cmd.data.name, ...change });
+        }
       }
       return { id: current.id };
     }
+    case 'client.access.request':
+      return requestClientAccess(tx, session, cmd);
+    case 'client.access.review':
+      return reviewClientAccessRequest(tx, session, cmd);
     case 'wallet.set': {
       requireArea(session, 'access');
       const scoped = await tx.client.findFirst({ where: { ...clientScope(session), id: cmd.clientId }, select: { id: true, teamId: true, name: true } });

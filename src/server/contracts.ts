@@ -144,7 +144,32 @@ async function loadDealForContract(tx: Tx, dealId: string) {
   return tx.deal.findFirst({
     where: { id: dealId, team: participant },
     include: {
-      team: { select: { id: true, name: true, organizationId: true, organization: { select: { id: true, name: true } } } },
+      team: {
+        select: {
+          id: true,
+          name: true,
+          organizationId: true,
+          organization: {
+            select: {
+              id: true,
+              name: true,
+              legalName: true,
+              tradeName: true,
+              documentType: true,
+              documentNumber: true,
+              email: true,
+              phone: true,
+              country: true,
+              region: true,
+              city: true,
+              postalCode: true,
+              street: true,
+              addressNumber: true,
+              complement: true,
+            },
+          },
+        },
+      },
       client: true,
       owner: { select: { id: true, name: true } },
       shows: {
@@ -201,10 +226,29 @@ function toAuthDeal(deal: LoadedContractDeal): DealAuthSubject {
 
 export function buildCommercialSnapshot(deal: LoadedContractDeal): CommercialContractSnapshot {
   const totals = resolveDealTotal(deal);
-  const companyName = deal.team.organization.name === 'Nine' ? 'Nine Shows' : deal.team.organization.name;
+  const org = deal.team.organization;
+  const companyName =
+    org.tradeName?.trim() ||
+    org.legalName?.trim() ||
+    (org.name === 'Nine' ? 'Nine Shows' : org.name);
+  const issuerDoc = [org.documentType, org.documentNumber].filter(Boolean).join(' ') || null;
+  const issuerAddr = formatAddress(org);
+  const hasCustomIssuer = Boolean(org.legalName || org.tradeName || issuerDoc || org.email || org.phone || issuerAddr);
 
   return {
     companyName,
+    ...(hasCustomIssuer
+      ? {
+          issuer: {
+            legalName: org.legalName,
+            tradeName: org.tradeName,
+            documentLabel: issuerDoc,
+            email: org.email,
+            phone: org.phone,
+            address: issuerAddr,
+          },
+        }
+      : {}),
     dealId: deal.id,
     priceMode: deal.priceMode,
     totalCents: serializeBigInt(totals.total),
@@ -221,6 +265,7 @@ export function buildCommercialSnapshot(deal: LoadedContractDeal): CommercialCon
     shows: deal.shows.map(s => {
       const venueParts = [
         s.venue?.name,
+        s.addressOverride?.trim() || null,
         [s.city ?? s.venue?.city, s.region ?? s.venue?.region].filter(Boolean).join('/'),
       ].filter(Boolean);
       const exclusivitySummary = s.exclusivityActive
@@ -420,13 +465,27 @@ export async function getDealContractWorkspace(tx: Tx, session: Session, dealId:
   };
 }
 
-export async function listContractTemplates(tx: Tx, session: Session) {
+export async function listContractTemplates(tx: Tx, session: Session, requestedOrgId?: string) {
   const isAdmin = canManageContractTemplates(session.identity);
   if (!isAdmin && !canAct(session.identity, session.teamId, 'commercial.read')) throw forbidden();
-  const orgId = await resolveAdminOrgId(tx, session);
+  let orgId = await resolveAdminOrgId(tx, session);
+  const organizations = isAdmin
+    ? await tx.organization.findMany({
+        where: { participates: true },
+        select: { id: true, name: true, tradeName: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      })
+    : [];
+  if (isAdmin && requestedOrgId && organizations.some(o => o.id === requestedOrgId)) {
+    orgId = requestedOrgId;
+  }
   const items = await listOrgTemplatesInternal(tx, orgId, isAdmin);
   return {
     organizationId: orgId,
+    organizations: organizations.map(o => ({
+      id: o.id,
+      name: o.tradeName ? `${o.name} (${o.tradeName})` : o.name,
+    })),
     canManage: isAdmin,
     topics: CONTRACT_TOPICS.map(([key, label]) => ({ key, label })),
     library: CONTRACT_CLAUSE_LIBRARY,
@@ -902,7 +961,15 @@ export async function createContractTemplate(
   cmd: Extract<Command, { action: 'contract.template.create' }>,
 ) {
   if (!canManageContractTemplates(session.identity)) throw forbidden();
-  const organizationId = await resolveAdminOrgId(tx, session);
+  let organizationId = await resolveAdminOrgId(tx, session);
+  if (cmd.organizationId) {
+    const chosenOrg = await tx.organization.findFirst({
+      where: { id: cmd.organizationId, participates: true },
+      select: { id: true },
+    });
+    if (!chosenOrg) throw new Problem(404, 'Organização selecionada indisponível.');
+    organizationId = chosenOrg.id;
+  }
   const cleanName = cmd.name.slice(0, 120);
   const clauses = sanitizeIncomingClauses(cmd.clauses);
   await ensureUniqueTemplateName(tx, organizationId, cleanName);

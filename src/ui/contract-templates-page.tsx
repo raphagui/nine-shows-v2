@@ -8,12 +8,14 @@ import { Heading } from './shared';
 export async function ContractTemplatesPage({
   tx,
   session,
+  organizationId,
 }: {
   tx: Prisma.TransactionClient;
   session: Session;
+  organizationId?: string;
 }) {
   if (!session.identity.nineAdmin) throw forbidden();
-  const data = await listContractTemplates(tx, session);
+  const data = await listContractTemplates(tx, session, organizationId);
   return (
     <>
       <Heading

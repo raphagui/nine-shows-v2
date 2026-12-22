@@ -9,6 +9,7 @@ import {
 import { cookieName, readAs, requireSession } from '@/server/access';
 import { withAuthority } from '@/server/authority';
 import { participant } from '@/server/catalog';
+import { listAuthorizedDocuments } from '@/server/documents';
 import { forbidden, missing, Problem } from '@/server/problems';
 import { resolveOperatingTeamId, toProductionAuthShow } from '@/server/production';
 import { removePrivateFile, savePrivateFile } from '@/server/storage';
@@ -17,6 +18,30 @@ export const dynamic = 'force-dynamic';
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const token = req.cookies.get(cookieName)?.value;
+    const sp = req.nextUrl.searchParams;
+    const result = await readAs(token, (tx, session) =>
+      listAuthorizedDocuments(tx, session, {
+        q: sp.get('q') ?? undefined,
+        kind: sp.get('kind') ?? undefined,
+        artistId: sp.get('artistId') ?? undefined,
+        showId: sp.get('showId') ?? undefined,
+        dealId: sp.get('dealId') ?? undefined,
+        from: sp.get('from') ?? undefined,
+        to: sp.get('to') ?? undefined,
+        page: sp.get('page') ? Number(sp.get('page')) : undefined,
+        limit: sp.get('limit') ? Number(sp.get('limit')) : undefined,
+      }),
+    );
+    return json(result, 200);
+  } catch (error) {
+    if (error instanceof Problem) return json({ message: error.message }, error.status);
+    return json({ message: 'Documentos indisponíveis no momento.' }, 500);
+  }
 }
 
 export async function POST(req: NextRequest) {

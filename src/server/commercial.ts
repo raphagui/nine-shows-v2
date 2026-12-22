@@ -1361,13 +1361,42 @@ export async function updateShowLocation(tx: Tx, session: Session, cmd: Extract<
   const city = cmd.city ?? venue?.city ?? null;
   const region = cmd.region ?? venue?.region ?? null;
   const country = cmd.country ?? venue?.country ?? null;
+  const contactNameOverride =
+    cmd.contactNameOverride !== undefined ? cmd.contactNameOverride : show.contactNameOverride;
+  const contactPhoneOverride =
+    cmd.contactPhoneOverride !== undefined ? cmd.contactPhoneOverride : show.contactPhoneOverride;
+  const addressOverride =
+    cmd.addressOverride !== undefined ? cmd.addressOverride : show.addressOverride;
   await tx.show.update({
     where: { id: show.id },
-    data: { venueId: venue?.id ?? null, city, region, country, revision: { increment: 1 } },
+    data: {
+      venueId: venue?.id ?? null,
+      city,
+      region,
+      country,
+      contactNameOverride,
+      contactPhoneOverride,
+      addressOverride,
+      revision: { increment: 1 },
+    },
   });
   await recordRevision(tx, session, show.dealId, 'show.location.updated', `Local atualizado · ${venue?.name ?? city ?? 'A definir'}`, {
-    before: { venueId: show.venueId, city: show.city, region: show.region },
-    after: { venueId: venue?.id ?? null, city, region },
+    before: {
+      venueId: show.venueId,
+      city: show.city,
+      region: show.region,
+      contactNameOverride: show.contactNameOverride,
+      contactPhoneOverride: show.contactPhoneOverride,
+      addressOverride: show.addressOverride,
+    },
+    after: {
+      venueId: venue?.id ?? null,
+      city,
+      region,
+      contactNameOverride,
+      contactPhoneOverride,
+      addressOverride,
+    },
   }, show.id);
   await auditLog(tx, session, {
     teamId: show.deal.teamId,
@@ -1375,7 +1404,11 @@ export async function updateShowLocation(tx: Tx, session: Session, cmd: Extract<
     entity: 'show',
     entityId: show.id,
     label: show.title,
-    after: { venueId: venue?.id ?? null, city },
+    after: {
+      venueId: venue?.id ?? null,
+      city,
+      hasLocalOverride: Boolean(contactNameOverride || contactPhoneOverride || addressOverride),
+    },
   });
   return { id: show.dealId };
 }
@@ -2611,6 +2644,11 @@ export async function getDealDetail(tx: Tx, session: Session, dealId: string) {
         city: show.city,
         region: show.region,
         country: show.country,
+        contactNameOverride: show.contactNameOverride,
+        contactPhoneOverride: show.contactPhoneOverride,
+        addressOverride: show.addressOverride,
+        effectiveContactName: show.contactNameOverride ?? show.venue?.contactName ?? null,
+        effectiveContactPhone: show.contactPhoneOverride ?? show.venue?.contactPhone ?? null,
         phase: effectivePhase,
         autoExpired: show.phase === 'ACTIVE' && effectivePhase === 'EXPIRED',
         confirmed,

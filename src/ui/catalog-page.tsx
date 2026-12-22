@@ -3,9 +3,11 @@ import { canAct } from '@/domain/policy';
 import type { Prisma } from '@/generated/prisma/client';
 import { can, type Session } from '@/server/access';
 import { readers, walletOptions } from '@/server/catalog';
+import { listPendingClientAccessRequests } from '@/server/client-access';
 import { missing } from '@/server/problems';
 import { ActionForm } from './action-form';
 import { AddressFields } from './address-fields';
+import { AdminClientAccessRequestsPanel, BlindClientAccessRequestPanel } from './client-access-panel';
 import { AddLink, Back, Empty, Heading, Panel, Row, TextField } from './shared';
 import { Search, CatalogPages } from './search';
 
@@ -86,13 +88,21 @@ export async function CatalogPage({ tx, session, area, record, q, page, editing 
 }) {
   const ui = labels[area];
   if (!record) {
-    const result = await readers[area].list(tx, session, q, page);
+    const [result, pendingRequests] = await Promise.all([
+      readers[area].list(tx, session, q, page),
+      area === 'clients' && session.identity.nineAdmin
+        ? listPendingClientAccessRequests(tx, session)
+        : Promise.resolve([]),
+    ]);
     const rows = result.slice(0, 50);
     return <>
       <Heading title={ui.list} detail={ui.desc} category="Comercial">
         {session.teams.length > 0 && <AddLink href={ui.slug + '/novo'}>{ui.new}</AddLink>}
       </Heading>
       <CommercialTabs session={session} active={area} />
+      {area === 'clients' && pendingRequests.length > 0 && (
+        <AdminClientAccessRequestsPanel context={session.teamId} items={pendingRequests} />
+      )}
       <Search href={ui.slug} endpoint={area} label={'Buscar ' + ui.single} value={q} />
       <section className="panel listing" aria-label={'Lista de ' + ui.list.toLowerCase()}>
         {rows.length ? rows.map(row => <Row key={row.id} href={ui.slug + '/' + row.id} name={row.name} sub={[row.city, row.country].filter(Boolean).join(' · ')} />)
@@ -114,6 +124,12 @@ export async function CatalogPage({ tx, session, area, record, q, page, editing 
           <Fields area={area} session={session} />
         </ActionForm>
       </Panel>
+      {area === 'clients' && (
+        <BlindClientAccessRequestPanel
+          context={session.teamId}
+          teams={session.teams.map(t => ({ id: t.id, name: t.name }))}
+        />
+      )}
     </>;
   }
   const item = await readers[area].detail(tx, session, record);

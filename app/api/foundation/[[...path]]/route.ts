@@ -3,7 +3,7 @@ import { command, id, login, tokenPassword } from '@/domain/input';
 import { cookieName, profile, readAs } from '@/server/access';
 import { consumeAccountTokenPassword, recordLogout, signIn } from '@/server/auth';
 import { getOwnProfileData } from '@/server/accounts';
-import { audit, historical, readers } from '@/server/catalog';
+import { audit, historical, organizations, readers } from '@/server/catalog';
 import {
   getDealDetail,
   getHomeDashboard,
@@ -97,6 +97,7 @@ export async function GET(req: NextRequest, context: Context) {
     return await readAs(token, async (tx, session) => {
       if (area === 'me' && !record) return json(profile(session));
       if (area === 'profile' && !record) return json(await getOwnProfileData(tx, session));
+      if (area === 'organizations' && !record) return json(await organizations(tx, session));
       if (area === 'audit' && !record) {
         const sp = req.nextUrl.searchParams;
         return json(
@@ -188,7 +189,11 @@ export async function GET(req: NextRequest, context: Context) {
         return json(detail);
       }
       if (area === 'contract-templates') {
-        if (!record) return json(await listContractTemplates(tx, session));
+        if (!record) {
+          const orgParam = req.nextUrl.searchParams.get('organizationId') ?? undefined;
+          if (orgParam && !id.safeParse(orgParam).success) throw missing();
+          return json(await listContractTemplates(tx, session, orgParam));
+        }
         const detail = await getContractTemplateDetail(tx, session, record);
         if (!detail) throw missing();
         return json(detail);

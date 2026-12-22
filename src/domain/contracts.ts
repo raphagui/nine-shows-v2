@@ -483,6 +483,14 @@ export function contractReviewItems(snapshot: CommercialContractSnapshot, source
 
 export type CommercialContractSnapshot = Readonly<{
   companyName: string;
+  issuer?: {
+    legalName: string | null;
+    tradeName: string | null;
+    documentLabel: string | null;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+  };
   dealId: string;
   priceMode: 'PACKAGE' | 'INDIVIDUAL';
   totalCents: string | null;
