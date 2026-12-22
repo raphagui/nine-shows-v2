@@ -6,6 +6,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 |---|---|
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
+| [V98 — revisão independente V97.1 e missão focal pré-piloto](../reviews/E7_5_V98_INDEPENDENT_REVIEW.md) | Gate não favorável; dois achados reproduzidos, 59 unitários repetidos, R01–R06 e critérios de publicação no laboratório habitual; execução condicionada |
 | [V97.1 — relatório consolidado de execução](../reviews/E7_5_V97_1_EXECUTION_REPORT.md) | Entrega integrada R01–R15, migração aditiva 0014, 132 testes + smoke, 18 PNGs + Axe 0, backup/D08 e limitações em `feature/e7-v96-ux-consolidation`; pronto para revisão ChatGPT, sem deploy/homologação |
 | [V97.1 — matriz de cobertura unificada E5](../reviews/E7_5_V97_1_COVERAGE_MATRIX.md) | Reconciliação item a item de PM, D01–D09, S01–S102, C01–C59 (C48 ausente), ADV/RF/RP/G/H94/UX90, LA01–10 e R01–R15 com evidência real de implementação e testes |
 | [V97.1 — plano preparatório de piloto e integrações](../reviews/E7_5_V97_1_PILOT_PLAN.md) | Estrutura nominal preparatória (Samir), roteiro por papel, pesquisa de integrações custo zero (CEP/Google/SMTP/R2) e critérios de entrada; sem ativação |
