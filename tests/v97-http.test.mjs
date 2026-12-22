@@ -975,3 +975,131 @@ test('V97.1 R12 · Duplicidade cega de cliente (S66/S68), override local de Show
     });
   }
 });
+
+test('V97.1 R13 + R14 · Relatos locais (LA04), comunicados escopados (LA06) e simulação offline Google Agenda (LA09)', async () => {
+  const admin = await login('admin');
+  await data(command(admin, 'context', { teamId: null }));
+  const seller = await login('vendedor');
+  await data(command(seller, 'context', { teamId: workspace.nine }));
+  const finance = await login('financeiro');
+  await data(command(finance, 'context', { teamId: workspace.nine }));
+  const extMgr = await login('externo');
+  const artistUser = await login('artista');
+
+  const tag = Date.now().toString().slice(-6);
+
+  // 1) LA04 · Feedback report com sanitização de rota (remove query e UUID!)
+  const fb = await data(
+    command(seller, 'feedback.create', {
+      context: workspace.nine,
+      category: 'SUGGESTION',
+      title: `Sugestão Piloto ${tag}`,
+      description: 'Facilitar filtro de período na agenda.',
+      routePath: '/financeiro/e7100000-0000-4000-8000-000000000091?pix=segredo',
+    }),
+  );
+  assert.equal(fb.routePath, '/financeiro/:id', 'LA04: rota sanitizada sem UUID nem query string');
+  assert.equal(fb.status, 'OPEN');
+
+  // Vendedor comum NÃO pode alterar status de relato nem ver relatos de terceiros
+  assert.equal(
+    (await command(seller, 'feedback.updateStatus', { context: workspace.nine, reportId: fb.id, status: 'RESOLVED' })).status,
+    403,
+  );
+  const financeFeedback = await data(get('feedback', finance));
+  assert(!financeFeedback.some(r => r.id === fb.id), 'LA04: outro usuário não enxerga relato de terceiros');
+
+  // ADMIN atualiza status e nota -> autor enxerga retorno em /api/foundation/profile
+  await data(
+    command(admin, 'feedback.updateStatus', {
+      context: null,
+      reportId: fb.id,
+      status: 'RESOLVED',
+      adminNote: `Avaliado no ensaio ${tag}`,
+    }),
+  );
+  const sellerProfile = await data(get('profile', seller));
+  const ownFb = sellerProfile.ownReports.find(r => r.id === fb.id);
+  assert.equal(ownFb?.status, 'RESOLVED');
+  assert.equal(ownFb?.adminNote, `Avaliado no ensaio ${tag}`);
+
+  // 2) LA06 · Comunicado local direcionado apenas a SELLER da Equipe Nine
+  assert.equal(
+    (await command(seller, 'announcement.publish', { context: workspace.nine, title: 'Tentativa', body: 'Não autorizado' })).status,
+    403,
+  );
+  const ann = await data(
+    command(admin, 'announcement.publish', {
+      context: null,
+      title: `Comunicado Comercial ${tag}`,
+      body: 'Lembrete interno sintético apenas para vendedores da Nine.',
+      targetTeamId: workspace.nine,
+      targetRoles: ['SELLER'],
+    }),
+  );
+
+  const sellerAnns = await data(get('announcements', seller));
+  assert(sellerAnns.some(a => a.id === ann.id), 'LA06: vendedor da Nine enxerga comunicado dirigido a SELLER Nine');
+  const finAnns = await data(get('announcements', finance));
+  assert(!finAnns.some(a => a.id === ann.id), 'LA06: Financeiro NÃO enxerga comunicado exclusivo de SELLER');
+  const extAnns = await data(get('announcements', extMgr));
+  assert(!extAnns.some(a => a.id === ann.id), 'LA06: equipe externa NÃO enxerga comunicado exclusivo da Nine');
+
+  // Retirada auditada do comunicado
+  await data(command(admin, 'announcement.withdraw', { context: null, announcementId: ann.id, reason: 'Encerrado' }));
+  const sellerAnnsAfter = await data(get('announcements', seller));
+  assert(!sellerAnnsAfter.some(a => a.id === ann.id), 'LA06: comunicado retirado deixa de aparecer para usuários');
+
+  // 3) LA09 · Fila simulada Google Agenda (100% offline sintético)
+  assert.equal((await get('calendar-sync', seller)).status, 403, 'LA09: fila administrativa restrita a ADMIN Nine');
+  assert.equal((await command(seller, 'calendar.sync.simulate', { context: workspace.nine })).status, 403);
+
+  // Cria indisponibilidade -> enfileira automaticamente item PENDING na fila simulada
+  const unavailDate = `2028-04-${String((Number(tag) % 20) + 5).padStart(2, '0')}`;
+  const unavail = await data(
+    command(artistUser, 'unavailability.create', {
+      context: workspace.nine,
+      artistId: artist.nine,
+      date: unavailDate,
+      reason: `Bloqueio ensaio LA09 ${tag}`,
+    }),
+  );
+  const queue1 = await data(get('calendar-sync', admin));
+  assert.equal(queue1.connected, false, 'LA09: explicita estado Não conectada');
+  assert.equal(queue1.mode, 'OFFLINE_SIMULATED');
+  const syncItem = queue1.items.find(i => i.sourceId === unavail.id && i.operation === 'UPSERT');
+  assert(syncItem && syncItem.status === 'PENDING', 'LA09: indisponibilidade gera item PENDING na fila simulada');
+
+  // Simula falha controlada -> FAILED_SIMULATED -> Retry -> SIMULATED_SYNCED (idempotente)
+  const simFail = await data(
+    command(admin, 'calendar.sync.simulate', {
+      context: null,
+      itemId: syncItem.id,
+      simulateFailureItemId: syncItem.id,
+    }),
+  );
+  assert.equal(simFail.connected, false);
+  assert.equal(simFail.failed, 1);
+
+  const retry1 = await data(command(admin, 'calendar.sync.retry', { context: null, itemId: syncItem.id }));
+  assert.equal(retry1.status, 'SIMULATED_SYNCED');
+  assert.equal(retry1.idempotent, false);
+  const retry2 = await data(command(admin, 'calendar.sync.retry', { context: null, itemId: syncItem.id }));
+  assert.equal(retry2.status, 'SIMULATED_SYNCED');
+  assert.equal(retry2.idempotent, true, 'LA09: retry é idempotente após sucesso simulado');
+
+  // Remove indisponibilidade -> gera evento CANCEL sem bloquear operação
+  await data(
+    command(artistUser, 'unavailability.remove', {
+      context: workspace.nine,
+      id: unavail.id,
+      revision: 0,
+      reason: 'Limpeza teste LA09',
+    }),
+  );
+  const queue2 = await data(get('calendar-sync', admin));
+  assert(
+    queue2.items.some(i => i.sourceId === unavail.id && i.operation === 'CANCEL'),
+    'LA09: remoção de indisponibilidade enfileira CANCEL na fila simulada',
+  );
+});

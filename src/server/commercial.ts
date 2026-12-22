@@ -2,6 +2,7 @@ import 'server-only';
 import { Prisma } from '../generated/prisma/client';
 import type { Command } from '@/domain/input';
 import { loadInheritedResponsibilities } from './responsibilities';
+import { safeEnqueueCalendarSync } from './calendar-sync';
 import {
   calculateInstallmentPlan,
   classifyDealProgress,
@@ -1324,6 +1325,19 @@ export async function updateShowSchedule(tx: Tx, session: Session, cmd: Extract<
     where: { id: show.id },
     data: { ...next, revision: { increment: 1 } },
   });
+  if (show.confirmedEvidenceId && show.phase === 'ACTIVE') {
+    await safeEnqueueCalendarSync(tx, {
+      sourceType: 'SHOW',
+      sourceId: show.id,
+      artistId: show.artistId,
+      teamId: show.artistTeamId ?? show.deal.teamId,
+      operation: 'UPSERT',
+      summary: `${show.artist.name} · ${show.title}`,
+      eventDate: next.commercialDate,
+      clockTime: next.clockTime,
+      overnight: next.overnight,
+    });
+  }
   await recordRevision(
     tx,
     session,
@@ -1558,6 +1572,20 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
     after: { phase: cmd.phase, commercialDate: cmd.commercialDate ?? null },
     reason: cmd.note ?? null,
   });
+  if (show.confirmedEvidenceId) {
+    const isCancel = cmd.phase === 'CANCELED' || cmd.phase === 'POSTPONED';
+    await safeEnqueueCalendarSync(tx, {
+      sourceType: 'SHOW',
+      sourceId: show.id,
+      artistId: show.artistId,
+      teamId: show.artistTeamId ?? show.deal.teamId,
+      operation: isCancel ? 'CANCEL' : 'UPSERT',
+      summary: `${show.artist.name} · ${show.title}`,
+      eventDate: isCancel ? show.commercialDate : (cmd.commercialDate ?? show.commercialDate),
+      clockTime: isCancel ? show.clockTime : (cmd.clockTime ?? show.clockTime),
+      overnight: isCancel ? show.overnight : Boolean(cmd.overnight),
+    });
+  }
   return { id: show.dealId };
 }
 
@@ -1697,6 +1725,21 @@ export async function recordSignalEvidence(tx: Tx, session: Session, cmd: Extrac
     label: deal.shows[0]?.title ?? deal.client.name,
     after: { dealId: deal.id, type: 'SIGNAL', amountCents: serializeBigInt(amountCents), paidAt, scope: uniqueShowIds },
   });
+  if (!historical) {
+    for (const s of newlyConfirmed) {
+      await safeEnqueueCalendarSync(tx, {
+        sourceType: 'SHOW',
+        sourceId: s.id,
+        artistId: s.artistId,
+        teamId: s.artistTeamId ?? deal.teamId,
+        operation: 'UPSERT',
+        summary: `${s.artist.name} · ${s.title}`,
+        eventDate: s.commercialDate,
+        clockTime: s.clockTime,
+        overnight: s.overnight,
+      });
+    }
+  }
   return { id: deal.id, evidenceId: evidence.id };
 }
 
@@ -1780,6 +1823,19 @@ export async function extendSignalEvidence(tx: Tx, session: Session, cmd: Extrac
     entityId: evidence.id,
     after: { dealId: deal.id, addedScope: addIds },
   });
+  for (const s of targets) {
+    await safeEnqueueCalendarSync(tx, {
+      sourceType: 'SHOW',
+      sourceId: s.id,
+      artistId: s.artistId,
+      teamId: s.artistTeamId ?? deal.teamId,
+      operation: 'UPSERT',
+      summary: `${s.artist.name} · ${s.title}`,
+      eventDate: s.commercialDate,
+      clockTime: s.clockTime,
+      overnight: s.overnight,
+    });
+  }
   return { id: deal.id, evidenceId: evidence.id };
 }
 
@@ -1900,6 +1956,21 @@ export async function recordContractEvidence(tx: Tx, session: Session, cmd: Extr
     label: doc.originalName,
     after: { dealId: deal.id, type: 'CONTRACT', documentId: doc.id, scope: uniqueShowIds },
   });
+  if (!historical) {
+    for (const s of newlyConfirmed) {
+      await safeEnqueueCalendarSync(tx, {
+        sourceType: 'SHOW',
+        sourceId: s.id,
+        artistId: s.artistId,
+        teamId: s.artistTeamId ?? deal.teamId,
+        operation: 'UPSERT',
+        summary: `${s.artist.name} · ${s.title}`,
+        eventDate: s.commercialDate,
+        clockTime: s.clockTime,
+        overnight: s.overnight,
+      });
+    }
+  }
   return { id: deal.id, evidenceId: evidence.id };
 }
 
@@ -1966,6 +2037,17 @@ export async function createUnavailability(tx: Tx, session: Session, cmd: Extrac
     after: { artistId: artist.id, date },
     reason: cmd.reason,
   });
+  await safeEnqueueCalendarSync(tx, {
+    sourceType: 'UNAVAILABILITY',
+    sourceId: created.id,
+    artistId: artist.id,
+    teamId: session.teamId ?? artist.managementTeamId,
+    operation: 'UPSERT',
+    summary: `Indisponibilidade · ${artist.name}`,
+    eventDate: date,
+    clockTime: null,
+    overnight: false,
+  });
   return { id: created.id };
 }
 
@@ -1998,6 +2080,17 @@ export async function removeUnavailability(tx: Tx, session: Session, cmd: Extrac
     before: { active: true, date: entry.date },
     after: { active: false, date: entry.date },
     reason: cmd.reason ?? null,
+  });
+  await safeEnqueueCalendarSync(tx, {
+    sourceType: 'UNAVAILABILITY',
+    sourceId: entry.id,
+    artistId: entry.artistId,
+    teamId: session.teamId,
+    operation: 'CANCEL',
+    summary: `Indisponibilidade removida · ${entry.artist.name}`,
+    eventDate: entry.date,
+    clockTime: null,
+    overnight: false,
   });
   return { id: entry.id };
 }

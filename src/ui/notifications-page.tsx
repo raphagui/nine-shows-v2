@@ -7,7 +7,8 @@ import {
 import type { Prisma } from '@/generated/prisma/client';
 import type { Session } from '@/server/access';
 import { listNotifications } from '@/server/notifications';
-import { formatDateBr } from './format';
+import { listActiveAnnouncementsForSession } from '@/server/local-ops';
+import { formatDateBr, formatTimestampBr } from './format';
 import {
   NotificationReadButton,
   NotificationRetryButton,
@@ -48,11 +49,14 @@ export async function NotificationsPage({
     : 'all';
   const searchQuery = (q ?? '').trim().slice(0, 160);
 
-  const data = await listNotifications(tx, session, {
-    filter: activeFilter,
-    category: activeCategory,
-    q: searchQuery,
-  });
+  const [data, announcements] = await Promise.all([
+    listNotifications(tx, session, {
+      filter: activeFilter,
+      category: activeCategory,
+      q: searchQuery,
+    }),
+    listActiveAnnouncementsForSession(tx, session),
+  ]);
 
   const makeHref = (next: { filter?: string; category?: string; q?: string }) => {
     const sp = new URLSearchParams();
@@ -91,6 +95,29 @@ export async function NotificationsPage({
           <strong>{data.counts.urgent}</strong>
         </div>
       </section>
+
+      {announcements.length > 0 && (
+        <section className="panel inset stack" aria-label="Comunicados da equipe e da Nine Shows">
+          <div className="section-head">
+            <h2>Comunicados da equipe / Nine Shows ({announcements.length})</h2>
+            <small className="muted">Informativos internos · não geram tarefas nem baixam pendências operacionais</small>
+          </div>
+          <div className="stack">
+            {announcements.map(ann => (
+              <article key={ann.id} className="sub-card stack" style={{ borderLeft: '4px solid #6b7280', gap: 4 }}>
+                <div className="show-row-top" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <strong>{ann.title}</strong>
+                  <span className="pill neutral">Comunicado · {ann.targetTeamName}</span>
+                </div>
+                <p style={{ margin: 0 }}>{ann.body}</p>
+                <small className="muted">
+                  Publicado por {ann.authorName} em {formatTimestampBr(ann.createdAt)}
+                </small>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="panel inset stack" aria-label="Filtros de notificações">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>

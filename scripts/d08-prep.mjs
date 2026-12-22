@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export const D08_SCHEMA_VERSION = 'd08-prep-v1';
+export const D08_SCHEMA_VERSION = 'd08-prep-v2';
 
 const ROLE_MAPPING_TABLE = {
   ADMIN: { suggested: ['ADMIN_NINE'], status: 'CLEAR_EQUIVALENCE', note: 'Revisão ADMIN obrigatória antes da ativação.' },
@@ -119,6 +119,62 @@ export function buildSyntheticLegacyExport(fixedTimestamp = '2026-12-18T20:00:00
           hasSiblingShowInAgreement: false,
         },
         migrationStatus: 'INVENTORY_ONLY_DECISION_PENDING',
+      },
+    ],
+    // V97.1 R14: recorte sintético ampliado (documentos SHA-256, sinais comerciais, ledger BigInt em centavos e contratos legados read-only)
+    documentsManifest: [
+      {
+        sourceId: 'leg-doc-1',
+        showSourceId: 'leg-s-2027-01',
+        kind: 'CONTRACT_SIGNED',
+        originalName: 'contrato-sintetico-2027-01.pdf',
+        byteSize: 18432,
+        sha256: createHash('sha256').update('synthetic-doc-payload-1', 'utf8').digest('hex'),
+        storageState: 'VERIFIED_SYNTHETIC',
+      },
+      {
+        sourceId: 'leg-doc-2',
+        showSourceId: 'leg-s-2027-01',
+        kind: 'SIGNAL_PROOF',
+        originalName: 'sinal-sintetico-2027-01.png',
+        byteSize: 9216,
+        sha256: createHash('sha256').update('synthetic-doc-payload-2', 'utf8').digest('hex'),
+        storageState: 'VERIFIED_SYNTHETIC',
+      },
+    ],
+    commercialSignals: [
+      {
+        sourceId: 'leg-sig-1',
+        agreementSourceId: 'leg-ag-2027-01',
+        showSourceIds: ['leg-s-2027-01'],
+        amountCents: '350000',
+        paidAt: '2026-12-12',
+        documentSourceId: 'leg-doc-2',
+        checkStatus: 'PENDING_CONFERENCE',
+      },
+    ],
+    financialLedgerSnapshot: [
+      {
+        showSourceId: 'leg-s-2027-01',
+        book: 'INTERNAL',
+        agreedCents: '1000000',
+        receivedCents: '350000',
+        costsCents: '150000',
+        feeCents: '100000',
+        commissionCents: '100000',
+        artistShareCents: '390000',
+        otherCareerSharesCents: '260000',
+        reconciliationStatus: 'OPEN_PARTIAL_RECEIPT',
+      },
+    ],
+    legacyContractsReadOnly: [
+      {
+        sourceId: 'leg-con-1',
+        agreementSourceId: 'leg-ag-2027-01',
+        templateKindLegacy: 'SHOW_COMERCIAL',
+        mappedEventKind20: 'COMERCIAL',
+        documentSourceId: 'leg-doc-1',
+        immutableArchiveOnly: true,
       },
     ],
   };
@@ -269,6 +325,57 @@ export function validateD08Package(pkg) {
     };
   });
 
+  // V97.1 R14: validação dry-run de documentos (SHA-256), sinais, conciliação BigInt em centavos e contratos read-only
+  const futureShowIds = new Set(pkg.data.futureShowsInventory.map(s => s.sourceId));
+  const agreementIds = new Set(pkg.data.futureShowsInventory.map(s => s.agreementSourceId));
+  const documentIds = new Set();
+  let documentsVerified = 0;
+  for (const doc of pkg.data.documentsManifest ?? []) {
+    documentIds.add(doc.sourceId);
+    if (!/^[a-f0-9]{64}$/i.test(String(doc.sha256 ?? ''))) {
+      blockers.push(`DOCUMENT_INVALID_SHA256: ${doc.sourceId}`);
+    } else if (Number(doc.byteSize) <= 0) {
+      blockers.push(`DOCUMENT_EMPTY_BYTES: ${doc.sourceId}`);
+    } else {
+      documentsVerified++;
+    }
+    if (doc.showSourceId && !futureShowIds.has(doc.showSourceId)) {
+      missingLinks.push(`DOCUMENT_UNKNOWN_SHOW: ${doc.sourceId} -> ${doc.showSourceId}`);
+    }
+  }
+
+  let signalsValidated = 0;
+  for (const sig of pkg.data.commercialSignals ?? []) {
+    const amt = BigInt(sig.amountCents ?? '0');
+    if (amt <= 0n) blockers.push(`SIGNAL_NON_POSITIVE: ${sig.sourceId}`);
+    if (!agreementIds.has(sig.agreementSourceId)) {
+      missingLinks.push(`SIGNAL_UNKNOWN_AGREEMENT: ${sig.sourceId} -> ${sig.agreementSourceId}`);
+    }
+    if (sig.documentSourceId && !documentIds.has(sig.documentSourceId)) {
+      missingLinks.push(`SIGNAL_UNKNOWN_DOCUMENT: ${sig.sourceId} -> ${sig.documentSourceId}`);
+    }
+    signalsValidated++;
+  }
+
+  let ledgerReconciled = 0;
+  for (const row of pkg.data.financialLedgerSnapshot ?? []) {
+    const agreed = BigInt(row.agreedCents ?? '0');
+    const costs = BigInt(row.costsCents ?? '0');
+    const fee = BigInt(row.feeCents ?? '0');
+    const comm = BigInt(row.commissionCents ?? '0');
+    const artistShare = BigInt(row.artistShareCents ?? '0');
+    const otherShares = BigInt(row.otherCareerSharesCents ?? '0');
+    const netExpected = agreed - costs - fee - comm;
+    const careerSum = artistShare + otherShares;
+    if (netExpected !== careerSum) {
+      blockers.push(`LEDGER_RECONCILIATION_DIFF: ${row.showSourceId} (net=${netExpected} != career=${careerSum})`);
+    } else {
+      ledgerReconciled++;
+    }
+  }
+
+  const legacyContractsReadOnlyCount = (pkg.data.legacyContractsReadOnly ?? []).length;
+
   return {
     schemaVersion: pkg.schemaVersion,
     checksumSha256: pkg.checksumSha256,
@@ -284,6 +391,10 @@ export function validateD08Package(pkg) {
       venues: pkg.data.venues.length,
       links: pkg.data.links.length,
       futureShows: pkg.data.futureShowsInventory.length,
+      documentsVerified,
+      signalsValidated,
+      ledgerReconciled,
+      legacyContractsReadOnly: legacyContractsReadOnlyCount,
     },
     forbiddenHits,
     blockers,
@@ -320,6 +431,10 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   assert(report1.homonyms.length === 1, 'Deve sinalizar homônimo sem mesclar.');
   assert(report1.missingLinks.length >= 2, 'Deve sinalizar cliente órfão e local ausente.');
   assert(report1.blockedAccountsPreserved.length === 1, 'Deve manter conta bloqueada inativa.');
+  assert.equal(report1.counts.documentsVerified, 2, 'Deve validar manifest SHA-256 de documentos sintéticos.');
+  assert.equal(report1.counts.signalsValidated, 1, 'Deve validar sinais comerciais sintéticos.');
+  assert.equal(report1.counts.ledgerReconciled, 1, 'Deve reconciliar ledger BigInt em centavos sem erro de arredondamento.');
+  assert.equal(report1.counts.legacyContractsReadOnly, 1, 'Deve mapear acervo read-only de contratos legados.');
 
   const pkgPath = resolve(outDir, 'd08-synthetic-export.json');
   const repPath = resolve(outDir, 'd08-dryrun-report.json');

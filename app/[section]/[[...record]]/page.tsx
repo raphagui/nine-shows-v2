@@ -13,6 +13,7 @@ import { DocumentsPage } from '@/ui/documents-page';
 import { FinancePage } from '@/ui/finance-page';
 import { Home } from '@/ui/home';
 import { NotificationsPage } from '@/ui/notifications-page';
+import { OpsCenterPage } from '@/ui/ops-center-page';
 import { ArtistsPage, AuditPage, PeoplePage, TeamsPage } from '@/ui/people-page';
 import { ProfilePage } from '@/ui/profile-page';
 import { ProductionPage } from '@/ui/production-page';
@@ -31,6 +32,7 @@ const pages = {
   notificacoes: null,
   perfil: null,
   documentos: null,
+  relatos: null,
   'modelos-contrato': 'contractTemplates',
   clientes: 'clients',
   locais: 'venues',
@@ -68,7 +70,7 @@ export default async function Workspace({ params, searchParams }: {
     !Object.hasOwn(pages, section) ||
     (!isDealContractRoute && parts.length > 1) ||
     (record && record !== 'novo' && !id.safeParse(record).success) ||
-    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes' || section === 'perfil' || section === 'documentos')) ||
+    (record && (section === 'inicio' || section === 'historico' || section === 'agenda' || section === 'modelos-contrato' || section === 'relatorios' || section === 'notificacoes' || section === 'perfil' || section === 'documentos' || section === 'relatos')) ||
     (record === 'novo' && (section === 'producao' || section === 'financeiro'))
   ) {
     notFound();
@@ -161,6 +163,9 @@ export default async function Workspace({ params, searchParams }: {
                   page: props.page,
                 },
               });
+              break;
+            case 'relatos':
+              content = await OpsCenterPage({ tx, session, tab: scalar(search.tab) });
               break;
             case 'modelos-contrato':
               content = await ContractTemplatesPage({ tx, session, organizationId: scalar(search.orgId) });

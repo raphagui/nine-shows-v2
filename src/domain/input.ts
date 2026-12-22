@@ -771,6 +771,44 @@ export const command = z.discriminatedUnion('action', [
     targetPersonId: id.nullable().optional(),
     targetTeamId: id.nullable().optional(),
   }),
+
+  // V97.1 R13 · Relatos locais (LA04) e Comunicados internos (LA06)
+  z.strictObject({
+    ...action('feedback.create'), ...context,
+    category: z.enum(['BUG', 'SUGGESTION', 'DOUBT']),
+    title: z.string().trim().min(2).max(160),
+    description: z.string().trim().min(4).max(2000),
+    routePath: nullableText(200),
+  }),
+  z.strictObject({
+    ...action('feedback.updateStatus'), ...context,
+    reportId: id,
+    status: z.enum(['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED']),
+    adminNote: nullableText(400),
+  }),
+  z.strictObject({
+    ...action('announcement.publish'), ...context,
+    title: z.string().trim().min(2).max(160),
+    body: z.string().trim().min(4).max(2000),
+    targetTeamId: id.nullable().optional(),
+    targetRoles: z.array(z.enum(roles)).max(10).nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('announcement.withdraw'), ...context,
+    announcementId: id,
+    reason: nullableText(240),
+  }),
+
+  // V97.1 R14 · Fila simulada Google Agenda (LA09/S11 · offline sintético)
+  z.strictObject({
+    ...action('calendar.sync.simulate'), ...context,
+    itemId: id.nullable().optional(),
+    simulateFailureItemId: id.nullable().optional(),
+  }),
+  z.strictObject({
+    ...action('calendar.sync.retry'), ...context,
+    itemId: id,
+  }),
 ]);
 
 export type Command = z.infer<typeof command>;

@@ -3,6 +3,7 @@ import { can, type Session } from '@/server/access';
 import { ActionForm } from './action-form';
 import { AccountMenu } from './account-menu';
 import { DraftLink, MainNavigation } from './draft-link';
+import { FeedbackDialogTrigger } from './feedback-dialog';
 import { AdminDropdown, ContextSwitcher, type AdminNavItem } from './nav-menus';
 import { Brand, Monogram } from './shared';
 
@@ -42,6 +43,7 @@ export function Shell({
     { slug: 'equipes', href: '/equipes', name: 'Equipes', detail: 'Organizações e artistas vinculados', show: can(session, 'teams') },
     { slug: 'pessoas', href: '/pessoas', name: 'Pessoas', detail: 'Cadastros, contas e acessos', show: can(session, 'people') },
     { slug: 'historico', href: '/historico', name: 'Histórico', detail: 'Registro de alterações e auditoria', show: can(session, 'audit') },
+    { slug: 'relatos', href: '/relatos', name: 'Relatos e comunicados', detail: 'Feedback, avisos e fila local', show: session.identity.nineAdmin },
   ]
     .filter(item => item.show)
     .map(({ slug, href, name, detail }) => ({ slug, href, name, detail }));
@@ -86,6 +88,7 @@ export function Shell({
             <div className="account-content stack">
               <h2>Minha conta</h2>
               <DraftLink href="/perfil" className="button small quiet">Meu perfil e acessos</DraftLink>
+              {session.identity.active && <FeedbackDialogTrigger context={session.teamId} />}
               {session.teams.length > 1 || (session.identity.nineAdmin && session.teams.length > 0) ?
                 <ActionForm action="context" label="Abrir ambiente" next="/inicio" protect={false}>
                   <label>Ambiente de trabalho

@@ -28,6 +28,12 @@ import {
 } from '@/server/finance';
 import { buildReportsCsv, getReportsPayload } from '@/server/reports';
 import { listNotifications } from '@/server/notifications';
+import {
+  listActiveAnnouncementsForSession,
+  listAnnouncementsForAdmin,
+  listFeedbackReports,
+} from '@/server/local-ops';
+import { listCalendarSyncQueue } from '@/server/calendar-sync';
 import { apply, reconcileIntent } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -248,6 +254,23 @@ export async function GET(req: NextRequest, context: Context) {
             q: sp.get('q') ?? undefined,
           }),
         );
+      }
+      if (area === 'feedback' && !record) {
+        return json(
+          await listFeedbackReports(tx, session, {
+            status: req.nextUrl.searchParams.get('status') ?? undefined,
+          }),
+        );
+      }
+      if (area === 'announcements' && !record) {
+        const scope = req.nextUrl.searchParams.get('scope');
+        if (scope === 'admin') {
+          return json(await listAnnouncementsForAdmin(tx, session));
+        }
+        return json(await listActiveAnnouncementsForSession(tx, session));
+      }
+      if (area === 'calendar-sync' && !record) {
+        return json(await listCalendarSyncQueue(tx, session));
       }
       if (area === 'team-fees' && !record) {
         return json(

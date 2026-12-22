@@ -79,6 +79,13 @@ import {
   syncMockEmailOutbox,
 } from './notifications';
 import {
+  createFeedbackReport,
+  publishAnnouncement,
+  updateFeedbackReportStatus,
+  withdrawAnnouncement,
+} from './local-ops';
+import { retryCalendarSyncItem, simulateCalendarSync } from './calendar-sync';
+import {
   changeOwnPassword,
   createOrganization,
   createResetToken,
@@ -534,6 +541,18 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       });
     case 'notification.retryMock':
       return retryMockEmailDelivery(tx, session, cmd);
+    case 'feedback.create':
+      return createFeedbackReport(tx, session, cmd);
+    case 'feedback.updateStatus':
+      return updateFeedbackReportStatus(tx, session, cmd);
+    case 'announcement.publish':
+      return publishAnnouncement(tx, session, cmd);
+    case 'announcement.withdraw':
+      return withdrawAnnouncement(tx, session, cmd);
+    case 'calendar.sync.simulate':
+      return simulateCalendarSync(tx, session, cmd);
+    case 'calendar.sync.retry':
+      return retryCalendarSyncItem(tx, session, cmd);
   }
 }
 
