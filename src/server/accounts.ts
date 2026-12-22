@@ -12,6 +12,7 @@ import {
   type Identity,
   type Role,
 } from '@/domain/policy';
+import { normalizeSearchText } from '@/domain/production';
 import { loadReadOnlyPersonSession, requireArea, type Session } from './access';
 import { passwordHash, tokenHash, verifyPassword } from './auth';
 import { changed, forbidden, missing, Problem } from './problems';
@@ -58,17 +59,23 @@ export async function createOrganization(
   requireArea(session, 'teams');
   if (!session.identity.nineAdmin || session.teamId !== null) throw forbidden();
 
-  const existing = await tx.organization.findFirst({
-    where: { name: cmd.name, participates: true },
-    select: { id: true },
+  const normalizedName = normalizeSearchText(cmd.name);
+  if (!normalizedName) {
+    throw new Problem(422, 'Informe um nome válido para a organização.');
+  }
+  const activeOrgs = await tx.organization.findMany({
+    where: { participates: true },
+    select: { id: true, name: true },
   });
-  if (existing) {
+  if (activeOrgs.some(org => normalizeSearchText(org.name) === normalizedName)) {
     throw new Problem(409, 'Já existe uma organização ativa com este nome.');
   }
 
+  // V98 R01: novas organizações externas nunca recebem systemKey = 'NINE'.
   const created = await tx.organization.create({
     data: {
       name: cmd.name,
+      systemKey: null,
       participates: true,
       legalName: cmd.legalName ?? null,
       tradeName: cmd.tradeName ?? null,
@@ -84,7 +91,7 @@ export async function createOrganization(
       addressNumber: cmd.addressNumber ?? null,
       complement: cmd.complement ?? null,
     },
-    select: { id: true, name: true, issuerRevision: true },
+    select: { id: true, name: true, systemKey: true, issuerRevision: true },
   });
 
   await auditAccount(tx, session, {
@@ -119,6 +126,19 @@ export async function updateOrganization(
   if (!current) throw missing();
   if (current.issuerRevision !== cmd.issuerRevision) throw changed();
 
+  const normalizedName = normalizeSearchText(cmd.name);
+  if (!normalizedName) {
+    throw new Problem(422, 'Informe um nome válido para a organização.');
+  }
+  const otherOrgs = await tx.organization.findMany({
+    where: { participates: true, id: { not: current.id } },
+    select: { id: true, name: true },
+  });
+  if (otherOrgs.some(org => normalizeSearchText(org.name) === normalizedName)) {
+    throw new Problem(409, 'Já existe outra organização ativa com este nome.');
+  }
+
+  // V98 R01: systemKey institucional jamais é alterado pelo comando de edição.
   const data = {
     name: cmd.name,
     legalName: cmd.legalName ?? null,
@@ -165,7 +185,7 @@ export async function updateOrganization(
     },
   });
 
-  return { id: current.id, issuerRevision: current.issuerRevision + 1 };
+  return { id: current.id, issuerRevision: current.issuerRevision + 1, systemKey: current.systemKey };
 }
 
 export async function provisionAccount(
@@ -526,7 +546,19 @@ export async function buildEffectiveAccessPreview(
 
   const teams: EffectiveTeamAccessSummary[] = [];
   if (identity.nineAdmin && identity.active) {
-    teams.push(summarizeForContext(identity, null, 'Nine Shows · todas as equipes', 'Nine', artistNameById));
+    const nineOrg = await tx.organization.findFirst({
+      where: { systemKey: 'NINE', participates: true },
+      select: { name: true },
+    });
+    teams.push(
+      summarizeForContext(
+        identity,
+        null,
+        'Nine Shows · todas as equipes',
+        nineOrg?.name ?? 'Nine Shows',
+        artistNameById,
+      ),
+    );
   }
 
   const seenTeams = new Set<string>();

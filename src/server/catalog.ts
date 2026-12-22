@@ -267,7 +267,7 @@ export const readers = {
       requireArea(session, 'teams');
       return tx.team.findMany({
         where: { AND: [teamScope(session), await named(tx, 'team', q)] }, orderBy: [...sorted], ...windowFor(page),
-        select: { id: true, name: true, organization: { select: { name: true } } },
+        select: { id: true, name: true, organization: { select: { name: true, systemKey: true } } },
       });
     },
     detail(tx: Prisma.TransactionClient, session: Session, id: string) {
@@ -275,7 +275,7 @@ export const readers = {
       return tx.team.findFirst({
         where: { AND: [teamScope(session), { id }] },
         select: {
-          id: true, name: true, organization: { select: { name: true } },
+          id: true, name: true, organization: { select: { name: true, systemKey: true } },
           artists: { select: { artist: { select: artistFields } }, orderBy: { artist: { name: 'asc' } } },
         },
       });
@@ -290,6 +290,7 @@ export function organizations(tx: Prisma.TransactionClient, session: Session) {
     select: {
       id: true,
       name: true,
+      systemKey: true,
       legalName: true,
       tradeName: true,
       documentType: true,

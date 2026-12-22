@@ -28,7 +28,7 @@ import { ModalDialog } from './modal-dialog';
 import { DraftLink } from './draft-link';
 
 export type FormOptions = {
-  teams: Array<{ id: string; name: string; organization: { name: string } }>;
+  teams: Array<{ id: string; name: string; organization: { name: string; systemKey?: string | null } }>;
   artists: Array<{
     id: string;
     name: string;
@@ -199,10 +199,10 @@ export function NewShowForm({ options, context, isAdmin, currentPersonId, curren
   const router = useRouter();
   const requestIdRef = useRef<string>(makeRequestId('deal'));
 
-  const nineTeams = options.teams.filter(t => t.organization.name === 'Nine');
+  const nineTeams = options.teams.filter(t => t.organization.systemKey === 'NINE');
   const initialTeamId = context ?? (nineTeams.length === 1 ? nineTeams[0].id : '');
   const [teamId, setTeamId] = useState(initialTeamId);
-  const teamOrigin = (id: string) => options.teams.find(t => t.id === id)?.organization.name === 'Nine' ? 'NINE' : 'EXTERNAL_TEAM';
+  const teamOrigin = (id: string) => options.teams.find(t => t.id === id)?.organization.systemKey === 'NINE' ? 'NINE' : 'EXTERNAL_TEAM';
   const [ownerPersonId, setOwnerPersonId] = useState(currentPersonId);
   const [commercialOrigin, setCommercialOrigin] = useState<'NINE' | 'EXTERNAL_TEAM'>(() => teamOrigin(initialTeamId));
 

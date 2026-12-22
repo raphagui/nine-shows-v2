@@ -9,13 +9,16 @@ export type ArtistResponsibilityDefaults = {
   defaultResponsibilityRevision: number;
 };
 
-export type ResponsibilityTeam = { id: string; organizationName: string };
+export const NINE_ORG_SYSTEM_KEY = 'NINE' as const;
+
+export type ResponsibilityTeam = { id: string; organizationName: string; isNineOrg: boolean };
 export type ResponsibilityProducer = { personId: string; teamId: string; artistId: string };
 export type ResponsibilityChoice = { mode: ProductionMode; teamId: string | null; producerPersonId?: string | null };
 
 export function responsibilityModeForTeam(team: ResponsibilityTeam): ProductionMode {
-  // E5/D03: interna refere-se à Nine; equipes externas mantêm suas próprias responsabilidades.
-  return team.organizationName === 'Nine' ? 'INTERNAL' : 'EXTERNAL';
+  // E5/D03 + V98 R01: interna refere-se exclusivamente à organização canônica Nine (systemKey === 'NINE'),
+  // nunca ao nome editável de exibição.
+  return team.isNineOrg ? 'INTERNAL' : 'EXTERNAL';
 }
 
 export function isValidResponsibilityChoice(choice: ResponsibilityChoice, teams: readonly ResponsibilityTeam[]): boolean {

@@ -149,7 +149,8 @@ export function resolveOperatingTeamId(
   // ADMIN Nine em contexto institucional (session.teamId === null) opera no livro da Nine,
   // nunca gravando lançamentos, comprovantes ou fechamentos no escopo de uma equipe externa (ADV10 / E72-R01).
   if (session.identity.nineAdmin) {
-    const nineTeam = session.teams.find(t => t.organization.name === 'Nine');
+    // V98 R01: resolve a equipe Nine exclusivamente pela identidade estável systemKey === 'NINE'.
+    const nineTeam = session.teams.find(t => t.organization.systemKey === 'NINE');
     if (nineTeam) return nineTeam.id;
   }
   return show.productionTeamId ?? show.financeTeamId ?? show.artistTeamId ?? show.deal.teamId;
@@ -954,7 +955,7 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
   }
 
   let assignableProducers: Array<{ personId: string; name: string; teamId: string; teamName: string }> = [];
-  let assignableTeams: Array<{ id: string; name: string; organizationName: string }> = [];
+  let assignableTeams: Array<{ id: string; name: string; organizationName: string; isNineOrg: boolean }> = [];
   if (canAssign) {
     const teamWhere = session.identity.nineAdmin
       ? { ...participant }
@@ -962,7 +963,7 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
     const [teams, memberships] = await Promise.all([
       tx.team.findMany({
         where: teamWhere,
-        select: { id: true, name: true, organization: { select: { name: true } } },
+        select: { id: true, name: true, organization: { select: { name: true, systemKey: true } } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
       tx.membership.findMany({
@@ -982,7 +983,12 @@ export async function getProductionShowDetail(tx: Tx, session: Session, showId: 
         orderBy: [{ person: { name: 'asc' } }],
       }),
     ]);
-    assignableTeams = teams.map(t => ({ id: t.id, name: t.name, organizationName: t.organization.name }));
+    assignableTeams = teams.map(t => ({
+      id: t.id,
+      name: t.name,
+      organizationName: t.organization.name,
+      isNineOrg: t.organization.systemKey === 'NINE',
+    }));
     assignableProducers = memberships.map(m => ({
       personId: m.personId,
       name: m.person.name,
@@ -1214,8 +1220,14 @@ export async function assignProduction(
     if (nextMode === 'INTERNAL') {
       nextTeamId = nextTeamId ?? session.teamId ?? show.artistTeamId;
       if (!nextTeamId) throw new Problem(422, 'Selecione a equipe de Produção.');
-      const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true, name: true } });
+      const team = await tx.team.findFirst({
+        where: { id: nextTeamId, ...participant },
+        select: { id: true, name: true, organization: { select: { systemKey: true } } },
+      });
       if (!team) throw new Problem(404, 'Selecione uma equipe participante válida.');
+      if (team.organization.systemKey !== 'NINE') {
+        throw new Problem(422, 'Produção interna pertence exclusivamente a uma equipe da organização Nine.');
+      }
       if (nextResponsibleId) {
         const producer = await tx.membership.findFirst({
           where: {
@@ -1234,8 +1246,14 @@ export async function assignProduction(
       }
     } else if (nextMode === 'EXTERNAL') {
       if (nextTeamId) {
-        const team = await tx.team.findFirst({ where: { id: nextTeamId, ...participant }, select: { id: true } });
+        const team = await tx.team.findFirst({
+          where: { id: nextTeamId, ...participant },
+          select: { id: true, organization: { select: { systemKey: true } } },
+        });
         if (!team) throw new Problem(404, 'Selecione uma equipe externa participante válida.');
+        if (team.organization.systemKey === 'NINE') {
+          throw new Problem(422, 'Equipes da organização Nine devem ser atribuídas em modo interno.');
+        }
         if (nextResponsibleId) {
           const producer = await tx.membership.findFirst({
             where: {
@@ -1273,8 +1291,17 @@ export async function assignProduction(
     if (nextFinanceMode === 'UNASSIGNED' || nextFinanceMode === 'NONE') {
       nextFinanceTeamId = null;
     } else if (nextFinanceTeamId) {
-      const fTeam = await tx.team.findFirst({ where: { id: nextFinanceTeamId, ...participant }, select: { id: true } });
+      const fTeam = await tx.team.findFirst({
+        where: { id: nextFinanceTeamId, ...participant },
+        select: { id: true, organization: { select: { systemKey: true } } },
+      });
       if (!fTeam) throw new Problem(404, 'Selecione uma equipe financeira participante válida.');
+      if (nextFinanceMode === 'INTERNAL' && fTeam.organization.systemKey !== 'NINE') {
+        throw new Problem(422, 'Financeiro interno pertence exclusivamente a uma equipe da organização Nine.');
+      }
+      if (nextFinanceMode === 'EXTERNAL' && fTeam.organization.systemKey === 'NINE') {
+        throw new Problem(422, 'Equipes da organização Nine devem operar Financeiro em modo interno.');
+      }
     }
   }
 

@@ -128,8 +128,14 @@ test('UX-02B R2.1 B-H09 · conferência pré-entrega informativa e resolução d
 });
 
 test('V80 H77-01: padrões explícitos independentes por artista, sem atribuição alfabética ou ampliação de escopo', async () => {
-  const { materializeArtistResponsibilities, canChangeResponsibilityTeam, isValidResponsibilityChoice } = await import('../src/domain/responsibilities');
-  const teams = [{ id: 'external', organizationName: 'Brisa' }, { id: 'nine', organizationName: 'Nine' }];
+  const { materializeArtistResponsibilities, canChangeResponsibilityTeam, isValidResponsibilityChoice, responsibilityModeForTeam } = await import('../src/domain/responsibilities');
+  const teams = [
+    { id: 'external', organizationName: 'Nine', isNineOrg: false },
+    { id: 'nine', organizationName: 'Nine Shows Entretenimento (Renomeada)', isNineOrg: true },
+  ];
+  // V98 R01: identidade institucional independe do nome editável da organização
+  assert.equal(responsibilityModeForTeam(teams[0]), 'EXTERNAL');
+  assert.equal(responsibilityModeForTeam(teams[1]), 'INTERNAL');
   const defaults = { defaultProductionMode: 'INTERNAL' as const, defaultProductionTeamId: 'nine', defaultProducerPersonId: 'p1', defaultFinanceMode: 'EXTERNAL' as const, defaultFinanceTeamId: 'external', defaultResponsibilityRevision: 2 };
   const producers = [{ personId: 'p1', teamId: 'nine', artistId: 'a' }];
   assert.deepEqual(materializeArtistResponsibilities('a', defaults, teams, producers), {

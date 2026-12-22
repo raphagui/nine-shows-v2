@@ -15,6 +15,12 @@ enum Role {
   ARTIST
 }
 
+enum AccountLifecycleStatus {
+  PENDING_INVITE
+  ACTIVE
+  DISABLED
+}
+
 model Person {
   id                        String @id @default(uuid()) @db.Char(36)
   name                      String @db.VarChar(160)
@@ -97,19 +103,20 @@ model Person {
 }
 
 model Account {
-  id           String @id @default(uuid()) @db.Char(36)
-  personId     String @unique @db.Char(36)
-  person       Person @relation(fields: [personId], references: [id], onDelete: Restrict)
-  email        String @unique @db.VarChar(254)
-  passwordHash String @db.VarChar(255)
-  active       Boolean @default(false)
-  nineAdmin    Boolean @default(false)
-  revision     Int @default(0)
-  lastLoginAt  DateTime? @db.DateTime(3)
-  lastSeenAt   DateTime? @db.DateTime(3)
-  lastLogoutAt DateTime? @db.DateTime(3)
-  provisionedAt DateTime? @db.DateTime(3)
-  passwordSetAt DateTime? @db.DateTime(3)
+  id              String @id @default(uuid()) @db.Char(36)
+  personId        String @unique @db.Char(36)
+  person          Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+  email           String @unique @db.VarChar(254)
+  passwordHash    String @db.VarChar(255)
+  active          Boolean @default(false)
+  lifecycleStatus AccountLifecycleStatus @default(DISABLED)
+  nineAdmin       Boolean @default(false)
+  revision        Int @default(0)
+  lastLoginAt     DateTime? @db.DateTime(3)
+  lastSeenAt      DateTime? @db.DateTime(3)
+  lastLogoutAt    DateTime? @db.DateTime(3)
+  provisionedAt   DateTime? @db.DateTime(3)
+  passwordSetAt   DateTime? @db.DateTime(3)
   sessions     Session[]
   tokens       AccountToken[] @relation("AccountTokenTarget")
   issuedTokens AccountToken[] @relation("AccountTokenCreator")
@@ -157,11 +164,13 @@ model Account {
   feedbackReviewed FeedbackReport[] @relation("FeedbackReviewerAccount")
   announcementsCreated Announcement[] @relation("AnnouncementCreatorAccount")
   announcementsWithdrawn Announcement[] @relation("AnnouncementWithdrawerAccount")
+  @@index([lifecycleStatus, active])
 }
 
 model Organization {
   id                String @id @default(uuid()) @db.Char(36)
   name              String @db.VarChar(160)
+  systemKey         String? @unique @db.VarChar(32)
   participates      Boolean @default(false)
   legalName         String? @db.VarChar(180)
   tradeName         String? @db.VarChar(180)
@@ -654,6 +663,8 @@ model PrivateDocument {
   @@index([dealId, kind, version])
   @@index([showId, kind])
   @@index([ownerTeamId, showId, kind])
+  @@index([uploadedAt, id])
+  @@index([ownerTeamId, uploadedAt, id])
 }
 
 model CommercialEvidence {
@@ -1501,6 +1512,8 @@ model ClientAccessRequest {
   reviewedAt          DateTime? @db.DateTime(3)
   @@index([teamId, status, createdAt])
   @@index([clientId, requesterPersonId, status])
+  @@index([requesterPersonId, teamId, status])
+  @@index([status, createdAt, id])
 }
 
 model FeedbackReport {
@@ -1562,12 +1575,16 @@ model CalendarSyncItem {
   eventDate  String? @db.Char(10)
   clockTime  String? @db.Char(5)
   overnight  Boolean @default(false)
-  payload    Json
-  attempts   Int @default(0)
-  lastError  String? @db.VarChar(240)
-  createdAt  DateTime @default(now()) @db.DateTime(3)
-  updatedAt  DateTime @updatedAt @db.DateTime(3)
-  syncedAt   DateTime? @db.DateTime(3)
+  payload        Json
+  sourceRevision Int @default(0)
+  supersededAt   DateTime? @db.DateTime(3)
+  attempts       Int @default(0)
+  lastError      String? @db.VarChar(240)
+  createdAt      DateTime @default(now()) @db.DateTime(3)
+  updatedAt      DateTime @updatedAt @db.DateTime(3)
+  syncedAt       DateTime? @db.DateTime(3)
   @@index([artistId, status])
   @@index([sourceType, sourceId])
+  @@index([sourceType, sourceId, status])
+  @@index([status, sourceRevision, createdAt])
 }

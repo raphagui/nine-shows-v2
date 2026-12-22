@@ -464,7 +464,7 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
 
   const team = await tx.team.findFirst({
     where: { id: cmd.teamId, ...participant },
-    select: { id: true, name: true, organization: { select: { name: true } } },
+    select: { id: true, name: true, organization: { select: { id: true, name: true, systemKey: true } } },
   });
   if (!team) throw missing();
 
@@ -480,7 +480,8 @@ export async function createDeal(tx: Tx, session: Session, cmd: Extract<Command,
     }
   }
 
-  const teamOrigin = team.organization.name === 'Nine' ? 'NINE' : 'EXTERNAL_TEAM';
+  // V98 R01: origem institucional determinada exclusivamente pela chave estável systemKey === 'NINE', nunca pelo nome editável.
+  const teamOrigin = team.organization.systemKey === 'NINE' ? 'NINE' : 'EXTERNAL_TEAM';
   if (!session.identity.nineAdmin && cmd.commercialOrigin && cmd.commercialOrigin !== teamOrigin) throw forbidden();
   const origin = cmd.commercialOrigin ?? teamOrigin;
 

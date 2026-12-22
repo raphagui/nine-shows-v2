@@ -8,6 +8,7 @@ import { sendCommand } from './format';
 export type OrganizationItem = {
   id: string;
   name: string;
+  systemKey?: string | null;
   legalName: string | null;
   tradeName: string | null;
   documentType: string | null;
@@ -194,7 +195,10 @@ export function OrganizationAdminPanel({
         {organizations.map(org => (
           <div key={org.id} className="sub-card setting-row">
             <div>
-              <strong>{org.name}</strong>
+              <div className="actions" style={{ gap: 8 }}>
+                <strong>{org.name}</strong>
+                {org.systemKey === 'NINE' && <span className="pill confirmed">Organização principal</span>}
+              </div>
               <small className="muted">
                 {[
                   org.legalName || org.tradeName,

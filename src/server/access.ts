@@ -39,7 +39,7 @@ export async function requireSession(tx: Prisma.TransactionClient, token: string
   };
   const teams = await tx.team.findMany({
     where: { ...participant, ...(identity.nineAdmin ? {} : { id: { in: [...new Set(identity.memberships.map(link => link.teamId))] } }) },
-    select: { id: true, name: true, organization: { select: { name: true } } },
+    select: { id: true, name: true, organization: { select: { id: true, name: true, systemKey: true } } },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
   const teamIds = teams.map(team => team.id);
@@ -126,7 +126,7 @@ export async function loadReadOnlyPersonSession(
       ...participant,
       ...(identity.nineAdmin ? {} : { id: { in: [...new Set(identity.memberships.map(link => link.teamId))] } }),
     },
-    select: { id: true, name: true, organization: { select: { name: true } } },
+    select: { id: true, name: true, organization: { select: { id: true, name: true, systemKey: true } } },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
   const teamIds = teams.map(team => team.id);

@@ -127,17 +127,11 @@ async function resolveAdminOrgId(tx: Tx, session: Session): Promise<string> {
     if (team) return team.organizationId;
   }
   const nineOrg = await tx.organization.findFirst({
-    where: { participates: true, name: 'Nine' },
+    where: { participates: true, systemKey: 'NINE' },
     select: { id: true },
   });
   if (nineOrg) return nineOrg.id;
-  const anyOrg = await tx.organization.findFirst({
-    where: { participates: true },
-    select: { id: true },
-    orderBy: { id: 'asc' },
-  });
-  if (!anyOrg) throw new Problem(404, 'Organização participante indisponível.');
-  return anyOrg.id;
+  throw new Problem(409, 'Organização principal Nine indisponível neste ambiente.');
 }
 
 async function loadDealForContract(tx: Tx, dealId: string) {
@@ -153,6 +147,7 @@ async function loadDealForContract(tx: Tx, dealId: string) {
             select: {
               id: true,
               name: true,
+              systemKey: true,
               legalName: true,
               tradeName: true,
               documentType: true,
@@ -230,7 +225,7 @@ export function buildCommercialSnapshot(deal: LoadedContractDeal): CommercialCon
   const companyName =
     org.tradeName?.trim() ||
     org.legalName?.trim() ||
-    (org.name === 'Nine' ? 'Nine Shows' : org.name);
+    (org.systemKey === 'NINE' && org.name === 'Nine' ? 'Nine Shows' : org.name);
   const issuerDoc = [org.documentType, org.documentNumber].filter(Boolean).join(' ') || null;
   const issuerAddr = formatAddress(org);
   const hasCustomIssuer = Boolean(org.legalName || org.tradeName || issuerDoc || org.email || org.phone || issuerAddr);

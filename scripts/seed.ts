@@ -26,11 +26,12 @@ const hashes = await Promise.all(users.map(() => passwordHash(password)));
 try {
   await withAuthority(async tx => {
     const orgs = [
-      { id: key(1), name: 'Nine', participates: true },
-      { id: key(2), name: 'Circuito Brisa', participates: true },
-      { id: key(3), name: 'Instalação alheia', participates: false },
+      { id: key(1), name: 'Nine', systemKey: 'NINE', participates: true },
+      { id: key(2), name: 'Circuito Brisa', systemKey: null, participates: true },
+      { id: key(3), name: 'Instalação alheia', systemKey: null, participates: false },
     ];
     await tx.organization.createMany({ data: orgs, skipDuplicates: true });
+    await tx.organization.updateMany({ where: { id: key(1), systemKey: null }, data: { systemKey: 'NINE' } });
     await tx.team.createMany({ skipDuplicates: true, data: [
       { id: workspace.nine, name: 'Equipe Nine', organizationId: key(1) },
       { id: workspace.external, name: 'Brisa Produções', organizationId: key(2) },

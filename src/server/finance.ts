@@ -92,8 +92,10 @@ async function auditLog(
 }
 
 export async function resolveNineTeamId(tx: Tx): Promise<string> {
+  // V98 R01: identidade institucional Nine baseada exclusivamente em systemKey === 'NINE',
+  // totalmente imune à renomeação da organização Nine ou criação de externas homônimas/similares.
   const team = await tx.team.findFirst({
-    where: { organization: { name: 'Nine', participates: true } },
+    where: { organization: { systemKey: 'NINE', participates: true } },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: { id: true },
   });
@@ -1326,7 +1328,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
   }
   const participatingTeams = await tx.team.findMany({
     where: supervisor ? participant : { ...participant, id: { in: [...allowedTeamIdsForUi] } },
-    select: { id: true, name: true, organization: { select: { name: true } } },
+    select: { id: true, name: true, organization: { select: { name: true, systemKey: true } } },
     orderBy: [{ name: 'asc' }],
   });
 
@@ -1758,6 +1760,7 @@ export async function getShowFinanceDetail(tx: Tx, session: Session, showId: str
       id: t.id,
       name: t.name,
       organizationName: t.organization.name,
+      isNineOrg: t.organization.systemKey === 'NINE',
     })),
   };
 }

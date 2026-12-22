@@ -221,7 +221,7 @@ export type ProductionDetailData = {
     }>;
   }>;
   assignableProducers: Array<{ personId: string; name: string; teamId: string; teamName: string }>;
-  assignableTeams: Array<{ id: string; name: string; organizationName: string }>;
+  assignableTeams: Array<{ id: string; name: string; organizationName: string; isNineOrg: boolean }>;
 };
 
 type ModalState =

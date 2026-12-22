@@ -19,7 +19,7 @@ const defaultSelect = {
 
 async function candidates(tx: Tx, artistIds: string[], teamIds: string[]) {
   const [teams, memberships] = await Promise.all([
-    tx.team.findMany({ where: { id: { in: teamIds }, ...participant }, select: { id: true, name: true, organization: { select: { name: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+    tx.team.findMany({ where: { id: { in: teamIds }, ...participant }, select: { id: true, name: true, organization: { select: { name: true, systemKey: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
     tx.membership.findMany({
       where: { teamId: { in: teamIds }, team: participant, role: 'PRODUCER', active: true, person: { inEnvironment: true }, artists: { some: { artistId: { in: artistIds } } } },
       select: { personId: true, teamId: true, person: { select: { name: true } }, artists: { where: { artistId: { in: artistIds } }, select: { artistId: true } } },
@@ -27,7 +27,7 @@ async function candidates(tx: Tx, artistIds: string[], teamIds: string[]) {
     }),
   ]);
   return {
-    teams: teams.map(t => ({ id: t.id, name: t.name, organizationName: t.organization.name })),
+    teams: teams.map(t => ({ id: t.id, name: t.name, organizationName: t.organization.name, isNineOrg: t.organization.systemKey === 'NINE' })),
     producers: memberships.flatMap(m => m.artists.map(a => ({ personId: m.personId, teamId: m.teamId, artistId: a.artistId, name: m.person.name }))),
   };
 }
