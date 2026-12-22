@@ -73,6 +73,7 @@ const CAL_STATUS_LABELS: Record<string, string> = {
   SIMULATED_SYNCED: 'Simulado com sucesso',
   FAILED_SIMULATED: 'Falha simulada',
   SKIPPED_REVOKED: 'Ignorado (vínculo revogado)',
+  SUPERSEDED: 'Substituído (obsoleto)',
 };
 
 export function OpsCenterPanel({
@@ -182,12 +183,18 @@ export function OpsCenterPanel({
     setError('');
     setNotice('');
     try {
-      const res = await postCommand<{ processed: number; synced: number; failed: number; skippedRevoked: number }>({
+      const res = await postCommand<{
+        processed: number;
+        synced: number;
+        failed: number;
+        skippedRevoked: number;
+        superseded?: number;
+      }>({
         action: 'calendar.sync.simulate',
         context,
       });
       setNotice(
-        `Simulação local executada (offline): ${res.processed} processados (${res.synced} simulados, ${res.failed} falhas, ${res.skippedRevoked} revogados).`,
+        `Simulação local executada (offline): ${res.processed} processados (${res.synced} simulados, ${res.failed} falhas, ${res.skippedRevoked} revogados, ${res.superseded ?? 0} substituídos).`,
       );
       router.refresh();
     } catch (err) {

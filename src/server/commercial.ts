@@ -1330,6 +1330,7 @@ export async function updateShowSchedule(tx: Tx, session: Session, cmd: Extract<
     await safeEnqueueCalendarSync(tx, {
       sourceType: 'SHOW',
       sourceId: show.id,
+      sourceRevision: show.revision + 1,
       artistId: show.artistId,
       teamId: show.artistTeamId ?? show.deal.teamId,
       operation: 'UPSERT',
@@ -1578,6 +1579,7 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
     await safeEnqueueCalendarSync(tx, {
       sourceType: 'SHOW',
       sourceId: show.id,
+      sourceRevision: show.revision + 1,
       artistId: show.artistId,
       teamId: show.artistTeamId ?? show.deal.teamId,
       operation: isCancel ? 'CANCEL' : 'UPSERT',
@@ -1731,6 +1733,7 @@ export async function recordSignalEvidence(tx: Tx, session: Session, cmd: Extrac
       await safeEnqueueCalendarSync(tx, {
         sourceType: 'SHOW',
         sourceId: s.id,
+        sourceRevision: s.revision + 1,
         artistId: s.artistId,
         teamId: s.artistTeamId ?? deal.teamId,
         operation: 'UPSERT',
@@ -1828,6 +1831,7 @@ export async function extendSignalEvidence(tx: Tx, session: Session, cmd: Extrac
     await safeEnqueueCalendarSync(tx, {
       sourceType: 'SHOW',
       sourceId: s.id,
+      sourceRevision: s.revision + 1,
       artistId: s.artistId,
       teamId: s.artistTeamId ?? deal.teamId,
       operation: 'UPSERT',
@@ -1962,6 +1966,7 @@ export async function recordContractEvidence(tx: Tx, session: Session, cmd: Extr
       await safeEnqueueCalendarSync(tx, {
         sourceType: 'SHOW',
         sourceId: s.id,
+        sourceRevision: s.revision + 1,
         artistId: s.artistId,
         teamId: s.artistTeamId ?? deal.teamId,
         operation: 'UPSERT',
@@ -2041,6 +2046,7 @@ export async function createUnavailability(tx: Tx, session: Session, cmd: Extrac
   await safeEnqueueCalendarSync(tx, {
     sourceType: 'UNAVAILABILITY',
     sourceId: created.id,
+    sourceRevision: 0,
     artistId: artist.id,
     teamId: session.teamId ?? artist.managementTeamId,
     operation: 'UPSERT',
@@ -2085,6 +2091,7 @@ export async function removeUnavailability(tx: Tx, session: Session, cmd: Extrac
   await safeEnqueueCalendarSync(tx, {
     sourceType: 'UNAVAILABILITY',
     sourceId: entry.id,
+    sourceRevision: entry.revision + 1,
     artistId: entry.artistId,
     teamId: session.teamId,
     operation: 'CANCEL',
