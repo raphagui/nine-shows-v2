@@ -6,6 +6,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 |---|---|
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
+| [V98 — revisão independente V97.1 e missão focal pré-piloto](https://github.com/raphagui/nine-shows-v2/blob/b3e3618e2f8ccbda4608c6e1072e9eba84aff541/reviews/E7_5_V98_INDEPENDENT_REVIEW.md) | Gate não favorável, R01–R06, 59 unit repetidos e dois ensaios sintéticos, execução condicionada |
 | [V97.1 — varredura pré-E8 e facilidades legadas](https://github.com/raphagui/nine-shows-v2/blob/a33145410f3139caf4268c0320c758e233705166/reviews/E7_5_V97_1_PRE_E8_COVERAGE.md) | LA01–10, matriz E5 por famílias e delta de cobertura; missão R09–R15 complementa R01–R08, execução condicionada, sem deploy/homologação |
 | [V97 — revisão independente e missão focal pré-piloto](https://github.com/raphagui/nine-shows-v2/blob/8447b060ff88d3f6b0f657e1455c64274609532b/reviews/E7_5_V97_UX_CONSOLIDATION_REVIEW.md) | Branch feature/e7-v96-ux-consolidation; achados, prova independente, critérios de saída e piloto pré-E8, sem execução ou publicação autorizada |
 | [Revisita transversal PF](../reviews/PRODUCT_RECONCILIATION_PF.md) | Reafirmação humana Fee/comissão no fluxo comum, fontes de aceites/rejeições, origem da trava P03, reconciliação D01–D09 e proposta técnica focal; não homologação ou portão final E5 |
