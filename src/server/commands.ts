@@ -95,6 +95,7 @@ import {
 } from './accounts';
 import {
   findDuplicateClientInTeam,
+  invalidateStaleClientAccessRequests,
   normalizeClientDocumentKey,
   requestClientAccess,
   reviewClientAccessRequest,
@@ -271,6 +272,14 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       });
       await tx.artistScope.deleteMany({ where: key });
       if (artistIds.length) await tx.artistScope.createMany({ data: artistIds.map(artistId => ({ ...key, artistId })) });
+      // V98 R04: ao desativar vínculo SELLER na equipe, invalida solicitações de carteira PENDING da pessoa nessa equipe.
+      if (cmd.role === 'SELLER' && !cmd.active) {
+        await invalidateStaleClientAccessRequests(tx, session, {
+          personId: person.id,
+          teamId: team.id,
+          reason: 'Vínculo Comercial (Vendedor) desativado nesta equipe antes da decisão.',
+        });
+      }
       await log(tx, session, {
         action, teamId: team.id, entity: 'membership', entityId: person.id, label: person.name, before,
         after: { ...key, active: cmd.active, revision: prior ? prior.revision + 1 : 0, artistIds, artistNames: artists.map(scope => scope.artist.name) }, reason: cmd.reason,

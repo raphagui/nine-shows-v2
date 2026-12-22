@@ -34,6 +34,7 @@ import {
   listFeedbackReports,
 } from '@/server/local-ops';
 import { listCalendarSyncQueue } from '@/server/calendar-sync';
+import { listPendingClientAccessRequests } from '@/server/client-access';
 import { apply, reconcileIntent } from '@/server/commands';
 import { Prisma } from '@/generated/prisma/client';
 import { missing, Problem } from '@/server/problems';
@@ -271,6 +272,16 @@ export async function GET(req: NextRequest, context: Context) {
       }
       if (area === 'calendar-sync' && !record) {
         return json(await listCalendarSyncQueue(tx, session));
+      }
+      if (area === 'client-access-requests' && !record) {
+        if (!session.identity.nineAdmin) throw new Problem(403, 'Acesso indisponível.');
+        const sp = req.nextUrl.searchParams;
+        return json(
+          await listPendingClientAccessRequests(tx, session, {
+            page: sp.get('page') ? Number(sp.get('page')) : undefined,
+            limit: sp.get('limit') ? Number(sp.get('limit')) : undefined,
+          }),
+        );
       }
       if (area === 'team-fees' && !record) {
         return json(

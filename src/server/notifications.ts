@@ -592,25 +592,29 @@ export async function deriveNotificationCandidates(
     }
   }
 
-  // V97.1 R12 (S66/S68): solicitações pendentes de acesso a cliente duplicado (somente ADMIN Nine)
+  // V97.1 R12 + V98 R04 (S66/S68): solicitações pendentes de acesso a cliente duplicado (somente ADMIN Nine)
   if (session.identity.nineAdmin) {
-    const pendingClientReqs = await tx.clientAccessRequest.findMany({
-      where: {
-        status: 'PENDING',
-        team: participant,
-        ...(activeTeamId ? { teamId: activeTeamId } : {}),
-      },
-      select: {
-        id: true,
-        createdAt: true,
-        reason: true,
-        client: { select: { id: true, name: true } },
-        requesterPerson: { select: { name: true } },
-        team: { select: { name: true } },
-      },
-      orderBy: [{ createdAt: 'desc' }],
-      take: 30,
-    });
+    const reqWhere = {
+      status: 'PENDING',
+      team: participant,
+      ...(activeTeamId ? { teamId: activeTeamId } : {}),
+    };
+    const [pendingTotal, pendingClientReqs] = await Promise.all([
+      tx.clientAccessRequest.count({ where: reqWhere }),
+      tx.clientAccessRequest.findMany({
+        where: reqWhere,
+        select: {
+          id: true,
+          createdAt: true,
+          reason: true,
+          client: { select: { id: true, name: true } },
+          requesterPerson: { select: { name: true } },
+          team: { select: { name: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 30,
+      }),
+    ]);
     for (const req of pendingClientReqs) {
       candidates.push({
         eventKey: `client.access.request:${req.id}`,
@@ -626,6 +630,24 @@ export async function deriveNotificationCandidates(
         resolved: false,
         safeEmailSubject: 'Solicitação de acesso a cliente pendente',
         safeEmailSummary: 'Há uma solicitação administrativa pendente de aprovação na área Comercial.',
+      });
+    }
+    if (pendingTotal > pendingClientReqs.length) {
+      const remaining = pendingTotal - pendingClientReqs.length;
+      candidates.push({
+        eventKey: `client.access.overflow:${activeTeamId ?? 'all'}`,
+        category: 'COMMERCIAL',
+        urgency: 'action',
+        title: `Mais ${remaining} solicitações de acesso à carteira pendentes`,
+        contextLabel: `${pendingTotal} solicitações pendentes no total`,
+        reason: 'Abra Clientes para revisar e paginar todas as solicitações pendentes.',
+        actorName: 'Sistema',
+        occurredAt: today,
+        dueDate: null,
+        href: '/clientes',
+        resolved: false,
+        safeEmailSubject: 'Solicitações de acesso à carteira pendentes',
+        safeEmailSummary: 'Existem solicitações adicionais de acesso à carteira aguardando revisão.',
       });
     }
   }

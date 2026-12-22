@@ -83,16 +83,16 @@ function Display({ record }: { record: CatalogRecord }) {
     : <Empty>Este cadastro ainda não tem dados complementares.</Empty>;
 }
 
-export async function CatalogPage({ tx, session, area, record, q, page, editing }: {
-  tx: Prisma.TransactionClient; session: Session; area: Area; record?: string; q: string; page: number; editing: boolean;
+export async function CatalogPage({ tx, session, area, record, q, page, editing, reqPage = 1 }: {
+  tx: Prisma.TransactionClient; session: Session; area: Area; record?: string; q: string; page: number; editing: boolean; reqPage?: number;
 }) {
   const ui = labels[area];
   if (!record) {
     const [result, pendingRequests] = await Promise.all([
       readers[area].list(tx, session, q, page),
       area === 'clients' && session.identity.nineAdmin
-        ? listPendingClientAccessRequests(tx, session)
-        : Promise.resolve([]),
+        ? listPendingClientAccessRequests(tx, session, { page: reqPage, limit: 25 })
+        : Promise.resolve({ items: [], totalCount: 0, page: 1, pageSize: 25, totalPages: 1 }),
     ]);
     const rows = result.slice(0, 50);
     return <>
@@ -100,8 +100,14 @@ export async function CatalogPage({ tx, session, area, record, q, page, editing 
         {session.teams.length > 0 && <AddLink href={ui.slug + '/novo'}>{ui.new}</AddLink>}
       </Heading>
       <CommercialTabs session={session} active={area} />
-      {area === 'clients' && pendingRequests.length > 0 && (
-        <AdminClientAccessRequestsPanel context={session.teamId} items={pendingRequests} />
+      {area === 'clients' && pendingRequests.totalCount > 0 && (
+        <AdminClientAccessRequestsPanel
+          context={session.teamId}
+          items={pendingRequests.items}
+          totalCount={pendingRequests.totalCount}
+          page={pendingRequests.page}
+          totalPages={pendingRequests.totalPages}
+        />
       )}
       <Search href={ui.slug} endpoint={area} label={'Buscar ' + ui.single} value={q} />
       <section className="panel listing" aria-label={'Lista de ' + ui.list.toLowerCase()}>

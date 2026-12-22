@@ -133,39 +133,52 @@ export type PendingClientAccessItem = {
   clientDocument: string;
   requesterName: string;
   reason: string | null;
+  eligible?: boolean;
+  ineligibleReason?: string | null;
   createdAt: string;
 };
 
 export function AdminClientAccessRequestsPanel({
   context,
   items,
+  totalCount,
+  page = 1,
+  totalPages = 1,
 }: {
   context: string | null;
   items: PendingClientAccessItem[];
+  totalCount?: number;
+  page?: number;
+  totalPages?: number;
 }) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  if (items.length === 0) return null;
+  const displayTotal = totalCount ?? items.length;
+  if (displayTotal === 0 && items.length === 0) return null;
 
   async function decide(requestId: string, decision: 'APPROVED' | 'DENIED') {
     setBusyId(requestId);
     setError('');
     setNotice('');
     try {
-      await postCommand({
+      const res = await postCommand<{ ok: boolean; status: string; granted?: boolean; message?: string }>({
         action: 'client.access.review',
         context,
         requestId,
         decision,
       });
-      setNotice(
-        decision === 'APPROVED'
-          ? 'Solicitação aprovada e carteira liberada.'
-          : 'Solicitação recusada sem alterar a carteira.',
-      );
+      if (res.status === 'INVALIDATED') {
+        setNotice(res.message ?? 'Solicitação invalidada automaticamente por mudança de vínculo ou conta do solicitante.');
+      } else {
+        setNotice(
+          decision === 'APPROVED'
+            ? 'Solicitação aprovada e carteira liberada.'
+            : 'Solicitação recusada sem alterar a carteira.',
+        );
+      }
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível processar a decisão.');
@@ -176,10 +189,15 @@ export function AdminClientAccessRequestsPanel({
 
   return (
     <section className="panel inset stack" aria-label="Solicitações de acesso a clientes">
-      <h2>Solicitações de acesso à carteira ({items.length})</h2>
-      <p className="muted">
-        Pedidos abertos por vendedores quando o documento do cliente já existia na mesma equipe.
-      </p>
+      <div className="section-head">
+        <div>
+          <h2>Solicitações de acesso à carteira ({displayTotal})</h2>
+          <p className="muted">
+            Pedidos abertos por vendedores quando o documento do cliente já existia na mesma equipe. As permissões vigentes são revalidadas no ato da aprovação.
+          </p>
+        </div>
+        {totalPages > 1 && <small className="muted">Página {page} de {totalPages}</small>}
+      </div>
       {notice && <p className="notice success" role="status">{notice}</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
       <div className="stack">
@@ -191,7 +209,10 @@ export function AdminClientAccessRequestsPanel({
                 <Link href={`/clientes/${req.clientId}`} prefetch={false} className="link">
                   {req.clientName}
                 </Link>
-              </strong>
+              </strong>{' '}
+              {req.eligible === false && (
+                <span className="pill warn">Permissão alterada · {req.ineligibleReason ?? 'obsoleta'}</span>
+              )}
               <small className="muted">
                 {req.teamName}
                 {req.clientDocument ? ` · ${req.clientDocument}` : ''} · {formatTimestampBr(req.createdAt)}
@@ -205,7 +226,7 @@ export function AdminClientAccessRequestsPanel({
                 disabled={busyId === req.id}
                 onClick={() => decide(req.id, 'APPROVED')}
               >
-                Aprovar e liberar carteira
+                {req.eligible === false ? 'Revalidar e encerrar' : 'Aprovar e liberar carteira'}
               </button>
               <button
                 type="button"
@@ -219,6 +240,20 @@ export function AdminClientAccessRequestsPanel({
           </div>
         ))}
       </div>
+      {totalPages > 1 && (
+        <nav className="actions" aria-label="Paginação de solicitações de carteira">
+          {page > 1 && (
+            <Link href={page - 1 <= 1 ? '/clientes' : `/clientes?reqPage=${page - 1}`} prefetch={false} className="button small quiet">
+              ‹ Solicitações anteriores
+            </Link>
+          )}
+          {page < totalPages && (
+            <Link href={`/clientes?reqPage=${page + 1}`} prefetch={false} className="button small quiet">
+              Próximas solicitações ›
+            </Link>
+          )}
+        </nav>
+      )}
     </section>
   );
 }

@@ -47,7 +47,7 @@ const messages: Record<string, string> = {
   contrato: 'Contrato assinado registrado.',
 };
 type Query = Partial<Record<
-  'q' | 'pagina' | 'pendPage' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
+  'q' | 'pagina' | 'pendPage' | 'reqPage' | 'after' | 'focus' | 'editar' | 'equipe' | 'funcao' | 'salvo' | 'data' | 'contexto' |
   'filter' | 'category' | 'status' | 'role' | 'actorId' | 'entity' | 'kind' | 'showId' | 'dealId' | 'orgId' |
   'view' | 'scope' | 'period' | 'from' | 'to' | 'compare' | 'tab' | 'metric' |
   'artistId' | 'sellerId' | 'teamId' | 'uf' | 'city' | 'venueId' | 'groupBy' | 'rankMetric',
@@ -170,7 +170,13 @@ export default async function Workspace({ params, searchParams }: {
             case 'modelos-contrato':
               content = await ContractTemplatesPage({ tx, session, organizationId: scalar(search.orgId) });
               break;
-            case 'clientes': content = await CatalogPage({ ...props, area: 'clients' }); break;
+            case 'clientes':
+              content = await CatalogPage({
+                ...props,
+                area: 'clients',
+                reqPage: Math.max(1, Math.min(100000, Math.floor(Number(scalar(search.reqPage))) || 1)),
+              });
+              break;
             case 'locais': content = await CatalogPage({ ...props, area: 'venues' }); break;
             case 'pessoas':
               content = await PeoplePage({
