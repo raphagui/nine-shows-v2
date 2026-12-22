@@ -6,6 +6,7 @@ Leia AGENTS e CURRENT_STATE primeiro. Use este mapa para carregar só o contexto
 |---|---|
 | [AGENTS](../AGENTS.md) | Procedimento obrigatório e limites |
 | [CURRENT_STATE](CURRENT_STATE.md) | Único checkpoint vivo, próxima ação e bloqueios |
+| [V100 — atualização experimental do laboratório habitual](../reviews/E7_5_V100_EXISTING_LAB.md) | Publicação Stormy, backup fresco e 15 migrações nativas, dados anteriores preservados, smoke público e SSH desligado; smoke autenticado e homologação pendentes |
 | [V99 — revisão independente V98 e gate de preparação experimental](../reviews/E7_5_V99_GATE_REVIEW.md) | 60 unit repetidos, sondas sintéticas anteriores aprovadas, parecer favorável condicionado à autorização/preflight, sem deploy ou homologação |
 | [V98 — relatório consolidado de execução (R01–R06)](../reviews/E7_5_V98_EXECUTION_REPORT.md) | Correções focais R01–R06, migração aditiva 0015, `mysql2@3.25.0` (0 vulns), 138 testes + smoke, probes `0014→0015` e piloto descartável 2x, 18 PNGs + Axe 0 em `feature/e7-v96-ux-consolidation`; pronto para revisão ChatGPT, sem deploy/homologação |
 | [V98 — revisão independente V97.1 e missão focal pré-piloto](../reviews/E7_5_V98_INDEPENDENT_REVIEW.md) | Gate não favorável; dois achados reproduzidos, 59 unitários repetidos, R01–R06 e critérios de publicação no laboratório habitual; execução condicionada |
