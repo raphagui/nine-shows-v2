@@ -1470,6 +1470,7 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
     throw new Problem(422, 'Esta transição de situação não se aplica ao estado atual da apresentação.');
   }
 
+  let rescheduled: ReturnType<typeof parseSchedule> | null = null;
   if (cmd.phase === 'POSTPONED') {
     await guardAndHandleClosureImpact(tx, session, {
       showIds: [show.id],
@@ -1520,6 +1521,7 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
     );
   } else {
     const next = parseSchedule(cmd);
+    rescheduled = next;
     if (effectivePhase === 'POSTPONED' && show.confirmedEvidenceId && !next.commercialDate) {
       throw new Problem(422, 'Informe a nova data acordada para reagendar o compromisso confirmado.');
     }
@@ -1584,9 +1586,9 @@ export async function setShowPhase(tx: Tx, session: Session, cmd: Extract<Comman
       teamId: show.artistTeamId ?? show.deal.teamId,
       operation: isCancel ? 'CANCEL' : 'UPSERT',
       summary: `${show.artist.name} · ${show.title}`,
-      eventDate: isCancel ? show.commercialDate : (cmd.commercialDate ?? show.commercialDate),
-      clockTime: isCancel ? show.clockTime : (cmd.clockTime ?? show.clockTime),
-      overnight: isCancel ? show.overnight : Boolean(cmd.overnight),
+      eventDate: isCancel ? show.commercialDate : (rescheduled?.commercialDate ?? show.commercialDate),
+      clockTime: isCancel ? show.clockTime : (rescheduled?.clockTime ?? show.clockTime),
+      overnight: isCancel ? show.overnight : (rescheduled?.overnight ?? show.overnight),
     });
   }
   return { id: show.dealId };

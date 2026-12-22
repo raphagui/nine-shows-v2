@@ -51,10 +51,18 @@ CREATE INDEX `PrivateDocument_ownerTeamId_uploadedAt_id_idx` ON `PrivateDocument
 CREATE INDEX `ClientAccessRequest_requesterPersonId_teamId_status_idx` ON `ClientAccessRequest`(`requesterPersonId`, `teamId`, `status`);
 CREATE INDEX `ClientAccessRequest_status_createdAt_id_idx` ON `ClientAccessRequest`(`status`, `createdAt`, `id`);
 
+ALTER TABLE `ClientAccessRequest`
+  DROP CONSTRAINT `ClientAccessRequest_status_check`,
+  ADD CONSTRAINT `ClientAccessRequest_status_check`
+  CHECK (`status` IN ('PENDING', 'APPROVED', 'DENIED', 'INVALIDATED'));
+
 -- R05: Rastreamento de revisão e supersessão na fila simulada offline do Google Agenda
 ALTER TABLE `CalendarSyncItem`
   ADD COLUMN `sourceRevision` INTEGER NOT NULL DEFAULT 0,
-  ADD COLUMN `supersededAt` DATETIME(3) NULL;
+  ADD COLUMN `supersededAt` DATETIME(3) NULL,
+  DROP CONSTRAINT `CalendarSyncItem_status_check`,
+  ADD CONSTRAINT `CalendarSyncItem_status_check`
+  CHECK (`status` IN ('PENDING', 'SIMULATED_SYNCED', 'FAILED_SIMULATED', 'SKIPPED_REVOKED', 'SUPERSEDED'));
 
 CREATE INDEX `CalendarSyncItem_sourceType_sourceId_status_idx` ON `CalendarSyncItem`(`sourceType`, `sourceId`, `status`);
 CREATE INDEX `CalendarSyncItem_status_sourceRevision_createdAt_idx` ON `CalendarSyncItem`(`status`, `sourceRevision`, `createdAt`);

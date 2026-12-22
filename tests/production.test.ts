@@ -216,3 +216,15 @@ test('V97 R03: summarizePostDeliveryChanges detecta inclusão, edição e retira
   assert.equal(noHistory.totalCount, 1);
   assert.equal(noHistory.latestActorName, null);
 });
+
+test('V98 R01: classificação de responsabilidade INTERNAL/EXTERNAL usa isNineOrg (systemKey), nunca nome editável', async () => {
+  const { responsibilityModeForTeam, isValidResponsibilityChoice } = await import('../src/domain/responsibilities');
+  const renamedNine = { id: 't-nine', organizationName: 'Nine Shows Entretenimento (Piloto)', isNineOrg: true };
+  const spoofExt = { id: 't-spoof', organizationName: 'Nine', isNineOrg: false };
+  assert.equal(responsibilityModeForTeam(renamedNine), 'INTERNAL');
+  assert.equal(responsibilityModeForTeam(spoofExt), 'EXTERNAL');
+  assert.equal(isValidResponsibilityChoice({ mode: 'INTERNAL', teamId: 't-nine' }, [renamedNine, spoofExt]), true);
+  assert.equal(isValidResponsibilityChoice({ mode: 'INTERNAL', teamId: 't-spoof' }, [renamedNine, spoofExt]), false);
+  assert.equal(isValidResponsibilityChoice({ mode: 'EXTERNAL', teamId: 't-spoof' }, [renamedNine, spoofExt]), true);
+  assert.equal(isValidResponsibilityChoice({ mode: 'EXTERNAL', teamId: 't-nine' }, [renamedNine, spoofExt]), false);
+});

@@ -176,11 +176,11 @@ export async function requestClientAccess(
   cmd: Extract<Command, { action: 'client.access.request' }>,
 ) {
   requireArea(session, 'clients');
+  if (session.teamId && cmd.teamId !== session.teamId) throw forbidden();
   const team = await tx.team.findFirst({
     where: {
       ...participant,
       id: cmd.teamId,
-      ...(session.teamId ? { id: session.teamId } : {}),
     },
     select: { id: true },
   });

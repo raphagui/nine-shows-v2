@@ -20,6 +20,7 @@ const expected = [
   '202612190012_command_intent',
   '202612210013_dual_riders_camarim',
   '202612210014_v97_1_pre_e8_foundations',
+  '202612220015_v98_pre_pilot_hardening',
 ];
 const db = await mariadb.createConnection({ ...dbConfig(), multipleStatements: true });
 try {
@@ -225,6 +226,13 @@ try {
     await assert.rejects(db.query(
       "INSERT INTO CalendarSyncItem (id,dedupKey,sourceType,sourceId,artistId,operation,status,summary,payload,attempts,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000053','dedup-1','SHOW','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000011','UPSERT','LIVE_GOOGLE','Resumo','{}',0,NOW(3))",
     ), { errno: 4025 });
+    // V98 (0015) CHECK constraints ampliados: aceita INVALIDATED e SUPERSEDED
+    await db.query(
+      "INSERT INTO ClientAccessRequest (id,teamId,clientId,requesterPersonId,requesterAccountId,status) VALUES ('e7000000-0000-4000-8000-000000000054','e7000000-0000-4000-8000-000000000010','e7000000-0000-4000-8000-000000000012','e7000000-0000-4000-8000-000000000001','e7000000-0000-4000-8000-000000000008','INVALIDATED')",
+    );
+    await db.query(
+      "INSERT INTO CalendarSyncItem (id,dedupKey,sourceType,sourceId,artistId,operation,status,summary,payload,attempts,sourceRevision,supersededAt,updatedAt) VALUES ('e7000000-0000-4000-8000-000000000055','dedup-v98-ok','SHOW','e7000000-0000-4000-8000-000000000019','e7000000-0000-4000-8000-000000000011','UPSERT','SUPERSEDED','Resumo V98','{}',0,1,NOW(3),NOW(3))",
+    );
   }
   console.log('Sentinela preservada. Tabelas, colunas e FKs conferidas contra o schema Prisma, CHECKs D08/D01/S80/S97/D06/CON exercitados (rejeições errno 4025 verificadas).');
   console.log('Histórico e checksums do ensaio SQL verificados separadamente do Prisma Migrate.');

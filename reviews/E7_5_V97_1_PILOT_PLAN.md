@@ -1,6 +1,6 @@
 # V97.1 · Plano Preparatório do Piloto Pré-E8 (R08) e Pesquisa de Integrações Sem Custo (R14)
 
-**Data:** 21/12/2026 BRT · **Branch:** `feature/e7-v96-ux-consolidation` · **Estado:** **PREPARATÓRIO — SEM ATIVAÇÃO, SEM DADOS REAIS E SEM IMPLANTAÇÃO.**
+**Data:** 22/12/2026 BRT (revisado na V98 R01/R02/R06) · **Branch:** `feature/e7-v96-ux-consolidation` · **Estado:** **PREPARATÓRIO — SEM ATIVAÇÃO, SEM DADOS REAIS E SEM IMPLANTAÇÃO.**
 
 > [!IMPORTANT]
 > Este documento prepara o futuro piloto controlado com participantes humanos da Nine Shows, incorporando a grafia oficial **Samir** (com `i`, corrigindo a grafia provisória "Samyr" da referência histórica `HO05`). **Nenhuma conta real foi criada, nenhum convite real foi enviado, nenhuma massa real foi importada e o laboratório habitual V93 permanece congelado na V88 até autorização expressa pós-revisão independente ChatGPT.**
@@ -11,9 +11,10 @@
 
 - **Fontes consultadas:** `reviews/PROTOTYPE_E5_HOMOLOGACAO_OPERACIONAL.md` (HO05/HO06), `reviews/E7_5_V97_UX_CONSOLIDATION_REVIEW.md` (R08) e `reviews/E7_5_V97_1_PRE_E8_COVERAGE.md` (R09–R14).
 - **Regra nominal obrigatória:** grafar sempre **Samir** (com `i`).
-- **Separação estrita de ambientes:**
+- **Separação estrita de ambientes e credenciais (V98 R01/R02/R06):**
   - O seed padrão (`npm run db:seed`) permanece 100% sintético e determinístico (`Cecília`, `Renato`, `Elisa`, `Sol da Serra`, etc.), preservando toda a suíte de regressão automatizada.
-  - A massa opcional de piloto (`scripts/seed-pilot.ts`) é **isolada, idempotente e desativada por padrão**: exige flag explícita `--confirm-synthetic-pilot`, variável de ambiente `E7_PILOT_PASSWORD` (jamais versionada em código/Git) e banco confirmado sintético (`assertSynthetic`).
+  - A massa opcional de piloto (`scripts/seed-pilot.ts`) é **isolada, idempotente, desativada por padrão** e **reutiliza a organização canônica Nine (`systemKey = 'NINE'`)** em vez de criar uma Nine paralela: exige `--confirm-synthetic-pilot`, `--credentials-out <caminho-fora-do-repo.json>` e banco confirmado sintético (`assertSynthetic`).
+  - **Zero senha compartilhada:** contas operacionais/artistas são criadas em estado `PENDING_INVITE` com senha placeholder aleatória inutilizável e **convite individual descartável de 72h** (`/definir-senha?token=...`); as contas ADMIN piloto recebem **cada uma sua própria senha aleatória independente** gravada exclusivamente no arquivo efêmero fora do repositório (jamais impressa em logs ou versionada no Git).
 - **O que permanece 100% FICTÍCIO no piloto:**
   - Clientes contratantes, telefones, e-mails, documentos fiscais (CPF/CNPJ), endereços, chaves Pix, contas bancárias, valores de shows, datas, comprovantes, contratos assinados e senhas de teste.
   - Nenhum dado bancário/Pix real, nenhum contato pessoal real, nenhuma foto, nenhum arquivo da 1.x e nenhuma integração real (Google Agenda, SMTP, R2, CEP externo).
@@ -40,6 +41,11 @@
 
 > [!NOTE]
 > `Nine Music` e `GP da ZL` atuam apenas como beneficiários econômicos na regra de carreira — **não recebem conta nem login automático**. Taxas de Fee/Comissão são configuradas por show ou padrão do artista e permanecem editáveis (incluindo 0% ou isenção externa).
+>
+> **Reconciliação nominal entre fontes (V98 R06 — confirmação obrigatória com o operador):**
+> - `reviews/PROTOTYPE_E5_HOMOLOGACAO_OPERACIONAL.md` (`HO05`) trouxe uma amostra representativa de 4 artistas (`DJ Aimi`, `DJ Alexia`, `Jhow`, `DJ Keevin`) — não um censo completo do elenco.
+> - `docs/PRODUCT_MASTER-CONTEXTO.md` cita também **Macau** e grafias coloquiais `Aime`, `Joe`, `Kevin` (e eventuais nomes como **WZ** / **Joe** caso distintos de `Jhow`).
+> - **Antes de ativar o piloto**, confirmar expressamente com o operador: (1) elenco completo desejado no piloto (incluindo **Macau** e se **WZ / Joe** são artistas adicionais ou grafias alternativas); (2) grafia definitiva de cada artista e participante (**Samir** com `i` já confirmado); (3) **não** atribuir percentuais contratuais reais, documentos/endereços reais ou exclusividade produtor-artista não confirmados.
 
 ### 2.3 Pessoas, Contas de Teste e Vínculos (sem pressupor produtor fixo por artista)
 
@@ -62,14 +68,15 @@
 
 ---
 
-## 3. Cenários Fictícios Preparados no Conjunto Opcional do Piloto
+## 3. Cenários Fictícios Preparados no Conjunto Opcional do Piloto (Datas Móveis)
 
-1. **Show unitário comum (DJ Aimi · Equipe Nine):** valor fictício R$ 6.000,00 (cachê R$ 4.500 + logística R$ 1.500), sinal informado, prestação de contas com equipe/despesas, conferência financeira, Fee 10%, Comissão Samir 10%, divisão de carreira 60/20/20 e fechamento com PDF do Artista.
-2. **Pacote multiartista na madrugada D+1 (Jhow + DJ Aimi · inspiração HO05):** venda única global fictícia R$ 13.000,00, data comercial 18/07/2027, DJ Aimi às 02:00 (D+1 em 19/07) e Jhow às 03:00 (D+1 em 19/07), cliente e local fictícios, atribuição econômica individual sem duplicar total ou recebimento.
-3. **Show externo com dois livros independentes (`S37`/`S76` · DJ Alexia):** negociação com equipe externa Alexia Produções (Matheus Alves), valor fictício R$ 12.000,00, custódia e repasse entre livros, taxa Nine Shows declarada e conferida separadamente sem contaminar receitas Nine.
-4. **Fluxo de duplicidade cega (`S66`/`S68`):** cliente fictício cadastrado por Samir com CNPJ fictício; Peterson tenta cadastrar mesmo documento -> bloqueio cego `409` -> solicita acesso ao ADMIN -> Bruno/Guilherme aprova em `/clientes`.
-5. **Revisão financeira v1 → v2 e ajuste pós-entrega (`R03`):** show confirmado de DJ Keevin entregue por Fabio, com inclusão e remoção posterior de custo e reabertura/fechamento v2 auditado.
-6. **Indisponibilidade e fila simulada Google Agenda (`LA09`):** bloqueio de data comercial pela conta de ensaio do artista + verificação na fila offline (`/relatos?tab=agenda`).
+Os cenários abaixo são ancorados dinamicamente em torno da data da execução (`todaySaoPaulo()`) para que Agenda, Financeiro e Relatórios tenham sempre compromissos passados e futuros visíveis sem datas estáticas defasadas:
+
+1. **Show passado pago e com ajuste pós-entrega (`hoje - 10 dias` · DJ Aimi · Equipe Nine):** valor fictício R$ 6.000,00 (cachê R$ 4.500 + logística R$ 1.500), sinal + saldo quitados, prestação entregue por PH + lançamento tardio pós-entrega (ADMIN), pronto para ensaio de conferência, revisão financeira v1 → v2, PDF do Artista e leitura em Relatórios.
+2. **Show futuro confirmado com saldo pendente (`hoje + 3 dias` · DJ Keevin · Equipe Nine):** visível imediatamente na Agenda da semana, sinal informado pendente de conferência, produção atribuída sob demanda a Fabio e saldo em aberto para ensaio de baixa parcial/integral.
+3. **Pacote multiartista na madrugada D+1 (`hoje + 7 dias` / D+1 `hoje + 8 dias` · Jhow + DJ Aimi · inspiração HO05):** venda única global fictícia R$ 13.000,00, DJ Aimi às 02:00 e Jhow às 03:00 (D+1), confirmação conjunta sem duplicar valor nem recebimento.
+4. **Show externo intermediado com dois livros independentes (`hoje + 14 dias` · DJ Alexia · Nine × Alexia Produções · `S37`/`S76`):** venda Nine por **Samir**, Produção e Financeiro externos sob `Alexia Produções` (Matheus Alves), validando livros separados, custódia/repasse e Taxa Nine Shows.
+5. **Negociação em aberto futura (`hoje + 24 dias` · DJ Aimi · Peterson) + fluxo cego `S66`/`S68`:** cliente fictício com CNPJ cadastrado na carteira de **Samir** permite testar bloqueio cego `409`, pedido de acesso por Peterson e revalidação/aprovação pelo ADMIN em `/clientes`.
 
 ---
 

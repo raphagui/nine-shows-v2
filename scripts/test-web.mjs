@@ -72,6 +72,8 @@ try {
   await run('tests/e75-http.test.mjs');
   await clearLoginWindow();
   await run('tests/v97-http.test.mjs');
+  await clearLoginWindow();
+  await run('tests/v98-http.test.mjs');
   if (!process.argv.includes('--http-only')) {
     await clearLoginWindow();
     await run('tests/browser.test.mjs');
