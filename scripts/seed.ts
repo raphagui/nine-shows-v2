@@ -42,9 +42,19 @@ try {
       const personId = key(100 + index);
       const accountId = key(200 + index);
       await tx.person.upsert({ where: { id: personId }, update: {}, create: { id: personId, name, inEnvironment: prefix !== 'externo-fora' } });
+      const isActive = prefix !== 'inativa';
       await tx.account.upsert({
         where: { id: accountId }, update: {},
-        create: { id: accountId, personId, email: prefix + '@nine.example', passwordHash: hashes[index], active: prefix !== 'inativa', nineAdmin: prefix === 'admin' },
+        create: {
+          id: accountId,
+          personId,
+          email: prefix + '@nine.example',
+          passwordHash: hashes[index],
+          active: isActive,
+          lifecycleStatus: isActive ? 'ACTIVE' : 'DISABLED',
+          passwordSetAt: isActive ? new Date('2026-12-01T12:00:00.000Z') : null,
+          nineAdmin: prefix === 'admin',
+        },
       });
     }
     await tx.person.createMany({ skipDuplicates: true, data: [

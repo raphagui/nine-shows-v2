@@ -218,6 +218,7 @@ export async function provisionAccount(
       email: cmd.email,
       passwordHash: placeholderHash,
       active: false,
+      lifecycleStatus: 'PENDING_INVITE',
       nineAdmin: false,
       provisionedAt: now,
       passwordSetAt: null,
@@ -269,21 +270,29 @@ export async function createResetToken(
       id: true,
       email: true,
       active: true,
+      lifecycleStatus: true,
       nineAdmin: true,
       passwordSetAt: true,
       person: { select: { id: true, name: true, inEnvironment: true } },
     },
   });
   if (!account || !account.person.inEnvironment) throw missing();
-  if (!account.active && account.passwordSetAt !== null) {
+  // V98 R02: bloqueio/desativação explícito (inclusive legado pré-0014 com passwordSetAt null) NUNCA recebe link até reativação deliberada.
+  if (
+    account.lifecycleStatus === 'DISABLED' ||
+    (!account.active && account.lifecycleStatus !== 'PENDING_INVITE')
+  ) {
     throw new Problem(
       409,
-      'Esta conta está desativada. Reative-a explicitamente antes de emitir um link de redefinição de senha.',
+      'Esta conta está desativada. Reative-a explicitamente antes de emitir um link de acesso ou redefinição de senha.',
     );
+  }
+  if (account.lifecycleStatus === 'PENDING_INVITE' && (account.active || account.passwordSetAt !== null)) {
+    throw new Problem(409, 'Estado inconsistente de convite. Revise a situação da conta antes de emitir um novo link.');
   }
 
   const now = new Date();
-  const purpose = !account.active && account.passwordSetAt === null ? 'INVITE' : 'RESET';
+  const purpose = account.lifecycleStatus === 'PENDING_INVITE' ? 'INVITE' : 'RESET';
   await tx.accountToken.updateMany({
     where: { accountId: account.id, usedAt: null, revokedAt: null },
     data: { revokedAt: now },
@@ -366,9 +375,17 @@ export async function changeOwnPassword(
   if (!session.identity.active) throw forbidden();
   const account = await tx.account.findUnique({
     where: { id: session.accountId },
-    select: { id: true, passwordHash: true, active: true, personId: true, person: { select: { name: true } } },
+    select: {
+      id: true,
+      passwordHash: true,
+      active: true,
+      lifecycleStatus: true,
+      revision: true,
+      personId: true,
+      person: { select: { name: true } },
+    },
   });
-  if (!account || !account.active) throw forbidden();
+  if (!account || !account.active || account.lifecycleStatus !== 'ACTIVE') throw forbidden();
 
   const valid = await verifyPassword(cmd.currentPassword, account.passwordHash);
   if (!valid) {
@@ -377,10 +394,18 @@ export async function changeOwnPassword(
 
   const now = new Date();
   const nextHash = await passwordHash(cmd.newPassword);
-  await tx.account.update({
-    where: { id: account.id },
+  const updated = await tx.account.updateMany({
+    where: { id: account.id, active: true, lifecycleStatus: 'ACTIVE', revision: account.revision },
     data: { passwordHash: nextHash, passwordSetAt: now, revision: { increment: 1 } },
   });
+  if (updated.count !== 1) throw changed();
+
+  // V98 R02: troca de senha própria revoga TODOS os links pendentes (RESET/INVITE) além das demais sessões.
+  const revokedTokens = await tx.accountToken.updateMany({
+    where: { accountId: account.id, usedAt: null, revokedAt: null },
+    data: { revokedAt: now },
+  });
+
   // Encerra demais sessões abertas mantendo apenas a sessão atual
   const revoked = await tx.session.deleteMany({
     where: {
@@ -394,10 +419,10 @@ export async function changeOwnPassword(
     entity: 'account',
     entityId: account.personId,
     label: account.person.name,
-    after: { otherSessionsRevoked: revoked.count },
+    after: { otherSessionsRevoked: revoked.count, revokedTokens: revokedTokens.count },
   });
 
-  return { ok: true, otherSessionsRevoked: revoked.count };
+  return { ok: true, otherSessionsRevoked: revoked.count, revokedTokens: revokedTokens.count };
 }
 
 export type EffectiveTeamAccessSummary = Readonly<{
@@ -491,7 +516,7 @@ export async function buildEffectiveAccessPreview(
     select: {
       id: true,
       inEnvironment: true,
-      account: { select: { active: true, nineAdmin: true } },
+      account: { select: { active: true, lifecycleStatus: true, nineAdmin: true } },
       memberships: {
         where: { active: true, team: { organization: { participates: true } } },
         select: {
@@ -516,15 +541,18 @@ export async function buildEffectiveAccessPreview(
   }
 
   const alerts: string[] = [];
+  const accountTrulyActive = Boolean(person.account?.active && person.account.lifecycleStatus === 'ACTIVE');
   if (!person.account) {
     alerts.push('Pessoa sem conta de acesso cadastrada.');
-  } else if (!person.account.active) {
-    alerts.push('Conta inativa: nenhum módulo pode ser acessado enquanto a conta estiver desativada.');
+  } else if (person.account.lifecycleStatus === 'PENDING_INVITE') {
+    alerts.push('Convite inicial pendente: conta aguarda definição de senha pelo link descartável.');
+  } else if (!accountTrulyActive) {
+    alerts.push('Conta bloqueada/desativada: nenhum módulo pode ser acessado até reativação administrativa.');
   }
 
   const identity: Identity = {
     personId: person.id,
-    active: Boolean(person.account?.active),
+    active: accountTrulyActive,
     nineAdmin: Boolean(person.account?.nineAdmin),
     memberships: person.memberships.map(m => ({
       teamId: m.teamId,
@@ -582,7 +610,7 @@ export async function buildEffectiveAccessPreview(
 
   return {
     hasAccount: Boolean(person.account),
-    accountActive: Boolean(person.account?.active),
+    accountActive: accountTrulyActive,
     nineAdmin: Boolean(person.account?.nineAdmin),
     alerts,
     teams,

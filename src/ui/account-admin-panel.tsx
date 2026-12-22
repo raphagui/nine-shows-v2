@@ -16,6 +16,7 @@ export function AccountAdminPanel({
     id: string;
     email: string;
     active: boolean;
+    lifecycleStatus: string;
     nineAdmin: boolean;
     passwordSetAt: string | null;
   } | null;
@@ -163,14 +164,21 @@ export function AccountAdminPanel({
         </form>
       ) : (
         <div className="actions">
-          {(!account.nineAdmin && (account.active || account.passwordSetAt === null)) && (
-            <button type="button" className="button small" disabled={busy !== null} onClick={handleResetToken}>
-              {busy === 'reset'
-                ? 'Gerando link…'
-                : account.passwordSetAt === null
-                  ? 'Reemitir link de convite'
-                  : 'Gerar link de redefinição de senha'}
-            </button>
+          {!account.nineAdmin &&
+            (account.lifecycleStatus === 'PENDING_INVITE' ||
+              (account.active && account.lifecycleStatus === 'ACTIVE')) && (
+              <button type="button" className="button small" disabled={busy !== null} onClick={handleResetToken}>
+                {busy === 'reset'
+                  ? 'Gerando link…'
+                  : account.lifecycleStatus === 'PENDING_INVITE'
+                    ? 'Reemitir link de convite'
+                    : 'Gerar link de redefinição de senha'}
+              </button>
+            )}
+          {!account.nineAdmin && account.lifecycleStatus === 'DISABLED' && (
+            <small className="muted">
+              Conta bloqueada: reative a conta explicitamente antes de emitir um link de acesso.
+            </small>
           )}
           {!account.nineAdmin && (
             <button type="button" className="button small quiet" disabled={busy !== null} onClick={handleRevokeSessions}>

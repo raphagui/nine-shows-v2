@@ -33,9 +33,13 @@ function formatLastAccess(lastLoginAt: Date | null | undefined, provisionedAt: D
   return provisionedAt ? 'Nunca acessou' : 'Sem registro anterior';
 }
 
-const personStatus = (account: { active: boolean; nineAdmin: boolean } | null, hasActiveLink: boolean) => {
+const personStatus = (
+  account: { active: boolean; lifecycleStatus?: string; nineAdmin: boolean } | null,
+  hasActiveLink: boolean,
+) => {
   if (!account) return 'Sem conta';
-  if (!account.active) return 'Conta inativa';
+  if (account.lifecycleStatus === 'PENDING_INVITE') return 'Convite pendente';
+  if (!account.active || account.lifecycleStatus === 'DISABLED') return 'Conta inativa';
   if (account.nineAdmin) return 'Conta ativa · ADMIN';
   return hasActiveLink ? 'Conta ativa · com vínculo' : 'Conta ativa · sem vínculo neste ambiente';
 };
@@ -90,7 +94,8 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
             <select name="status" defaultValue={pf.status}>
               <option value="">Todas as situações</option>
               <option value="active">Conta ativa</option>
-              <option value="inactive">Conta inativa</option>
+              <option value="pending_invite">Convite pendente</option>
+              <option value="inactive">Conta inativa / bloqueada</option>
               <option value="no_account">Sem conta</option>
               <option value="empty_scope">Vínculo sem artistas</option>
             </select>
@@ -216,6 +221,7 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
                     id: person.account.id,
                     email: person.account.email,
                     active: person.account.active,
+                    lifecycleStatus: person.account.lifecycleStatus,
                     nineAdmin: person.account.nineAdmin,
                     passwordSetAt: person.account.passwordSetAt?.toISOString() ?? null,
                   }
@@ -224,11 +230,49 @@ export async function PeoplePage({ tx, session, record, q, page, editing, team, 
             activeSessionsCount={person.activeSessionsCount}
           />
         )}
-        {person.account && !person.account.nineAdmin && <ActionForm action="account.active" fixed={{
-          id: person.account.id, context: session.teamId, revision: person.account.revision, active: !person.account.active,
-        }} next={link} label={person.account.active ? 'Desativar conta' : 'Ativar conta'} success="acesso" quiet>
-          {person.account.active && <><p className="muted">A desativação encerra as sessões abertas, revoga links pendentes e preserva o histórico.</p><TextField name="reason" label="Motivo (opcional)" limit={240} /></>}
-        </ActionForm>}
+        {person.account && !person.account.nineAdmin && (
+          <div className="actions">
+            {person.account.lifecycleStatus === 'PENDING_INVITE' ? (
+              <ActionForm
+                action="account.active"
+                fixed={{
+                  id: person.account.id,
+                  context: session.teamId,
+                  revision: person.account.revision,
+                  active: false,
+                }}
+                next={link}
+                label="Bloquear convite"
+                success="acesso"
+                quiet
+              >
+                <p className="muted">Bloqueia a conta e revoga o link de convite pendente.</p>
+                <TextField name="reason" label="Motivo (opcional)" limit={240} />
+              </ActionForm>
+            ) : (
+              <ActionForm
+                action="account.active"
+                fixed={{
+                  id: person.account.id,
+                  context: session.teamId,
+                  revision: person.account.revision,
+                  active: !person.account.active,
+                }}
+                next={link}
+                label={person.account.active ? 'Desativar conta' : 'Ativar conta'}
+                success="acesso"
+                quiet
+              >
+                {person.account.active && (
+                  <>
+                    <p className="muted">A desativação encerra as sessões abertas, revoga links pendentes e preserva o histórico.</p>
+                    <TextField name="reason" label="Motivo (opcional)" limit={240} />
+                  </>
+                )}
+              </ActionForm>
+            )}
+          </div>
+        )}
       </Panel>
       <Panel title="Prévia de acessos efetivos (somente leitura)">
         <p className="muted" style={{ marginTop: 0 }}>

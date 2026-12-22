@@ -18,7 +18,7 @@ export async function requireSession(tx: Prisma.TransactionClient, token: string
       teamId: true, expiresAt: true, accountId: true, lastSeenAt: true,
       account: {
         select: {
-          active: true, nineAdmin: true, personId: true, email: true, lastLoginAt: true, lastSeenAt: true, lastLogoutAt: true,
+          active: true, lifecycleStatus: true, nineAdmin: true, personId: true, email: true, lastLoginAt: true, lastSeenAt: true, lastLogoutAt: true,
           person: {
             select: {
               name: true, inEnvironment: true,
@@ -32,7 +32,7 @@ export async function requireSession(tx: Prisma.TransactionClient, token: string
       },
     },
   });
-  if (!session?.account.active || session.expiresAt <= new Date() || !session.account.person.inEnvironment) throw unauthorized();
+  if (!session?.account.active || session.account.lifecycleStatus !== 'ACTIVE' || session.expiresAt <= new Date() || !session.account.person.inEnvironment) throw unauthorized();
   const identity: Identity = {
     personId: session.account.personId, active: session.account.active, nineAdmin: session.account.nineAdmin,
     memberships: session.account.person.memberships,
@@ -107,7 +107,7 @@ export async function loadReadOnlyPersonSession(
       id: true,
       name: true,
       inEnvironment: true,
-      account: { select: { id: true, email: true, active: true, nineAdmin: true, lastLoginAt: true } },
+      account: { select: { id: true, email: true, active: true, lifecycleStatus: true, nineAdmin: true, lastLoginAt: true } },
       memberships: {
         where: { team: participant, active: true },
         select: { teamId: true, role: true, active: true, artists: { select: { artistId: true } } },
@@ -117,7 +117,7 @@ export async function loadReadOnlyPersonSession(
   if (!person || !person.inEnvironment || !person.account) return null;
   const identity: Identity = {
     personId: person.id,
-    active: person.account.active,
+    active: person.account.active && person.account.lifecycleStatus === 'ACTIVE',
     nineAdmin: person.account.nineAdmin,
     memberships: person.memberships,
   };

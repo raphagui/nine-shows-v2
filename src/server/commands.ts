@@ -281,20 +281,53 @@ async function mutate(tx: Tx, session: Session, cmd: Command): Promise<Record<st
       requireArea(session, 'access');
       const account = await tx.account.findFirst({
         where: { id: cmd.id, person: { inEnvironment: true } },
-        select: { id: true, personId: true, active: true, nineAdmin: true, revision: true, person: { select: { name: true } } },
+        select: {
+          id: true,
+          personId: true,
+          active: true,
+          lifecycleStatus: true,
+          nineAdmin: true,
+          revision: true,
+          person: { select: { name: true } },
+        },
       });
       if (!account) throw missing();
       if (account.nineAdmin) throw forbidden();
       if (account.revision !== cmd.revision) throw changed();
-      if (account.active !== cmd.active) {
-        await tx.account.update({ where: { id: account.id }, data: { active: cmd.active, revision: { increment: 1 } } });
+      const nextLifecycle = cmd.active ? 'ACTIVE' : 'DISABLED';
+      if (account.active !== cmd.active || account.lifecycleStatus !== nextLifecycle) {
+        const now = new Date();
+        const updated = await tx.account.updateMany({
+          where: { id: account.id, revision: cmd.revision },
+          data: { active: cmd.active, lifecycleStatus: nextLifecycle, revision: { increment: 1 } },
+        });
+        if (updated.count !== 1) throw changed();
         if (!cmd.active) {
           await tx.session.deleteMany({ where: { accountId: account.id } });
-          await tx.accountToken.updateMany({ where: { accountId: account.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+          await tx.accountToken.updateMany({
+            where: { accountId: account.id, usedAt: null, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          // V98 R04: invalida solicitações de carteira pendentes ao desativar conta
+          await tx.clientAccessRequest.updateMany({
+            where: { requesterPersonId: account.personId, status: 'PENDING' },
+            data: {
+              status: 'INVALIDATED',
+              reviewNote: 'Solicitação invalidada automaticamente pela desativação da conta.',
+              reviewedByAccountId: session.accountId,
+              reviewedByPersonId: session.identity.personId,
+              reviewedAt: now,
+            },
+          });
         }
         await log(tx, session, {
-          action, entity: 'account', entityId: account.id, label: account.person.name, before: { active: account.active },
-          after: { active: cmd.active, personId: account.personId }, reason: cmd.reason,
+          action,
+          entity: 'account',
+          entityId: account.id,
+          label: account.person.name,
+          before: { active: account.active, lifecycleStatus: account.lifecycleStatus },
+          after: { active: cmd.active, lifecycleStatus: nextLifecycle, personId: account.personId },
+          reason: cmd.reason,
         });
       }
       return { id: account.personId };

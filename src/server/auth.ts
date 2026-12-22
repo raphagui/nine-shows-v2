@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { database } from './db';
 import { withAuthority } from './authority';
+import { Problem } from './problems';
 
 const duration = 8 * 60 * 60 * 1000;
 const loginWindow = 15 * 60 * 1000;
@@ -57,16 +58,17 @@ export async function signIn(email: string, password: string, previous?: string)
 
   const db = await database();
   const candidate = await db.account.findUnique({
-    where: { email }, select: { id: true, passwordHash: true, active: true, person: { select: { inEnvironment: true } } },
+    where: { email },
+    select: { id: true, passwordHash: true, active: true, lifecycleStatus: true, person: { select: { inEnvironment: true } } },
   });
   const matches = await verifyPassword(password, candidate?.passwordHash ?? dummyRecord);
-  if (!matches || !candidate?.active || !candidate.person.inEnvironment) return null;
+  if (!matches || !candidate?.active || candidate.lifecycleStatus !== 'ACTIVE' || !candidate.person.inEnvironment) return null;
 
   return withAuthority(async tx => {
     const current = await tx.account.findUnique({
       where: { id: candidate.id },
       select: {
-        active: true, passwordHash: true, nineAdmin: true,
+        active: true, lifecycleStatus: true, passwordHash: true, nineAdmin: true,
         person: {
           select: {
             inEnvironment: true,
@@ -78,7 +80,7 @@ export async function signIn(email: string, password: string, previous?: string)
         },
       },
     });
-    if (!current?.active || !current.person.inEnvironment || current.passwordHash !== candidate.passwordHash) return null;
+    if (!current?.active || current.lifecycleStatus !== 'ACTIVE' || !current.person.inEnvironment || current.passwordHash !== candidate.passwordHash) return null;
     const now = new Date();
     const token = randomBytes(32).toString('hex');
     const expiresAt = new Date(now.getTime() + duration);
@@ -108,99 +110,189 @@ export async function recordLogout(token: string | undefined) {
 }
 
 /**
- * V97.1 R09: consome token descartável (INVITE ou RESET) sob rate limit + AuthorityGate.
- * Nunca armazena/loga senha ou token em texto puro, nunca promove nineAdmin e nunca reativa conta bloqueada via RESET.
+ * V97.1 R09 + V98 R02: consome token descartável (INVITE ou RESET) sob rate limit global + por prefixo e AuthorityGate.
+ * - Valida formato, existência, validade e ciclo de vida explícito (PENDING_INVITE vs ACTIVE vs DISABLED) ANTES de scrypt.
+ * - Nunca revela oráculo de existência/bloqueio em tokens inválidos, nunca promove nineAdmin e nunca reativa conta DISABLED.
+ * - Protege contra corrida concorrente disable/consume por revision + lifecycleStatus na mesma transação.
  */
+const INVALID_TOKEN_MESSAGE = 'Este link é inválido, já foi utilizado ou expirou.';
+
+function isTokenAccountEligible(
+  purpose: string,
+  account: { active: boolean; lifecycleStatus: string; passwordSetAt: Date | null },
+): boolean {
+  if (purpose === 'INVITE') {
+    return account.lifecycleStatus === 'PENDING_INVITE' && !account.active && account.passwordSetAt === null;
+  }
+  if (purpose === 'RESET') {
+    return account.lifecycleStatus === 'ACTIVE' && account.active;
+  }
+  return false;
+}
+
 export async function consumeAccountTokenPassword(rawToken: string, newPassword: string) {
   const limitAllowed = await withAuthority(async tx => {
     const window = Math.floor(Date.now() / loginWindow);
     await tx.loginWindow.deleteMany({ where: { window: { lt: window } } });
-    const bucketKey = tokenHash('token-password:' + rawToken.slice(0, 12));
+    const globalKey = tokenHash('token-password-global');
+    const globalBucket = await tx.loginWindow.upsert({
+      where: { key: globalKey },
+      create: { key: globalKey, window, attempts: 1 },
+      update: { attempts: { increment: 1 } },
+    });
+    if (globalBucket.attempts > 60) return false;
+    const prefix = typeof rawToken === 'string' ? rawToken.slice(0, 12) : '';
+    const bucketKey = tokenHash('token-password:' + prefix);
     const bucket = await tx.loginWindow.upsert({
       where: { key: bucketKey },
       create: { key: bucketKey, window, attempts: 1 },
       update: { attempts: { increment: 1 } },
     });
-    return bucket.attempts <= 12;
+    return bucket.attempts <= 8;
   });
   if (!limitAllowed) return { status: 429 as const, message: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' };
 
-  const hashed = tokenHash(rawToken);
-  const nextHash = await passwordHash(newPassword);
+  if (!validToken(rawToken)) {
+    return { status: 410 as const, message: INVALID_TOKEN_MESSAGE };
+  }
 
-  return withAuthority(async tx => {
-    const now = new Date();
-    const row = await tx.accountToken.findUnique({
-      where: { tokenHash: hashed },
-      include: {
-        account: {
-          select: {
-            id: true,
-            active: true,
-            nineAdmin: true,
-            email: true,
-            provisionedAt: true,
-            passwordSetAt: true,
-            person: { select: { id: true, name: true, inEnvironment: true } },
-          },
+  const hashed = tokenHash(rawToken);
+  const db = await database();
+  const preNow = new Date();
+  const candidate = await db.accountToken.findUnique({
+    where: { tokenHash: hashed },
+    select: {
+      id: true,
+      purpose: true,
+      usedAt: true,
+      revokedAt: true,
+      expiresAt: true,
+      account: {
+        select: {
+          active: true,
+          lifecycleStatus: true,
+          passwordSetAt: true,
+          person: { select: { inEnvironment: true } },
         },
       },
-    });
-    if (!row || !row.account.person.inEnvironment) {
-      return { status: 410 as const, message: 'Este link é inválido ou já expirou.' };
-    }
-    if (row.usedAt !== null || row.revokedAt !== null || row.expiresAt <= now) {
-      return { status: 410 as const, message: 'Este link já foi utilizado, revogado ou expirou.' };
-    }
-    if (row.purpose === 'RESET' && !row.account.active) {
-      return {
-        status: 403 as const,
-        message: 'Esta conta está desativada e não pode ser reativada por redefinição de senha.',
-      };
-    }
-    if (row.purpose === 'INVITE' && !row.account.active && row.account.passwordSetAt !== null) {
-      return {
-        status: 403 as const,
-        message: 'Esta conta foi desativada após a configuração inicial e exige ativação administrativa.',
-      };
-    }
-
-    const updatedToken = await tx.accountToken.updateMany({
-      where: { id: row.id, usedAt: null, revokedAt: null },
-      data: { usedAt: now },
-    });
-    if (updatedToken.count !== 1) {
-      return { status: 410 as const, message: 'Este link já foi utilizado.' };
-    }
-
-    await tx.accountToken.updateMany({
-      where: { accountId: row.accountId, id: { not: row.id }, usedAt: null, revokedAt: null },
-      data: { revokedAt: now },
-    });
-
-    await tx.account.update({
-      where: { id: row.accountId },
-      data: {
-        passwordHash: nextHash,
-        passwordSetAt: now,
-        active: row.purpose === 'INVITE' ? true : row.account.active,
-        revision: { increment: 1 },
-      },
-    });
-    // Revoga todas as sessões anteriores da conta ao redefinir/definir senha
-    await tx.session.deleteMany({ where: { accountId: row.accountId } });
-
-    await tx.auditEvent.create({
-      data: {
-        actorId: row.accountId,
-        teamId: null,
-        action: 'account.password.tokenSet',
-        entity: 'account',
-        entityId: row.account.person.id,
-        after: { label: row.account.person.name, purpose: row.purpose, active: true },
-      },
-    });
-
-    return { status: 200 as const, ok: true, purpose: row.purpose };
+    },
   });
+  if (
+    !candidate ||
+    !candidate.account.person.inEnvironment ||
+    candidate.usedAt !== null ||
+    candidate.revokedAt !== null ||
+    candidate.expiresAt <= preNow ||
+    !isTokenAccountEligible(candidate.purpose, candidate.account)
+  ) {
+    return { status: 410 as const, message: INVALID_TOKEN_MESSAGE };
+  }
+
+  // Derivação custosa (scrypt) somente após confirmação de token válido e elegível, fora da transação de escrita.
+  const nextHash = await passwordHash(newPassword);
+
+  try {
+    return await withAuthority(async tx => {
+      const now = new Date();
+      const row = await tx.accountToken.findUnique({
+        where: { tokenHash: hashed },
+        include: {
+          account: {
+            select: {
+              id: true,
+              active: true,
+              lifecycleStatus: true,
+              nineAdmin: true,
+              revision: true,
+              email: true,
+              provisionedAt: true,
+              passwordSetAt: true,
+              person: { select: { id: true, name: true, inEnvironment: true } },
+            },
+          },
+        },
+      });
+      if (
+        !row ||
+        !row.account.person.inEnvironment ||
+        row.usedAt !== null ||
+        row.revokedAt !== null ||
+        row.expiresAt <= now ||
+        !isTokenAccountEligible(row.purpose, row.account)
+      ) {
+        throw new Problem(410, INVALID_TOKEN_MESSAGE);
+      }
+
+      const updatedToken = await tx.accountToken.updateMany({
+        where: { id: row.id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (updatedToken.count !== 1) {
+        throw new Problem(410, INVALID_TOKEN_MESSAGE);
+      }
+
+      // Atualização atômica protegida por lifecycleStatus + active + revision contra corrida concorrente de bloqueio
+      const updatedAccount =
+        row.purpose === 'INVITE'
+          ? await tx.account.updateMany({
+              where: {
+                id: row.accountId,
+                active: false,
+                lifecycleStatus: 'PENDING_INVITE',
+                passwordSetAt: null,
+                revision: row.account.revision,
+              },
+              data: {
+                passwordHash: nextHash,
+                passwordSetAt: now,
+                active: true,
+                lifecycleStatus: 'ACTIVE',
+                revision: { increment: 1 },
+              },
+            })
+          : await tx.account.updateMany({
+              where: {
+                id: row.accountId,
+                active: true,
+                lifecycleStatus: 'ACTIVE',
+                revision: row.account.revision,
+              },
+              data: {
+                passwordHash: nextHash,
+                passwordSetAt: now,
+                revision: { increment: 1 },
+              },
+            });
+
+      if (updatedAccount.count !== 1) {
+        throw new Problem(410, INVALID_TOKEN_MESSAGE);
+      }
+
+      await tx.accountToken.updateMany({
+        where: { accountId: row.accountId, id: { not: row.id }, usedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      // Revoga todas as sessões anteriores da conta ao redefinir/definir senha
+      await tx.session.deleteMany({ where: { accountId: row.accountId } });
+
+      await tx.auditEvent.create({
+        data: {
+          actorId: row.accountId,
+          teamId: null,
+          action: 'account.password.tokenSet',
+          entity: 'account',
+          entityId: row.account.person.id,
+          after: { label: row.account.person.name, purpose: row.purpose, active: true, lifecycleStatus: 'ACTIVE' },
+        },
+      });
+
+      return { status: 200 as const, ok: true, purpose: row.purpose };
+    });
+  } catch (error) {
+    if (error instanceof Problem && (error.status === 410 || error.status === 403 || error.status === 409)) {
+      return { status: error.status as 410 | 403 | 409, message: error.message };
+    }
+    throw error;
+  }
 }

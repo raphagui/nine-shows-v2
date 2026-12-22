@@ -168,12 +168,13 @@ export const readers = {
           ],
         });
       }
-      if (filters.status === 'active') andClauses.push({ account: { is: { active: true } } });
-      else if (filters.status === 'inactive') andClauses.push({ account: { is: { active: false } } });
+      if (filters.status === 'active') andClauses.push({ account: { is: { active: true, lifecycleStatus: 'ACTIVE' } } });
+      else if (filters.status === 'pending_invite') andClauses.push({ account: { is: { lifecycleStatus: 'PENDING_INVITE' } } });
+      else if (filters.status === 'inactive') andClauses.push({ account: { is: { OR: [{ active: false }, { lifecycleStatus: 'DISABLED' }] } } });
       else if (filters.status === 'no_account') andClauses.push({ account: { is: null } });
       else if (filters.status === 'empty_scope') {
         andClauses.push({
-          account: { is: { active: true, nineAdmin: false } },
+          account: { is: { active: true, lifecycleStatus: 'ACTIVE', nineAdmin: false } },
           memberships: { some: { active: true, team: teamScope(session), artists: { none: {} } } },
         });
       }
@@ -213,7 +214,7 @@ export const readers = {
         orderBy: [...sorted], ...windowFor(page),
         select: {
           id: true, name: true, reference: true,
-          account: { select: { active: true, nineAdmin: true, email: true, lastLoginAt: true, provisionedAt: true } },
+          account: { select: { active: true, lifecycleStatus: true, nineAdmin: true, email: true, lastLoginAt: true, provisionedAt: true } },
           memberships: {
             where: { active: true, team: teamScope(session) },
             select: { role: true, team: { select: { name: true } }, _count: { select: { artists: true } } },
@@ -229,7 +230,7 @@ export const readers = {
           id: true, name: true, reference: true,
           account: {
             select: {
-              id: true, email: true, active: true, nineAdmin: true, revision: true,
+              id: true, email: true, active: true, lifecycleStatus: true, nineAdmin: true, revision: true,
               lastLoginAt: true, lastSeenAt: true, lastLogoutAt: true, provisionedAt: true, passwordSetAt: true,
             },
           },
